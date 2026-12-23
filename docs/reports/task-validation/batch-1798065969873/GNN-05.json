@@ -1,0 +1,57 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "GNN-05",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#d650f7246b5e93d8",
+  "taskHash": "sha256:ca43e407d82b38597c5dff283af805ea450e83798b470aaaaf9ae8056476fac6",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L63",
+  "validatedAt": "2026-12-23T22:46:09.838Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+      "sha256": "sha256:24245cf18d7d3fee060711744a5b825d847e963fbe2dc3a4b774c5a2ba54a6cf",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_gnn04_graphsage_challenger_v1.py",
+      "sha256": "sha256:542dce11fb7a4a4c6ed9f3d284e730dac1c3aa15e47e59933ed032f36da9b1f3",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Receipt carries input graph and model checksums, zero split overlap and per-query readback",
+      "command": "challenger",
+      "tests": [
+        "test_compares_graphsage_challenger_vs_feature_mlp"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Receipt carries graph revision, edge evidence checksums, sampler seed and neighborhood budget",
+      "command": null,
+      "tests": [],
+      "note": "Fields are written in the source; no test asserts them",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "challenger",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_gnn04_graphsage_challenger_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 526,
+      "outputSha256": "sha256:9653057088498f852924a9e58e290ccf464e4eff1cdc18eb6e5022f998debb6b",
+      "passed": 2,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

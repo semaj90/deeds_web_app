@@ -165,7 +165,11 @@ export async function loadContextPackets(
 }
 
 /**
- * Load packets from database
+ * Load packets from database.
+ *
+ * ace_context_packets holds task-bound packets (task_id, query, context_json, tuples). It has no packet type,
+ * authority or relevance columns, so it can only supply `active_task`, keyed by task id; every other type has
+ * no stored source here and returns nothing. Authority and relevance are not measured (0, validated false).
  */
 async function loadPacketsFromDb(
 	featureId: string,
@@ -173,30 +177,42 @@ async function loadPacketsFromDb(
 	limit: number,
 	tokenBudget: number
 ): Promise<ContextPacket[]> {
+	if (packetType !== 'active_task') return [];
 	const result = await pool.query(
-		`SELECT packet_id, packet_type, source_ref, content_hash, authority, relevance,
-		        state_compatibility, validated, estimated_tokens, content, created_at, expires_at
+		`SELECT id, context_hash, query, context_json, created_at
 		 FROM ace_context_packets
-		 WHERE feature_id = $1 AND packet_type = $2 AND estimated_tokens <= $3
-		 ORDER BY authority DESC, relevance DESC
-		 LIMIT $4`,
-		[featureId, packetType, tokenBudget, limit]
+		 WHERE task_id = $1
+		 ORDER BY created_at DESC, id
+		 LIMIT $2`,
+		[featureId, limit]
 	);
 
-	return (result.rows || []).map((row: any) => ({
-		packetId: row.packet_id,
-		packetType: row.packet_type,
-		sourceRef: row.source_ref,
-		contentHash: row.content_hash,
-		authority: row.authority,
-		relevance: row.relevance,
-		stateCompatibility: row.state_compatibility,
-		validated: row.validated,
-		estimatedTokens: row.estimated_tokens,
-		content: row.content,
-		createdAt: row.created_at,
-		expiresAt: row.expires_at,
-	}));
+	const packets: ContextPacket[] = [];
+	let used = 0;
+	for (const row of result.rows ?? []) {
+		const recommendation = row.context_json?.recommendation;
+		const content = recommendation
+			? `${row.query}\n\nProposed (unreviewed): ${recommendation.recommendation}`
+			: String(row.query);
+		// Character estimate only; the writer measures real prompt tokens with the serving tokenizer.
+		const estimatedTokens = Math.ceil(content.length / 4);
+		if (used + estimatedTokens > tokenBudget) break;
+		used += estimatedTokens;
+		packets.push({
+			packetId: row.id,
+			packetType,
+			sourceRef: row.context_json?.sourceRef ?? '',
+			contentHash: row.context_hash,
+			authority: 0,
+			relevance: 0,
+			stateCompatibility: 0,
+			validated: false,
+			estimatedTokens,
+			content,
+			createdAt: row.created_at,
+		});
+	}
+	return packets;
 }
 
 /**

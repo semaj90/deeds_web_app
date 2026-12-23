@@ -1,0 +1,49 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "BRIDGE-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#59ba7fa677a34e85",
+  "taskHash": "sha256:13326cb20aae940b17292fc88ab70944077b8a14e5f2f08357e4d80650c5f369",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L173",
+  "validatedAt": "2026-12-23T22:48:10.457Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/tests/test_candidate_concept_tile_v1.py",
+      "sha256": "sha256:6f220bede98bb1b290af4cc4017f0b53836e2d59d6cd4f2ff094095a5f63082a",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_concept_tile_bridge_v1.py",
+      "sha256": "sha256:39919257be7cc8ab00e016448cd50883e29b0fee9fa8461095e1bd2cd38b1311",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Concept-tile and bridge fixture tests all pass",
+      "command": "concept",
+      "tests": [],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "concept",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_*concept_tile*",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 1319,
+      "outputSha256": "sha256:57550ee92a23edc677d493777a50e2142c9c89a87fb2e618bae7cdb966fb9b2b",
+      "passed": 18,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

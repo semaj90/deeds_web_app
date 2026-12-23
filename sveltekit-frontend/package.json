@@ -792,7 +792,7 @@
     "atlas:nes:packets:dry": "node ../scripts/atlas/materialize-nes-packets.mjs --dry-run --only-missing --limit=128",
     "atlas:nes:packets:apply": "node ../scripts/atlas/materialize-nes-packets.mjs --only-missing --limit=128",
     "atlas:nes:packets:enrich": "node ../scripts/atlas/materialize-nes-packets.mjs --enrich --limit=128",
-    "graphify:daily": "node ../scripts/startup/run-graphify-daily-startup.mjs",
+    "graphify:daily": "(npm --prefix .. run atlas:kanban:daily || echo kanban sync failed, non-fatal) && node ../scripts/startup/run-graphify-daily-startup.mjs",
     "graphify:daily:inspect": "node ../scripts/atlas/graphify-daily-discovery-v1.mjs inspect",
     "graphify:daily:search": "node ../scripts/atlas/graphify-daily-discovery-v1.mjs search",
     "graphify:daily:helpers:test": "node --test ../scripts/atlas/lib/graphify-daily-discovery-v1.test.mjs",

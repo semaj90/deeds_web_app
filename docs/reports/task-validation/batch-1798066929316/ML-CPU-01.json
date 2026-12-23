@@ -1,0 +1,129 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "ML-CPU-01",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#f17ab1e5775f73f9",
+  "taskHash": "sha256:bcbd4c4dfc2fff8a66ddc54c40b52d11161abca2abf630482f370ba676f61eb9",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L49",
+  "validatedAt": "2026-12-23T23:02:09.298Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_compute/ranking_baselines_v1.py",
+      "sha256": "sha256:bd534fd7d0377be24e8677f74fa0129533a87f2cf443acb79637fc627356af20",
+      "uncommitted": false
+    },
+    {
+      "path": "python/atlas_compute/ranking_feature_layout_v2.py",
+      "sha256": "sha256:d97e84c59dc379ffbad2236fdb061f8248afe2a798147367213d398ceef228fd",
+      "uncommitted": false
+    },
+    {
+      "path": "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py",
+      "sha256": "sha256:30ad500b72e604e5f5f168ab3e3188405742898ce1103fd8ddc5f52d9bc19158",
+      "uncommitted": true
+    },
+    {
+      "path": "python/tests/test_ml_cpu_01_ranker_ownership_v1.py",
+      "sha256": "sha256:7a13af4e780f65830c05f178fb0d18b0dcbfd41995e1b58d98f5f41bb43cc536",
+      "uncommitted": true
+    }
+  ],
+  "criteria": [
+    {
+      "text": "The selected MLP owner takes its columns from the V2 layout encoder",
+      "command": "layoutOwner",
+      "tests": [],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Eight named features plus missing-mask columns in fixed order",
+      "command": "layout",
+      "tests": [
+        "test_mask_kept_and_concatenated_in_known_order"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Baseline suite for the selected owner passes on CPU",
+      "command": "baselines",
+      "tests": [],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "The FourHead scoring entry point rejects substitute and subclass models",
+      "command": "owner",
+      "tests": [
+        "test_substitutes_are_rejected"
+      ],
+      "wholeSuite": true,
+      "status": "BLOCKED"
+    },
+    {
+      "text": "No other independent ranking-policy authority",
+      "command": null,
+      "tests": [],
+      "note": "A repository-wide governance claim; the entry-point guard does not show it",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "layoutOwner",
+      "command": "git grep -n --untracked -E _, _, x = encode_cpu\\(rows\\) -- python/atlas_compute/ranking_baselines_v1.py",
+      "cwd": ".",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 30,
+      "outputSha256": "sha256:78f8df2942d238aea45b06a5c6e4bb52906aaf6a65a32764de186094450226e8",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "matches": [
+        "python/atlas_compute/ranking_baselines_v1.py:19:    _, _, x = encode_cpu(rows)\r"
+      ]
+    },
+    {
+      "name": "layout",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_feature_layout_v2.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 273,
+      "outputSha256": "sha256:0d190d8a4d15f1df7229b7289d36a304a12cebbee820a6900a298d779e638688",
+      "passed": 8,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "baselines",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_baselines_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 3279,
+      "outputSha256": "sha256:cc84452cfc852fecefd42159a1fd10f13951c7536ef399c7702fd10c7e1161c6",
+      "passed": 9,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "owner",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_ml_cpu_01_ranker_ownership_v1.py",
+      "cwd": "python",
+      "exitCode": 1,
+      "ok": false,
+      "durationMs": 2544,
+      "outputSha256": "sha256:51e23747ac5c85ea839ca358b225322382d33c8b67ab1bc3026640bb24e74dd0",
+      "passed": 0,
+      "failed": 1,
+      "notRun": 0
+    }
+  ],
+  "qualification": "BLOCKED"
+}

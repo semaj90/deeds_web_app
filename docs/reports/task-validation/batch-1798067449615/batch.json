@@ -1,0 +1,25 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-23T23:10:49.596Z",
+  "matrix": [
+    {
+      "declaredId": "TILE-04",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798067449615/TILE-04.json",
+      "receiptSha256": "sha256:7181f5952b543fd1d4e9b76ac74fa4556802513cd2bef4f5767264d66727f574",
+      "seconds": 24.5,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:f528b9d9d5f196f7c835c0289c0585c28be273886ad9b5831245f6c05f650912",
+        "receipt_sha256": "sha256:7181f5952b543fd1d4e9b76ac74fa4556802513cd2bef4f5767264d66727f574",
+        "result": "PASS",
+        "validated_at": "2026-12-23T23:10:49.596Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json && node.exe --test --test-reporter=tap src/lib/server/gpu/simdjson-avx2-parity.test.mjs && node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/nes-lut-mask-fallback.spec.ts --reporter=json",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L161",
+        "receipt_path": "docs/reports/task-validation/batch-1798067449615/TILE-04.json"
+      }
+    }
+  ]
+}

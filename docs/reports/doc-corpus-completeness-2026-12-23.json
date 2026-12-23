@@ -1,0 +1,108 @@
+{
+  "schema": "atlas.doc-corpus-completeness.v1",
+  "canonicalAuthority": false,
+  "gates": [
+    "captured",
+    "pinned",
+    "in_postgres",
+    "embedded",
+    "analysed",
+    "concepts"
+  ],
+  "ranked": [
+    {
+      "corpus": "Atlas ontology (OBO)",
+      "score_pct": 33,
+      "gates": {
+        "captured": 1,
+        "pinned": 1,
+        "in_postgres": 0,
+        "embedded": 0,
+        "analysed": 0,
+        "concepts": 0
+      },
+      "disk": {
+        "terms_by_file": {
+          "atlas-codebase-semantic-terms-v1.obo": 16,
+          "atlas-domain-and-language-terms-v1.obo": 110,
+          "atlas-domain-taxonomy-v1.obo": 17
+        }
+      },
+      "database": {
+        "pages": 0,
+        "chunks": 0,
+        "embedded": 0,
+        "analyses": 0
+      },
+      "note": "Authored in git, not crawled. atlas_ontology_concepts has 0 rows, so the live kernel cannot use it."
+    },
+    {
+      "corpus": "DSPy docs",
+      "score_pct": 33,
+      "gates": {
+        "captured": 1,
+        "pinned": 1,
+        "in_postgres": 0,
+        "embedded": 0,
+        "analysed": 0,
+        "concepts": 0
+      },
+      "disk": {
+        "snapshots": 3,
+        "pages_3.5.0": 168
+      },
+      "database": {
+        "pages": 0,
+        "chunks": 0,
+        "embedded": 0,
+        "analyses": 0
+      },
+      "note": "Full local snapshot, LOCAL_UNADMITTED. Nothing in Postgres."
+    },
+    {
+      "corpus": "GEPA",
+      "score_pct": 17,
+      "gates": {
+        "captured": 0.5,
+        "pinned": 0.5,
+        "in_postgres": 0,
+        "embedded": 0,
+        "analysed": 0,
+        "concepts": 0
+      },
+      "disk": {
+        "pages_inside_dspy_3.5.0": 9
+      },
+      "database": {
+        "pages": 0,
+        "chunks": 0,
+        "embedded": 0,
+        "analyses": 0
+      },
+      "note": "Only DSPy's pages about GEPA; no corpus from the GEPA project or paper."
+    },
+    {
+      "corpus": "OAKLib (read as 'OaK')",
+      "score_pct": 8,
+      "gates": {
+        "captured": 0.5,
+        "pinned": 0,
+        "in_postgres": 0,
+        "embedded": 0,
+        "analysed": 0,
+        "concepts": 0
+      },
+      "disk": {
+        "raw_pages": 2,
+        "local_chunks": 237
+      },
+      "database": {
+        "pages": 0,
+        "chunks": 0,
+        "embedded": 0,
+        "analyses": 0
+      },
+      "note": "A few 'latest' pages, not version pinned. No OaK (Options and Knowledge) material was searched for."
+    }
+  ]
+}

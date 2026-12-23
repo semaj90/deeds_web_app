@@ -30,7 +30,9 @@ import pg from 'pg';
 import { normalizeSourceRef } from '../../../scripts/atlas/lib/normalize-source-ref.mjs';
 import { loadRepoEnv, resolveDatabaseUrl } from '../../../scripts/atlas/connection-config.mjs';
 import { buildGroundedRecommendationV1 } from '../../../scripts/atlas/lib/grounded-recommendation-v1.mjs';
+import { lookupTaskPackets } from './ace-packet-lookup-v1.mjs';
 import { selectKanbanDagPrefillAlgorithm } from './kanban-dag-algorithm-selector-v1.mjs';
+import { readCapturedDocPageV1 } from '../../../scripts/atlas/lib/read-captured-doc-page-v1.mjs';
 
 const log =(...a) => process.stderr.write('[atlas-tools] ' + a.join(' ') + '\n');
 
@@ -112,6 +114,18 @@ function mockGraphResult(tool, args) {
 }
 
 // ── Tool definitions ───────────────────────────────────────────────────────────
+
+async function captureDocSite(args) {
+  if (args?.site !== 'oaklib') throw new Error('CAPTURE_SITE_NOT_ALLOWLISTED');
+  const maxPages = Number.isInteger(args?.maxPages) ? args.maxPages : 200;
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  const { stdout } = await promisify(execFile)(
+    process.platform === 'win32' ? 'py' : 'python3',
+    [...(process.platform === 'win32' ? ['-3.13'] : []), 'scripts/atlas/capture-doc-site-v1.py', '--site', args.site, '--max-pages', String(maxPages)],
+    { cwd: root, timeout: 600_000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } },
+  );
+  return JSON.parse(stdout.trim().split(/\r?\n/).pop());
+}
 
 const TOOLS = [
   {
@@ -368,6 +382,32 @@ const TOOLS = [
     },
   },
   {
+    name: 'read_captured_doc_page',
+    description: 'Read one checksum-verified local OAK documentation capture by exact URL and snapshot. Returns proposal evidence only. No network or writes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site: { type: 'string', enum: ['oaklib'] },
+        snapshot: { type: 'string', pattern: '^\\d{8}T\\d{6}Z$' },
+        url: { type: 'string', minLength: 1, maxLength: 2048 },
+        maxBytes: { type: 'integer', minimum: 1, maximum: 100000 },
+      },
+      required: ['site', 'snapshot', 'url'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'capture_doc_site',
+    description:
+      'Fetch one allowlisted documentation site and save HTML, Markdown and SHA-256 checksums under .okf/docs/<site>/snapshots/. Makes outbound HTTP requests and writes local files; no database writes. Output is LOCAL_UNADMITTED.',
+    inputSchema: {
+      type: 'object',
+      properties: { site: { type: 'string', enum: ['oaklib'] }, maxPages: { type: 'integer', minimum: 1, maximum: 500 } },
+      required: ['site'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'gpu_vram_status',
     description:
       'Read-only GPU/VRAM status: nvidia-smi memory, llama-server :8090 /slots idle state, EG2 embedding workers (:8094 CPU, :18094 RTX), GPU lease state and the next step. Starts and stops nothing.',
@@ -419,7 +459,33 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'lookup_task_packets',
+    description:
+      'Read-only: find stored task context packets by exactly one of taskId (change#hash), keyword, or repo-relative file. Returns the newest packet per task with readsBasis and evidenceStatus. Packets are unadmitted proposals; MENTIONED_IN_TASK_TEXT files are unreviewed. Writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        taskId: { type: 'string', minLength: 1, maxLength: 256 },
+        keyword: { type: 'string', minLength: 1, maxLength: 128 },
+        file: { type: 'string', minLength: 1, maxLength: 512 },
+        limit: { type: 'integer', minimum: 1, maximum: 20, description: 'Packets to return (default 5).' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
+
+async function lookupTaskPacketsLive(args) {
+  const pool = new pg.Pool({
+    connectionString: resolveDatabaseUrl(loadRepoEnv()), max: 1, connectionTimeoutMillis: 3000, statement_timeout: 5000,
+  });
+  try {
+    return await lookupTaskPackets(args, { pool });
+  } finally {
+    await pool.end();
+  }
+}
 
 async function alignSymbolsAcePacket(args) {
   const frontend = fileURLToPath(new URL('../../', import.meta.url));
@@ -2528,9 +2594,14 @@ export async function dispatch(method, params, id) {
       else if (name === 'find_feature') result = await findFeature(args);
       else if (name === 'find_route') result = await findRoute(args);
       else if (name === 'recommend_kanban_dag_prefill_algorithm') result = await recommendKanbanDagPrefillAlgorithm(args);
+      else if (name === 'capture_doc_site') result = await captureDocSite(args);
+      else if (name === 'read_captured_doc_page') result = readCapturedDocPageV1({
+        ...args, root: fileURLToPath(new URL('../../../', import.meta.url)),
+      });
       else if (name === 'gpu_vram_status') result = await gpuVramStatus();
       else if (name === 'gpu_request_vram_release') result = gpuRequestVramRelease(args);
       else if (name === 'align_symbols_ace_packet') result = await alignSymbolsAcePacket(args);
+      else if (name === 'lookup_task_packets') result = await lookupTaskPacketsLive(args);
       else throw new Error(`Unknown tool: ${name}`);
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
     } catch (e) {

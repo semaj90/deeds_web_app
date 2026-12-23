@@ -1,0 +1,70 @@
+{
+  "schema": "atlas.task-validation-cohort.v1",
+  "commands": {
+    "layout": {
+      "kind": "unittest",
+      "pattern": "test_ranking_feature_layout_v2.py"
+    },
+    "baselines": {
+      "kind": "unittest",
+      "pattern": "test_ranking_baselines_v1.py"
+    },
+    "layoutOwner": {
+      "kind": "present",
+      "regex": "_, _, x = encode_cpu\\(rows\\)",
+      "paths": [
+        "python/atlas_compute/ranking_baselines_v1.py"
+      ]
+    },
+    "owner": {
+      "kind": "unittest",
+      "pattern": "test_ml_cpu_01_ranker_ownership_v1.py"
+    }
+  },
+  "tasks": [
+    {
+      "declaredId": "ML-CPU-01",
+      "implementation": [
+        "python/atlas_compute/ranking_baselines_v1.py",
+        "python/atlas_compute/ranking_feature_layout_v2.py",
+        "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py",
+        "python/tests/test_ml_cpu_01_ranker_ownership_v1.py"
+      ],
+      "criteria": [
+        {
+          "text": "The selected MLP owner takes its columns from the V2 layout encoder",
+          "command": "layoutOwner",
+          "tests": []
+        },
+        {
+          "text": "Eight named features plus missing-mask columns in fixed order",
+          "command": "layout",
+          "tests": [
+            "test_mask_kept_and_concatenated_in_known_order"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Baseline suite for the selected owner passes on CPU",
+          "command": "baselines",
+          "tests": [],
+          "wholeSuite": true
+        },
+        {
+          "text": "The FourHead scoring entry point rejects substitute and subclass models",
+          "command": "owner",
+          "tests": [
+            "test_substitutes_are_rejected"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "No other independent ranking-policy authority",
+          "command": null,
+          "tests": [],
+          "note": "A repository-wide governance claim; the entry-point guard does not show it"
+        }
+      ]
+    }
+  ]
+}

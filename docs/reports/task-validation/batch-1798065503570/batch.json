@@ -1,0 +1,76 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-23T22:38:23.551Z",
+  "matrix": [
+    {
+      "declaredId": "LOG-07",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798065503570/LOG-07.json",
+      "receiptSha256": "sha256:b95307d961086e3bcae3b733461b9797421e45aa6ef5eb2895796a04b76c4680",
+      "seconds": 0.2,
+      "notProven": [
+        "Retrieval through TRACE returns hits with 0 committed writes"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "ML-CPU-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798065503570/ML-CPU-01.json",
+      "receiptSha256": "sha256:fdbc7e794c5708de8dd2198700956067a3ed801861aa268a088b9a14b9969af7",
+      "seconds": 6.2,
+      "notProven": [
+        "No other independent ranking-policy authority"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "ML-DATA-05",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798065503570/ML-DATA-05.json",
+      "receiptSha256": "sha256:7e6120ec1d87291bb6f04e0e920e4076dcbc54b1197a7f8c181cdc78818fd280",
+      "seconds": 0.3,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:c06ad90436fdbb513bd7a905ebb6cf98ba6af239c5a2cd22be35ad1cce75a5d5",
+        "receipt_sha256": "sha256:7e6120ec1d87291bb6f04e0e920e4076dcbc54b1197a7f8c181cdc78818fd280",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:38:23.551Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_alignment_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L46",
+        "receipt_path": "docs/reports/task-validation/batch-1798065503570/ML-DATA-05.json"
+      }
+    },
+    {
+      "declaredId": "PROJ-02",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798065503570/PROJ-02.json",
+      "receiptSha256": "sha256:5502eaf8306687d4574383b7518242e99ab9dd2c30af3c2db18cc4fbc1f28c33",
+      "seconds": 25.8,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:daf867da0b2e176b0a5686a80c5dafb4724a935e101828ad9ed2e43df3e7e9ae",
+        "receipt_sha256": "sha256:5502eaf8306687d4574383b7518242e99ab9dd2c30af3c2db18cc4fbc1f28c33",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:38:23.551Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_cuml_executor_v1.py && git grep -n --untracked -E TSNE\\(|(cuml_kmeans_fit_predict|cuml_umap_transform)\\( -- python scripts sveltekit-frontend/src packages services :!python/atlas_graph_runtime/cuml_executor.py :!python/tests/test_cuml_executor_v1.py :!scripts/atlas/task-validation",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L69",
+        "receipt_path": "docs/reports/task-validation/batch-1798065503570/PROJ-02.json"
+      }
+    },
+    {
+      "declaredId": "ALIGN-04",
+      "qualification": "BLOCKED",
+      "receipt": "docs/reports/task-validation/batch-1798065503570/ALIGN-04.json",
+      "receiptSha256": "sha256:559a23d5006b74dbe0cb99cc1bf5210ddbc6a8700f5840fbe27e43754b5e1c88",
+      "seconds": 1.1,
+      "notProven": [
+        "Dataset checksum recorded in the task reproduces"
+      ],
+      "rowProposal": null
+    }
+  ]
+}

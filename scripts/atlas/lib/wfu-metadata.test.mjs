@@ -241,3 +241,11 @@ test('a duplicated id is disambiguated by section when unique within the section
   assert.equal(tasks[1].taskIdentity.basis, 'AMBIGUOUS_DECLARED_ID');
   assert.equal(tasks[3].logicalTaskKey, 'c:R-1@phase-c');
 });
+
+test('p.name=value declares task parameters without changing the stable key', async () => {
+  const { parseWfu, stableTitleHash } = await import('./wfu-metadata.mjs');
+  const parsed = parseWfu('- [ ] X-01 do it <!-- wfu: p.maxPages=500; p.site=oaklib; p.site=other; p.q=a=b -->');
+  assert.deepEqual(parsed.params, { maxPages: '500', site: 'oaklib', q: 'a=b' });
+  assert.deepEqual(parsed.warnings, ['PARAM_DUPLICATE:site']);
+  assert.equal(stableTitleHash('c', 'X-01 do it <!-- wfu: p.site=oaklib -->'), stableTitleHash('c', 'X-01 do it'));
+});

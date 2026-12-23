@@ -1,0 +1,29 @@
+{
+  "schema": "atlas.task-validation-cohort.v1",
+  "commands": {
+    "bfsOwner": { "kind": "present", "regex": "def run_bfs_neighborhood", "paths": ["python/atlas_graph_runtime/networkx_executor.py"] },
+    "noSageProducer": { "kind": "absent", "regex": "def (train|encode)_[a-z_0-9]*graphsage[a-z_0-9]*\\(", "paths": ["python", "packages", "services", "scripts", ":!python/tests", ":!scripts/atlas/task-validation"] },
+    "neighborhood": { "kind": "unittest", "pattern": "test_gnn02_neighborhood_export_v1.py" },
+    "tensor": { "kind": "unittest", "pattern": "test_graph_tensor_metrics_v1.py" },
+    "challenger": { "kind": "unittest", "pattern": "test_gnn04_graphsage_challenger_v1.py" },
+    "reuses": { "kind": "present", "regex": "mean_incoming_neighbor_aggregation_reference", "paths": ["python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py"] }
+  },
+  "tasks": [
+    { "declaredId": "GNN-01", "implementation": ["python/atlas_graph_runtime/networkx_executor.py", "python/atlas_compute/typed_graph_runtime.py"], "criteria": [
+      { "text": "The named graph executor exists", "command": "bfsOwner", "tests": [] },
+      { "text": "No GraphSAGE producer or trainer exists, as the inventory states", "command": "noSageProducer", "tests": [], "note": "A match means the inventory is out of date" } ] },
+    { "declaredId": "GNN-02", "implementation": ["python/atlas_graph_runtime/networkx_executor.py", "python/tests/test_gnn02_neighborhood_export_v1.py"], "criteria": [
+      { "text": "1-2 hop export keeps the three edge families apart", "command": "neighborhood", "tests": ["test_exports_1_2_hop_neighborhood_separating_edge_families"], "wholeSuite": true },
+      { "text": "Invalid depth and unknown edge kind fail closed", "command": "neighborhood", "tests": ["test_rejects_invalid_depth_and_unknown_edge_kind"] } ] },
+    { "declaredId": "GNN-03", "implementation": ["python/atlas_compute/graph_tensor_metrics_v1.py", "python/tests/test_graph_tensor_metrics_v1.py"], "criteria": [
+      { "text": "Directed edges, duplicates, isolates and ordinals in the scalar oracle", "command": "tensor", "tests": ["test_scalar_oracle_preserves_directed_edges_isolates_duplicates_and_ordinals"], "wholeSuite": true },
+      { "text": "Invalid ordinals and nonfinite features rejected", "command": "tensor", "tests": ["test_scalar_oracle_rejects_invalid_ordinals_and_nonfinite_features"] } ] },
+    { "declaredId": "GNN-04", "implementation": ["python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py", "python/tests/test_gnn04_graphsage_challenger_v1.py"], "criteria": [
+      { "text": "Challenger compared with the feature MLP, not materialized or canonical", "command": "challenger", "tests": ["test_compares_graphsage_challenger_vs_feature_mlp"], "wholeSuite": true, "note": "Fixture comparison; no model is trained" },
+      { "text": "Query-group leakage rejected", "command": "challenger", "tests": ["test_rejects_query_group_leakage"] },
+      { "text": "Reuses the existing mean-neighbor oracle", "command": "reuses", "tests": [] } ] },
+    { "declaredId": "GNN-05", "implementation": ["python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py", "python/tests/test_gnn04_graphsage_challenger_v1.py"], "criteria": [
+      { "text": "Receipt carries input graph and model checksums, zero split overlap and per-query readback", "command": "challenger", "tests": ["test_compares_graphsage_challenger_vs_feature_mlp"] },
+      { "text": "Receipt carries graph revision, edge evidence checksums, sampler seed and neighborhood budget", "command": null, "tests": [], "note": "Fields are written in the source; no test asserts them" } ] }
+  ]
+}

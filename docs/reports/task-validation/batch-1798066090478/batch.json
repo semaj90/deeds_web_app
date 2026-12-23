@@ -1,0 +1,108 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-23T22:48:10.457Z",
+  "matrix": [
+    {
+      "declaredId": "BRIDGE-04",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066090478/BRIDGE-04.json",
+      "receiptSha256": "sha256:7de5610347b094a9f06dc2ab3c3995b4faa1f44ef76eb0d8281b7c1ddeff9758",
+      "seconds": 1.3,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:13326cb20aae940b17292fc88ab70944077b8a14e5f2f08357e4d80650c5f369",
+        "receipt_sha256": "sha256:7de5610347b094a9f06dc2ab3c3995b4faa1f44ef76eb0d8281b7c1ddeff9758",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:48:10.457Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_*concept_tile*",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L173",
+        "receipt_path": "docs/reports/task-validation/batch-1798066090478/BRIDGE-04.json"
+      }
+    },
+    {
+      "declaredId": "BRIDGE-07",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066090478/BRIDGE-07.json",
+      "receiptSha256": "sha256:ffedd7cf54ea60c262147e1ac4c09f5e0c95f0b7c4edd04479dafa1a5958f473",
+      "seconds": 37.6,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:334730bdc6c94f318b0310087cf7276c8c25f81c6f52d999bdff35f4766ad93d",
+        "receipt_sha256": "sha256:ffedd7cf54ea60c262147e1ac4c09f5e0c95f0b7c4edd04479dafa1a5958f473",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:48:10.457Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json && node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/simdjson-bridge.spec.ts --reporter=json",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L176",
+        "receipt_path": "docs/reports/task-validation/batch-1798066090478/BRIDGE-07.json"
+      }
+    },
+    {
+      "declaredId": "SCAF-04",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066090478/SCAF-04.json",
+      "receiptSha256": "sha256:fb2c2e520ee99b0a2deba67a30bdd299134285f9e5c4b31232ea2bd5779d402f",
+      "seconds": 0.2,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:0b8fbe009333fd0369b85c6aaca716e1d396996d868e9b6c2021f85bfacef591",
+        "receipt_sha256": "sha256:fb2c2e520ee99b0a2deba67a30bdd299134285f9e5c4b31232ea2bd5779d402f",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:48:10.457Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_alignment_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L124",
+        "receipt_path": "docs/reports/task-validation/batch-1798066090478/SCAF-04.json"
+      }
+    },
+    {
+      "declaredId": "SCAF-08",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066090478/SCAF-08.json",
+      "receiptSha256": "sha256:324d0ee0aac61b2cf9a6f75821c8314ba388ba20e49081ea38749e23fb85c914",
+      "seconds": 0.2,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:51e13be21909615ef111195f61fed4c121fac108bc2aeae81340eddb50b41129",
+        "receipt_sha256": "sha256:324d0ee0aac61b2cf9a6f75821c8314ba388ba20e49081ea38749e23fb85c914",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:48:10.457Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_alignment_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L129",
+        "receipt_path": "docs/reports/task-validation/batch-1798066090478/SCAF-08.json"
+      }
+    },
+    {
+      "declaredId": "TILE-03",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066090478/TILE-03.json",
+      "receiptSha256": "sha256:b62d68f37ea4f34bb1bb20b8f25e7f1484bbfad84f1a7d1c2e04607a4b07aac8",
+      "seconds": 1,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:1ca20b0987cb208dcfb92dfc3b1c449f183f54fd2a66e2d90da512d08a50e2dc",
+        "receipt_sha256": "sha256:b62d68f37ea4f34bb1bb20b8f25e7f1484bbfad84f1a7d1c2e04607a4b07aac8",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:48:10.457Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_candidate_concept_tile_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L160",
+        "receipt_path": "docs/reports/task-validation/batch-1798066090478/TILE-03.json"
+      }
+    },
+    {
+      "declaredId": "TILE-04",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798066090478/TILE-04.json",
+      "receiptSha256": "sha256:f74d79401ab94f06d4cdc9e99a388438a46c16d83efc96773a5323c03c658fdc",
+      "seconds": 26.4,
+      "notProven": [
+        "Scalar versus AVX2 parity"
+      ],
+      "rowProposal": null
+    }
+  ]
+}

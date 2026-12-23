@@ -1,0 +1,191 @@
+{
+ "schema": "atlas.task-concept-label-proposal.v1",
+ "canonicalAuthority": false,
+ "admitted": false,
+ "databaseWrites": 0,
+ "reviewInstruction": "Set status to APPROVED or REJECTED and fill reviewedBy. Ordinals are assigned only at registry admission.",
+ "parentAssignment": "chosen by Claude Code, not by a classifier",
+ "labels": [
+  {
+   "labelId": "compute.parser_engine_parity",
+   "parentGroupId": "gpu",
+   "definition": "A native parser and its reference parser give the same result on the same input, with every difference recorded.",
+   "aliases": [
+    "engine parity",
+    "parity fixture"
+   ],
+   "status": "PROPOSED",
+   "reviewedBy": null,
+   "ordinal": null,
+   "pastedLabel": "encoding.utf8_validation",
+   "evidence": [
+    {
+     "taskId": "SIMD-AUDIT-04",
+     "sourceRef": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+     "sourceLine": 428,
+     "sourceRevision": "sha256:f1449ccf8746c508d3aad67dd0204cd41f42877405135790a04040856d3e8944",
+     "quote": "Engine parity fixture",
+     "charSpan": [
+      732,
+      753
+     ]
+    }
+   ]
+  },
+  {
+   "labelId": "compute.simd_backend_parity",
+   "parentGroupId": "gpu",
+   "definition": "A forced vector backend and a forced scalar backend give the same result for one kernel.",
+   "aliases": [
+    "scalar vs AVX2",
+    "forced backend"
+   ],
+   "status": "PROPOSED",
+   "reviewedBy": null,
+   "ordinal": null,
+   "pastedLabel": "compute.simd_parity",
+   "evidence": [
+    {
+     "taskId": "TILE-04",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 161,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "forces AVX2 (`haswell`) vs scalar (`fallback`)",
+     "charSpan": [
+      756,
+      802
+     ]
+    }
+   ]
+  },
+  {
+   "labelId": "retrieval.zero_result_remediation",
+   "parentGroupId": "retrieval",
+   "definition": "A search that returned no rows is diagnosed and shown to return results.",
+   "aliases": [
+    "retrieval miss",
+    "0 rows returned"
+   ],
+   "status": "PROPOSED",
+   "reviewedBy": null,
+   "ordinal": null,
+   "pastedLabel": "retrieval.representation_binding",
+   "evidence": [
+    {
+     "taskId": "LOG-07",
+     "sourceRef": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md",
+     "sourceLine": 18,
+     "sourceRevision": "sha256:77e82c966600b9d320881eecc1e814f6c5f7e818d3208495d7e8d2e2384bb4da",
+     "quote": "Retrieval miss `0 rows returned from qdrant search`",
+     "charSpan": [
+      13,
+      64
+     ]
+    }
+   ]
+  },
+  {
+   "labelId": "ranking.challenger_ownership",
+   "parentGroupId": "machine-learning",
+   "definition": "One implementation is selected to own a learned ranking challenger; others are baselines.",
+   "aliases": [
+    "challenger owner",
+    "duplicate MLP authorities"
+   ],
+   "status": "PROPOSED",
+   "reviewedBy": null,
+   "ordinal": null,
+   "pastedLabel": "ranking.owner_enforcement",
+   "evidence": [
+    {
+     "taskId": "ML-CPU-01",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 49,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "single six-to-twelve-feature MLP challenger owner",
+     "charSpan": [
+      103,
+      152
+     ]
+    }
+   ]
+  },
+  {
+   "labelId": "graph.experiment_receipt",
+   "parentGroupId": "graph",
+   "definition": "A graph-model experiment records its inputs, sampler settings, split and model checksums.",
+   "aliases": [
+    "experiment receipt"
+   ],
+   "status": "PROPOSED",
+   "reviewedBy": null,
+   "ordinal": null,
+   "pastedLabel": "graph.receipt_lineage",
+   "evidence": [
+    {
+     "taskId": "GNN-05",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 63,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "Emitted full experiment receipt",
+     "charSpan": [
+      13,
+      44
+     ]
+    }
+   ]
+  },
+  {
+   "labelId": "graph.producer_inventory",
+   "parentGroupId": "graph",
+   "definition": "Existing graph feature producers are listed and separated from names that are only declared.",
+   "aliases": [
+    "producer inventory",
+    "registry-only declarations"
+   ],
+   "status": "PROPOSED",
+   "reviewedBy": null,
+   "ordinal": null,
+   "pastedLabel": "graph.trainer_inventory",
+   "evidence": [
+    {
+     "taskId": "GNN-01",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 59,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "Inventory executable graph feature producers",
+     "charSpan": [
+      13,
+      57
+     ]
+    }
+   ]
+  },
+  {
+   "labelId": "ranking.feature_layout_alignment",
+   "parentGroupId": "machine-learning",
+   "definition": "A ranking feature layout is checked to line up across its executors.",
+   "aliases": [
+    "CPU/GPU alignment",
+    "feature layout"
+   ],
+   "status": "PROPOSED",
+   "reviewedBy": null,
+   "ordinal": null,
+   "pastedLabel": "lineage.digest_transition",
+   "evidence": [
+    {
+     "taskId": "ALIGN-04",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 135,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "test_ranking_feature_layout_v2.py",
+     "charSpan": [
+      121,
+      154
+     ]
+    }
+   ]
+  }
+ ]
+}

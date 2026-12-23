@@ -6,6 +6,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { Node, Project } from 'ts-morph';
 import { parseNodeTreeSitterSourceV1 } from './node-tree-sitter-ast-provider';
+import { createEmbeddingGemma2Onnx8094ExecutorV1, EG2_VERIFIED_8094_MANIFEST_SHA256 } from '../embedding/embeddinggemma2-challenger-executor-v1.js';
 import { buildAcePacketV3, verifyAcePacketV3 } from '../../../../../../packages/parent-atlas/src/core/ace-packet-v3';
 import { packBitsLsb0V1, packNibblesLowThenHighV1 } from '../synthesis/end-to-end-binary-ace-pipeline-v1';
 
@@ -163,20 +164,23 @@ export function assertSameOrdinalMapV1(left: OrdinalMasksV1, right: OrdinalMasks
   if (left.ordinalMapChecksum !== right.ordinalMapChecksum || left.count !== right.count) throw new Error('ORDINAL_MAP_MISMATCH');
 }
 
-export type EmbedTexts = (texts: string[]) => Promise<{ modelId: string; vectors: number[][]; truncated: number }>;
+export type EmbedTexts = (texts: string[]) => Promise<{ modelId: string; vectors: number[][]; truncated: number | null }>;
 
 // EG2 CPU worker only. Query and declarations must come from one model; nothing is stored.
 const embedViaEg2Cpu: EmbedTexts = async (texts) => {
-  const out = { modelId: '', vectors: [] as number[][], truncated: 0 };
-  const signal = AbortSignal.timeout(60_000);
-  for (let i = 0; i < texts.length; i += 4) {
-    const res = await fetch(`${process.env.EG2_CPU_URL ?? 'http://127.0.0.1:8094'}/embed`, { method: 'POST', signal,
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texts: texts.slice(i, i + 4), dims: [768] }) });
-    if (!res.ok) throw new Error(`EG2_HTTP_${res.status}:${(await res.text()).match(/"msg":"([^"]{0,80})/)?.[1] ?? ''}`);
-    const body = await res.json() as { model_id: string; truncated_count?: number; embeddings: Record<string, number[][]> };
-    out.modelId = body.model_id;
-    out.truncated += body.truncated_count ?? 0;
-    out.vectors.push(...body.embeddings['768']!);
+  // The native embedding response does not report truncation.
+  const out = { modelId: '', vectors: [] as number[][], truncated: null as number | null };
+  const signal = AbortSignal.timeout(90_000);
+  const executor = createEmbeddingGemma2Onnx8094ExecutorV1({
+    endpoint: process.env.EG2_CPU_URL,
+    artifactManifestSha256: EG2_VERIFIED_8094_MANIFEST_SHA256,
+    fetchImpl: (url, init) => fetch(url, { ...init, signal })
+  });
+  for (const text of texts) {
+    const result = await executor.embedNative768(text);
+    if (out.modelId && out.modelId !== result.modelRevision) throw new Error('EG2_MODEL_DRIFT');
+    out.modelId = result.modelRevision;
+    out.vectors.push(Array.from(result.vector));
   }
   return out;
 };

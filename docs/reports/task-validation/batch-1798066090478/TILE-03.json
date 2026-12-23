@@ -1,0 +1,44 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "TILE-03",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#3946fb8eee6fd40a",
+  "taskHash": "sha256:1ca20b0987cb208dcfb92dfc3b1c449f183f54fd2a66e2d90da512d08a50e2dc",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L160",
+  "validatedAt": "2026-12-23T22:48:10.457Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/tests/test_candidate_concept_tile_v1.py",
+      "sha256": "sha256:6f220bede98bb1b290af4cc4017f0b53836e2d59d6cd4f2ff094095a5f63082a",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Candidate concept-tile fixture tests pass",
+      "command": "tile",
+      "tests": [],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "tile",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_candidate_concept_tile_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 971,
+      "outputSha256": "sha256:2dbf77ad9ee592db29c0096be9dead24910ff2a27a82b152c3f017dc28a5a06a",
+      "passed": 14,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

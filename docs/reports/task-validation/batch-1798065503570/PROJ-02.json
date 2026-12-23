@@ -1,0 +1,71 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "PROJ-02",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#17ab2f87c1fb5f8b",
+  "taskHash": "sha256:daf867da0b2e176b0a5686a80c5dafb4724a935e101828ad9ed2e43df3e7e9ae",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L69",
+  "validatedAt": "2026-12-23T22:38:23.551Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_graph_runtime/cuml_executor.py",
+      "sha256": "sha256:a42b345e6e7e1bfe506445ca6365a8afd9fd44f1c7c8ac35dc06f561365ea1bb",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_cuml_executor_v1.py",
+      "sha256": "sha256:1f6ecf671c1b1544db3058312354586414dbe0e3a11392e9bf4601a738fb909f",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "K-Means and UMAP outputs carry canonical_authority=False and diagnostic_only=True",
+      "command": "cuml",
+      "tests": [
+        "test_kmeans_execution_parity",
+        "test_umap_execution_parity"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "No t-SNE use and no production caller of the cuML functions",
+      "command": "noProdCaller",
+      "tests": [],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "cuml",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_cuml_executor_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 18697,
+      "outputSha256": "sha256:a7cbcd100ea66c36debc85233a65c8a2f7a3411233797c42d567ae3dd195bb58",
+      "passed": 3,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "noProdCaller",
+      "command": "git grep -n --untracked -E TSNE\\(|(cuml_kmeans_fit_predict|cuml_umap_transform)\\( -- python scripts sveltekit-frontend/src packages services :!python/atlas_graph_runtime/cuml_executor.py :!python/tests/test_cuml_executor_v1.py :!scripts/atlas/task-validation",
+      "cwd": ".",
+      "exitCode": 1,
+      "ok": true,
+      "durationMs": 7148,
+      "outputSha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "matches": []
+    }
+  ],
+  "qualification": "PROVEN"
+}

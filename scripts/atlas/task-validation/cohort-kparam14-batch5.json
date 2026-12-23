@@ -1,0 +1,226 @@
+{
+  "schema": "atlas.task-validation-cohort.v1",
+  "commands": {
+    "stream": {
+      "kind": "vitest",
+      "spec": "src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts"
+    },
+    "bridge": {
+      "kind": "vitest",
+      "spec": "src/lib/server/gpu/simdjson-bridge.spec.ts"
+    },
+    "avx2": {
+      "kind": "node",
+      "spec": "src/lib/server/gpu/simdjson-avx2-parity.test.mjs"
+    },
+    "nativeUtf8": {
+      "kind": "node",
+      "spec": "src/lib/server/gpu/native-simdjson-parity.test.mjs"
+    },
+    "noAddon": {
+      "kind": "vitest",
+      "spec": "src/lib/server/gpu/nes-lut-mask-fallback.spec.ts"
+    },
+    "parity": {
+      "kind": "vitest",
+      "spec": "src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts"
+    },
+    "challenger": {
+      "kind": "unittest",
+      "pattern": "test_gnn04_graphsage_challenger_v1.py"
+    },
+    "gnn05": {
+      "kind": "unittest",
+      "pattern": "test_gnn05_receipt_fields_v1.py"
+    },
+    "layout": {
+      "kind": "unittest",
+      "pattern": "test_ranking_feature_layout_v2.py"
+    },
+    "baselines": {
+      "kind": "unittest",
+      "pattern": "test_ranking_baselines_v1.py"
+    },
+    "layoutOwner": {
+      "kind": "present",
+      "regex": "_, _, x = encode_cpu\\(rows\\)",
+      "paths": [
+        "python/atlas_compute/ranking_baselines_v1.py"
+      ]
+    },
+    "owner": {
+      "kind": "unittest",
+      "pattern": "test_ml_cpu_01_ranker_ownership_v1.py"
+    }
+  },
+  "tasks": [
+    {
+      "declaredId": "BRIDGE-07",
+      "implementation": [
+        "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+        "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+        "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.spec.ts"
+      ],
+      "criteria": [
+        {
+          "text": "Strict schema rejects unused top-level and nested fields; backend is reported",
+          "command": "stream",
+          "tests": [
+            "walks strict schemas and rejects unused top-level and nested",
+            "reports the parser backend actually used"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Bridge exposes its runtime dispatch identity",
+          "command": "bridge",
+          "tests": [
+            "exposes runtime-dispatch SIMD backend"
+          ],
+          "wholeSuite": true
+        }
+      ]
+    },
+    {
+      "declaredId": "TILE-04",
+      "implementation": [
+        "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+        "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+        "sveltekit-frontend/src/lib/server/gpu/simdjson-avx2-parity.test.mjs",
+        "sveltekit-frontend/src/lib/server/gpu/nes-lut-mask-fallback.spec.ts"
+      ],
+      "criteria": [
+        {
+          "text": "Scalar and native parity on schema tuples; malformed UTF-8 fails closed",
+          "command": "stream",
+          "tests": [
+            "TILE-04: verifies scalar"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Forced AVX2 and forced scalar agree, parse and mask kernels",
+          "command": "avx2",
+          "tests": [
+            "forced AVX2 and forced scalar",
+            "NES LUT mask AVX2 and scalar"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Without the addon the JS mask path matches the native byte range",
+          "command": "noAddon",
+          "tests": [
+            "matches only domain bytes"
+          ],
+          "wholeSuite": true
+        }
+      ]
+    },
+    {
+      "declaredId": "SIMD-AUDIT-04",
+      "implementation": [
+        "sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts",
+        "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+        "sveltekit-frontend/src/lib/server/gpu/native-simdjson-parity.test.mjs"
+      ],
+      "criteria": [
+        {
+          "text": "Native and V8 agree on duplicate keys, large integers, floats, deep nesting, empty document; differences recorded (BOM)",
+          "command": "parity",
+          "tests": [
+            "BOM prefix"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Raw invalid UTF-8 bytes fail closed in the NDJSON stream",
+          "command": "parity",
+          "tests": [
+            "NDJSON stream fails closed on lone continuation byte",
+            "NDJSON stream fails closed on above U+10FFFF"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Raw invalid UTF-8 bytes are rejected by the native byte entry point",
+          "command": "nativeUtf8",
+          "tests": [
+            "f4 90 80 80"
+          ],
+          "wholeSuite": true
+        }
+      ]
+    },
+    {
+      "declaredId": "GNN-05",
+      "implementation": [
+        "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+        "python/tests/test_gnn04_graphsage_challenger_v1.py",
+        "python/tests/test_gnn05_receipt_fields_v1.py"
+      ],
+      "criteria": [
+        {
+          "text": "Receipt carries input graph and model checksums, zero split overlap and per-query readback",
+          "command": "challenger",
+          "tests": [
+            "test_compares_graphsage_challenger_vs_feature_mlp"
+          ]
+        },
+        {
+          "text": "Receipt carries graph revision, edge evidence checksums, sampler seed and neighborhood budget",
+          "command": "gnn05",
+          "tests": [
+            "test_records_graph_revision",
+            "test_replays_identically"
+          ],
+          "wholeSuite": true
+        }
+      ]
+    },
+    {
+      "declaredId": "ML-CPU-01",
+      "implementation": [
+        "python/atlas_compute/ranking_baselines_v1.py",
+        "python/atlas_compute/ranking_feature_layout_v2.py",
+        "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py",
+        "python/tests/test_ml_cpu_01_ranker_ownership_v1.py"
+      ],
+      "criteria": [
+        {
+          "text": "The selected MLP owner takes its columns from the V2 layout encoder",
+          "command": "layoutOwner",
+          "tests": []
+        },
+        {
+          "text": "Eight named features plus missing-mask columns in fixed order",
+          "command": "layout",
+          "tests": [
+            "test_mask_kept_and_concatenated_in_known_order"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Baseline suite for the selected owner passes on CPU",
+          "command": "baselines",
+          "tests": [],
+          "wholeSuite": true
+        },
+        {
+          "text": "The FourHead scoring entry point rejects substitute and subclass models",
+          "command": "owner",
+          "tests": [
+            "test_substitutes_are_rejected"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "No other independent ranking-policy authority",
+          "command": null,
+          "tests": [],
+          "note": "A repository-wide governance claim; the entry-point guard does not show it"
+        }
+      ]
+    }
+  ]
+}

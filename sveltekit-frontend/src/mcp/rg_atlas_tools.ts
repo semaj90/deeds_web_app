@@ -1,10 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from 'zod';
 import { runRgSearchAtlas } from '../lib/server/rg-atlas/run.js';
 import { rgSearchAtlasOptionsSchema } from '../lib/server/rg-atlas/types.js';
 import type { DispatcherMiddleware } from './dispatcher-middleware.js';
 import { generateSessionId, createToolWithDispatcher } from './dispatcher-tool-integration.js';
 
-const rgSearchAtlasToolInputSchema = rgSearchAtlasOptionsSchema.omit({ persist: true }).strict();
+const rgSearchAtlasToolInputSchema = rgSearchAtlasOptionsSchema.omit({ persist: true }).extend({
+  mode: z.enum(['standard','top10_cheirank_diagnostic']).optional()
+}).strict();
 
 /**
  * Register RG-Atlas search tools.
@@ -15,7 +18,7 @@ export function registerRgAtlasTools(server: McpServer, dispatcherMiddleware?: D
   server.registerTool(
     'kb.rg_atlas_search',
     {
-      description: 'Run an advisory multi-lane repository search. Results are candidates only and are not source-qualified evidence or ContextManifest admission.',
+      description: 'Run an advisory repository search. The top10_cheirank_diagnostic mode aligns source symbols and reports historical graph coverage. Results require separate evidence admission.',
       inputSchema: rgSearchAtlasToolInputSchema
     },
     createToolWithDispatcher(
@@ -24,7 +27,15 @@ export function registerRgAtlasTools(server: McpServer, dispatcherMiddleware?: D
       sessionId_rg_atlas_search,
       async (opts) => {
         try {
-          const result = await runRgSearchAtlas({ ...(opts as any), persist: false });
+          const { mode, ...search } = rgSearchAtlasToolInputSchema.parse(opts);
+          if (mode === 'top10_cheirank_diagnostic') {
+            if (Object.keys(search).some(key => key !== 'query'))
+              throw Error('TOP10_DIAGNOSTIC_ACCEPTS_QUERY_ONLY');
+            const { readTop10CheirankToolV1 } = await import('../lib/server/atlas/retrieval/top10-cheirank-tool-v1.js');
+            const result = await readTop10CheirankToolV1(search.query);
+            return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
+          }
+          const result = await runRgSearchAtlas({ ...(search as any), persist: false });
           return {
             content: [{
               type: 'text' as const,

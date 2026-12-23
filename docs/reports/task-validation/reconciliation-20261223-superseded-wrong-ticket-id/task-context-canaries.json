@@ -1,0 +1,986 @@
+[
+ {
+  "schema": "atlas.task-context-canary.v1",
+  "canonicalAuthority": false,
+  "admitted": false,
+  "qualification": "PROPOSAL_ONLY",
+  "declaredId": "SIMD-AUDIT-04",
+  "taskId": "parent-atlas-gpu-sidecar-patch-tournament#34dcdab979164c02",
+  "taskHash": "sha256:01713d478b9099df8542edc05c85674f5584e2fcd655536f9c14e6aabe187c8e",
+  "declaredParameters": null,
+  "sources": [
+   {
+    "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts",
+    "sourceRevision": "sha256:ea45b7c344e540c912a18995935c012773171f389e7809476bdff9b4018cf645",
+    "symbols": "not extracted here; align_symbols_ace_packet covers TS/JS one file per call"
+   },
+   {
+    "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+    "sourceRevision": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565",
+    "symbols": "not extracted here; align_symbols_ace_packet covers TS/JS one file per call"
+   },
+   {
+    "sourceRef": "sveltekit-frontend/src/lib/server/gpu/native-simdjson-parity.test.mjs",
+    "sourceRevision": "sha256:3b07954d9c579ae03cae966e1b9905816c05bb277813dca3b3a7e1f43ec71f8a",
+    "symbols": "not extracted here; align_symbols_ace_packet covers TS/JS one file per call"
+   }
+  ],
+  "ontologyTuples": [],
+  "ontologyUnavailableReason": "atlas_ontology tables: {'concepts': 0, 'relations': 0, 'tuples': 0}",
+  "embeddingSimilarity": null,
+  "embeddingUnavailableReason": "no query-bound EG2 comparison was run for this task",
+  "ordinalMask": {
+   "order": "sources as listed",
+   "bitOrder": "LSB0",
+   "count": 3,
+   "hex": "7",
+   "checksum": "sha256:0afd0c5afd700a3965f9ab75712d5a34f17674986d683621bdf5d7b67fd4edf4"
+  },
+  "dependencies": [],
+  "validationReceipt": {
+   "path": "docs/reports/task-validation/batch-1798066929316/SIMD-AUDIT-04.json",
+   "sha256": "sha256:9f68e02a8387253c5902941cf7a7206936f71fc863e6b19773474ba161be2022",
+   "qualification": "PROVEN",
+   "persisted": false
+  }
+ },
+ {
+  "schema": "atlas.task-context-canary.v1",
+  "canonicalAuthority": false,
+  "admitted": false,
+  "qualification": "PROPOSAL_ONLY",
+  "declaredId": "LOG-07",
+  "taskId": "parent-atlas-runtime-log-remediation#a6ce078f66963410",
+  "taskHash": "sha256:aac83ab47c60b16c010aaf04842e50d958c2060d100bbc3dbf31351f8607b93e",
+  "declaredParameters": null,
+  "sources": [
+   {
+    "sourceRef": "scripts/atlas/agentic-validation-runtime-smoke-v1.mjs",
+    "sourceRevision": "sha256:99b2e323fb3a4f3c91b96296e81aa430671bb9d50093ec4d3a2c394681e5687a",
+    "symbols": "not extracted here; align_symbols_ace_packet covers TS/JS one file per call"
+   }
+  ],
+  "ontologyTuples": [],
+  "ontologyUnavailableReason": "atlas_ontology tables: {'concepts': 0, 'relations': 0, 'tuples': 0}",
+  "embeddingSimilarity": null,
+  "embeddingUnavailableReason": "no query-bound EG2 comparison was run for this task",
+  "ordinalMask": {
+   "order": "sources as listed",
+   "bitOrder": "LSB0",
+   "count": 1,
+   "hex": "1",
+   "checksum": "sha256:2ff21108bfbf1907855e3d3a191b6cd762796f3f0820eb01abb81052e3ffb680"
+  },
+  "dependencies": [
+   "eight EG2/Turbo8 representation binding fields",
+   "a qualified representation mapping"
+  ],
+  "validationReceipt": {
+   "path": "docs/reports/task-validation/batch-1798065503570/LOG-07.json",
+   "sha256": "sha256:b95307d961086e3bcae3b733461b9797421e45aa6ef5eb2895796a04b76c4680",
+   "qualification": "PARTIAL",
+   "persisted": false
+  }
+ },
+ {
+  "schema": "atlas.task-context-canary.v1",
+  "canonicalAuthority": false,
+  "admitted": false,
+  "qualification": "PROPOSAL_ONLY",
+  "declaredId": "ML-CPU-01",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#f17ab1e5775f73f9",
+  "taskHash": "sha256:bcbd4c4dfc2fff8a66ddc54c40b52d11161abca2abf630482f370ba676f61eb9",
+  "declaredParameters": null,
+  "sources": [
+   {
+    "sourceRef": "python/atlas_compute/ranking_baselines_v1.py",
+    "sourceRevision": "sha256:bd534fd7d0377be24e8677f74fa0129533a87f2cf443acb79637fc627356af20",
+    "symbols": [
+     {
+      "name": "to_matrices",
+      "kind": "FunctionDef",
+      "startByte": 406,
+      "endByte": 705,
+      "startLine": 14
+     },
+     {
+      "name": "fit_logistic",
+      "kind": "FunctionDef",
+      "startByte": 709,
+      "endByte": 1236,
+      "startLine": 23
+     },
+     {
+      "name": "EarlyStoppingStateV1",
+      "kind": "ClassDef",
+      "startByte": 1265,
+      "endByte": 1423,
+      "startLine": 34
+     },
+     {
+      "name": "query_group_batches_v1",
+      "kind": "FunctionDef",
+      "startByte": 1427,
+      "endByte": 2783,
+      "startLine": 40
+     },
+     {
+      "name": "update_early_stopping_v1",
+      "kind": "FunctionDef",
+      "startByte": 2787,
+      "endByte": 4018,
+      "startLine": 67
+     },
+     {
+      "name": "clip_grad_norm_cpu_v1",
+      "kind": "FunctionDef",
+      "startByte": 4022,
+      "endByte": 4781,
+      "startLine": 93
+     },
+     {
+      "name": "checkpoint_state_sha256_v1",
+      "kind": "FunctionDef",
+      "startByte": 4785,
+      "endByte": 6106,
+      "startLine": 106
+     },
+     {
+      "name": "build_mlp_checkpoint_receipt_v1",
+      "kind": "FunctionDef",
+      "startByte": 6110,
+      "endByte": 7563,
+      "startLine": 133
+     },
+     {
+      "name": "fit_mlp_cpu",
+      "kind": "FunctionDef",
+      "startByte": 7567,
+      "endByte": 8883,
+      "startLine": 165
+     },
+     {
+      "name": "MLPTrainingResultV1",
+      "kind": "ClassDef",
+      "startByte": 8912,
+      "endByte": 9132,
+      "startLine": 194
+     },
+     {
+      "name": "fit_mlp_cpu_grouped_v1",
+      "kind": "FunctionDef",
+      "startByte": 9136,
+      "endByte": 16353,
+      "startLine": 202
+     },
+     {
+      "name": "predict_mlp_cpu",
+      "kind": "FunctionDef",
+      "startByte": 16357,
+      "endByte": 16601,
+      "startLine": 359
+     }
+    ]
+   },
+   {
+    "sourceRef": "python/atlas_compute/ranking_feature_layout_v2.py",
+    "sourceRevision": "sha256:d97e84c59dc379ffbad2236fdb061f8248afe2a798147367213d398ceef228fd",
+    "symbols": [
+     {
+      "name": "FeatureLayoutV2",
+      "kind": "ClassDef",
+      "startByte": 609,
+      "endByte": 811,
+      "startLine": 18
+     },
+     {
+      "name": "crosswalk_ranking_feature_row_v1",
+      "kind": "FunctionDef",
+      "startByte": 1645,
+      "endByte": 5443,
+      "startLine": 48
+     },
+     {
+      "name": "has_metadata",
+      "kind": "FunctionDef",
+      "startByte": 3562,
+      "endByte": 4003,
+      "startLine": 92
+     },
+     {
+      "name": "xgboost_feature_fields_from_crosswalk_v1",
+      "kind": "FunctionDef",
+      "startByte": 5447,
+      "endByte": 7700,
+      "startLine": 132
+     },
+     {
+      "name": "encode_cpu",
+      "kind": "FunctionDef",
+      "startByte": 7704,
+      "endByte": 8376,
+      "startLine": 177
+     },
+     {
+      "name": "validate_semantic_vectors",
+      "kind": "FunctionDef",
+      "startByte": 8380,
+      "endByte": 8748,
+      "startLine": 188
+     }
+    ]
+   },
+   {
+    "sourceRef": "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py",
+    "sourceRevision": "sha256:30ad500b72e604e5f5f168ab3e3188405742898ce1103fd8ddc5f52d9bc19158",
+    "symbols": [
+     {
+      "name": "plan_weighted_user_query_v1",
+      "kind": "FunctionDef",
+      "startByte": 1941,
+      "endByte": 3856,
+      "startLine": 70
+     },
+     {
+      "name": "_add",
+      "kind": "FunctionDef",
+      "startByte": 2293,
+      "endByte": 2548,
+      "startLine": 80
+     },
+     {
+      "name": "encode_tree_nodes_graphsage_v1",
+      "kind": "FunctionDef",
+      "startByte": 3862,
+      "endByte": 6985,
+      "startLine": 125
+     },
+     {
+      "name": "personalized_pagerank_topk_v1",
+      "kind": "FunctionDef",
+      "startByte": 6991,
+      "endByte": 8699,
+      "startLine": 208
+     },
+     {
+      "name": "infer_cognitive_hmm_routing_v1",
+      "kind": "FunctionDef",
+      "startByte": 8705,
+      "endByte": 12976,
+      "startLine": 263
+     },
+     {
+      "name": "_emit_scores",
+      "kind": "FunctionDef",
+      "startByte": 9213,
+      "endByte": 10384,
+      "startLine": 274
+     },
+     {
+      "name": "_hmm_emission_probs_v1",
+      "kind": "FunctionDef",
+      "startByte": 13449,
+      "endByte": 16659,
+      "startLine": 372
+     },
+     {
+      "name": "fit_cognitive_hmm_from_traces_v1",
+      "kind": "FunctionDef",
+      "startByte": 16665,
+      "endByte": 18214,
+      "startLine": 428
+     },
+     {
+      "name": "forward_backward_cognitive_hmm_v1",
+      "kind": "FunctionDef",
+      "startByte": 18220,
+      "endByte": 20192,
+      "startLine": 466
+     },
+     {
+      "name": "fit_cognitive_hmm_baum_welch_v1",
+      "kind": "FunctionDef",
+      "startByte": 20198,
+      "endByte": 22989,
+      "startLine": 507
+     },
+     {
+      "name": "evaluate_cognitive_hmm_calibration_v1",
+      "kind": "FunctionDef",
+      "startByte": 22995,
+      "endByte": 25120,
+      "startLine": 560
+     },
+     {
+      "name": "update_cognitive_hmm_belief_posterior_v1",
+      "kind": "FunctionDef",
+      "startByte": 25126,
+      "endByte": 27784,
+      "startLine": 597
+     },
+     {
+      "name": "FourHeadAtlasRankerV1",
+      "kind": "ClassDef",
+      "startByte": 27790,
+      "endByte": 28860,
+      "startLine": 659
+     },
+     {
+      "name": "__init__",
+      "kind": "FunctionDef",
+      "startByte": 27924,
+      "endByte": 28466,
+      "startLine": 662
+     },
+     {
+      "name": "forward",
+      "kind": "FunctionDef",
+      "startByte": 28474,
+      "endByte": 28860,
+      "startLine": 672
+     },
+     {
+      "name": "train_and_export_four_head_ranker_v1",
+      "kind": "FunctionDef",
+      "startByte": 28866,
+      "endByte": 35467,
+      "startLine": 683
+     },
+     {
+      "name": "atlas_rank_feature_schema_sha256_v1",
+      "kind": "FunctionDef",
+      "startByte": 35983,
+      "endByte": 36512,
+      "startLine": 855
+     },
+     {
+      "name": "assemble_13d_candidate_feature_batch_v1",
+      "kind": "FunctionDef",
+      "startByte": 36518,
+      "endByte": 40497,
+      "startLine": 870
+     },
+     {
+      "name": "assemble_13d_candidate_features_v1",
+      "kind": "FunctionDef",
+      "startByte": 40503,
+      "endByte": 41013,
+      "startLine": 940
+     },
+     {
+      "name": "validate_and_score_rank_feature_request_v1",
+      "kind": "FunctionDef",
+      "startByte": 41019,
+      "endByte": 46107,
+      "startLine": 951
+     },
+     {
+      "name": "split_groups_no_leakage_v1",
+      "kind": "FunctionDef",
+      "startByte": 46113,
+      "endByte": 46982,
+      "startLine": 1062
+     },
+     {
+      "name": "evaluate_grouped_ranking_metrics_v1",
+      "kind": "FunctionDef",
+      "startByte": 46988,
+      "endByte": 48667,
+      "startLine": 1085
+     },
+     {
+      "name": "prioritize_unembedded_eg2_candidates_by_ppr_v1",
+      "kind": "FunctionDef",
+      "startByte": 48673,
+      "endByte": 50268,
+      "startLine": 1129
+     }
+    ]
+   },
+   {
+    "sourceRef": "python/tests/test_ml_cpu_01_ranker_ownership_v1.py",
+    "sourceRevision": "sha256:7a13af4e780f65830c05f178fb0d18b0dcbfd41995e1b58d98f5f41bb43cc536",
+    "symbols": [
+     {
+      "name": "Substitute",
+      "kind": "ClassDef",
+      "startByte": 497,
+      "endByte": 698,
+      "startLine": 21
+     },
+     {
+      "name": "forward",
+      "kind": "FunctionDef",
+      "startByte": 536,
+      "endByte": 698,
+      "startLine": 22
+     },
+     {
+      "name": "Subclass",
+      "kind": "ClassDef",
+      "startByte": 701,
+      "endByte": 748,
+      "startLine": 27
+     },
+     {
+      "name": "RankerOwnershipTests",
+      "kind": "ClassDef",
+      "startByte": 751,
+      "endByte": 1482,
+      "startLine": 31
+     },
+     {
+      "name": "test_owner_is_accepted",
+      "kind": "FunctionDef",
+      "startByte": 802,
+      "endByte": 990,
+      "startLine": 32
+     },
+     {
+      "name": "test_default_path_builds_the_owner",
+      "kind": "FunctionDef",
+      "startByte": 996,
+      "endByte": 1101,
+      "startLine": 36
+     },
+     {
+      "name": "test_substitutes_are_rejected",
+      "kind": "FunctionDef",
+      "startByte": 1107,
+      "endByte": 1482,
+      "startLine": 39
+     }
+    ]
+   }
+  ],
+  "ontologyTuples": [],
+  "ontologyUnavailableReason": "atlas_ontology tables: {'concepts': 0, 'relations': 0, 'tuples': 0}",
+  "embeddingSimilarity": null,
+  "embeddingUnavailableReason": "no query-bound EG2 comparison was run for this task",
+  "ordinalMask": {
+   "order": "sources as listed",
+   "bitOrder": "LSB0",
+   "count": 4,
+   "hex": "f",
+   "checksum": "sha256:a182c337c591be5fec4e7f62a510c9d1021e0f7906b0991116ab4bf7a2004534"
+  },
+  "dependencies": [
+   "governance decision on the single ranking-policy authority"
+  ],
+  "validationReceipt": {
+   "path": "docs/reports/task-validation/batch-1798066929316/ML-CPU-01.json",
+   "sha256": "sha256:a1d7384d72455db01d2a9bf6ada5cb47e5b01c4dad23adb80b57389e0c88525c",
+   "qualification": "BLOCKED",
+   "persisted": false
+  }
+ },
+ {
+  "schema": "atlas.task-context-canary.v1",
+  "canonicalAuthority": false,
+  "admitted": false,
+  "qualification": "PROPOSAL_ONLY",
+  "declaredId": "GNN-05",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#d650f7246b5e93d8",
+  "taskHash": "sha256:ca43e407d82b38597c5dff283af805ea450e83798b470aaaaf9ae8056476fac6",
+  "declaredParameters": null,
+  "sources": [
+   {
+    "sourceRef": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+    "sourceRevision": "sha256:24245cf18d7d3fee060711744a5b825d847e963fbe2dc3a4b774c5a2ba54a6cf",
+    "symbols": [
+     {
+      "name": "_sha256_json",
+      "kind": "FunctionDef",
+      "startByte": 399,
+      "endByte": 573,
+      "startLine": 17
+     },
+     {
+      "name": "_fit_ridge_cpu",
+      "kind": "FunctionDef",
+      "startByte": 576,
+      "endByte": 854,
+      "startLine": 23
+     },
+     {
+      "name": "_predict_ridge_cpu",
+      "kind": "FunctionDef",
+      "startByte": 857,
+      "endByte": 1022,
+      "startLine": 30
+     },
+     {
+      "name": "_group_mrr",
+      "kind": "FunctionDef",
+      "startByte": 1025,
+      "endByte": 1644,
+      "startLine": 35
+     },
+     {
+      "name": "run_gnn04_graphsage_challenger_v1",
+      "kind": "FunctionDef",
+      "startByte": 1647,
+      "endByte": 6568,
+      "startLine": 51
+     }
+    ]
+   },
+   {
+    "sourceRef": "python/tests/test_gnn04_graphsage_challenger_v1.py",
+    "sourceRevision": "sha256:542dce11fb7a4a4c6ed9f3d284e730dac1c3aa15e47e59933ed032f36da9b1f3",
+    "symbols": [
+     {
+      "name": "Gnn04GraphsAgeChallengerTests",
+      "kind": "ClassDef",
+      "startByte": 134,
+      "endByte": 2482,
+      "startLine": 7
+     },
+     {
+      "name": "test_compares_graphsage_challenger_vs_feature_mlp_and_emits_gnn05_receipt",
+      "kind": "FunctionDef",
+      "startByte": 194,
+      "endByte": 1824,
+      "startLine": 8
+     },
+     {
+      "name": "test_rejects_query_group_leakage",
+      "kind": "FunctionDef",
+      "startByte": 1830,
+      "endByte": 2482,
+      "startLine": 42
+     }
+    ]
+   },
+   {
+    "sourceRef": "python/tests/test_gnn05_receipt_fields_v1.py",
+    "sourceRevision": "sha256:291ec2079bfd64df380e0639624dbcdd31ced51dc440e962c90994f020867f24",
+    "symbols": [
+     {
+      "name": "receipt",
+      "kind": "FunctionDef",
+      "startByte": 531,
+      "endByte": 1196,
+      "startLine": 16
+     },
+     {
+      "name": "graph_checksum",
+      "kind": "FunctionDef",
+      "startByte": 1199,
+      "endByte": 1458,
+      "startLine": 34
+     },
+     {
+      "name": "expected_sample",
+      "kind": "FunctionDef",
+      "startByte": 1461,
+      "endByte": 1921,
+      "startLine": 39
+     },
+     {
+      "name": "Gnn05ReceiptFieldTests",
+      "kind": "ClassDef",
+      "startByte": 1924,
+      "endByte": 3266,
+      "startLine": 53
+     },
+     {
+      "name": "test_records_graph_revision_edge_checksums_seed_and_budget",
+      "kind": "FunctionDef",
+      "startByte": 1977,
+      "endByte": 2314,
+      "startLine": 54
+     },
+     {
+      "name": "test_replays_identically_and_applies_the_budget",
+      "kind": "FunctionDef",
+      "startByte": 2320,
+      "endByte": 2646,
+      "startLine": 61
+     },
+     {
+      "name": "test_budget_and_revision_change_the_graph_checksum",
+      "kind": "FunctionDef",
+      "startByte": 2652,
+      "endByte": 2947,
+      "startLine": 67
+     },
+     {
+      "name": "test_rejects_blank_revision_and_nonpositive_budget",
+      "kind": "FunctionDef",
+      "startByte": 2953,
+      "endByte": 3266,
+      "startLine": 72
+     }
+    ]
+   }
+  ],
+  "ontologyTuples": [],
+  "ontologyUnavailableReason": "atlas_ontology tables: {'concepts': 0, 'relations': 0, 'tuples': 0}",
+  "embeddingSimilarity": null,
+  "embeddingUnavailableReason": "no query-bound EG2 comparison was run for this task",
+  "ordinalMask": {
+   "order": "sources as listed",
+   "bitOrder": "LSB0",
+   "count": 3,
+   "hex": "7",
+   "checksum": "sha256:b81c275c6b26af001f337b787f62c4112998dec0e4fa3e8894f8842e0164286c"
+  },
+  "dependencies": [],
+  "validationReceipt": {
+   "path": "docs/reports/task-validation/batch-1798066929316/GNN-05.json",
+   "sha256": "sha256:96f1e7414ee9a28bad834af77d3c67d2a8d743bd8d6ab3273cd8a884be6c6670",
+   "qualification": "PROVEN",
+   "persisted": false
+  }
+ },
+ {
+  "schema": "atlas.task-context-canary.v1",
+  "canonicalAuthority": false,
+  "admitted": false,
+  "qualification": "PROPOSAL_ONLY",
+  "declaredId": "TILE-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#77a7cd72891b215a",
+  "taskHash": "sha256:83718856060dae965672fb2ae9b55a968f5f86d5a3f762f204b3d241aeb8feb2",
+  "declaredParameters": null,
+  "sources": [
+   {
+    "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+    "sourceRevision": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565",
+    "symbols": "not extracted here; align_symbols_ace_packet covers TS/JS one file per call"
+   },
+   {
+    "sourceRef": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+    "sourceRevision": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f",
+    "symbols": "not extracted here; align_symbols_ace_packet covers TS/JS one file per call"
+   },
+   {
+    "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-avx2-parity.test.mjs",
+    "sourceRevision": "sha256:045addfea15720c57f6939a90c5e074593e202605c40ac00f3df740acfb3c106",
+    "symbols": "not extracted here; align_symbols_ace_packet covers TS/JS one file per call"
+   },
+   {
+    "sourceRef": "sveltekit-frontend/src/lib/server/gpu/nes-lut-mask-fallback.spec.ts",
+    "sourceRevision": "sha256:367a707982b03abf3245c003655d626f5b419cb33dbebec5a23e129760acb40c",
+    "symbols": "not extracted here; align_symbols_ace_packet covers TS/JS one file per call"
+   }
+  ],
+  "ontologyTuples": [],
+  "ontologyUnavailableReason": "atlas_ontology tables: {'concepts': 0, 'relations': 0, 'tuples': 0}",
+  "embeddingSimilarity": null,
+  "embeddingUnavailableReason": "no query-bound EG2 comparison was run for this task",
+  "ordinalMask": {
+   "order": "sources as listed",
+   "bitOrder": "LSB0",
+   "count": 4,
+   "hex": "f",
+   "checksum": "sha256:d60c19e4da0fc5a18955d421ee5d4fe5e4432fd77bbdf22df79c817b8a0ae0fb"
+  },
+  "dependencies": [],
+  "validationReceipt": {
+   "path": "docs/reports/task-validation/batch-1798066929316/TILE-04.json",
+   "sha256": "sha256:ac9bbbce53f1cd368a76522a4bcca5bffbeb7f659954d6f12507ad974c431691",
+   "qualification": "PROVEN",
+   "persisted": false
+  }
+ },
+ {
+  "schema": "atlas.task-context-canary.v1",
+  "canonicalAuthority": false,
+  "admitted": false,
+  "qualification": "PROPOSAL_ONLY",
+  "declaredId": "GNN-01",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#d4c22e5234f8b277",
+  "taskHash": "sha256:b164d500146d6c0c78851e9d1f18eeee675fbe28b744365eea17971f0b26907a",
+  "declaredParameters": null,
+  "sources": [
+   {
+    "sourceRef": "python/atlas_graph_runtime/networkx_executor.py",
+    "sourceRevision": "sha256:f4e2883b31b01080cf3731e40826ecdeef3122696f74302c11c5e53ed1e3cf8a",
+    "symbols": [
+     {
+      "name": "_canonical_graph_input",
+      "kind": "FunctionDef",
+      "startByte": 645,
+      "endByte": 3059,
+      "startLine": 21
+     },
+     {
+      "name": "_execution_receipt",
+      "kind": "FunctionDef",
+      "startByte": 3065,
+      "endByte": 4385,
+      "startLine": 70
+     },
+     {
+      "name": "run_pagerank",
+      "kind": "FunctionDef",
+      "startByte": 4391,
+      "endByte": 5048,
+      "startLine": 101
+     },
+     {
+      "name": "run_pagerank_v2",
+      "kind": "FunctionDef",
+      "startByte": 5054,
+      "endByte": 6963,
+      "startLine": 124
+     },
+     {
+      "name": "run_sssp",
+      "kind": "FunctionDef",
+      "startByte": 6969,
+      "endByte": 7590,
+      "startLine": 162
+     },
+     {
+      "name": "run_sssp_v2",
+      "kind": "FunctionDef",
+      "startByte": 7596,
+      "endByte": 9359,
+      "startLine": 183
+     },
+     {
+      "name": "run_personalized_pagerank",
+      "kind": "FunctionDef",
+      "startByte": 9365,
+      "endByte": 10799,
+      "startLine": 224
+     },
+     {
+      "name": "run_cheirank",
+      "kind": "FunctionDef",
+      "startByte": 10805,
+      "endByte": 12125,
+      "startLine": 263
+     },
+     {
+      "name": "run_bfs_neighborhood",
+      "kind": "FunctionDef",
+      "startByte": 12131,
+      "endByte": 13829,
+      "startLine": 289
+     },
+     {
+      "name": "run_strongly_connected_components",
+      "kind": "FunctionDef",
+      "startByte": 13835,
+      "endByte": 14797,
+      "startLine": 326
+     },
+     {
+      "name": "run_topological_order",
+      "kind": "FunctionDef",
+      "startByte": 14803,
+      "endByte": 15734,
+      "startLine": 347
+     },
+     {
+      "name": "run_structural_pagerank_v1",
+      "kind": "FunctionDef",
+      "startByte": 16106,
+      "endByte": 19161,
+      "startLine": 386
+     },
+     {
+      "name": "export_typed_1_2_hop_neighborhood_v1",
+      "kind": "FunctionDef",
+      "startByte": 19716,
+      "endByte": 21895,
+      "startLine": 478
+     }
+    ]
+   },
+   {
+    "sourceRef": "python/atlas_compute/typed_graph_runtime.py",
+    "sourceRevision": "sha256:7fbf0f533e44efda5f2ec8196a7f567939e7b24793d04d20f4c834317dc51b99",
+    "symbols": [
+     {
+      "name": "build_networkx_graph",
+      "kind": "FunctionDef",
+      "startByte": 490,
+      "endByte": 1308,
+      "startLine": 16
+     },
+     {
+      "name": "parse_graphrag_alignment_simdjson",
+      "kind": "FunctionDef",
+      "startByte": 1314,
+      "endByte": 3147,
+      "startLine": 33
+     },
+     {
+      "name": "_run_torch_pagerank",
+      "kind": "FunctionDef",
+      "startByte": 3153,
+      "endByte": 4966,
+      "startLine": 73
+     },
+     {
+      "name": "run_pagerank",
+      "kind": "FunctionDef",
+      "startByte": 4972,
+      "endByte": 7896,
+      "startLine": 123
+     },
+     {
+      "name": "run_sssp",
+      "kind": "FunctionDef",
+      "startByte": 7902,
+      "endByte": 10815,
+      "startLine": 194
+     },
+     {
+      "name": "som_neighborhood",
+      "kind": "FunctionDef",
+      "startByte": 10821,
+      "endByte": 11410,
+      "startLine": 263
+     }
+    ]
+   }
+  ],
+  "ontologyTuples": [],
+  "ontologyUnavailableReason": "atlas_ontology tables: {'concepts': 0, 'relations': 0, 'tuples': 0}",
+  "embeddingSimilarity": null,
+  "embeddingUnavailableReason": "no query-bound EG2 comparison was run for this task",
+  "ordinalMask": {
+   "order": "sources as listed",
+   "bitOrder": "LSB0",
+   "count": 2,
+   "hex": "3",
+   "checksum": "sha256:4c9c562e13c91ac7f14c13366ddc48891e8b1ba549ca99e38ca75f36e63bf261"
+  },
+  "dependencies": [
+   "correct the task's inventory statement"
+  ],
+  "validationReceipt": {
+   "path": "docs/reports/task-validation/batch-1798065969873/GNN-01.json",
+   "sha256": "sha256:66b8d4d2f85e8ebee72cba51defdedb52a31ffe1b99cc25322e5d396666a8067",
+   "qualification": "BLOCKED",
+   "persisted": false
+  }
+ },
+ {
+  "schema": "atlas.task-context-canary.v1",
+  "canonicalAuthority": false,
+  "admitted": false,
+  "qualification": "PROPOSAL_ONLY",
+  "declaredId": "ALIGN-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#25bcfd3740ecfc19",
+  "taskHash": "sha256:bb76191e293394fab877997cfce647122a9b35a9a00b57f586e7374d5676ea48",
+  "declaredParameters": null,
+  "sources": [
+   {
+    "sourceRef": "python/prove_ranking_cpu_gpu_alignment_v2.py",
+    "sourceRevision": "sha256:a5f4de9e57b55f7d1bd648676008859e3161a8033041e218bc1fb197dfcb75bd",
+    "symbols": [
+     {
+      "name": "probe",
+      "kind": "FunctionDef",
+      "startByte": 391,
+      "endByte": 3220,
+      "startLine": 14
+     },
+     {
+      "name": "main",
+      "kind": "FunctionDef",
+      "startByte": 3224,
+      "endByte": 4171,
+      "startLine": 69
+     }
+    ]
+   },
+   {
+    "sourceRef": "python/tests/test_ranking_feature_layout_v2.py",
+    "sourceRevision": "sha256:143b82893948e704b822427ac76598393a1afe74230445071af6c53a28b72e7a",
+    "symbols": [
+     {
+      "name": "FeatureLayoutV2Tests",
+      "kind": "ClassDef",
+      "startByte": 546,
+      "endByte": 9120,
+      "startLine": 14
+     },
+     {
+      "name": "test_runtime_typescript_feature_order_matches_python_crosswalk_contract",
+      "kind": "FunctionDef",
+      "startByte": 598,
+      "endByte": 1580,
+      "startLine": 15
+     },
+     {
+      "name": "test_mask_kept_and_concatenated_in_known_order",
+      "kind": "FunctionDef",
+      "startByte": 1588,
+      "endByte": 2245,
+      "startLine": 40
+     },
+     {
+      "name": "test_semantic_vectors_dimension_mismatch",
+      "kind": "FunctionDef",
+      "startByte": 2253,
+      "endByte": 2435,
+      "startLine": 54
+     },
+     {
+      "name": "test_runtime_row_crosswalk_keeps_unqualified_features_masked_and_omits_labels_identity",
+      "kind": "FunctionDef",
+      "startByte": 2443,
+      "endByte": 3385,
+      "startLine": 58
+     },
+     {
+      "name": "test_runtime_row_crosswalk_maps_only_provenance_qualified_cosine_and_fts",
+      "kind": "FunctionDef",
+      "startByte": 3393,
+      "endByte": 4972,
+      "startLine": 77
+     },
+     {
+      "name": "test_xgboost_adapter_preserves_v2_order_and_mask_without_owning_labels",
+      "kind": "FunctionDef",
+      "startByte": 4980,
+      "endByte": 7684,
+      "startLine": 109
+     },
+     {
+      "name": "test_xgboost_adapter_rejects_unversioned_and_misaligned_crosswalks",
+      "kind": "FunctionDef",
+      "startByte": 7692,
+      "endByte": 8461,
+      "startLine": 159
+     },
+     {
+      "name": "test_runtime_row_crosswalk_rejects_wrong_schema_and_nonfinite_features",
+      "kind": "FunctionDef",
+      "startByte": 8469,
+      "endByte": 9120,
+      "startLine": 174
+     }
+    ]
+   }
+  ],
+  "ontologyTuples": [],
+  "ontologyUnavailableReason": "atlas_ontology tables: {'concepts': 0, 'relations': 0, 'tuples': 0}",
+  "embeddingSimilarity": null,
+  "embeddingUnavailableReason": "no query-bound EG2 comparison was run for this task",
+  "ordinalMask": {
+   "order": "sources as listed",
+   "bitOrder": "LSB0",
+   "count": 2,
+   "hex": "3",
+   "checksum": "sha256:bc73d9b171320fce95ad40a162dbe14e43e5fbc78b804af4be59d9dee8e72c1a"
+  },
+  "dependencies": [
+   "a real revision-bound ranking dataset",
+   "a follow-up line recording the new checksum"
+  ],
+  "validationReceipt": {
+   "path": "docs/reports/task-validation/batch-1798065503570/ALIGN-04.json",
+   "sha256": "sha256:559a23d5006b74dbe0cb99cc1bf5210ddbc6a8700f5840fbe27e43754b5e1c88",
+   "qualification": "BLOCKED",
+   "persisted": false
+  }
+ }
+]

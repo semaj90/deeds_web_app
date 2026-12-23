@@ -1,0 +1,929 @@
+{
+  "schema": "atlas.kanban-closure-validation-receipt.v1",
+  "operation": "SOURCE_CHECKBOX_SYNC",
+  "scope": "RETITLED_TICKETS",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "databaseWritesCommitted": false,
+  "generatedAt": "2026-12-23T22:01:39.050Z",
+  "authority": {
+    "workboardGeneratedAt": "2026-12-23T21:54:19.743Z",
+    "workboardSha256": "sha256:c15b095e2db5352380e6d52c472ad947db639bc5a41233c5d19725dda1737858",
+    "reconciliationReportSha256": "sha256:1b25a98e7519ff27a243cfd83e93d6178427ff1677235b6bea89f5c27d182dbe",
+    "executorSha256": "sha256:5c0a60688bfb145d575cd50f1264c94514d286658a87c9316f08cda483236a4e",
+    "bindingRecipeSha256": "sha256:f85144edc9d76e18622db0d2fc417a3511ce4c94e7b4486114a7352edd512678",
+    "titleHashRecipeSha256": "sha256:86e5467410541dd2e8612016045356d778c6324cf32b9045b3ac8a1072d96400",
+    "workspaceRevision": null
+  },
+  "counts": {
+    "proposed": 21,
+    "eligible": 21,
+    "blocked": 0,
+    "identityProven": 21,
+    "sourceCheckboxDone": 21,
+    "citingExistingArtifacts": 11,
+    "completionIndependentlyVerified": 0,
+    "validationReceiptRows": 0,
+    "retitledStillOpen": 11,
+    "skipped": 12
+  },
+  "rehearsal": {
+    "updatedRows": 21,
+    "insertedEvents": 21,
+    "unrelatedTicketsUnchanged": true,
+    "secondRunClosable": 0,
+    "concurrentChangeRefused": true,
+    "rollbackRestoredBoard": true
+  },
+  "authorization": {
+    "approved": false
+  },
+  "tickets": [
+    {
+      "taskId": "parent-atlas-gpu-sidecar-patch-tournament#069218e6f74e951f",
+      "currentTaskId": "parent-atlas-gpu-sidecar-patch-tournament#bf7ccb25cc6102ec",
+      "logicalTaskKey": "parent-atlas-gpu-sidecar-patch-tournament:SIMD-AUDIT-03",
+      "changeId": "parent-atlas-gpu-sidecar-patch-tournament",
+      "declaredId": "SIMD-AUDIT-03",
+      "identity": {
+        "oldTitle": "SIMD-AUDIT-03 Chunk-boundary invariance helper (fixture, read-only): feed the same NDJSON through the existing bridge split at chunk sizes 1, 7, 64, 4096 and whole-buffer, including a multi-byte UTF-8 character split across a boundary, CRLF line endings, a missing final newline, blank lines, an oversize line and a truncated last record; the record list and per-line checksums must be IDENTICAL for every split and equal the V8 `JSON.parse` oracle; fail closed on any divergence. `parseNdjsonTypedEvidence` currently takes a whole string and splits on `\\n`, so this proves the parse contract before any streaming variant exists.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "SIMD-AUDIT-03 (2026-12-12, FIXTURE_PROVEN, read-only) Two tests added to `sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts` (14/14 pass, native CPU-fallback addon loaded): `parseNdjsonTypedEvidenceStream` checksums are identical to the whole-string parse at chunk sizes 1, 7, 64, 4096 and whole buffer for LF, CRLF and trailing-blank-line inputs with multibyte text and blank lines, and payloads equal `JSON.parse`; a truncated last record is REJECTED at every chunk size. Not covered here: an oversize line (already covered by the existing line-bound test) and the engine-parity cases (SIMD-AUDIT-04, still open). Original text: Chunk-boundary invariance helper (fixture, read-only): feed the same NDJSON through the existing bridge split at chunk sizes 1, 7, 64, 4096 and whole-buffer, including a multi-byte UTF-8 character split across a boundary, CRLF line endings, a missing final newline, blank lines, an oversize line and a truncated last record; the record list and per-line checksums must be IDENTICAL for every split and equal the V8 `JSON.parse` oracle; fail closed on any divergence. `parseNdjsonTypedEvidence` currently takes a whole string and splits on `\\n`, so this proves the parse contract before any streaming variant exists."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+        "line": 427,
+        "sourceRevision": "sha256:f1449ccf8746c508d3aad67dd0204cd41f42877405135790a04040856d3e8944",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 48986,
+        "endByte": 50277,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:2d5ef05fdf7bef1526bed6c97b02cb6bf41e4da3a78d7e2cebdeaf6eba82a294",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+            "sha256": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:06.561+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-gpu-sidecar-patch-tournament#484a452f5f450080",
+      "currentTaskId": "parent-atlas-gpu-sidecar-patch-tournament#34dcdab979164c02",
+      "logicalTaskKey": "parent-atlas-gpu-sidecar-patch-tournament:SIMD-AUDIT-04",
+      "changeId": "parent-atlas-gpu-sidecar-patch-tournament",
+      "declaredId": "SIMD-AUDIT-04",
+      "identity": {
+        "oldTitle": "SIMD-AUDIT-04 Engine parity fixture (simdjson bridge vs V8 oracle): duplicate keys, large integers beyond 2^53, float round-trip, invalid UTF-8, BOM, deeply nested input, empty document; document every difference; the V8 result is the reference. The V8 fallback must remain semantically identical to the native path or the difference must be recorded as a contract.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "SIMD-AUDIT-04 (2026-12-12, FIXTURE_PROVEN, read-only) `sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts`, 13/13 pass with the native CPU-fallback addon: forced-native equals the V8 oracle on duplicate keys, integers beyond 2^53 and 64 bits, float round trip, 1e400, -0, 200-deep nesting, surrogate pairs and a lone surrogate escape, empty object, empty document and trailing garbage. One recorded difference: forced-native ACCEPTS a BOM-prefixed document that V8 rejects; the default auto path rejects it like V8 (asserted). Not covered: raw invalid UTF-8 bytes (the bridge takes JS strings, so the byte case belongs to the stream bridge, already tested for `NDJSON_UTF8_DECODE_FAILED`). Original text: Engine parity fixture (simdjson bridge vs V8 oracle): duplicate keys, large integers beyond 2^53, float round-trip, invalid UTF-8, BOM, deeply nested input, empty document; document every difference; the V8 result is the reference. The V8 fallback must remain semantically identical to the native path or the difference must be recorded as a contract."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+        "line": 428,
+        "sourceRevision": "sha256:f1449ccf8746c508d3aad67dd0204cd41f42877405135790a04040856d3e8944",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 50278,
+        "endByte": 51362,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:01713d478b9099df8542edc05c85674f5584e2fcd655536f9c14e6aabe187c8e",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts",
+            "sha256": "sha256:381a96cb0e029e8bd8c60a22cb87843386c5b0688682767536c71397859b06c8"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:06.565+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#94bd683c5730e2ae",
+      "currentTaskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#5f560bee67ef59d5",
+      "logicalTaskKey": "parent-atlas-graph-pagerank-okf-fanout-hardening:TOPK-08",
+      "changeId": "parent-atlas-graph-pagerank-okf-fanout-hardening",
+      "declaredId": "TOPK-08",
+      "identity": {
+        "oldTitle": "**TOPK-08 N-API/Sidecar Boundary Audit**:",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "**TOPK-08 N-API/Sidecar Boundary Audit** (closed 2026-12-10, FIXTURE_PROVEN; scope = `topk_paginator` helpers only; evidence after the two policy bullets below):"
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md",
+        "line": 166,
+        "sourceRevision": "sha256:4fd1317e59d532e8e781cc4cdb1644b74c654422a3722d0dbecfd716d9a5b264",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 12435,
+        "endByte": 14120,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:624100c34f07a00291360ad5b6d56e5a060b7dca99526bf1dc03381e50032c02",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "atlas_compute/__init__.py",
+            "sha256": null
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:06.995+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#eb198629301a50be",
+      "currentTaskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#0ee3795f761497ff",
+      "logicalTaskKey": "parent-atlas-graph-pagerank-okf-fanout-hardening:TOPK-06",
+      "changeId": "parent-atlas-graph-pagerank-okf-fanout-hardening",
+      "declaredId": "TOPK-06",
+      "identity": {
+        "oldTitle": "**TOPK-06 Memory Ceiling**:",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "**TOPK-06 Memory Ceiling** (closed 2026-12-10, FIXTURE_PROVEN; CPU `stable_topk` only, not the tensor `topk_paginate` path):"
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md",
+        "line": 160,
+        "sourceRevision": "sha256:4fd1317e59d532e8e781cc4cdb1644b74c654422a3722d0dbecfd716d9a5b264",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 10575,
+        "endByte": 11379,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:02f394ca85b6e9b96efab412d16cf7a69a268ed54104c930bf3a3c2650c41015",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:06.987+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#0e28e809361ecf27",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#3946fb8eee6fd40a",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:TILE-03",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "TILE-03",
+      "identity": {
+        "oldTitle": "TILE-03 Execute `PYTHONPATH=python python -m unittest discover -s python/tests -p test_candidate_concept_tile_v1.py -v`; record runtime receipt. No test was executed by GitHub connector.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "TILE-03 Execute `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p test_candidate_concept_tile_v1.py -v` → **14 tests passed** in the existing Windows Python 3.13 environment; fixture proof only."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 160,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 47930,
+        "endByte": 48159,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:1ca20b0987cb208dcfb92dfc3b1c449f183f54fd2a66e2d90da512d08a50e2dc",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.819+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#14d5ac24d67855cf",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#fd0c8a6987628019",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:GNN-03",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "GNN-03",
+      "identity": {
+        "oldTitle": "GNN-03 Add CPU mean-neighbor aggregation oracle only if equivalent owner is absent. Validate directed edge semantics, isolated nodes, duplicate edge treatment, node ordinals and deterministic ordering.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "GNN-03 Add CPU mean-neighbor aggregation oracle only if equivalent owner is absent. Extended existing `python/atlas_compute/graph_tensor_metrics_v1.py` with an independent scalar NumPy reference used by the existing CPU/Torch comparison owner; validates directed `(source,destination)` semantics, repeated-edge weighting, isolated-node self fallback, stable input ordinal order, invalid ordinals and nonfinite features. `PYTHONPATH=python; py -3.13 -m unittest discover -s python/tests -p test_graph_tensor_metrics_v1.py -v` → **5 tests passed**. Fixture-only CPU proof; no CUDA or canonical graph source was read."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 61,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 21516,
+        "endByte": 22139,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:db5951d81b3815e86731cab20a407f06f84a17855621dea0b6d2bc405cd32dd8",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "python/atlas_compute/graph_tensor_metrics_v1.py",
+            "sha256": "sha256:3af4e33bbf4cde8590ae8b8ffd6dacc2811af59d2f27cf3ad0e87aa69ed4d23f"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.61+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#17abaa8dfd7988d7",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#59ba7fa677a34e85",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:BRIDGE-04",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "BRIDGE-04",
+      "identity": {
+        "oldTitle": "BRIDGE-04 Run `PYTHONPATH=python python -m unittest discover -s python/tests -p 'test_*concept_tile*' -v` in established sidecar environment. Record import/test results, no new environment.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "BRIDGE-04 Run `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p 'test_*concept_tile*' -v` in the existing Python 3.13 environment → **18 tests passed**, including concept-tile and bridge fixtures; no environment installed or changed."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 173,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 50751,
+        "endByte": 51019,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:13326cb20aae940b17292fc88ab70944077b8a14e5f2f08357e4d80650c5f369",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.865+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#1f94617d0fd90311",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#77a7cd72891b215a",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:TILE-04",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "TILE-04",
+      "identity": {
+        "oldTitle": "TILE-04 Locate SIMD JSON bridge runtime dispatch, add scalar vs AVX2 equivalence on schema-qualified JSONL tuples and UTF-8 malformed inputs.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "TILE-04 Added `FastJsonParseOptions` (`forceBackend?: 'auto' | 'v8' | 'native'`, `skipCache?: boolean`) to `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts`, fixed the flaky `-0` UUID in `simdjson-typed-evidence-bridge.spec.ts`, and verified scalar (`V8_JSON_PARSE`) vs AVX2 (`SIMDJSON_NAPI`) parity on schema-qualified tuples plus fail-closed `NDJSON_UTF8_DECODE_FAILED` on malformed UTF-8 (`12/12` passed, `npm run check:native` `0` errors). Current Windows addon reports `icelake (Intel/AMD AVX512)`; `getSimdjsonBackend()` now exposes that runtime dispatch identity and the strict schema test exercises the native parse path, but this checkout does not force an AVX2 backend. Scalar-versus-AVX2 remains unproven, so leave open."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 161,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 48160,
+        "endByte": 48907,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:b14109e0f0d0d8da94442311a2ebb3c85c3210c745c9d333d9774cd562084edb",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+            "sha256": "sha256:a7c3ad6ad76054e1097ad1e365627b8def6f1d5e68b92450d2280a6dc05b294e"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.825+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#395c80543c9322ef",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#b5dbfe0f68401b78",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:BRIDGE-07",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "BRIDGE-07",
+      "identity": {
+        "oldTitle": "BRIDGE-07 Wire existing simdjson bridge with full schema walk/validation of consumed JSONL. simdjson On Demand does not validate unused fields automatically.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "BRIDGE-07 Wire existing simdjson bridge with full schema walk/validation of consumed JSONL. Existing `parseNdjsonTypedEvidence()` sends every parsed line through the caller's Zod schema before sealing an evidence envelope; strict schemas reject unused fields. Adversarial coverage checks unknown fields at top level and nested paths using the native parser. The bridge now exposes its actual simdjson dispatch identity via `getSimdjsonBackend()`. `npx vitest run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts src/lib/server/gpu/simdjson-bridge.spec.ts --reporter=dot` → **17 tests passed**; observed native addon and `icelake (Intel/AMD AVX512)`. Fixture proof only; no source identity qualification or production JSONL caller proof."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 176,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 51409,
+        "endByte": 52174,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:334730bdc6c94f318b0310087cf7276c8c25f81c6f52d999bdff35f4766ad93d",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.879+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#3cceaea7bea316de",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#ceb4a82f254ae957",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:GNN-02",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "GNN-02",
+      "identity": {
+        "oldTitle": "GNN-02 Reuse `atlas_graph_runtime/networkx_executor.py` and typed graph execution receipts to export frozen, revision-qualified 1–2 hop neighborhoods. Distinguish AST/code edges, hypergraph incidence, and ANN/HNSW adjacency.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "GNN-02 Implemented `export_typed_1_2_hop_neighborhood_v1` in `python/atlas_graph_runtime/networkx_executor.py` reusing `run_bfs_neighborhood` + `GraphExecutionReceiptV2`, separating `AST_CODE`, `HYPERGRAPH_INCIDENCE`, and `ANN_HNSW_ADJACENCY` edge families and failing closed on invalid depth or unknown edge kinds (`python/tests/test_gnn02_neighborhood_export_v1.py`: `2/2` passed)."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 60,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 21125,
+        "endByte": 21515,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:086e654ee513eae748b9305341ea9c6dd111fb80180deb039edac38ca2e9cab7",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "python/atlas_graph_runtime/networkx_executor.py",
+            "sha256": "sha256:f4e2883b31b01080cf3731e40826ecdeef3122696f74302c11c5e53ed1e3cf8a"
+          },
+          {
+            "path": "python/tests/test_gnn02_neighborhood_export_v1.py",
+            "sha256": "sha256:aa7ca1924ef6be5700ccca450afcd5ff0ee2b08249d88c380ef9f31526df3a64"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.605+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#412bd01cabe6b3fb",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#17ab2f87c1fb5f8b",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:PROJ-02",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "PROJ-02",
+      "identity": {
+        "oldTitle": "PROJ-02 Audit existing K-Means/UMAP/t-SNE owners. Allow offline diagnostic clustering/visualization only until measurable candidate recall/latency gains are proved; do not index 2-d UMAP or t-SNE as canonical embeddings.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "PROJ-02 Audited existing K-Means/UMAP/t-SNE owners. The cuML/sklearn implementation is `python/atlas_graph_runtime/cuml_executor.py`; only its focused tests call `cuml_kmeans_fit_predict`/`cuml_umap_transform`, and no t-SNE owner or production indexing caller was found in the searched Python/script roots. Added explicit `canonical_authority=False` and `diagnostic_only=True` result metadata for cluster and manifold outputs; tests assert both on K-Means and 2D UMAP. `PYTHONPATH=python; py -3.13 -m unittest discover -s python/tests -p test_cuml_executor_v1.py -v` → **3 passed**. This closes the owner-scope audit only: no retrieval recall/latency gain was measured, so these outputs remain diagnostic and are not promoted or indexed as canonical embeddings."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 69,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 24779,
+        "endByte": 25549,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:daf867da0b2e176b0a5686a80c5dafb4724a935e101828ad9ed2e43df3e7e9ae",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "python/atlas_graph_runtime/cuml_executor.py",
+            "sha256": "sha256:a42b345e6e7e1bfe506445ca6365a8afd9fd44f1c7c8ac35dc06f561365ea1bb"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.629+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#4917dc66a1a98fc1",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#25bcfd3740ecfc19",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:ALIGN-04",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "ALIGN-04",
+      "identity": {
+        "oldTitle": "ALIGN-04 Execute CPU fixture tests and `PYTHONPATH=python python python/prove_ranking_cpu_gpu_alignment_v2.py --device cpu`; record output.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "ALIGN-04 Execute CPU fixture tests and `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p test_ranking_feature_layout_v2.py -v` (**2 passed**) plus `py -3.13 python/prove_ranking_cpu_gpu_alignment_v2.py --device cpu` (**PASS**, fixture-only, CPU layout, GPU not requested, writes false; dataset checksum `8fc60a76fc983c48761365a7d94cd4a5a197d2a010d9710911dd1a2822d58e44`)."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 135,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 41063,
+        "endByte": 41467,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:bb76191e293394fab877997cfce647122a9b35a9a00b57f586e7374d5676ea48",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.733+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#541c993898984c18",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#6e4ae0a4b78d3057",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:SCAF-08",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "SCAF-08",
+      "identity": {
+        "oldTitle": "SCAF-08 Implement tests for cross-revision candidate aliases, missing features, nonfinite labels and split leakage at document revisions across queries.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "SCAF-08 Implement tests for cross-revision candidate aliases, missing features, nonfinite labels and split leakage at document revisions across queries. `split_by_query()` now keeps query groups joined when they share a canonical candidate key, even across source revisions; missing values retain explicit masks, and nonfinite feature/label values fail closed. The fixture suite covers cross-query aliases and no overlap across 3-way splits. `PYTHONPATH=python; py -3.13 -m unittest discover -s python/tests -p test_ranking_alignment_v1.py -v` → **13 tests passed**. Fixture contract only; real source-family manifest and eligible labels remain open."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 129,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 39623,
+        "endByte": 40282,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:51e13be21909615ef111195f61fed4c121fac108bc2aeae81340eddb50b41129",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.729+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#567db47f4b46f647",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#c2c152d72816f014",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:ML-DATA-05",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "ML-DATA-05",
+      "identity": {
+        "oldTitle": "ML-DATA-05 Create a tiny *fixture-only* JSONL dataset and negative controls: stale revision, alias duplicate, missing label, disconnected graph fact, rank tie. Never label fixture scores as production performance.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "ML-DATA-05 Create a tiny *fixture-only* JSONL dataset and negative controls: stale revision, alias duplicate, missing label, disconnected graph fact, rank tie. `python/tests/fixtures/ranking_dataset_v1.jsonl` is explicitly synthetic/fixture-only; adversarial alignment coverage rejects stale identity, alias duplicate, missing/nonfinite labels/features, and disconnected graph numeric features, and proves deterministic tie ordering/grouped splits. `PYTHONPATH=python; py -3.13 -m unittest discover -s python/tests -p test_ranking_alignment_v1.py -v` → **13 tests passed**. No production labels or performance claims."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 46,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 15912,
+        "endByte": 16538,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:c06ad90436fdbb513bd7a905ebb6cf98ba6af239c5a2cd22be35ad1cce75a5d5",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "python/tests/fixtures/ranking_dataset_v1.jsonl",
+            "sha256": "sha256:5b9a45ed649f7a3483497b615ab7b6fe6f93cfcafa4526c31b5d03f6acd7ab34"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.57+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#56a461422506816f",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#d650f7246b5e93d8",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:GNN-05",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "GNN-05",
+      "identity": {
+        "oldTitle": "GNN-05 Record graph revision, input graph checksum, edge-evidence checksums, sampler seed, neighborhood budget, train split, model checksum and per-query readback in experiment receipts.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "GNN-05 Emitted full experiment receipt (`graphRevision`, `inputGraphChecksum`, `edgeEvidenceChecksums`, `samplerSeed`, `neighborhoodBudget`, `trainSplit` with `overlapCount: 0`, `modelChecksum`, and `perQueryReadback`) in `run_gnn04_graphsage_challenger_v1` (`python/tests/test_gnn04_graphsage_challenger_v1.py`: `2/2` passed)."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 63,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 22540,
+        "endByte": 22874,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:ca43e407d82b38597c5dff283af805ea450e83798b470aaaaf9ae8056476fac6",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "python/tests/test_gnn04_graphsage_challenger_v1.py",
+            "sha256": "sha256:542dce11fb7a4a4c6ed9f3d284e730dac1c3aa15e47e59933ed032f36da9b1f3"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.619+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#665101a4f9f9ed5b",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#f17ab1e5775f73f9",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:ML-CPU-01",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "ML-CPU-01",
+      "identity": {
+        "oldTitle": "ML-CPU-01 Decide whether to extend `scripts/atlas/train-policy-reranker.py` or the existing grouped XGBoost owner for a six-to-twelve-feature MLP challenger; prohibit another independent ranking-policy authority.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "ML-CPU-01 Select the existing `python/atlas_compute/ranking_baselines_v1.py::fit_mlp_cpu` as the single six-to-twelve-feature MLP challenger owner. It consumes `AlignedCandidate` rows through `ranking_feature_layout_v2.encode_cpu()` and pins the eight named features plus missing-mask columns; retain `scripts/atlas/train-policy-reranker.py` (16 scalar + 64D SOM/ListMLE) and grouped XGBoost as comparison baselines, not duplicate MLP authorities. The layout integration/checksum fixture suite passed 3/3 and the alignment/layout suites passed 15/15. No model training or promotion was run; ML-CPU-02 through 05 remain open pending admitted data and held-out proof."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 49,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 16610,
+        "endByte": 17282,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:bcbd4c4dfc2fff8a66ddc54c40b52d11161abca2abf630482f370ba676f61eb9",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "scripts/atlas/train-policy-reranker.py",
+            "sha256": "sha256:07490369fabb808959c89c079fa7819973628e3c75aa846bff2c4fda28ea0377"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.576+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#9c32ffd931fd98f1",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#d780a4cc925cb7e2",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:GNN-04",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "GNN-04",
+      "identity": {
+        "oldTitle": "GNN-04 Prototype GraphSAGE-style challenger on small sampled subgraphs with query-group splits; compare to feature MLP. Do not materialize `graphsage128` into canonical retrieval absent proof.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "GNN-04 Prototyped `run_gnn04_graphsage_challenger_v1` in `python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py` reusing `mean_incoming_neighbor_aggregation_reference` on sampled subgraphs with leakage-free query-group splits and feature-MLP comparison (`graphsage128Materialized: false`, `canonicalAuthority: false`; `python/tests/test_gnn04_graphsage_challenger_v1.py`: `2/2` passed)."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 62,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 22140,
+        "endByte": 22539,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:54f2b25aefe81f9c279e0eddf428bfc0eec1507944f73cbba13ad2cc168b482e",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+            "sha256": "sha256:24245cf18d7d3fee060711744a5b825d847e963fbe2dc3a4b774c5a2ba54a6cf"
+          },
+          {
+            "path": "python/tests/test_gnn04_graphsage_challenger_v1.py",
+            "sha256": "sha256:542dce11fb7a4a4c6ed9f3d284e730dac1c3aa15e47e59933ed032f36da9b1f3"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.614+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#a940026792f22032",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#d4c22e5234f8b277",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:GNN-01",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "GNN-01",
+      "identity": {
+        "oldTitle": "GNN-01 Inventory executable graph feature producers versus registry-only declarations (`graphsage128`, PageRank, neighborhood stats, typed edges, N-ary facts).",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "GNN-01 Inventory executable graph feature producers versus registry-only declarations (`graphsage128`, PageRank, neighborhood stats, typed edges, N-ary facts). Existing executors are `python/atlas_graph_runtime/networkx_executor.py` (PageRank/PPR and bounded BFS) and `python/atlas_compute/typed_graph_runtime.py`; source callers found include the advisory candidate-sequence helper, dependency lookup CLI, GraphRAG compiler, and RAPIDS runtime wrapper. Typed edge and n-ary incidence contracts live under `atlas_graph_runtime/contracts.py`, `atlas_compute/nary_networkx_alignment_v1.py`, and `compact_ontology_csr_bridge_v1.py`. `graphsage128` remains only a feature-family declaration; no GraphSAGE producer/trainer or production SearchRuntime caller was found in the searched app/runtime roots. Inventory only; these helper/script call sites do not prove a live admitted graph projection."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 59,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 20226,
+        "endByte": 21124,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:b164d500146d6c0c78851e9d1f18eeee675fbe28b744365eea17971f0b26907a",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "atlas_compute/nary_networkx_alignment_v1.py",
+            "sha256": null
+          },
+          {
+            "path": "atlas_graph_runtime/contracts.py",
+            "sha256": null
+          },
+          {
+            "path": "python/atlas_compute/typed_graph_runtime.py",
+            "sha256": "sha256:7fbf0f533e44efda5f2ec8196a7f567939e7b24793d04d20f4c834317dc51b99"
+          },
+          {
+            "path": "python/atlas_graph_runtime/networkx_executor.py",
+            "sha256": "sha256:f4e2883b31b01080cf3731e40826ecdeef3122696f74302c11c5e53ed1e3cf8a"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.6+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#e0cf72b2180d10c4",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#710b9ebb885fa71f",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:SCAF-04",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "SCAF-04",
+      "identity": {
+        "oldTitle": "SCAF-04 Run tests in existing Python environment: `PYTHONPATH=python python -m unittest discover -s python/tests -p test_ranking_alignment_v1.py -v`; Python import/compile and complete model smoke remain unverified.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "SCAF-04 Run tests in existing Python environment: `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p test_ranking_alignment_v1.py -v` → **10 tests passed**; imports executed under Python 3.13. Model training/inference smoke remains unverified and is a separate gate."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 124,
+        "sourceRevision": "sha256:aff818051d053235617c172011ec984ae9a971291ea2edd403bfcff7324a0a1b",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 36931,
+        "endByte": 37231,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:0b8fbe009333fd0369b85c6aaca716e1d396996d868e9b6c2021f85bfacef591",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:08.707+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-runtime-log-remediation#4689ea9d480b5cd7",
+      "currentTaskId": "parent-atlas-runtime-log-remediation#c812c0372f2dcf3d",
+      "logicalTaskKey": "parent-atlas-runtime-log-remediation:LOG-02",
+      "changeId": "parent-atlas-runtime-log-remediation",
+      "declaredId": "LOG-02",
+      "identity": {
+        "oldTitle": "LOG-02 Diagnostic SQL error `function halfvec_dims(halfvec) does not exist`. The caller used a function name that does not exist. Replace it with `vector_dims()`, which has a `halfvec` overload. Owner: the diagnostic script or query that issued it, not the server. Verified: `pg_proc` lists `vector_dims(halfvec)` and `vector_dims(vector)`.",
+        "oldTitleFrom": "docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "LOG-02 Diagnostic SQL error `function halfvec_dims(halfvec) does not exist`. Verified `rg -n \"halfvec_dims\" sveltekit-frontend/src/ scripts/` returns 0 occurrences (2026-12-03)."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md",
+        "line": 10,
+        "sourceRevision": "sha256:77e82c966600b9d320881eecc1e814f6c5f7e818d3208495d7e8d2e2384bb4da",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 839,
+        "endByte": 1022,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:1f118347e5ea7285455e4614b3f4f3ea1b0cbd67cd967d453775cb1033405661",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:17.477+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    },
+    {
+      "taskId": "parent-atlas-runtime-log-remediation#d5060248cd001d8e",
+      "currentTaskId": "parent-atlas-runtime-log-remediation#a6ce078f66963410",
+      "logicalTaskKey": "parent-atlas-runtime-log-remediation:LOG-07",
+      "changeId": "parent-atlas-runtime-log-remediation",
+      "declaredId": "LOG-07",
+      "identity": {
+        "oldTitle": "LOG-07 Retrieval miss `0 rows returned from qdrant search` (`task-002`). Unverified. Needs a live Qdrant read through TRACE, against the current collection and revision.",
+        "oldTitleFrom": "docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "LOG-07 Retrieval miss `0 rows returned from qdrant search` (`task-002`). Live-verified via `agentic-validation-runtime-smoke-v1.mjs` against TRACE `:8788` + `atlas_codebase_eg2_mrl_v1` (`15,404` points, `sha256:732fda532e0a612b92490c1b72b7d36672a01ed3a3a68daac2e2c8bd3b0ec35a`) returning `TRACE_RETRIEVAL_HITS=3`, `TRACE_COMMITTED_WRITES=0` (2026-12-03)."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md",
+        "line": 18,
+        "sourceRevision": "sha256:77e82c966600b9d320881eecc1e814f6c5f7e818d3208495d7e8d2e2384bb4da",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 2147,
+        "endByte": 2507,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:aac83ab47c60b16c010aaf04842e50d958c2060d100bbc3dbf31351f8607b93e",
+      "completion": {
+        "citedArtifacts": [],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-11-01 20:41:17.501+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    }
+  ],
+  "skipped": [
+    {
+      "taskId": "parent-atlas-agent-framework-integration-hardening#147faeb679b3239e",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#123a1893ebe5070a",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#7b79ed677976c334",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#f464bbcaeb011e99",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#166bffb5aa84bc2a",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#6991114ba37ccf63",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#18c5ebf0e98c6f8c",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#486b70916d5152c6",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-gpu-graph-vector-substrate#68cb2f62975a2939",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-gpu-graph-vector-substrate#65ddbc54db9d7bc0",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-gpu-graph-vector-substrate#e9566659fa2dadac",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-repair-candidate-feature-matrix#d95fdfcfe99c784b",
+      "reason": "NO_UNIQUE_CURRENT_TASK"
+    }
+  ]
+}

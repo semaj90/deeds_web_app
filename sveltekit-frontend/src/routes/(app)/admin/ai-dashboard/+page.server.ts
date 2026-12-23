@@ -1,4 +1,7 @@
 import { redirect } from '@sveltejs/kit';
+import { sql } from 'drizzle-orm';
+import { db } from '$lib/server/db/client';
+import { kanbanTasks } from '$lib/server/db/schema/kanban-tasks.js';
 import type { PageServerLoad } from './$types';
 import { loadDailyGraphifyBoard } from '$lib/server/atlas/board/daily-graphify-board.js';
 import { buildDailyGraphifyBoardRecommendations } from '$lib/server/atlas/board/daily-graphify-board-recommendations.js';
@@ -51,6 +54,19 @@ function loadConflictFreeWorkboardDispatch(): ConflictFreeWorkboardDispatchResul
 	}
 }
 
+// Live ticket counts from PostgreSQL. null means the read failed, never zero.
+async function loadKanbanTicketCounts(): Promise<{ status: string; count: number }[] | null> {
+	try {
+		const rows = await db
+			.select({ status: kanbanTasks.status, count: sql<number>`count(*)::int` })
+			.from(kanbanTasks)
+			.groupBy(kanbanTasks.status);
+		return rows.map((r) => ({ status: String(r.status), count: Number(r.count) }));
+	} catch {
+		return null;
+	}
+}
+
 export const load: PageServerLoad = async ({ locals }) => {
 	if (locals.user?.role !== 'admin') throw redirect(303, '/dashboard');
 	const dailyGraphifyBoard = await loadDailyGraphifyBoard();
@@ -58,6 +74,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const runtimeErrorPriorities = await loadRuntimeErrorPriorities();
 	const svelteEslintRunReceipt = await loadLatestSvelteEslintRunReceiptV1();
 	return {
+		kanbanTicketCounts: await loadKanbanTicketCounts(),
 		dailyGraphifyBoard,
 		agenticErrorFixTasks: buildAgenticErrorFixLane(dailyGraphifyBoard),
 		dailyGraphifyTaskCandidates: buildDailyGraphifyTaskCandidates(dailyGraphifyBoard),

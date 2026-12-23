@@ -14,7 +14,7 @@
 
 This example demonstrates how to create a simple LangChain agent with a custom tool:
 
-OpenAI compatible llama-server 8090
+OpenAI
 
 Google Gemini
 

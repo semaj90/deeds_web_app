@@ -25,7 +25,9 @@ export const kanbanTasks = pgTable('kanban_tasks', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   workspaceId: text('workspace_id'),
   sourceUrl: text('source_url'),
-  sourceRevision: text('source_revision')
+  sourceRevision: text('source_revision'),
+  // Copy of the task's `p.name=value` metadata; tasks.md is the source (drizzle/manual/20261223_kanban_tasks_params.sql).
+  params: jsonb('params').$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`)
 }, (table) => ({
   idxWorkspaceId: index('idx_kanban_tasks_workspace_id').on(table.workspaceId),
   kanbanReadyIdx: index('kanban_ready_idx').on(table.priority, table.createdAt),

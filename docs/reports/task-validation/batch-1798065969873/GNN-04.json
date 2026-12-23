@@ -1,0 +1,82 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "GNN-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#d780a4cc925cb7e2",
+  "taskHash": "sha256:54f2b25aefe81f9c279e0eddf428bfc0eec1507944f73cbba13ad2cc168b482e",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L62",
+  "validatedAt": "2026-12-23T22:46:09.838Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+      "sha256": "sha256:24245cf18d7d3fee060711744a5b825d847e963fbe2dc3a4b774c5a2ba54a6cf",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_gnn04_graphsage_challenger_v1.py",
+      "sha256": "sha256:542dce11fb7a4a4c6ed9f3d284e730dac1c3aa15e47e59933ed032f36da9b1f3",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Challenger compared with the feature MLP, not materialized or canonical",
+      "command": "challenger",
+      "tests": [
+        "test_compares_graphsage_challenger_vs_feature_mlp"
+      ],
+      "wholeSuite": true,
+      "note": "Fixture comparison; no model is trained",
+      "status": "PROVEN"
+    },
+    {
+      "text": "Query-group leakage rejected",
+      "command": "challenger",
+      "tests": [
+        "test_rejects_query_group_leakage"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Reuses the existing mean-neighbor oracle",
+      "command": "reuses",
+      "tests": [],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "challenger",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_gnn04_graphsage_challenger_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 526,
+      "outputSha256": "sha256:9653057088498f852924a9e58e290ccf464e4eff1cdc18eb6e5022f998debb6b",
+      "passed": 2,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "reuses",
+      "command": "git grep -n --untracked -E mean_incoming_neighbor_aggregation_reference -- python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+      "cwd": ".",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 34,
+      "outputSha256": "sha256:198684ea4039487f71508118f2b7640014127c6148ba7afcaec932273278994d",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "matches": [
+        "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py:14:from atlas_compute.graph_tensor_metrics_v1 import mean_incoming_neighbor_aggregation_reference",
+        "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py:95:    agg_feats = mean_incoming_neighbor_aggregation_reference(feats, sampled_edges).astype(np.float64)"
+      ]
+    }
+  ],
+  "qualification": "PROVEN"
+}

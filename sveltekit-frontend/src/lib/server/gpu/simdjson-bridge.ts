@@ -670,7 +670,7 @@ export function filterNesLutMask(
 	const matched: number[] = [];
 	for (let i = 0; i < lut.length; i += 1) {
 		const b = lut[i]!;
-		if (b >= 1 && b <= 15 && ((sanitizedMask >>> b) & 1) === 1) {
+		if (b >= 1 && b <= 10 && ((sanitizedMask >>> b) & 1) === 1) {
 			matched.push(i);
 		}
 	}

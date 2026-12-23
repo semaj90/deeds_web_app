@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 const ROOT = process.cwd();
 const reportsDir = path.resolve(process.argv[2] ?? 'docs/reports');
 const outputPath = path.resolve(process.argv[3] ?? path.join(reportsDir, 'workboard-feature-derivation-v1.json'));
+const receiptsDir = path.resolve(process.argv[4] ?? reportsDir); // where referenced receipt files are looked up
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(reportsDir, name), 'utf8'));
 
 const controller = readJson('openspec-execution-controller-v1.json');
@@ -31,7 +32,8 @@ const ID_TOKEN = /\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+[a-z]?\b/g;
 const PREREQ_CUE = /(?:\bafter\b|gated?\s+(?:behind|on|by)|\brequires?\b|depends?\s+on|blocked\s+by|only\s+after|prerequisite|\bonce\b|builds?\s+on|\bneeds?\b|\buntil\b|following)[^.;]{0,100}$/i;
 const PATH_TOKEN = /(?:^|[\s`(\[,"'])((?:sveltekit-frontend\/|src\/|scripts\/|python\/|docs\/|packages\/|openspec\/|docker\/|native\/|services\/|drizzle\/|models\/)[\w@./\\+-]*\.[A-Za-z0-9]{1,6})/g;
 const RECEIPT_TOKEN = /(?:docs\/reports\/)?([\w.-]+-v\d+(?:-[\w.-]+)?\.json)/g;
-const HUMAN_GATE = /human[- ]?gate|human authori[sz]ation|explicit(?:ly)?\s+(?:operator|human)|operator[- ](?:approval|decision|only)|not yet applied|requires? (?:an )?explicit/i;
+// Widened 2026-12-23 from misses in the NS-3 model-labelled sample; not yet validated on a fresh sample.
+const HUMAN_GATE = /human[- ]?gate|human authori[sz]ation|explicit(?:ly)?\s+(?:operator|human)|operator[- ](?:approval|decision|only)|not yet applied|requires? (?:an )?explicit|obtain[^.;]{0,40}\bapproval|(?:operator|execution[- ]owner|owner)[^.;]{0,30}\bdecision|need(?:s)? (?:explicit )?(?:operator|human)|\bauthori[sz]ed fixtures|require[sd]?[^.;]{0,30}\b(?:authori[sz]ation|approval)|after review\b|human (?:review|grades?|labels?)/i;
 const SCHEMA_RISK = /\bmigration\b|alter table|drop (?:table|column)|create table|drizzle|schema change|backfill/i;
 const PRODUCTION_RISK = /--apply|\bdeploy|\bproduction\b|promot(?:e|ion)|writes? to (?:postgres|qdrant|neo4j|valkey|redis)|apply_proven/i;
 const EXTERNAL_RISK = /\bdocker\b|network|websearch|https?:\/\/|api key|rate limit|external service|firecrawl|registry access/i;
@@ -169,7 +171,7 @@ for (const wb of workboard.tasks) {
   const paths = new Set([...task.text.matchAll(PATH_TOKEN)].map((m) => m[1].replaceAll('\\', '/')));
   const receipts = new Set([...task.text.matchAll(RECEIPT_TOKEN)].map((m) => m[1]));
   const existingPaths = [...paths].filter(existsRel);
-  const existingReceipts = [...receipts].filter((r) => fs.existsSync(path.join(reportsDir, r)));
+  const existingReceipts = [...receipts].filter((r) => fs.existsSync(path.join(receiptsDir, r)));
   probes.pathsExtracted += paths.size; probes.pathsExisting += existingPaths.length;
   probes.receiptsExtracted += receipts.size; probes.receiptsExisting += existingReceipts.length;
   probes.prereqResolved += prereq.size; probes.prereqUnresolved += unresolved.size;

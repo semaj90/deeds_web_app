@@ -1,0 +1,67 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "ML-DATA-05",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#c2c152d72816f014",
+  "taskHash": "sha256:c06ad90436fdbb513bd7a905ebb6cf98ba6af239c5a2cd22be35ad1cce75a5d5",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L46",
+  "validatedAt": "2026-12-23T22:24:40.000Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/tests/fixtures/ranking_dataset_v1.jsonl",
+      "sha256": "sha256:5b9a45ed649f7a3483497b615ab7b6fe6f93cfcafa4526c31b5d03f6acd7ab34",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_ranking_alignment_v1.py",
+      "sha256": "sha256:c4cc81c69e2f62fe1535f2ee17df8136cb43026cc44e22fd763b128beedcb433",
+      "uncommitted": false
+    },
+    {
+      "path": "python/atlas_compute/ranking_alignment_v1.py",
+      "sha256": "sha256:2971cbde9ee3386e1bf79d5e66ee9294503e800601348c15e01da03d34eb4493",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Fixture JSONL is marked synthetic",
+      "command": "alignment",
+      "tests": [
+        "test_fixture_jsonl_is_synthetic"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Negative controls: stale revision, alias duplicate, missing label, disconnected graph fact, rank tie",
+      "command": "alignment",
+      "tests": [
+        "test_stale_rejected",
+        "test_alias_duplicate_of_same_canonical_candidate_rejected",
+        "test_missing_label_rejected",
+        "test_disconnected_graph_fact_cannot_supply_numeric_features",
+        "test_equal_feature_and_label_rows_have_stable_identity_tie_order"
+      ],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "alignment",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_alignment_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 185,
+      "outputSha256": "sha256:76473f9aef0cbd1952332a01bdbf4505a0a230947d31d2c894bb09787f804eff",
+      "passed": 21,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

@@ -1,0 +1,58 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "SIMD-AUDIT-04",
+  "taskId": "parent-atlas-gpu-sidecar-patch-tournament#34dcdab979164c02",
+  "taskHash": "sha256:01713d478b9099df8542edc05c85674f5584e2fcd655536f9c14e6aabe187c8e",
+  "sourceRef": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L428",
+  "validatedAt": "2026-12-23T22:08:26.881Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts",
+      "sha256": "sha256:381a96cb0e029e8bd8c60a22cb87843386c5b0688682767536c71397859b06c8",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+      "sha256": "sha256:a7c3ad6ad76054e1097ad1e365627b8def6f1d5e68b92450d2280a6dc05b294e",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Native and V8 agree on duplicate keys, large integers, floats, deep nesting, empty document; differences recorded (BOM)",
+      "command": "parity",
+      "tests": [
+        "BOM prefix"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Engine parity on raw invalid UTF-8",
+      "command": null,
+      "tests": [],
+      "note": "The bridge takes JS strings; only the stream bridge is tested for invalid bytes",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "parity",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 10561,
+      "outputSha256": "sha256:89eab27ef45218d54d7cec2ea7480f980239fb14391d1458eeb7729e53fe66ef",
+      "passed": 13,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

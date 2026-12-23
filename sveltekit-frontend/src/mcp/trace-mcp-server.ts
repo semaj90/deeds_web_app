@@ -133,6 +133,7 @@ import { registerAtlasKeywordCorpusTools } from './atlas-keyword-corpus-tools.js
 import { registerAfcRadixShadowTools } from './afc-radix-shadow-tools.js';
 import { registerAtlasTodoInverseDagTool } from './atlas-todo-inverse-dag.js';
 import { registerNativeAccelerationTools } from './native-acceleration-tools.js';
+import { CAPTURED_DOC_TOOL_V1, registerCapturedDocToolsV1 } from './captured-doc-tools-v1.js';
 import { registerLlamaRuntimeTools } from './llama-runtime-tools.js';
 import { registerKanbanDagSnapshotTool } from './kanban-dag-snapshot.js';
 import { registerKanbanDagPrefillRecommendationTool } from './kanban-dag-prefill-recommendation.js';
@@ -659,6 +660,7 @@ const batchInputSchemas = new Map<string, { safeParse: (value: unknown) => { suc
 // durable observations. Keep the outer TRACE wrapper from reintroducing an
 // Engram/PostgreSQL write on either the success or error path.
 const NON_PERSISTENT_OBSERVABILITY_TOOLS = new Set([
+  CAPTURED_DOC_TOOL_V1,
   'db.schema_overview',
   'db.table_inspect',
   'ops.search_tools',
@@ -773,6 +775,7 @@ registerLegalSkillsTools(server);
 registerEngramTools(server, REDIS_URL, dispatcherMiddleware);
 registerAtlasEmbeddingTools(server, REDIS_URL, dispatcherMiddleware);
 registerOpenSpecEvidenceTools(server);
+registerCapturedDocToolsV1(server);
 registerAtlasKeywordCorpusTools(server);
 registerAfcRadixShadowTools(server);
 registerAtlasTodoInverseDagTool(server, pool);

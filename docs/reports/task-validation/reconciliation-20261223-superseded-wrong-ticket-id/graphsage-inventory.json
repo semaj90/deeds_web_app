@@ -1,0 +1,68 @@
+{
+ "schema": "atlas.graphsage-producer-inventory.v1",
+ "qualification": "PROPOSAL_ONLY",
+ "databaseWrites": 0,
+ "symbols": [
+  {
+   "sourceRef": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+   "sourceRevision": "sha256:24245cf18d7d3fee060711744a5b825d847e963fbe2dc3a4b774c5a2ba54a6cf",
+   "name": "run_gnn04_graphsage_challenger_v1",
+   "kind": "FunctionDef",
+   "startByte": 1647,
+   "endByte": 6568,
+   "startLine": 51,
+   "role": "other"
+  },
+  {
+   "sourceRef": "python/atlas_graph_runtime/polars_145d_fusion_reranker_v1.py",
+   "sourceRevision": "sha256:997862f7076a74ae3146b318b9b4fb872ee8724b9ebb42d8afd0fff1b60404f5",
+   "name": "benchmark_graphsage_vs_gatv2_145d_v1",
+   "kind": "FunctionDef",
+   "startByte": 5208,
+   "endByte": 6813,
+   "startLine": 154,
+   "role": "other"
+  },
+  {
+   "sourceRef": "python/atlas_graph_runtime/real_graph_sage_fusion_v3.py",
+   "sourceRevision": "sha256:7b91c9e9f9cb18976649ad893635965533354cdc7c11a83b0a81c6c7bdf1c553",
+   "name": "TrainableGraphSageEncoderV1",
+   "kind": "ClassDef",
+   "startByte": 10423,
+   "endByte": 11738,
+   "startLine": 274,
+   "role": "model"
+  },
+  {
+   "sourceRef": "python/atlas_graph_runtime/real_graph_sage_fusion_v3.py",
+   "sourceRevision": "sha256:7b91c9e9f9cb18976649ad893635965533354cdc7c11a83b0a81c6c7bdf1c553",
+   "name": "train_graphsage_encoder_v3",
+   "kind": "FunctionDef",
+   "startByte": 12882,
+   "endByte": 16295,
+   "startLine": 331,
+   "role": "trainer"
+  },
+  {
+   "sourceRef": "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py",
+   "sourceRevision": "sha256:30ad500b72e604e5f5f168ab3e3188405742898ce1103fd8ddc5f52d9bc19158",
+   "name": "encode_tree_nodes_graphsage_v1",
+   "kind": "FunctionDef",
+   "startByte": 3862,
+   "endByte": 6985,
+   "startLine": 125,
+   "role": "encoder"
+  }
+ ],
+ "callSites": {
+  "train_graphsage_encoder_v3": [
+   "python/atlas_okf_learning_colab/Parent_Atlas_EG2_Tree_PPR_MultiHead_Colab_v1.ipynb:346",
+   "python/tests/test_real_graph_sage_fusion_v3.py:59"
+  ],
+  "encode_tree_nodes_graphsage_v1": [
+   "python/atlas_compute/readonly_tree_rank_observation_v1.py:98",
+   "python/tests/test_tree_node_ppr_hmm_multihead_ranker_v1.py:61"
+  ]
+ },
+ "limit": "Python definitions only; dynamic dispatch is not traced."
+}

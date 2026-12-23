@@ -153,6 +153,42 @@ def chunk_text_by_tokens(
     return chunks
 
 
+def source_token_spans_v1(text: str, tokenizer: Any, *, prefix: str = "",
+                           max_tokens: int = 512, overlap_tokens: int = 64) -> list[dict]:
+    """Return exact source character/UTF-8 spans within the formatted token budget."""
+    if type(max_tokens) is not int or type(overlap_tokens) is not int or not 0 <= overlap_tokens < max_tokens:
+        raise ValueError("TOKEN_SPAN_BUDGET_INVALID")
+    if not text:
+        return []
+    spans = []
+    start = 0
+    while start < len(text):
+        remainder = text[start:]
+        encoding = tokenizer.encode(remainder, add_special_tokens=False)
+        offsets = encoding.offsets
+        end = len(text) if len(offsets) <= max_tokens else start + offsets[max_tokens - 1][1]
+        if end <= start:
+            raise ValueError("TOKEN_SPAN_NO_PROGRESS")
+        while len(tokenizer.encode(prefix + text[start:end].strip()).ids) > max_tokens:
+            local = tokenizer.encode(text[start:end], add_special_tokens=False).offsets
+            if len(local) < 2:
+                raise ValueError("TOKEN_SPAN_PREFIX_TOO_LARGE")
+            end = start + local[-2][1]
+            if end <= start:
+                raise ValueError("TOKEN_SPAN_NO_PROGRESS")
+        part = text[start:end]
+        spans.append({"startChar": start, "endChar": end,
+                      "startByte": len(text[:start].encode("utf-8")),
+                      "endByte": len(text[:end].encode("utf-8")),
+                      "formattedTokens": len(tokenizer.encode(prefix + part.strip()).ids)})
+        if end == len(text):
+            break
+        local = tokenizer.encode(part, add_special_tokens=False).offsets
+        next_start = start + local[max(0, len(local) - overlap_tokens)][0] if overlap_tokens and local else end
+        start = next_start if start < next_start < end else end
+    return spans
+
+
 class Eg2OnnxClientV1:
     """Client for the local ONNX EmbeddingGemma 2 server (:8094) — no Ollama dependency."""
 

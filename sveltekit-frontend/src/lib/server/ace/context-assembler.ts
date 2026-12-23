@@ -389,29 +389,26 @@ export class ACEContextAssembler {
     const client = await this.pgPool.connect();
 
     try {
+      // Embeddings stay out of packet JSON. context_hash is the cache key; a repeat insert is skipped.
       await client.query(
         `
-        INSERT INTO ace_context_packets (
-          packet_id,
-          query_text,
-          query_embedding,
-          candidates_json,
-          total_tokens,
-          compressed_tokens,
-          lanes_used,
-          cache_key
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        ON CONFLICT (packet_id) DO NOTHING
+        INSERT INTO ace_context_packets (query, context_hash, context_json, token_count, model)
+        SELECT $1, $2, $3::jsonb, $4, 'none'
+        WHERE NOT EXISTS (
+          SELECT 1 FROM ace_context_packets WHERE context_hash = $2 AND task_id IS NULL
+        )
       `,
         [
-          packet.id,
           packet.query_text,
-          JSON.stringify(packet.query_embedding),
-          JSON.stringify(packet.candidates),
+          packet.cache_key ?? packet.id,
+          JSON.stringify({
+            packetId: packet.id,
+            candidates: packet.candidates,
+            compressedTokens: packet.compressed_tokens,
+            lanesUsed: packet.lanes_used,
+            canonicalAuthority: false,
+          }),
           packet.total_tokens,
-          packet.compressed_tokens,
-          packet.lanes_used,
-          packet.cache_key,
         ]
       );
     } finally {

@@ -1,0 +1,2844 @@
+{
+  "mergedCheckboxLines": [
+    {
+      "file": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md",
+      "lines": 5,
+      "hiddenCheckboxes": 36
+    },
+    {
+      "file": "openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md",
+      "lines": 9,
+      "hiddenCheckboxes": 22
+    },
+    {
+      "file": "openspec/changes/parent-atlas-tensor-residency-integration/tasks.md",
+      "lines": 2,
+      "hiddenCheckboxes": 2
+    },
+    {
+      "file": "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+      "lines": 1,
+      "hiddenCheckboxes": 1
+    }
+  ],
+  "schema": "atlas.kanban-ticket-reconciliation.v1",
+  "canonicalAuthority": false,
+  "writesPerformed": 0,
+  "workboardGeneratedAt": "2026-12-23T21:44:06.957Z",
+  "workboardSha256": "sha256:8ade1dc8767e583640490bd3a45f9ca37e50a9c7a85da4840ce00bf8a9d19c50",
+  "totals": {
+    "tickets": 5699,
+    "workboardRows": 14867,
+    "workboardIds": 14867,
+    "openIds": 6567,
+    "orphanTickets": 260,
+    "openWithoutTicket": 1260
+  },
+  "orphans": {
+    "byReason": {
+      "NOT_A_CHECKBOX_TICKET": 168,
+      "IN_ROOT_THE_BUILD_SKIPS": 38,
+      "RETITLED_SAME_DECLARED_ID": 39,
+      "NO_CURRENT_MATCH": 3,
+      "HIDDEN_BY_MERGED_LINES": 7,
+      "MARKER_NO_LONGER_A_CHECKBOX": 1,
+      "RETITLED_SIMILAR_TITLE": 2,
+      "TEXT_NOT_RECOVERED": 2
+    },
+    "byReasonAndStatus": {
+      "NOT_A_CHECKBOX_TICKET|pending/todo": 18,
+      "NOT_A_CHECKBOX_TICKET|completed/done": 149,
+      "NOT_A_CHECKBOX_TICKET|pending/blocked": 1,
+      "IN_ROOT_THE_BUILD_SKIPS|pending/todo": 37,
+      "RETITLED_SAME_DECLARED_ID|pending/todo": 39,
+      "NO_CURRENT_MATCH|pending/todo": 3,
+      "HIDDEN_BY_MERGED_LINES|pending/todo": 7,
+      "MARKER_NO_LONGER_A_CHECKBOX|pending/todo": 1,
+      "RETITLED_SIMILAR_TITLE|pending/todo": 2,
+      "TEXT_NOT_RECOVERED|pending/todo": 2,
+      "IN_ROOT_THE_BUILD_SKIPS|completed/done": 1
+    },
+    "textRecovered": {
+      "fromSnapshots": 90,
+      "fromGit": 0,
+      "notRecovered": 170
+    },
+    "replacementAlreadyTicketed": 7,
+    "topChanges": [
+      [
+        "legal-corpus-california-codes",
+        38
+      ],
+      [
+        "parent-atlas-ml-graph-retrieval-convergence",
+        17
+      ],
+      [
+        "parent-atlas-agentic-file-compiler",
+        8
+      ],
+      [
+        "parent-atlas-governed-compute-fabric",
+        8
+      ],
+      [
+        "parent-atlas-gpu-graph-vector-substrate",
+        3
+      ],
+      [
+        "local-llm-offload-ownership",
+        2
+      ],
+      [
+        "e2e-error-intelligence-kanban",
+        2
+      ],
+      [
+        "parent-atlas-gpu-sidecar-patch-tournament",
+        2
+      ],
+      [
+        "parent-atlas-graph-pagerank-okf-fanout-hardening",
+        2
+      ],
+      [
+        "parent-atlas-retrieval-fusion-reachability",
+        2
+      ]
+    ],
+    "rows": [
+      {
+        "taskId": "GAP-P5",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-P5",
+        "featureId": "P5",
+        "sourceRef": "openspec/changes/parent-atlas-tensor-residency-integration/tasks.md#P5-GAP",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-P6",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-P6",
+        "featureId": "P6",
+        "sourceRef": "openspec/changes/parent-atlas-tensor-residency-integration/tasks.md#P6-GAP",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-P8",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-P8",
+        "featureId": "P8",
+        "sourceRef": "openspec/changes/parent-atlas-tensor-residency-integration/tasks.md#P8-GAP",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-P1",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-P1",
+        "featureId": "P1",
+        "sourceRef": "packages/semantic-contracts/src",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-P2",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-P2",
+        "featureId": "P2",
+        "sourceRef": "sveltekit-frontend/package.json",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-P3",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-P3",
+        "featureId": "P3",
+        "sourceRef": "atlas_packets",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-P7",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-P7",
+        "featureId": "P7",
+        "sourceRef": "retrieval/orchestrator.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-367ef736edbd",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-367ef736edbd",
+        "featureId": "feature:todo:2aed3e03cc66e3e478a5479d",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:23",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-TESTS",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-TESTS",
+        "featureId": "tests",
+        "sourceRef": "tasks.md#GAP-09",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-PHASE23",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-PHASE23",
+        "featureId": "P23",
+        "sourceRef": "docs/master_feature_todo_1011.md#AUD-01",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-LF06",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-LF06",
+        "featureId": "telemetry",
+        "sourceRef": "docker-compose.yml",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-STOR01",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-STOR01",
+        "featureId": "storage",
+        "sourceRef": "tasks.md#STOR-01",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-KAFKA",
+        "status": "pending",
+        "lane": "blocked",
+        "change": "GAP-KAFKA",
+        "featureId": "kafka",
+        "sourceRef": "openspec/changes/parent-atlas-kafka-projection-initiative/tasks.md#KAFKA-05",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-REG09",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-REG09",
+        "featureId": "models",
+        "sourceRef": "sveltekit-frontend/src/lib/server/models/model-registry.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-bd3f0f6d443b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-bd3f0f6d443b",
+        "featureId": "feature:todo:322cf977b5fa41f902b9321b",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:25",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-LIVE8090",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-LIVE8090",
+        "featureId": "chat",
+        "sourceRef": "src/lib/server/models/model-registry.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-EMB-GPU",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-EMB-GPU",
+        "featureId": "embedding",
+        "sourceRef": "legal-ai-go-embedding /health",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-P9",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-P9",
+        "featureId": "P9",
+        "sourceRef": "sveltekit-frontend/src/lib/server/atlas/tensors/context-manifest-traversal-adapter-v1.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-KANBAN-SYNC",
+        "status": "pending",
+        "lane": "todo",
+        "change": "GAP-KANBAN-SYNC",
+        "featureId": "kanban",
+        "sourceRef": "sveltekit-frontend/scripts/agents/repair-loop.ts:141",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-c94be4b7f14d",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-c94be4b7f14d",
+        "featureId": "feature:todo:a33b97f7501a9583a2e63c2b",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:24",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "DONE-REG08",
+        "status": "completed",
+        "lane": "done",
+        "change": "DONE-REG08",
+        "featureId": "models",
+        "sourceRef": "model-registry.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "DONE-MIG01",
+        "status": "completed",
+        "lane": "done",
+        "change": "DONE-MIG01",
+        "featureId": "migration",
+        "sourceRef": "tasks.md#MIG-01",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-4666ceed33f2",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-4666ceed33f2",
+        "featureId": "feature:todo:787ff44880ddd6be2d9388ce",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:55",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-d209d6dd0493",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-d209d6dd0493",
+        "featureId": "feature:todo:9289019adf7d2721550af764",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:91",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-1c3d788fc073",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-1c3d788fc073",
+        "featureId": "feature:todo:dc13d165afeb65f00c87fe15",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:90",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-a43cf4f65693",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-a43cf4f65693",
+        "featureId": "feature:todo:132472e27f5f5116545a7ccf",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:89",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-a826ba266ce3",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-a826ba266ce3",
+        "featureId": "feature:todo:f85f7b428819c0244985ab85",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:86",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-95132d29e580",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-95132d29e580",
+        "featureId": "feature:todo:7c0dbd56784529c16e1cb60e",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:71",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-c47cc56e809a",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-c47cc56e809a",
+        "featureId": "feature:todo:4afa9ddc2a7b74e522364100",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:74",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-ace78cb1afbd",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-ace78cb1afbd",
+        "featureId": "feature:todo:5855fc827e386a10b01a26db",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:87",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-b4528d883940",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-b4528d883940",
+        "featureId": "feature:todo:c3913a6ae582b02ec6366094",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:75",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-022e81f9aab7",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-022e81f9aab7",
+        "featureId": "feature:todo:d8d7affddeaa909af27f7d69",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:93",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-a24ddfda7c76",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-a24ddfda7c76",
+        "featureId": "feature:todo:2ace876ba56f2c0753161f4b",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:278",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-54b41cb7d250",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-54b41cb7d250",
+        "featureId": "feature:todo:9ffab6bc4b9cd644239758c2",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:263",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-567948832697",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-567948832697",
+        "featureId": "feature:todo:af15f2f3c8d9e6c470e05b29",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:235",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-71de8a9d9e63",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-71de8a9d9e63",
+        "featureId": "feature:todo:c3dab502e86cc90f236e9a48",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:236",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-25af3a98075b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-25af3a98075b",
+        "featureId": "feature:todo:fadfc0e985f4f0e151eaf542",
+        "sourceRef": ".opencode/recommendations.json",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-aa42fcacb317",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-aa42fcacb317",
+        "featureId": "feature:todo:6ad7088a53bb671d7863d642",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:243",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-8be99e25ff3d",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-8be99e25ff3d",
+        "featureId": "feature:todo:4f67c0fab5bbbbbd33051d65",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:260",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-5190a4ddbc0c",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-5190a4ddbc0c",
+        "featureId": "feature:todo:f93d30a30e773e2e83395aca",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:261",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-e49135b32d30",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-e49135b32d30",
+        "featureId": "feature:todo:783118149f85dbce6bf6dd2a",
+        "sourceRef": "src/lib/server/features/ai/ace/context-assembler.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-aeedcf3d8e91",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-aeedcf3d8e91",
+        "featureId": "feature:todo:0255cb3ad2d2cf33a3f9450c",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:312",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-6fcb3aed8568",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-6fcb3aed8568",
+        "featureId": "feature:todo:9776801fc047158c169943dd",
+        "sourceRef": "scripts/atlas/phase-lane-completion.mjs",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-ffd14f743d2e",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-ffd14f743d2e",
+        "featureId": "feature:todo:86ddf5ba1247b00bd1f4e72b",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:291",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-f411f6bf0841",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-f411f6bf0841",
+        "featureId": "feature:todo:f5ffd5e75b0e0ea6ae82d22f",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:299",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-a568a18f18b8",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-a568a18f18b8",
+        "featureId": "feature:todo:c32b8055c5900f49a4919f9c",
+        "sourceRef": "src/service-worker.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-71db926d29a0",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-71db926d29a0",
+        "featureId": "feature:todo:002df24db7233c4b96982982",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:290",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-9abd8ea4c5c2",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-9abd8ea4c5c2",
+        "featureId": "feature:todo:1c1c05a2ad42be0af8be0757",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:300",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-33e597442e6c",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-33e597442e6c",
+        "featureId": "feature:todo:039e09ca423789739c8c42c5",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:280",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-4194692ed4c2",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-4194692ed4c2",
+        "featureId": "feature:todo:63f45279017c8d6d13ef35c9",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:292",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-bcd2fd9adfdc",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-bcd2fd9adfdc",
+        "featureId": "feature:todo:580c60d78636e391070bd061",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:279",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-7cca86a8d582",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-7cca86a8d582",
+        "featureId": "feature:todo:f9a4d5e77f03ab3edee38b79",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:315",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-09557fc12cf4",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-09557fc12cf4",
+        "featureId": "feature:todo:851702bfd009e88acf89b080",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:317",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-6331977c5123",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-6331977c5123",
+        "featureId": "feature:todo:8a2d69cd56d9bffc15ecf138",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:318",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-66b5a0a8de0b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-66b5a0a8de0b",
+        "featureId": "feature:todo:c65d7d66dd23a8f1e78b18f0",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:319",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-4164ffc5bc2d",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-4164ffc5bc2d",
+        "featureId": "feature:todo:f9185997e91637153ceff9e9",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:354",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-101f0909b8f5",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-101f0909b8f5",
+        "featureId": "feature:todo:1967eedf615aa4f61bb9001b",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:355",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-80090717781c",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-80090717781c",
+        "featureId": "feature:todo:eb4e3bee910b08b95e30ef0f",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:545",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-089b08eea2ac",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-089b08eea2ac",
+        "featureId": "feature:todo:647bb722ed21ed7cbc94072d",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:429",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-c97da244e135",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-c97da244e135",
+        "featureId": "feature:todo:1e4c336ba1e2a42f2be25839",
+        "sourceRef": "docs/graph/",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-4164af28129d",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-4164af28129d",
+        "featureId": "feature:todo:588615702ca05ecc061ca130",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:394",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-f8024706a91c",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-f8024706a91c",
+        "featureId": "feature:todo:8ab2ccea68d3be232891bee5",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:417",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-ca203c0d23ad",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-ca203c0d23ad",
+        "featureId": "feature:todo:dd2f1f789d08e442f1733ead",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:418",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-6403d6dde063",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-6403d6dde063",
+        "featureId": "feature:todo:f8f730e399822268e0fc11d5",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:393",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-bd73f0810e5c",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-bd73f0810e5c",
+        "featureId": "feature:todo:bb7188da8e37c9d39482c279",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:419",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-7bf4c388beea",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-7bf4c388beea",
+        "featureId": "feature:todo:58e227fee8b87fb979c1d86c",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:384",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-a51cfabfdfb9",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-a51cfabfdfb9",
+        "featureId": "feature:todo:ac2e7658372461b27dc6004c",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:386",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-471876e1a327",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-471876e1a327",
+        "featureId": "feature:todo:7764fce80614a26ad6f64361",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:395",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-cf6d3c6f2d12",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-cf6d3c6f2d12",
+        "featureId": "feature:todo:c7555bf2fd60736e3f31a778",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:383",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-aba01d01fd69",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-aba01d01fd69",
+        "featureId": "feature:todo:e943964cdc2b8a8e54c32c20",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:385",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-a8c7cf8ad282",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-a8c7cf8ad282",
+        "featureId": "feature:todo:325923e1f45a27e423516f44",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:432",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-8ce585bfd684",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-8ce585bfd684",
+        "featureId": "feature:todo:a877e91eada4ba20c44f8b37",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:433",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-528409859154",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-528409859154",
+        "featureId": "feature:todo:18afe17870a6d2d0f1856193",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:434",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-87c10acdf273",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-87c10acdf273",
+        "featureId": "feature:todo:341f9d2bc50bbbc3a8ca69a3",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:435",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "validate-acp-packet-transport",
+        "status": "completed",
+        "lane": "done",
+        "change": "validate-acp-packet-transport",
+        "featureId": "",
+        "sourceRef": null,
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "DONE-LF01",
+        "status": "completed",
+        "lane": "done",
+        "change": "DONE-LF01",
+        "featureId": "telemetry",
+        "sourceRef": "tasks.md#LF-01",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-65cbb083143f",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-65cbb083143f",
+        "featureId": "feature:todo:82a8f6f34cd584027481e379",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:530",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-1e1c51b9089a",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-1e1c51b9089a",
+        "featureId": "feature:todo:28992ba01871f873f4c05915",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:529",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-611bf3c6328a",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-611bf3c6328a",
+        "featureId": "feature:todo:d95c5dcf45458befd109b456",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:504",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-93cb51c87d23",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-93cb51c87d23",
+        "featureId": "feature:todo:d8ab6855119337da53bd1cb0",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:510",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-6e04d5f33a60",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-6e04d5f33a60",
+        "featureId": "feature:todo:3c3c2a5c203e7248dda320e2",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:453",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-993ad0cf3ee5",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-993ad0cf3ee5",
+        "featureId": "feature:todo:b04cb35f007d8bae79ba97ca",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:454",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-e4e02845dd58",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-e4e02845dd58",
+        "featureId": "feature:todo:ff90358d6e6879b2ad50bdc9",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:526",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-a660e43cc954",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-a660e43cc954",
+        "featureId": "feature:todo:f110c0ebab6f7b882bf8997c",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:452",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-330d2bd54e56",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-330d2bd54e56",
+        "featureId": "feature:todo:998aaa3711147350851b1220",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:456",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-85f908a81ced",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-85f908a81ced",
+        "featureId": "feature:todo:36a520b68d772f80f148300f",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:449",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-856c4cc55a4d",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-856c4cc55a4d",
+        "featureId": "feature:todo:26b2bebdc5c285740e7bce4d",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:451",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-58ae31347747",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-58ae31347747",
+        "featureId": "feature:todo:1bd33c5ca64b01df42e9fcac",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:436",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-d46f68f03528",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-d46f68f03528",
+        "featureId": "feature:todo:0aa8e73629125ac4b069abd9",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:439",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-4194eff569b2",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-4194eff569b2",
+        "featureId": "feature:todo:d60e7fd1e58a9ac27398d940",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:440",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-d9ba7c902da7",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-d9ba7c902da7",
+        "featureId": "feature:todo:8e5eaf945282c9ba26406b26",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:447",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-6c50dd8991dc",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-6c50dd8991dc",
+        "featureId": "feature:todo:ca7e2a61d982eff86e61b461",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:542",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-2806e8c5793e",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-2806e8c5793e",
+        "featureId": "feature:todo:d155181e742183f8dd1ebfb5",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:544",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-7e81f9dd08be",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-7e81f9dd08be",
+        "featureId": "feature:todo:9d706730404ce1b74ebc1ba0",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:805",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-c87a2b6f36dc",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-c87a2b6f36dc",
+        "featureId": "feature:todo:312cb59ccc81c603bff431c2",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:800",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-794d3b64371f",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-794d3b64371f",
+        "featureId": "feature:todo:6ebdce207d27de5f2c70d010",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:778",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-06fcca879041",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-06fcca879041",
+        "featureId": "feature:todo:d03cf5787e951fe5e6dad698",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:794",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-f7b1f18c71ac",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-f7b1f18c71ac",
+        "featureId": "feature:todo:766413ce20ee852d0750e788",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:587",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-d091e890bc0d",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-d091e890bc0d",
+        "featureId": "feature:todo:31595ba6c0ff5254d39848b5",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:775",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-079a9fe95564",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-079a9fe95564",
+        "featureId": "feature:todo:aaa4c01aaa9f761db1e77363",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:797",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-50a219fd4800",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-50a219fd4800",
+        "featureId": "feature:todo:a8329db04d9e038d5dbf0ad5",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:584",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-f07cd5565604",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-f07cd5565604",
+        "featureId": "feature:todo:d99af10b5a87018316f6a9a8",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:586",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-8585df4c8efe",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-8585df4c8efe",
+        "featureId": "feature:todo:57f67bd8348b2f120581c642",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:583",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-8e628e5866d8",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-8e628e5866d8",
+        "featureId": "feature:todo:f6cac7bf75adc262479ce1db",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:585",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-0e1fb60f6465",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-0e1fb60f6465",
+        "featureId": "feature:todo:9f52e7400198785380b71be0",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:546",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-1910483a721c",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-1910483a721c",
+        "featureId": "feature:todo:5ad7e6c3a6858eb25a409bb5",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:548",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-192f3053c98a",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-192f3053c98a",
+        "featureId": "feature:todo:ca478d3be8a7950ab5b26dd7",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:573",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-aebb25be1a05",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-aebb25be1a05",
+        "featureId": "feature:todo:df78a3d9985514cc3eb24398",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:575",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-af703e134a35",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-af703e134a35",
+        "featureId": "feature:todo:50a08906ac2944f99ff97955",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:581",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-e9b0ab2eb5d6",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-e9b0ab2eb5d6",
+        "featureId": "feature:todo:ec200c0104dbc7cef41b6374",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:582",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-7693142f1c42",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-7693142f1c42",
+        "featureId": "feature:todo:60cac941e18861bbd047b035",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:808",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-078a06a6e4fc",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-078a06a6e4fc",
+        "featureId": "feature:todo:db7ebe32c0763b6c28da28bc",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:809",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-db7d514c374b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-db7d514c374b",
+        "featureId": "feature:todo:33e49c6bf3ce8231ba4f6402",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:870",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-e90bf8736aa3",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-e90bf8736aa3",
+        "featureId": "feature:todo:3851354f3117385472fc7eb5",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:869",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-fb27508eb43b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-fb27508eb43b",
+        "featureId": "feature:todo:62719d535d4e40d142460cfc",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:825",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-4812f3b004f9",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-4812f3b004f9",
+        "featureId": "feature:todo:7a16fad76ef24a827a57f242",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:866",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-e2e5b96976fc",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-e2e5b96976fc",
+        "featureId": "feature:todo:e9ee98a5e46461a30b8c0a05",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:823",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-2b74e3ee33b8",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-2b74e3ee33b8",
+        "featureId": "feature:todo:1f3fec88b4887714bff46565",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:824",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-90f4f25c6d6d",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-90f4f25c6d6d",
+        "featureId": "feature:todo:a3b86bb63f937fceeb3bb021",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:868",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-3c797b57d09c",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-3c797b57d09c",
+        "featureId": "feature:todo:86664b89691c50d8e4f02a68",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:820",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-487a07e37457",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-487a07e37457",
+        "featureId": "feature:todo:7bff888f19bae6332e81eb0a",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:822",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-66f74a6a9519",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-66f74a6a9519",
+        "featureId": "feature:todo:518b7cb0495a940422645806",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:826",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-6aaa12a087f0",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-6aaa12a087f0",
+        "featureId": "feature:todo:a903be5040b8ad037fa92752",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:821",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-3f928df3cb92",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-3f928df3cb92",
+        "featureId": "feature:todo:81e57bc0d2fe676cd78238f2",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:812",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-6c791036c44b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-6c791036c44b",
+        "featureId": "feature:todo:be04de8dd8896a006f5c9e6e",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:813",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-d3df082a9a15",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-d3df082a9a15",
+        "featureId": "feature:todo:bcaa5532bc0ebd95d4c83621",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:814",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-c43f20f7a068",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-c43f20f7a068",
+        "featureId": "feature:todo:345a2ebee67a1aabc71e2f6f",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:815",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-a02621165398",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-a02621165398",
+        "featureId": "feature:todo:37b37ade97d6ef135f3be736",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:817",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-096c13524118",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-096c13524118",
+        "featureId": "feature:todo:38b232326e47610bd9b82f08",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:818",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-fd3bdd58b919",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-fd3bdd58b919",
+        "featureId": "feature:todo:c05219160d4f5b6d7cba09a1",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:875",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "BUILD-ADAPTER-CRASH-20261019",
+        "status": "pending",
+        "lane": "todo",
+        "change": "BUILD-ADAPTER-CRASH-20261019",
+        "featureId": "feature:build:adapter-node-crash",
+        "sourceRef": "sveltekit-frontend/.tmp/build-after-init-20261019.txt#sha256=e8aa114c30e2056e7850b3242ddf05589d35de118d6319deb2edb79cd49494bc",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#76681cbe1fa5d4f5",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L5",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L5",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#56fdb7f48782b77f",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L158",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L158",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#dbaa393284d96393",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L164",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L164",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#4de0cd8a9f91535a",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L210",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L210",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#0bdafec28acccc74",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L212",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L212",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#3cf42c90912bf3b3",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L213",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L213",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#b373cde742261396",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L220",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L220",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#31a80b2de7f98604",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L221",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L221",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#cb4700f58dcd046c",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L222",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L222",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#894149d549408140",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L223",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L223",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#eb302170cd8181ca",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L226",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L226",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#8ccf2effc0521e65",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L227",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L227",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#623e0dd54bf27e33",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L242",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L242",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#cd8043cdae249ed7",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L243",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L243",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#46563c709f6b5684",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L251",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L251",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#d261684b8887e216",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L252",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L252",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#597cda01e32c0b6f",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L255",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L255",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#fb3c6f371acb73ef",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L258",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L258",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#a956338107cbd397",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L263",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L263",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#a7791448102a0c02",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L323",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L323",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#80b7908db4ae960f",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L326",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L326",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#ebf9095c7d88d124",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L338",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L338",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#c0f064e3de3ccdca",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L344",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L344",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#2c0d54742253029e",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L345",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L345",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#8155052d4e9c0af5",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L346",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L346",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#2a7617fc9b11bb7d",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L347",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L347",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#0a216dec29bb365c",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L348",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L348",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#98d826557e32c3c0",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L350",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L350",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#556a441c97ee5dff",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L351",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L351",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#7f61b0ce272c24c0",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L354",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L354",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#05744688bdcb5556",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L355",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L355",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#0c7e81a4b9363217",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L356",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L356",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#091d70455133c5db",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L357",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L357",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#81c7dfa7c5e25676",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L360",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L360",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#2714119aea0c0b8a",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L361",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L361",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#b8c81a6f5e0bbee6",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L363",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L363",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#fc3a52e83293acd4",
+        "status": "pending",
+        "lane": "todo",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L364",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L364",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "local-llm-offload-ownership#12e56a99c4b2d4ab",
+        "status": "pending",
+        "lane": "todo",
+        "change": "local-llm-offload-ownership",
+        "sourceRef": "openspec/changes/local-llm-offload-ownership/tasks.md#L294",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "**A0 Audit** per candidate: callers (`rg` over `src/`, `scripts/`, `package.json` scripts, compose, docs, OpenSpec),",
+        "replacementId": "local-llm-offload-ownership#32a40038b29dbda9",
+        "replacementLine": "openspec/changes/local-llm-offload-ownership/tasks.md#L294",
+        "replacementTitle": "**A0 Audit** per candidate (`2026-12-13` `rg` across `sveltekit-frontend/src/`, `scripts/`, `package.json`, `sveltekit-frontend/package.json`): `docker/image-sy",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.14
+      },
+      {
+        "taskId": "local-llm-offload-ownership#a56584a89a9501fc",
+        "status": "pending",
+        "lane": "todo",
+        "change": "local-llm-offload-ownership",
+        "sourceRef": "openspec/changes/local-llm-offload-ownership/tasks.md#L296",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "**A1 Classify** each as LIVE_OWNER / COMPATIBILITY / FIXTURE / DOCUMENTATION / ARCHIVED / STALE with the evidence attached.",
+        "replacementId": "local-llm-offload-ownership#955bb8bbc4218566",
+        "replacementLine": "openspec/changes/local-llm-offload-ownership/tasks.md#L296",
+        "replacementTitle": "**A1 Classify** (`2026-12-13`): `docker/image-synthesis/` = `LIVE_OWNER` (do not archive); `docker/clickhouse-mirror/`, `scripts/tests/test-ollama-cached-gemma4",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.09
+      },
+      {
+        "taskId": "DONE-GAP01",
+        "status": "completed",
+        "lane": "done",
+        "change": "DONE-GAP01",
+        "featureId": "tests",
+        "sourceRef": "scripts/turboquant/bench-model.mjs",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "DONE-REG07",
+        "status": "completed",
+        "lane": "done",
+        "change": "DONE-REG07",
+        "featureId": "models",
+        "sourceRef": "model-registry.spec.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "parent-atlas-agent-framework-integration-hardening#147faeb679b3239e",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agent-framework-integration-hardening",
+        "sourceRef": "openspec/changes/parent-atlas-agent-framework-integration-hardening/tasks.md#L20",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "3.5 Determine whether Deep Agents and Hermes have actual installed/runtime owners; leave them `NOT_PRESENT` or `UNVERIFIED` when absent and add no dependency so",
+        "replacementId": "parent-atlas-agent-framework-integration-hardening#992de80a6d5137db",
+        "replacementLine": "openspec/changes/parent-atlas-agent-framework-integration-hardening/tasks.md#L20",
+        "replacementTitle": "3.5 Determine whether Deep Agents and we were copying hermes, paperclip logic from their official github for deep agents langchain, mastra durable agents, have ",
+        "replacementState": "OPEN",
+        "replacementHasTicket": true,
+        "similarity": 0.67
+      },
+      {
+        "taskId": "parent-atlas-agentic-file-compiler#557218a10144e2dd",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agentic-file-compiler",
+        "sourceRef": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md#L9",
+        "reason": "NO_CURRENT_MATCH",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "AFC-04B Wire the LangGraph synthesis adapter to the existing `ContextManifestV1`/`ContextManifestV2` → `PromptPlanV1` → shared Ornith llama-server resolver path"
+      },
+      {
+        "taskId": "parent-atlas-agentic-file-compiler#7cfed1293c37e768",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agentic-file-compiler",
+        "sourceRef": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md#L47",
+        "reason": "HIDDEN_BY_MERGED_LINES",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "AFC-11 Wire exact promotion to the live retrieval owner."
+      },
+      {
+        "taskId": "parent-atlas-agentic-file-compiler#e961a5d2db38468e",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agentic-file-compiler",
+        "sourceRef": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md#L53",
+        "reason": "HIDDEN_BY_MERGED_LINES",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "AFC-14B-02 Prove one authenticated live request using an owner-produced packet-key CandidateOrdinal snapshot, admitted ContextManifestV2, and PromptPlanV1 throu"
+      },
+      {
+        "taskId": "parent-atlas-agentic-file-compiler#510805422a012f59",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agentic-file-compiler",
+        "sourceRef": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md#L54",
+        "reason": "HIDDEN_BY_MERGED_LINES",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "AFC-15 Prove suspend/resume restart parity using Mastra snapshots."
+      },
+      {
+        "taskId": "parent-atlas-agentic-file-compiler#9264f3f7e7782daa",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agentic-file-compiler",
+        "sourceRef": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md#L55",
+        "reason": "HIDDEN_BY_MERGED_LINES",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "AFC-16 Wire bounded filesystem mutation behind authorization and human-approval policy."
+      },
+      {
+        "taskId": "parent-atlas-agentic-file-compiler#829c35eec8b28a9e",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agentic-file-compiler",
+        "sourceRef": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md#L56",
+        "reason": "HIDDEN_BY_MERGED_LINES",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "AFC-17 Prove Tree-sitter/typecheck/test validation barrier. The pure barrier contract now"
+      },
+      {
+        "taskId": "parent-atlas-agentic-file-compiler#cb402c6d044dfd8e",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agentic-file-compiler",
+        "sourceRef": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md#L84",
+        "reason": "HIDDEN_BY_MERGED_LINES",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "AFC-19 Run CPU/GPU semantic executor parity and confirm one-vote-per-lane behavior."
+      },
+      {
+        "taskId": "parent-atlas-compute-rank-cache-eval-dspy-gepa#ce9988e8145db883",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-compute-rank-cache-eval-dspy-gepa",
+        "sourceRef": "openspec/changes/parent-atlas-compute-rank-cache-eval-dspy-gepa/tasks.md#L571",
+        "reason": "MARKER_NO_LONGER_A_CHECKBOX",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "HGR-CODE-01 — separate Tree-sitter parser-language coverage, LSP server availability, and MCP tool capabilities. Verify claimed >140 language coverage using an "
+      },
+      {
+        "taskId": "parent-atlas-governed-compute-fabric#123a1893ebe5070a",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-governed-compute-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L48",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.1 Read this change together with `parent-atlas-ace-rlm-bitfrost-integration`,",
+        "replacementId": "parent-atlas-governed-compute-fabric#d38c0f1d287205db",
+        "replacementLine": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L61",
+        "replacementTitle": "0.1 Compared this change with the ACE/RLM/BitFrost, agentic repair, GPU graph/vector, tensor residency, semantic-768, graph analysis, and graph retrieval owners",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.18
+      },
+      {
+        "taskId": "parent-atlas-governed-compute-fabric#7b79ed677976c334",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-governed-compute-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L56",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.2 Inventory the draft PR #8 kernel/skill/runtime scaffolds and classify each as",
+        "replacementId": "parent-atlas-governed-compute-fabric#458fb3ba935be630",
+        "replacementLine": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L62",
+        "replacementTitle": "0.2 Inventoried the PR #8 kernel/skill/runtime scaffolds and classified their current proof state below (2026-12-13). PR #8 is merged (`979a235a8bc67ff8521c1cb5",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.2
+      },
+      {
+        "taskId": "parent-atlas-governed-compute-fabric#f464bbcaeb011e99",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-governed-compute-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L58",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.3 Audit `sveltekit-frontend/python/parent_atlas_policy` and",
+        "replacementId": "parent-atlas-governed-compute-fabric#5bbc09bccef1b74b",
+        "replacementLine": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L63",
+        "replacementTitle": "0.3 Audited `sveltekit-frontend/python/parent_atlas_policy` (6 modules: `build_policy_sft_dataset.py`, `dspy_policy_program.py`, `ppo_policy_env.py`, `geometry_",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.14
+      },
+      {
+        "taskId": "parent-atlas-governed-compute-fabric#166bffb5aa84bc2a",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-governed-compute-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L61",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.4 Audit `simd-bridge/cpp/binding.cc`, `cuvs_bridge.cc`, LibTorch/CUDA translation",
+        "replacementId": "parent-atlas-governed-compute-fabric#dac97ed2f9922980",
+        "replacementLine": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L64",
+        "replacementTitle": "0.4 Audited `simd-bridge/cpp/binding.cc` (67 `registerFn` N-API exports in `NAPI_MODULE`), `cuvs_bridge.cc` (`extern \"C\" RegisterCuvsCompress` -> `cuvsCompressE",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.13
+      },
+      {
+        "taskId": "parent-atlas-governed-compute-fabric#6991114ba37ccf63",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-governed-compute-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L64",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.5 Audit current Windows DLL discovery/loading code and document every location",
+        "replacementId": "parent-atlas-governed-compute-fabric#96645c1148b71c08",
+        "replacementLine": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L65",
+        "replacementTitle": "0.5 Audited Windows DLL discovery: `CMakePresets.json` (5 presets) hardcodes `LIBTORCH_ROOT: C:/libtorch-win-shared-with-deps-2.9.0+cu130/libtorch`; `simd-bridg",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.06
+      },
+      {
+        "taskId": "parent-atlas-governed-compute-fabric#18c5ebf0e98c6f8c",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-governed-compute-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L67",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.6 Audit the WSL2 RAPIDS sidecar and existing cuVS/cuGraph clients before any",
+        "replacementId": "parent-atlas-governed-compute-fabric#bf8f541c88ccd9b3",
+        "replacementLine": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L66",
+        "replacementTitle": "0.6 Audited the WSL2 RAPIDS and `:8098` execution boundary (2026-12-13). `wsl --list --verbose` reports Ubuntu stopped; Docker `atlas-gpu-8098` is healthy with ",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.06
+      },
+      {
+        "taskId": "parent-atlas-governed-compute-fabric#486b70916d5152c6",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-governed-compute-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L70",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.7 Create `proposal.md`, `design.md`, and behavioral delta specs for this change",
+        "replacementId": "parent-atlas-governed-compute-fabric#85021401ddf35e19",
+        "replacementLine": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L67",
+        "replacementTitle": "0.7 Verified the existing `proposal.md`, `design.md`, and `specs/governed-compute-fabric/spec.md` with `openspec status --change parent-atlas-governed-compute-f",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.14
+      },
+      {
+        "taskId": "parent-atlas-governed-compute-fabric#d7db0f3246a2d642",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-governed-compute-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L379",
+        "reason": "RETITLED_SIMILAR_TITLE",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "[workstation-p19] `POLICY-BASELINE-REPLAY-01`: Replay the existing deterministic policy against one frozen, already-legal action set and qualified input snapsho",
+        "replacementId": "parent-atlas-governed-compute-fabric#9267fea77c5e3b78",
+        "replacementLine": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L459",
+        "replacementTitle": "[workstation-p19] `POLICY-BASELINE-REPLAY-01`: Replay the existing deterministic policy against one frozen, already-legal action set and qualified input snapsho",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.59
+      },
+      {
+        "taskId": "e2e-error-intelligence-kanban#4a94abc017e82c8c",
+        "status": "pending",
+        "lane": "todo",
+        "change": "e2e-error-intelligence-kanban",
+        "sourceRef": "openspec/changes/e2e-error-intelligence-kanban/tasks.md#L203",
+        "reason": "TEXT_NOT_RECOVERED"
+      },
+      {
+        "taskId": "e2e-error-intelligence-kanban#4374b446bbf10bb4",
+        "status": "pending",
+        "lane": "todo",
+        "change": "e2e-error-intelligence-kanban",
+        "sourceRef": "openspec/changes/e2e-error-intelligence-kanban/tasks.md#L207",
+        "reason": "TEXT_NOT_RECOVERED"
+      },
+      {
+        "taskId": "parent-atlas-gpu-graph-vector-substrate#68cb2f62975a2939",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-gpu-graph-vector-substrate",
+        "sourceRef": "openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md#L9",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.1 Verify `atlas_rapids_sidecar.py` is still live and its exact-KNN endpoint",
+        "replacementId": "parent-atlas-gpu-graph-vector-substrate#cf43c45aaf8e0833",
+        "replacementLine": "openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md#L9",
+        "replacementTitle": "0.1 Verify the live `atlas-gpu-8098` executor against its current owner:",
+        "replacementState": "OPEN",
+        "replacementHasTicket": true,
+        "similarity": 0.18
+      },
+      {
+        "taskId": "parent-atlas-gpu-graph-vector-substrate#65ddbc54db9d7bc0",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-gpu-graph-vector-substrate",
+        "sourceRef": "openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md#L13",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.2 Read `openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md`",
+        "replacementId": "parent-atlas-gpu-graph-vector-substrate#9e493295bd2dac82",
+        "replacementLine": "openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md#L15",
+        "replacementTitle": "0.2 Review the RRF-specific ownership, caller, identity-envelope, and",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0
+      },
+      {
+        "taskId": "parent-atlas-gpu-graph-vector-substrate#e9566659fa2dadac",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-gpu-graph-vector-substrate",
+        "sourceRef": "openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md#L16",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "0.3 Read `openspec/changes/phase-2f1-real-evaluation-corpus/` in full before",
+        "replacementId": "parent-atlas-gpu-graph-vector-substrate#a2095311ad355ed4",
+        "replacementLine": "openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md#L19",
+        "replacementTitle": "0.3 Check for an existing frozen query/labeled-result corpus before Gate 3.",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.11
+      },
+      {
+        "taskId": "parent-atlas-gpu-sidecar-patch-tournament#069218e6f74e951f",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-gpu-sidecar-patch-tournament",
+        "sourceRef": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L427",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "SIMD-AUDIT-03 Chunk-boundary invariance helper (fixture, read-only): feed the same NDJSON through the existing bridge split at chunk sizes 1, 7, 64, 4096 and wh",
+        "replacementId": "parent-atlas-gpu-sidecar-patch-tournament#bf7ccb25cc6102ec",
+        "replacementLine": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L427",
+        "replacementTitle": "SIMD-AUDIT-03 (2026-12-12, FIXTURE_PROVEN, read-only) Two tests added to `sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.t",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.6
+      },
+      {
+        "taskId": "parent-atlas-gpu-sidecar-patch-tournament#484a452f5f450080",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-gpu-sidecar-patch-tournament",
+        "sourceRef": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L428",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "SIMD-AUDIT-04 Engine parity fixture (simdjson bridge vs V8 oracle): duplicate keys, large integers beyond 2^53, float round-trip, invalid UTF-8, BOM, deeply nes",
+        "replacementId": "parent-atlas-gpu-sidecar-patch-tournament#34dcdab979164c02",
+        "replacementLine": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L428",
+        "replacementTitle": "SIMD-AUDIT-04 (2026-12-12, FIXTURE_PROVEN, read-only) `sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts`, 13/13 pass with the native CPU-",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.41
+      },
+      {
+        "taskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#eb198629301a50be",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-graph-pagerank-okf-fanout-hardening",
+        "sourceRef": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md#L160",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "**TOPK-06 Memory Ceiling**:",
+        "replacementId": "parent-atlas-graph-pagerank-okf-fanout-hardening#0ee3795f761497ff",
+        "replacementLine": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md#L160",
+        "replacementTitle": "**TOPK-06 Memory Ceiling** (closed 2026-12-10, FIXTURE_PROVEN; CPU `stable_topk` only, not the tensor `topk_paginate` path):",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.21
+      },
+      {
+        "taskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#94bd683c5730e2ae",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-graph-pagerank-okf-fanout-hardening",
+        "sourceRef": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md#L164",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "**TOPK-08 N-API/Sidecar Boundary Audit**:",
+        "replacementId": "parent-atlas-graph-pagerank-okf-fanout-hardening#5f560bee67ef59d5",
+        "replacementLine": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md#L166",
+        "replacementTitle": "**TOPK-08 N-API/Sidecar Boundary Audit** (closed 2026-12-10, FIXTURE_PROVEN; scope = `topk_paginator` helpers only; evidence after the two policy bullets below)",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.26
+      },
+      {
+        "taskId": "parent-atlas-kv-cache-adaptation-research#dda2f196e69ed037",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-kv-cache-adaptation-research",
+        "sourceRef": "openspec/changes/parent-atlas-kv-cache-adaptation-research/tasks.md#L478",
+        "reason": "NO_CURRENT_MATCH",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "OPS-05f Reconcile the three ast-grep versions (napi 0.44.0 vs cli 0.45.3 vs global 0.42.3) before any AST identity/census work relies on rule-syntax parity betw"
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#567db47f4b46f647",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L20",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "ML-DATA-05 Create a tiny *fixture-only* JSONL dataset and negative controls: stale revision, alias duplicate, missing label, disconnected graph fact, rank tie. ",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#c2c152d72816f014",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L46",
+        "replacementTitle": "ML-DATA-05 Create a tiny *fixture-only* JSONL dataset and negative controls: stale revision, alias duplicate, missing label, disconnected graph fact, rank tie. ",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.45
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#665101a4f9f9ed5b",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L23",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "ML-CPU-01 Decide whether to extend `scripts/atlas/train-policy-reranker.py` or the existing grouped XGBoost owner for a six-to-twelve-feature MLP challenger; pr",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#f17ab1e5775f73f9",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L49",
+        "replacementTitle": "ML-CPU-01 Select the existing `python/atlas_compute/ranking_baselines_v1.py::fit_mlp_cpu` as the single six-to-twelve-feature MLP challenger owner. It consumes ",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.21
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#a940026792f22032",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L30",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "GNN-01 Inventory executable graph feature producers versus registry-only declarations (`graphsage128`, PageRank, neighborhood stats, typed edges, N-ary facts).",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#d4c22e5234f8b277",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L59",
+        "replacementTitle": "GNN-01 Inventory executable graph feature producers versus registry-only declarations (`graphsage128`, PageRank, neighborhood stats, typed edges, N-ary facts). ",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.24
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#3cceaea7bea316de",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L31",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "GNN-02 Reuse `atlas_graph_runtime/networkx_executor.py` and typed graph execution receipts to export frozen, revision-qualified 1–2 hop neighborhoods. Distingui",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#ceb4a82f254ae957",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L60",
+        "replacementTitle": "GNN-02 Implemented `export_typed_1_2_hop_neighborhood_v1` in `python/atlas_graph_runtime/networkx_executor.py` reusing `run_bfs_neighborhood` + `GraphExecutionR",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.09
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#14d5ac24d67855cf",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L32",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "GNN-03 Add CPU mean-neighbor aggregation oracle only if equivalent owner is absent. Validate directed edge semantics, isolated nodes, duplicate edge treatment, ",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#fd0c8a6987628019",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L61",
+        "replacementTitle": "GNN-03 Add CPU mean-neighbor aggregation oracle only if equivalent owner is absent. Extended existing `python/atlas_compute/graph_tensor_metrics_v1.py` with an ",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.28
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#9c32ffd931fd98f1",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L33",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "GNN-04 Prototype GraphSAGE-style challenger on small sampled subgraphs with query-group splits; compare to feature MLP. Do not materialize `graphsage128` into c",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#d780a4cc925cb7e2",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L62",
+        "replacementTitle": "GNN-04 Prototyped `run_gnn04_graphsage_challenger_v1` in `python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py` reusing `mean_incoming_neighbor_aggregati",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.23
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#56a461422506816f",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L34",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "GNN-05 Record graph revision, input graph checksum, edge-evidence checksums, sampler seed, neighborhood budget, train split, model checksum and per-query readba",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#d650f7246b5e93d8",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L63",
+        "replacementTitle": "GNN-05 Emitted full experiment receipt (`graphRevision`, `inputGraphChecksum`, `edgeEvidenceChecksums`, `samplerSeed`, `neighborhoodBudget`, `trainSplit` with `",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.07
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#412bd01cabe6b3fb",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L38",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "PROJ-02 Audit existing K-Means/UMAP/t-SNE owners. Allow offline diagnostic clustering/visualization only until measurable candidate recall/latency gains are pro",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#17ab2f87c1fb5f8b",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L69",
+        "replacementTitle": "PROJ-02 Audited existing K-Means/UMAP/t-SNE owners. The cuML/sklearn implementation is `python/atlas_graph_runtime/cuml_executor.py`; only its focused tests cal",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.19
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#635f680ca1045665",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L39",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "PROJ-03 Keep quaternion/S³ rotation as an opt-in experimental transform with metric equivalence checks, preservation tests, and explicit distinction between q a",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#4e0526ec44d5f389",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L70",
+        "replacementTitle": "PROJ-03 Keep quaternion/S³ rotation as an opt-in experimental transform with metric equivalence checks, preservation tests, and explicit distinction between q a",
+        "replacementState": "OPEN",
+        "replacementHasTicket": true,
+        "similarity": 0.35
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#e0cf72b2180d10c4",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L87",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "SCAF-04 Run tests in existing Python environment: `PYTHONPATH=python python -m unittest discover -s python/tests -p test_ranking_alignment_v1.py -v`; Python imp",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#710b9ebb885fa71f",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L124",
+        "replacementTitle": "SCAF-04 Run tests in existing Python environment: `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p test_ranking_alignment_v1.py -v` →",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.5
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#8ef3a8234584ab08",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L90",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "SCAF-07 Extend the baseline with query-wise ranking loss (e.g. ListMLE), early stopping, evaluation, artifact hashes and checkpoint readback; current MLP uses M",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#a555ed076bdbd427",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L128",
+        "replacementTitle": "SCAF-07 Extend the baseline with query-wise ranking loss (e.g. ListMLE), early stopping, evaluation, artifact hashes and checkpoint readback; current MLP uses M",
+        "replacementState": "OPEN",
+        "replacementHasTicket": true,
+        "similarity": 0.37
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#541c993898984c18",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L91",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "SCAF-08 Implement tests for cross-revision candidate aliases, missing features, nonfinite labels and split leakage at document revisions across queries.",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#6e4ae0a4b78d3057",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L129",
+        "replacementTitle": "SCAF-08 Implement tests for cross-revision candidate aliases, missing features, nonfinite labels and split leakage at document revisions across queries. `split_",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.31
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#4917dc66a1a98fc1",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L97",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "ALIGN-04 Execute CPU fixture tests and `PYTHONPATH=python python python/prove_ranking_cpu_gpu_alignment_v2.py --device cpu`; record output.",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#25bcfd3740ecfc19",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L135",
+        "replacementTitle": "ALIGN-04 Execute CPU fixture tests and `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p test_ranking_feature_layout_v2.py -v` (**2 pa",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.34
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#0e28e809361ecf27",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L120",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "TILE-03 Execute `PYTHONPATH=python python -m unittest discover -s python/tests -p test_candidate_concept_tile_v1.py -v`; record runtime receipt. No test was exe",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#3946fb8eee6fd40a",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L160",
+        "replacementTitle": "TILE-03 Execute `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p test_candidate_concept_tile_v1.py -v` → **14 tests passed** in the e",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.32
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#1f94617d0fd90311",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L121",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "TILE-04 Locate SIMD JSON bridge runtime dispatch, add scalar vs AVX2 equivalence on schema-qualified JSONL tuples and UTF-8 malformed inputs.",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#77a7cd72891b215a",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L161",
+        "replacementTitle": "TILE-04 Added `FastJsonParseOptions` (`forceBackend?: 'auto' | 'v8' | 'native'`, `skipCache?: boolean`) to `sveltekit-frontend/src/lib/server/gpu/simdjson-bridg",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.14
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#17abaa8dfd7988d7",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L133",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "BRIDGE-04 Run `PYTHONPATH=python python -m unittest discover -s python/tests -p 'test_*concept_tile*' -v` in established sidecar environment. Record import/test",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#59ba7fa677a34e85",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L173",
+        "replacementTitle": "BRIDGE-04 Run `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p 'test_*concept_tile*' -v` in the existing Python 3.13 environment → **",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.33
+      },
+      {
+        "taskId": "parent-atlas-ml-graph-retrieval-convergence#395c80543c9322ef",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-ml-graph-retrieval-convergence",
+        "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L136",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "BRIDGE-07 Wire existing simdjson bridge with full schema walk/validation of consumed JSONL. simdjson On Demand does not validate unused fields automatically.",
+        "replacementId": "parent-atlas-ml-graph-retrieval-convergence#b5dbfe0f68401b78",
+        "replacementLine": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L176",
+        "replacementTitle": "BRIDGE-07 Wire existing simdjson bridge with full schema walk/validation of consumed JSONL. Existing `parseNdjsonTypedEvidence()` sends every parsed line throug",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.16
+      },
+      {
+        "taskId": "kanban-feature:file",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-feature:file",
+        "featureId": "feature:file:722fc830fb2c9aa8517f34c6",
+        "sourceRef": "local:vcpkg.json",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "parent-atlas-repair-candidate-feature-matrix#d95fdfcfe99c784b",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-repair-candidate-feature-matrix",
+        "sourceRef": "openspec/changes/parent-atlas-repair-candidate-feature-matrix/tasks.md#L282",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "**CEI-21** Fuller ACE JSON packet for BitFrost/Valkey warming, centroid alignment, KV-cache synthesis and agentic dense search: EXTEND the existing owners, do n",
+        "replacementId": "parent-atlas-repair-candidate-feature-matrix#dc184fd49a3abe0d",
+        "replacementLine": "openspec/changes/parent-atlas-repair-candidate-feature-matrix/tasks.md#L282",
+        "replacementTitle": "**CEI-21-ACE-BITFROST** (formerly CEI-21, disambiguated from execution-fabric chunk-summary CEI-21; unit proof verified in ace-bitfrost-cache-identity-v1.spec.t",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.87
+      },
+      {
+        "taskId": "parent-atlas-retrieval-fusion-reachability#ba825f07236f15db",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-retrieval-fusion-reachability",
+        "sourceRef": "openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md#L458",
+        "reason": "NO_CURRENT_MATCH",
+        "textFrom": "snapshot:docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitle": "Apply the equivalent fix to `unified-orchestrator.ts`'s `combineRRFLanes` — NOT started (RF6)."
+      },
+      {
+        "taskId": "parent-atlas-runtime-log-remediation#4689ea9d480b5cd7",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-runtime-log-remediation",
+        "sourceRef": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md#L10",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "LOG-02 Diagnostic SQL error `function halfvec_dims(halfvec) does not exist`. The caller used a function name that does not exist. Replace it with `vector_dims()",
+        "replacementId": "parent-atlas-runtime-log-remediation#c812c0372f2dcf3d",
+        "replacementLine": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md#L10",
+        "replacementTitle": "LOG-02 Diagnostic SQL error `function halfvec_dims(halfvec) does not exist`. Verified `rg -n \"halfvec_dims\" sveltekit-frontend/src/ scripts/` returns 0 occurren",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.29
+      },
+      {
+        "taskId": "parent-atlas-runtime-log-remediation#d5060248cd001d8e",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-runtime-log-remediation",
+        "sourceRef": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md#L18",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "LOG-07 Retrieval miss `0 rows returned from qdrant search` (`task-002`). Unverified. Needs a live Qdrant read through TRACE, against the current collection and ",
+        "replacementId": "parent-atlas-runtime-log-remediation#a6ce078f66963410",
+        "replacementLine": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md#L18",
+        "replacementTitle": "LOG-07 Retrieval miss `0 rows returned from qdrant search` (`task-002`). Live-verified via `agentic-validation-runtime-smoke-v1.mjs` against TRACE `:8788` + `at",
+        "replacementState": "DONE",
+        "replacementHasTicket": false,
+        "similarity": 0.33
+      },
+      {
+        "taskId": "parent-atlas-versioned-doc-intelligence#d4de298b38a4ce8a",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-versioned-doc-intelligence",
+        "sourceRef": "openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md#L875",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "**DOC-14** Neo4j/cuGraph doc-relationship projection — `NEW` edges on existing graph infra:",
+        "replacementId": "parent-atlas-versioned-doc-intelligence#ec0a24a1e4150277",
+        "replacementLine": "openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md#L888",
+        "replacementTitle": "**DOC-14** Parent Atlas documentation-relation projection — `NEW` typed edges on existing graph infra:",
+        "replacementState": "OPEN",
+        "replacementHasTicket": true,
+        "similarity": 0.47
+      },
+      {
+        "taskId": "parent-atlas-versioned-doc-intelligence#6622c1374b8dc2c8",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-versioned-doc-intelligence",
+        "sourceRef": "openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md#L1544",
+        "reason": "RETITLED_SAME_DECLARED_ID",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "`DOC-BATCH-05` — finish DOC-17 using the existing BitFrost/Valkey owner: materialize only a bounded `HotBucketDescriptorV1` of admitted IDs/revisions/checksums,",
+        "replacementId": "parent-atlas-versioned-doc-intelligence#0b59a51058c296c4",
+        "replacementLine": "openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md#L1785",
+        "replacementTitle": "`DOC-BATCH-05` — finish DOC-17 using the existing BitFrost/Valkey owner: materialize only a bounded `HotBucketDescriptorV1` of admitted IDs/revisions/checksums,",
+        "replacementState": "OPEN",
+        "replacementHasTicket": true,
+        "similarity": 0.62
+      },
+      {
+        "taskId": "parent-atlas-workboard-feature-utility-fabric#b8b4ee0863dbaf1c",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-workboard-feature-utility-fabric",
+        "sourceRef": "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L430",
+        "reason": "RETITLED_SIMILAR_TITLE",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "fetch → BeautifulSoup → canonical doc → Pydantic → language/version classifier → OKF → EmbeddingGemma `semantic_768` → `external_programming_docs_768`. Pin sour",
+        "replacementId": "parent-atlas-workboard-feature-utility-fabric#4f540fc9c87a5803",
+        "replacementLine": "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L433",
+        "replacementTitle": "fetch → BeautifulSoup → canonical doc → Pydantic → language/version classifier → OKF → EmbeddingGemma 2`semantic_768` → `external_programming_docs_768`. Pin sou",
+        "replacementState": "OPEN",
+        "replacementHasTicket": true,
+        "similarity": 0.91
+      },
+      {
+        "taskId": "parent-atlas-agentic-file-compiler#2793992d6b8da80e",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-agentic-file-compiler",
+        "sourceRef": "openspec/changes/parent-atlas-agentic-file-compiler/tasks.md#L83",
+        "reason": "HIDDEN_BY_MERGED_LINES",
+        "textFrom": "snapshot:docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+        "oldTitle": "AFC-18 Wire incremental AST/semantic_768/graph refresh and cache invalidation."
+      },
+      {
+        "taskId": "kanban-5b882548bfd3",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-5b882548bfd3",
+        "featureId": "feature:todo:1e95eb7b2c97aa52a6ec0308",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:21",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-e85ec67be636",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-e85ec67be636",
+        "featureId": "feature:todo:f831f8496459630481b6f126",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:22",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-4d2c22a25d3f",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-4d2c22a25d3f",
+        "featureId": "feature:todo:a11f763c236417569484b3e7",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:49",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-c029e338268b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-c029e338268b",
+        "featureId": "feature:todo:4ced48dea132da38f2ab7305",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:28",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-190dc27e5764",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-190dc27e5764",
+        "featureId": "feature:todo:211e484d8c9f1b5087925e91",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:80",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-8c8328f000c7",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-8c8328f000c7",
+        "featureId": "feature:todo:d5113512a1121e2900be4215",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:314",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-e9321869e08e",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-e9321869e08e",
+        "featureId": "feature:todo:a0a4835aaffa64c8919de261",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:313",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-8f5f9689e481",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-8f5f9689e481",
+        "featureId": "feature:todo:fadfc0e985f4f0e151eaf542",
+        "sourceRef": ".opencode/recommendations.json",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-1876c5b2b9c3",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-1876c5b2b9c3",
+        "featureId": "feature:todo:24b4111ad0e1777784a9bd1a",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:234",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-ed461656186b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-ed461656186b",
+        "featureId": "feature:todo:0d3ab6734e763f3f7697cfc0",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:259",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "GAP-P10",
+        "status": "completed",
+        "lane": "done",
+        "change": "GAP-P10",
+        "featureId": "P10",
+        "sourceRef": "sveltekit-frontend/src/mcp/trace-mcp-server.ts",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-95bff12b0ce8",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-95bff12b0ce8",
+        "featureId": "feature:todo:242aeb4c8a2fd571a88fb8f6",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:431",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-04fb6a373aad",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-04fb6a373aad",
+        "featureId": "feature:todo:5859a864610db3d6a2493463",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:430",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-74d5b5a13e0d",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-74d5b5a13e0d",
+        "featureId": "feature:todo:864b06c9ae590874c8a97736",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:387",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-cdc87e9577f9",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-cdc87e9577f9",
+        "featureId": "feature:todo:19b6bdabfc35748b3abe43b9",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:316",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-c0608b5c72cf",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-c0608b5c72cf",
+        "featureId": "feature:todo:3b4cd1270af9b361cc0445b3",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:381",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-69becb96fb5b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-69becb96fb5b",
+        "featureId": "feature:todo:f5cbbf3a1926a2e5e4776f9e",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:382",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-dcc54933e2dc",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-dcc54933e2dc",
+        "featureId": "feature:todo:f0f27b8fcc26eb849fe76242",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:541",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-500eaee2d349",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-500eaee2d349",
+        "featureId": "feature:todo:4c05231411f757965000cedb",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:535",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-49de6dbdd080",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-49de6dbdd080",
+        "featureId": "feature:todo:5d22b2b996d856b77506427c",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:455",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-2a9c40956b21",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-2a9c40956b21",
+        "featureId": "feature:todo:16f554676a7b623ce9880206",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:450",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-57673e6a84a7",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-57673e6a84a7",
+        "featureId": "feature:todo:c06a94c291be9d63d3e12179",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:876",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "legal-corpus-california-codes#febf3bcb23492fd9",
+        "status": "completed",
+        "lane": "done",
+        "change": "legal-corpus-california-codes",
+        "sourceRef": "openspec/changes/legal-corpus-california-codes/tasks.md#L4",
+        "reason": "IN_ROOT_THE_BUILD_SKIPS",
+        "replacementLine": "legal/openspec/changes/legal-corpus-california-codes/tasks.md#L4",
+        "replacementState": "OPEN"
+      },
+      {
+        "taskId": "kanban-fd82b3d11b1f",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-fd82b3d11b1f",
+        "featureId": "feature:todo:bf6c95f604835aeec202985b",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:441",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-17a9f25af753",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-17a9f25af753",
+        "featureId": "feature:todo:60b1a6d9622cfd4be3d92ea4",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:807",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-64fa2cfced9b",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-64fa2cfced9b",
+        "featureId": "feature:todo:2850678b92201182850900fb",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:806",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-4a6d971ac2b8",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-4a6d971ac2b8",
+        "featureId": "feature:todo:cba41628d9e42971e1bfd189",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:788",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-f2c3c29b9a6c",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-f2c3c29b9a6c",
+        "featureId": "feature:todo:951f1337ba4de5a57686d986",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:784",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-e36e10f63533",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-e36e10f63533",
+        "featureId": "feature:todo:345f071ce68fa8162ef4bf2d",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:570",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-026dd99deaec",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-026dd99deaec",
+        "featureId": "feature:todo:c2ab8074caeb070184d46c20",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:874",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-d97094486cd4",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-d97094486cd4",
+        "featureId": "feature:todo:08a60b305944064051beac3a",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:871",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-9165c42fd5df",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-9165c42fd5df",
+        "featureId": "feature:todo:fbc090d17b770f5c659e5d28",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:867",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-62cd44ac8929",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-62cd44ac8929",
+        "featureId": "feature:todo:2b57685b8f00551d3fd3bc5e",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:819",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "kanban-d518ef6a943e",
+        "status": "completed",
+        "lane": "done",
+        "change": "kanban-d518ef6a943e",
+        "featureId": "feature:todo:895074946e4a263ef394fd48",
+        "sourceRef": "todo:C:\\Users\\james\\Videos\\deeds-web-app\\MASTER-FEATURE-TODO-2026-05-20.md#line:816",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      },
+      {
+        "taskId": "parent-atlas-retrieval-fusion-reachability#eg2-semantic768-indexing-v1",
+        "status": "pending",
+        "lane": "todo",
+        "change": "parent-atlas-retrieval-fusion-reachability",
+        "featureId": "openspec:parent-atlas-retrieval-fusion-reachability",
+        "sourceRef": "openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md",
+        "reason": "NOT_A_CHECKBOX_TICKET"
+      }
+    ]
+  },
+  "unticketed": {
+    "byClass": {
+      "OPEN|WORK_ITEM|WAITING_ON_DEPENDENCY|-": 1176,
+      "OPEN|WORK_ITEM|WAITING_ON_DEPENDENCY|REVIEW_REQUIRED": 39,
+      "IN_PROGRESS|WORK_ITEM|ACTIONABLE|-": 11,
+      "IN_PROGRESS|WORK_ITEM|WAITING_ON_DEPENDENCY|-": 4,
+      "OPEN|INVARIANT|INVARIANT|-": 2,
+      "OPEN|WORK_ITEM|ACTIONABLE|-": 26,
+      "OPEN|WORK_ITEM|ACTIONABLE|REVIEW_REQUIRED": 2
+    },
+    "createEligible": 28,
+    "createEligibleBinding": {
+      "SOURCE_REFERENCE_CURRENT": 28
+    },
+    "createEligibleThatReplaceAnOrphan": 0,
+    "createEligibleTopChanges": [
+      [
+        "parent-atlas-workboard-feature-utility-fabric",
+        28
+      ]
+    ],
+    "createEligibleIds": [
+      "parent-atlas-workboard-feature-utility-fabric#6e2a7de0d2b38b05",
+      "parent-atlas-workboard-feature-utility-fabric#014db13bac58e638",
+      "parent-atlas-workboard-feature-utility-fabric#c190aaeed7aaad15",
+      "parent-atlas-workboard-feature-utility-fabric#7132ec2c7de3c741",
+      "parent-atlas-workboard-feature-utility-fabric#be4cd5a6cca13dc5",
+      "parent-atlas-workboard-feature-utility-fabric#2abf0a11198278be",
+      "parent-atlas-workboard-feature-utility-fabric#ad19be12f20b822c",
+      "parent-atlas-workboard-feature-utility-fabric#78965a979d676292",
+      "parent-atlas-workboard-feature-utility-fabric#1df84d638b8270a5",
+      "parent-atlas-workboard-feature-utility-fabric#6d8c3cb32f5df5f9",
+      "parent-atlas-workboard-feature-utility-fabric#879986618d1fef5e",
+      "parent-atlas-workboard-feature-utility-fabric#3a2747a0f7c404f7",
+      "parent-atlas-workboard-feature-utility-fabric#8251528ef2bb7f22",
+      "parent-atlas-workboard-feature-utility-fabric#f292fce0741798d0",
+      "parent-atlas-workboard-feature-utility-fabric#9e7e43ae7a14616c",
+      "parent-atlas-workboard-feature-utility-fabric#23017b239a113d77",
+      "parent-atlas-workboard-feature-utility-fabric#b4438a1cefeb9128",
+      "parent-atlas-workboard-feature-utility-fabric#aaa2342fe337f087",
+      "parent-atlas-workboard-feature-utility-fabric#da954b5d29bc3a2c",
+      "parent-atlas-workboard-feature-utility-fabric#89e477e1df5c84a3",
+      "parent-atlas-workboard-feature-utility-fabric#8d4e73c25a9f7e2d",
+      "parent-atlas-workboard-feature-utility-fabric#efac51219171f704",
+      "parent-atlas-workboard-feature-utility-fabric#6354224835413943",
+      "parent-atlas-workboard-feature-utility-fabric#96e486d9beb68cec",
+      "parent-atlas-workboard-feature-utility-fabric#4882d1e697ca081b",
+      "parent-atlas-workboard-feature-utility-fabric#966ee6a52e59cb29",
+      "parent-atlas-workboard-feature-utility-fabric#885fbc3d2a6603a1",
+      "parent-atlas-workboard-feature-utility-fabric#dbab74f00f352525"
+    ]
+  },
+  "completedTicketsWhoseTaskIsOpen": 2,
+  "completedOpenIds": [
+    "feature-label-semantic-derivation#f23ab328b052b5b6",
+    "parent-atlas-ace-rlm-bitfrost-integration#c1364bbc9754fda3"
+  ],
+  "pendingTicketsWhoseTaskIsDone": 0
+}

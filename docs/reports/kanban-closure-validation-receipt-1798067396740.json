@@ -1,0 +1,134 @@
+{
+  "schema": "atlas.kanban-closure-validation-receipt.v1",
+  "operation": "SOURCE_CHECKBOX_SYNC",
+  "scope": "RETITLED_TICKETS",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "databaseWritesCommitted": false,
+  "generatedAt": "2026-12-23T23:09:56.657Z",
+  "authority": {
+    "workboardGeneratedAt": "2026-12-23T23:09:52.554Z",
+    "workboardSha256": "sha256:b3b8fbb06b67d1a28e27aa7786b16e850b49ecdc06eac56a397163d5e2f2ada5",
+    "reconciliationReportSha256": "sha256:1b25a98e7519ff27a243cfd83e93d6178427ff1677235b6bea89f5c27d182dbe",
+    "executorSha256": "sha256:85145abe6441e671ed8277dcfec4727bec00de9d35333cb937f65adfdc7a5426",
+    "bindingRecipeSha256": "sha256:f85144edc9d76e18622db0d2fc417a3511ce4c94e7b4486114a7352edd512678",
+    "titleHashRecipeSha256": "sha256:86e5467410541dd2e8612016045356d778c6324cf32b9045b3ac8a1072d96400",
+    "workspaceRevision": null
+  },
+  "counts": {
+    "proposed": 1,
+    "eligible": 1,
+    "blocked": 0,
+    "identityProven": 1,
+    "sourceCheckboxDone": 1,
+    "citingExistingArtifacts": 1,
+    "completionIndependentlyVerified": 0,
+    "validationReceiptRows": 18,
+    "retitledStillOpen": 11,
+    "skipped": 12
+  },
+  "rehearsal": {
+    "updatedRows": 1,
+    "insertedEvents": 1,
+    "unrelatedTicketsUnchanged": true,
+    "secondRunClosable": 0,
+    "concurrentChangeRefused": true,
+    "rollbackRestoredBoard": true
+  },
+  "authorization": {
+    "approved": false
+  },
+  "tickets": [
+    {
+      "taskId": "parent-atlas-ml-graph-retrieval-convergence#1f94617d0fd90311",
+      "currentTaskId": "parent-atlas-ml-graph-retrieval-convergence#5b840ac0bc8c81f0",
+      "logicalTaskKey": "parent-atlas-ml-graph-retrieval-convergence:TILE-04",
+      "changeId": "parent-atlas-ml-graph-retrieval-convergence",
+      "declaredId": "TILE-04",
+      "identity": {
+        "oldTitle": "TILE-04 Locate SIMD JSON bridge runtime dispatch, add scalar vs AVX2 equivalence on schema-qualified JSONL tuples and UTF-8 malformed inputs.",
+        "oldTitleFrom": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+        "oldTitleHashesToTicketId": true,
+        "currentTitle": "TILE-04 Added `FastJsonParseOptions` (`forceBackend?: 'auto' | 'v8' | 'native'`, `skipCache?: boolean`) to `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts`, fixed the flaky `-0` UUID in `simdjson-typed-evidence-bridge.spec.ts`, and verified scalar (`V8_JSON_PARSE`) vs AVX2 (`SIMDJSON_NAPI`) parity on schema-qualified tuples plus fail-closed `NDJSON_UTF8_DECODE_FAILED` on malformed UTF-8 (`12/12` passed, `npm run check:native` `0` errors). Current Windows addon reports `icelake (Intel/AMD AVX512)`; `getSimdjsonBackend()` now exposes that runtime dispatch identity and the strict schema test exercises the native parse path, and at that time no AVX2 backend was forced. **AVX2 correction (2026-12-23):** `SIMDJSON_FORCE_IMPLEMENTATION` forces AVX2 (`haswell`) vs scalar (`fallback`) per process; `simdjson-avx2-parity.test.mjs` passes on both builds for parse/validate and the NES LUT mask (bytes 1..10), and the JS mask fallback range was fixed from 1..15 to 1..10. Recorded differences: native minify turns `-0` into `0` (the bridge routes such input to V8), and the native parse path measured slower than plain `JSON.parse`. Receipt: `docs/reports/task-validation/batch-1798066929316/`."
+      },
+      "source": {
+        "path": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "line": 161,
+        "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+        "binding": "SOURCE_REFERENCE_CURRENT",
+        "startByte": 48000,
+        "endByte": 49209,
+        "checkbox": "DONE"
+      },
+      "taskContentSha256": "sha256:f528b9d9d5f196f7c835c0289c0585c28be273886ad9b5831245f6c05f650912",
+      "completion": {
+        "citedArtifacts": [
+          {
+            "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+            "sha256": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565"
+          }
+        ],
+        "independentlyVerified": false,
+        "qualification": "NOT_CHECKED"
+      },
+      "status": "pending",
+      "lane": "todo",
+      "updatedAt": "2026-12-23 22:50:39.307379+00",
+      "proposed": {
+        "status": "completed",
+        "lane": "done"
+      },
+      "blockers": []
+    }
+  ],
+  "skipped": [
+    {
+      "taskId": "parent-atlas-agent-framework-integration-hardening#147faeb679b3239e",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#123a1893ebe5070a",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#7b79ed677976c334",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#f464bbcaeb011e99",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#166bffb5aa84bc2a",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#6991114ba37ccf63",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#18c5ebf0e98c6f8c",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-governed-compute-fabric#486b70916d5152c6",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-gpu-graph-vector-substrate#68cb2f62975a2939",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-gpu-graph-vector-substrate#65ddbc54db9d7bc0",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-gpu-graph-vector-substrate#e9566659fa2dadac",
+      "reason": "DECLARED_ID_IS_POSITIONAL"
+    },
+    {
+      "taskId": "parent-atlas-repair-candidate-feature-matrix#d95fdfcfe99c784b",
+      "reason": "NO_UNIQUE_CURRENT_TASK"
+    }
+  ]
+}

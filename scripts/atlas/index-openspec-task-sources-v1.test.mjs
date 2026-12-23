@@ -127,3 +127,20 @@ test('rejects a stale workspace snapshot even when the census checksum is valid'
   fs.appendFileSync(sourcePath, '- [ ] New task after census\n', 'utf8');
   assert.throws(() => buildSourceRows(census, root), /WORKSPACE_SNAPSHOT_STALE/);
 });
+
+test('leaves legal OpenSpec tasks out of the workstation index and counts them', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-source-index-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sourcePath = path.join(root, 'openspec/changes/example/tasks.md');
+  fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
+  fs.writeFileSync(sourcePath, '- [ ] Add a deterministic test\n', 'utf8');
+  const census = makeCensus(root);
+  census.tasks.push({ ...census.tasks[0], taskRef: 'legal/openspec/changes/example/tasks.md#L1' });
+  const { checksum: _checksum, ...unsigned } = census;
+  census.checksum = digest(canonicalJson(unsigned));
+
+  const plan = buildSourceRows(census, root);
+  assert.equal(plan.rows.length, 1);
+  assert.equal(plan.invalid.length, 0);
+  assert.equal(plan.excludedOutOfScope, 1);
+});

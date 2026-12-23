@@ -8,9 +8,10 @@
 		query = '',
 		product = '',
 		version = '',
-		localSnapshot = null,
+		localSnapshot = null,
+		captures = [],
 		localQuery = ''
-	}: { snapshot?: DocIntelligenceStudioSnapshotV1 | null; search?: DocSearchResult | null; query?: string; product?: string; version?: string; localSnapshot?: LocalChunkSnapshotPageV1 | null; localQuery?: string } = $props();
+	}: { snapshot?: DocIntelligenceStudioSnapshotV1 | null; search?: DocSearchResult | null; query?: string; product?: string; version?: string; localSnapshot?: LocalChunkSnapshotPageV1 | null; captures?: { site: string; capture: string; pages: number; failures: number; complete: boolean; admission: string }[]; localQuery?: string } = $props();
 
 	const issueCount = $derived(snapshot?.issues.length ?? 0);
 	const yes = (value: boolean | null | undefined) => (value ? 'yes' : 'no');
@@ -68,6 +69,22 @@
 			{#if snapshot.canonicalCorpus.status !== 'PRESENT'}
 				<p class="mt-2 text-[#d8b26a]" data-testid="docs-canonical-note">Canonical corpus is {snapshot.canonicalCorpus.status}: no page shown here has been admitted to PostgreSQL.</p>
 			{/if}
+		</details>
+
+		<details class="text-[0.62rem]" data-testid="docs-firecrawl">
+			<summary class="cursor-pointer text-[#a39f90] font-bold uppercase">Firecrawl snapshots · local, not admitted</summary>
+			{#each snapshot.firecrawlSnapshots ?? [] as corpus (corpus.corpusId)}
+				<details class="mt-2">
+					<summary class="cursor-pointer text-[#efede4] font-mono">{corpus.corpusId} · {corpus.fetched} pages · {corpus.failed} failed · {corpus.generatedAt?.slice(0, 10) ?? '—'} · {corpus.admissionState}</summary>
+					<ul class="mt-1 max-h-64 overflow-y-auto text-[#d1cdb8]">
+						{#each corpus.pages as page (page.url)}
+							<li><a class="underline" href={page.url} target="_blank" rel="noreferrer noopener">{page.title || page.url}</a></li>
+						{/each}
+					</ul>
+				</details>
+			{:else}
+				<p class="mt-1 text-[#5c594c]">No local Firecrawl snapshots found.</p>
+			{/each}
 		</details>
 
 		<details open class="text-[0.62rem]" data-testid="docs-versions">
@@ -199,4 +216,14 @@
 			<p class="mt-2 text-[#a39f90]">Pinned snapshot unavailable. Canonical corpus search remains separate.</p>
 		{/if}
 	</details>
+	<div class="mt-3" data-testid="docs-local-captures">
+		<p class="font-bold uppercase text-[#a39f90]">Captured sites (files only, not in PostgreSQL)</p>
+		<ul class="mt-1">
+			{#each captures as item (item.site)}
+				<li>{item.site}: {item.pages} pages, {item.failures} failures, {item.complete ? 'whole site' : 'partial'} · {item.admission} · {item.capture}</li>
+			{:else}
+				<li>No captures found.</li>
+			{/each}
+		</ul>
+	</div>
 </section>

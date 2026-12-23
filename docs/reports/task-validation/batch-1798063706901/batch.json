@@ -1,0 +1,90 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-23T22:08:26.881Z",
+  "matrix": [
+    {
+      "declaredId": "SIMD-AUDIT-03",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798063706901/SIMD-AUDIT-03.json",
+      "receiptSha256": "sha256:b7aa9f33938e8f497d213f3b1496dc53b5a20b06d889b2dd3e572cf2dd76e58b",
+      "seconds": 26.2,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:2d5ef05fdf7bef1526bed6c97b02cb6bf41e4da3a78d7e2cebdeaf6eba82a294",
+        "receipt_sha256": "sha256:b7aa9f33938e8f497d213f3b1496dc53b5a20b06d889b2dd3e572cf2dd76e58b",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:08:26.881Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json",
+        "source_ref": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L427",
+        "receipt_path": "docs/reports/task-validation/batch-1798063706901/SIMD-AUDIT-03.json"
+      }
+    },
+    {
+      "declaredId": "SIMD-AUDIT-04",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798063706901/SIMD-AUDIT-04.json",
+      "receiptSha256": "sha256:3c50a54ba39ed898ddfd923b85b1b46f93cf46fd3565fd6db4b68e52352d1d1f",
+      "seconds": 10.6,
+      "notProven": [
+        "Engine parity on raw invalid UTF-8"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "TOPK-06",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798063706901/TOPK-06.json",
+      "receiptSha256": "sha256:2d509c78b6f39eed03a04ec472462f7e9da9a80ac1802de1059dedc34db16147",
+      "seconds": 4.5,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:02f394ca85b6e9b96efab412d16cf7a69a268ed54104c930bf3a3c2650c41015",
+        "receipt_sha256": "sha256:2d509c78b6f39eed03a04ec472462f7e9da9a80ac1802de1059dedc34db16147",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:08:26.881Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_topk_paginator.py",
+        "source_ref": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md#L160",
+        "receipt_path": "docs/reports/task-validation/batch-1798063706901/TOPK-06.json"
+      }
+    },
+    {
+      "declaredId": "TOPK-08",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798063706901/TOPK-08.json",
+      "receiptSha256": "sha256:d4b209cc29ba43eaf4dd0a6690b9feee3f2b89b9ee1a8c8cfdb96ce84ba1eba5",
+      "seconds": 4.5,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:624100c34f07a00291360ad5b6d56e5a060b7dca99526bf1dc03381e50032c02",
+        "receipt_sha256": "sha256:d4b209cc29ba43eaf4dd0a6690b9feee3f2b89b9ee1a8c8cfdb96ce84ba1eba5",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:08:26.881Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_topk_paginator.py && git grep -n --untracked -E ctypes|cffi|\\.node\\b|cpp_extension -- python/atlas_compute/topk_paginator.py",
+        "source_ref": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md#L166",
+        "receipt_path": "docs/reports/task-validation/batch-1798063706901/TOPK-08.json"
+      }
+    },
+    {
+      "declaredId": "LOG-02",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798063706901/LOG-02.json",
+      "receiptSha256": "sha256:dd3b4b90efc0185db5881dbb7ffcc82875dd6a2410f4329646b6609b98962bf9",
+      "seconds": 7.4,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:1f118347e5ea7285455e4614b3f4f3ea1b0cbd67cd967d453775cb1033405661",
+        "receipt_sha256": "sha256:dd3b4b90efc0185db5881dbb7ffcc82875dd6a2410f4329646b6609b98962bf9",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:08:26.881Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "git grep -n --untracked -E halfvec_dims -- sveltekit-frontend/src scripts python services packages :!scripts/atlas/task-validation",
+        "source_ref": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md#L10",
+        "receipt_path": "docs/reports/task-validation/batch-1798063706901/LOG-02.json"
+      }
+    }
+  ]
+}

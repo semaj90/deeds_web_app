@@ -1,0 +1,82 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "TOPK-08",
+  "taskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#5f560bee67ef59d5",
+  "taskHash": "sha256:624100c34f07a00291360ad5b6d56e5a060b7dca99526bf1dc03381e50032c02",
+  "sourceRef": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md#L166",
+  "validatedAt": "2026-12-23T22:08:26.881Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_compute/topk_paginator.py",
+      "sha256": "sha256:9c169fd6456fc79948bc72641fae3b29ec31a4cbfff95c4bf631d788df714759",
+      "uncommitted": false
+    },
+    {
+      "path": "python/atlas_compute/__init__.py",
+      "sha256": "sha256:b3276e8572a3db845a02ceb0077d794d21c05082527fec8e651c2fd3718c78e9",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_topk_paginator.py",
+      "sha256": "sha256:b324fe47a841b5d4594dd3f1918ea40a4fa80dfab4f7e1568da70686cc4ab971",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Package re-export resolves without loading torch",
+      "command": "topk",
+      "tests": [
+        "test_package_reexport_stays_torch_free"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Tensor failover returns true indices with real ids",
+      "command": "topk",
+      "tests": [
+        "test_tensor_failover_returns_true_indices_with_real_ids"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "No native or custom-kernel binding in the paginator",
+      "command": "noNative",
+      "tests": [],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "topk",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_topk_paginator.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 4509,
+      "outputSha256": "sha256:d2b0d9ecb5970618f66906b5048fa60c501101cca84c26cb6dea50d802195bca",
+      "passed": 10,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "noNative",
+      "command": "git grep -n --untracked -E ctypes|cffi|\\.node\\b|cpp_extension -- python/atlas_compute/topk_paginator.py",
+      "cwd": ".",
+      "exitCode": 1,
+      "ok": true,
+      "durationMs": 37,
+      "outputSha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "matches": []
+    }
+  ],
+  "qualification": "PROVEN"
+}

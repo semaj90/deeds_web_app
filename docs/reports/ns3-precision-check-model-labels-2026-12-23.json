@@ -1,0 +1,549 @@
+{
+ "schema": "atlas.ns3-precision-check.v1",
+ "date": "2026-12-23",
+ "labeller": "MODEL (Claude), not human review",
+ "reviewedByHuman": false,
+ "definitions": {
+  "H": "needs a human decision, approval or manual judgment",
+  "S": "changes a database schema or bulk-backfills data",
+  "P": "writes to live stores, deploys or restarts live services",
+  "E": "needs network, a third party or a download; local Docker does not count"
+ },
+ "sampling": {
+  "method": "open tasks, stratified by rarest rule-flag, deterministic hash order, flags hidden while labelling; labeller had seen the rule regexes",
+  "design": {
+   "none": {
+    "population": 4860,
+    "sampled": 20
+   },
+   "schemaRisk": {
+    "population": 392,
+    "sampled": 10
+   },
+   "requiresHumanApproval": {
+    "population": 146,
+    "sampled": 10
+   },
+   "externalDependencyRisk": {
+    "population": 237,
+    "sampled": 10
+   },
+   "productionRisk": {
+    "population": 886,
+    "sampled": 10
+   }
+  }
+ },
+ "results": {
+  "requiresHumanApproval": {
+   "ruleFlagged": 10,
+   "agreedOfFlagged": 9,
+   "missedByRule": 5,
+   "weightedPrecisionPct": 90,
+   "weightedRecallPct": 23
+  },
+  "schemaRisk": {
+   "ruleFlagged": 14,
+   "agreedOfFlagged": 3,
+   "missedByRule": 1,
+   "weightedPrecisionPct": 15,
+   "weightedRecallPct": 82
+  },
+  "productionRisk": {
+   "ruleFlagged": 18,
+   "agreedOfFlagged": 2,
+   "missedByRule": 6,
+   "weightedPrecisionPct": 12,
+   "weightedRecallPct": 49
+  },
+  "externalDependencyRisk": {
+   "ruleFlagged": 10,
+   "agreedOfFlagged": 2,
+   "missedByRule": 0,
+   "weightedPrecisionPct": 20,
+   "weightedRecallPct": 100
+  }
+ },
+ "items": [
+  {
+   "n": 1,
+   "taskKey": "parent-atlas-ml-graph-retrieval-convergence#f4deb65840ae704e",
+   "source": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+   "line": 279,
+   "modelLabels": "",
+   "rule": "E"
+  },
+  {
+   "n": 2,
+   "taskKey": "parent-atlas-versioned-doc-intelligence#3fd88413e96a8105",
+   "source": "openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md",
+   "line": 2185,
+   "modelLabels": "HSP",
+   "rule": "S"
+  },
+  {
+   "n": 3,
+   "taskKey": "parent-atlas-repair-candidate-feature-matrix#e04f5154eb25a938",
+   "source": "openspec/changes/parent-atlas-repair-candidate-feature-matrix/tasks.md",
+   "line": 647,
+   "modelLabels": "HP",
+   "rule": "H"
+  },
+  {
+   "n": 4,
+   "taskKey": "parent-atlas-ace-bitfrost-cache-correctness#e16a8370c69a5eb7",
+   "source": "openspec/changes/parent-atlas-ace-bitfrost-cache-correctness/tasks.md",
+   "line": 890,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 5,
+   "taskKey": "parent-atlas-retrieval-lod-algorithm-taxonomy#02771d5f880721da",
+   "source": "openspec/changes/parent-atlas-retrieval-lod-algorithm-taxonomy/tasks.md",
+   "line": 333,
+   "modelLabels": "P",
+   "rule": "SP"
+  },
+  {
+   "n": 6,
+   "taskKey": "parent-atlas-graph-retrieval-proof#89628120619fb454",
+   "source": "openspec/changes/parent-atlas-graph-retrieval-proof/tasks.md",
+   "line": 148,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 7,
+   "taskKey": "parent-atlas-neural-prefill-encoder#5d816941af40b30d",
+   "source": "openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md",
+   "line": 565,
+   "modelLabels": "HP",
+   "rule": "P"
+  },
+  {
+   "n": 8,
+   "taskKey": "parent-atlas-retrieval-lineage-dag-convergence#8a4598b6669c61e9",
+   "source": "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md",
+   "line": 12477,
+   "modelLabels": "",
+   "rule": "S"
+  },
+  {
+   "n": 9,
+   "taskKey": "parent-atlas-ace-rlm-bitfrost-integration#009f88a46fa54190",
+   "source": "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+   "line": 7155,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 10,
+   "taskKey": "parent-atlas-transport-memory-boundaries#131cf84bfdaf9873",
+   "source": "openspec/changes/parent-atlas-transport-memory-boundaries/tasks.md",
+   "line": 545,
+   "modelLabels": "",
+   "rule": "E"
+  },
+  {
+   "n": 11,
+   "taskKey": "parent-atlas-ace-rlm-bitfrost-integration#b85bbd047aada4c2",
+   "source": "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+   "line": 13481,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 12,
+   "taskKey": "parent-atlas-graph-analysis-contract#2423074f08ca1f85",
+   "source": "openspec/changes/parent-atlas-graph-analysis-contract/tasks.md",
+   "line": 1755,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 13,
+   "taskKey": "parent-atlas-eg2-mrl-symbol-reranker-pipeline#aaadeea4b7252cac",
+   "source": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md",
+   "line": 241,
+   "modelLabels": "S",
+   "rule": "HS"
+  },
+  {
+   "n": 14,
+   "taskKey": "parent-atlas-graph-validation-fabric#aeb9c48d0c0f7553",
+   "source": "openspec/changes/parent-atlas-graph-validation-fabric/tasks.md",
+   "line": 279,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 15,
+   "taskKey": "parent-atlas-kafka-projection-initiative#fb2926f213a91397",
+   "source": "openspec/changes/parent-atlas-kafka-projection-initiative/tasks.md",
+   "line": 72,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 16,
+   "taskKey": "parent-atlas-telemetry-lowrank-recommendation-okf-integration#d3e7e39b330c3f4a",
+   "source": "openspec/changes/parent-atlas-telemetry-lowrank-recommendation-okf-integration/tasks.md",
+   "line": 145,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 17,
+   "taskKey": "parent-atlas-rrf-fusion-consolidation#e135850ab2eb5162",
+   "source": "openspec/changes/parent-atlas-rrf-fusion-consolidation/tasks.md",
+   "line": 121,
+   "modelLabels": "H",
+   "rule": "H"
+  },
+  {
+   "n": 18,
+   "taskKey": "parent-atlas-workspace-snapshot-runtime#e5aee9f60a657722",
+   "source": "openspec/changes/parent-atlas-workspace-snapshot-runtime/tasks.md",
+   "line": 123,
+   "modelLabels": "",
+   "rule": "E"
+  },
+  {
+   "n": 19,
+   "taskKey": "manual-migration-reconciliation#10aba3a642cecd1c",
+   "source": "openspec/changes/manual-migration-reconciliation/tasks.md",
+   "line": 67,
+   "modelLabels": "",
+   "rule": "S"
+  },
+  {
+   "n": 20,
+   "taskKey": "parent-atlas-retrieval-lod-algorithm-taxonomy#6e6d79114362c8e7",
+   "source": "openspec/changes/parent-atlas-retrieval-lod-algorithm-taxonomy/tasks.md",
+   "line": 957,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 21,
+   "taskKey": "parent-atlas-graphify-recovery-proof-ladder#6c51f54d5d355b5e",
+   "source": "openspec/changes/parent-atlas-graphify-recovery-proof-ladder/tasks.md",
+   "line": 712,
+   "modelLabels": "HSP",
+   "rule": "H"
+  },
+  {
+   "n": 22,
+   "taskKey": "parent-atlas-gpu-sidecar-patch-tournament#41e6058a10f42d61",
+   "source": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+   "line": 297,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 23,
+   "taskKey": "parent-atlas-retrieval-lineage-dag-convergence#3a7e7922b55e112b",
+   "source": "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md",
+   "line": 11388,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 24,
+   "taskKey": "parent-atlas-ace-rlm-bitfrost-integration#c3148ee187e2799d",
+   "source": "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+   "line": 7928,
+   "modelLabels": "H",
+   "rule": "HP"
+  },
+  {
+   "n": 25,
+   "taskKey": "parent-atlas-governed-compute-fabric#77ca53d7cb824fb5",
+   "source": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md",
+   "line": 536,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 26,
+   "taskKey": "parent-atlas-search-classifier-sidecar#fd0a019cb65316d0",
+   "source": "openspec/changes/parent-atlas-search-classifier-sidecar/tasks.md",
+   "line": 815,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 27,
+   "taskKey": "parent-atlas-best-fit-score-fabric#1329a9fdbe540d52",
+   "source": "openspec/changes/parent-atlas-best-fit-score-fabric/tasks.md",
+   "line": 1017,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 28,
+   "taskKey": "parent-atlas-compute-rank-cache-eval-dspy-gepa#12723f707153781b",
+   "source": "openspec/changes/parent-atlas-compute-rank-cache-eval-dspy-gepa/tasks.md",
+   "line": 970,
+   "modelLabels": "",
+   "rule": "E"
+  },
+  {
+   "n": 29,
+   "taskKey": "parent-atlas-neural-prefill-encoder#525ff3274d28e2d5",
+   "source": "openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md",
+   "line": 9286,
+   "modelLabels": "",
+   "rule": "SP"
+  },
+  {
+   "n": 30,
+   "taskKey": "parent-atlas-gru-task-policy-integration#c0056877bc5ab336",
+   "source": "openspec/changes/parent-atlas-gru-task-policy-integration/tasks.md",
+   "line": 60,
+   "modelLabels": "E",
+   "rule": "E"
+  },
+  {
+   "n": 31,
+   "taskKey": "parent-atlas-versioned-doc-intelligence#4039dcd74b1e28a5",
+   "source": "openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md",
+   "line": 1723,
+   "modelLabels": "HP",
+   "rule": "E"
+  },
+  {
+   "n": 32,
+   "taskKey": "parent-atlas-ml-graph-retrieval-convergence#75f53516dfc41fa7",
+   "source": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+   "line": 150,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 33,
+   "taskKey": "parent-atlas-okf-knowledge-layers#120aea878e71ae81",
+   "source": "openspec/changes/parent-atlas-okf-knowledge-layers/tasks.md",
+   "line": 499,
+   "modelLabels": "",
+   "rule": "E"
+  },
+  {
+   "n": 34,
+   "taskKey": "parent-atlas-source-qualified-corpus-admission#4b7d905d5052432d",
+   "source": "openspec/changes/parent-atlas-source-qualified-corpus-admission/tasks.md",
+   "line": 60,
+   "modelLabels": "H",
+   "rule": "HP"
+  },
+  {
+   "n": 35,
+   "taskKey": "parent-atlas-governed-compute-fabric#ec7caa6d75ec925c",
+   "source": "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md",
+   "line": 570,
+   "modelLabels": "PE",
+   "rule": "SE"
+  },
+  {
+   "n": 36,
+   "taskKey": "parent-atlas-retrieval-executor-compatibility-convergence#67df04f02a99ea55",
+   "source": "openspec/changes/parent-atlas-retrieval-executor-compatibility-convergence/tasks.md",
+   "line": 58,
+   "modelLabels": "H",
+   "rule": "HSP"
+  },
+  {
+   "n": 37,
+   "taskKey": "parent-atlas-gpu-sidecar-patch-tournament#59ab5aaa1e0d598f",
+   "source": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+   "line": 103,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 38,
+   "taskKey": "parent-atlas-retrieval-lineage-dag-convergence#d195dbfeab5888ba",
+   "source": "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md",
+   "line": 18401,
+   "modelLabels": "",
+   "rule": "PE"
+  },
+  {
+   "n": 39,
+   "taskKey": "parent-atlas-memory-architecture-freeze#ef2dee8ace635061",
+   "source": "openspec/changes/parent-atlas-memory-architecture-freeze/tasks.md",
+   "line": 223,
+   "modelLabels": "H",
+   "rule": "HP"
+  },
+  {
+   "n": 40,
+   "taskKey": "parent-atlas-retrieval-lod-algorithm-taxonomy#18a74f9e6155f2d4",
+   "source": "openspec/changes/parent-atlas-retrieval-lod-algorithm-taxonomy/tasks.md",
+   "line": 959,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 41,
+   "taskKey": "parent-atlas-gpu-graph-vector-substrate#ca896a0e899fe167",
+   "source": "openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md",
+   "line": 535,
+   "modelLabels": "",
+   "rule": "S"
+  },
+  {
+   "n": 42,
+   "taskKey": "parent-atlas-retrieval-lod-algorithm-taxonomy#8c3d34ca05787ab0",
+   "source": "openspec/changes/parent-atlas-retrieval-lod-algorithm-taxonomy/tasks.md",
+   "line": 336,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 43,
+   "taskKey": "parent-atlas-workstation-domain-classifier#70894f917c03c278",
+   "source": "openspec/changes/parent-atlas-workstation-domain-classifier/tasks.md",
+   "line": 726,
+   "modelLabels": "",
+   "rule": "S"
+  },
+  {
+   "n": 44,
+   "taskKey": "e2e-error-intelligence-kanban#d572fb525dd8854d",
+   "source": "openspec/changes/e2e-error-intelligence-kanban/tasks.md",
+   "line": 233,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 45,
+   "taskKey": "parent-atlas-retrieval-lineage-dag-convergence#a62e878bcffdf3cf",
+   "source": "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md",
+   "line": 18420,
+   "modelLabels": "",
+   "rule": "S"
+  },
+  {
+   "n": 46,
+   "taskKey": "e2e-error-intelligence-kanban#8370cbda99022fad",
+   "source": "openspec/changes/e2e-error-intelligence-kanban/tasks.md",
+   "line": 157,
+   "modelLabels": "H",
+   "rule": ""
+  },
+  {
+   "n": 47,
+   "taskKey": "parent-atlas-compute-rank-cache-eval-dspy-gepa#b4b73fc24908f906",
+   "source": "openspec/changes/parent-atlas-compute-rank-cache-eval-dspy-gepa/tasks.md",
+   "line": 648,
+   "modelLabels": "",
+   "rule": "SP"
+  },
+  {
+   "n": 48,
+   "taskKey": "atlas-directory-first-analysis-v1#c670df3f3d554ce6",
+   "source": "openspec/changes/atlas-directory-first-analysis-v1/tasks.md",
+   "line": 30,
+   "modelLabels": "HSP",
+   "rule": "HS"
+  },
+  {
+   "n": 49,
+   "taskKey": "local-llm-offload-ownership#785a516fc93b532f",
+   "source": "openspec/changes/local-llm-offload-ownership/tasks.md",
+   "line": 501,
+   "modelLabels": "",
+   "rule": "E"
+  },
+  {
+   "n": 50,
+   "taskKey": "parent-atlas-ace-rlm-bitfrost-integration#8de9b0917d10f529",
+   "source": "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+   "line": 2905,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 51,
+   "taskKey": "parent-atlas-retrieval-fusion-reachability#27a38265b6398ddb",
+   "source": "openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md",
+   "line": 1961,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 52,
+   "taskKey": "parent-atlas-workspace-snapshot-runtime#a459445bbcb740d5",
+   "source": "openspec/changes/parent-atlas-workspace-snapshot-runtime/tasks.md",
+   "line": 64,
+   "modelLabels": "H",
+   "rule": "H"
+  },
+  {
+   "n": 53,
+   "taskKey": "parent-atlas-gpu-sidecar-patch-tournament#45b437770c1dfbde",
+   "source": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+   "line": 534,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 54,
+   "taskKey": "deep-audit-code-gates-aug22#4752e3f4f4eab699",
+   "source": "openspec/changes/deep-audit-code-gates-aug22/tasks.md",
+   "line": 74,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 55,
+   "taskKey": "parent-atlas-repair-candidate-feature-matrix#c311ba066b8a54c5",
+   "source": "openspec/changes/parent-atlas-repair-candidate-feature-matrix/tasks.md",
+   "line": 152,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 56,
+   "taskKey": "parent-atlas-qdrant-structural-payload-enrichment#21216e302e41daed",
+   "source": "openspec/changes/parent-atlas-qdrant-structural-payload-enrichment/tasks.md",
+   "line": 85,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 57,
+   "taskKey": "parent-atlas-retrieval-lineage-dag-convergence#ea56cf78e98cc155",
+   "source": "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md",
+   "line": 13791,
+   "modelLabels": "",
+   "rule": "P"
+  },
+  {
+   "n": 58,
+   "taskKey": "parent-atlas-best-fit-score-fabric#eb9dd26eeeab8122",
+   "source": "openspec/changes/parent-atlas-best-fit-score-fabric/tasks.md",
+   "line": 5863,
+   "modelLabels": "H",
+   "rule": "S"
+  },
+  {
+   "n": 59,
+   "taskKey": "parent-atlas-gpu-graph-vector-substrate#6be4b410baef8996",
+   "source": "openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md",
+   "line": 564,
+   "modelLabels": "",
+   "rule": ""
+  },
+  {
+   "n": 60,
+   "taskKey": "parent-atlas-graph-retrieval-proof#3756a0ff7eefcdce",
+   "source": "openspec/changes/parent-atlas-graph-retrieval-proof/tasks.md",
+   "line": 67,
+   "modelLabels": "",
+   "rule": ""
+  }
+ ]
+}

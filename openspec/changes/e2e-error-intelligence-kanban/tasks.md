@@ -187,3 +187,103 @@ Answer: yes. `logs/qa/active-server.json` already records the port, the listener
       Update (2026-11-25): one thrown error was logged twice (error handler and request logger) and produced two server issues. The collector now merges records that share `context.requestId` and takes the route from `context.endpoint`. The early-return 504 path in `hooks.server.ts` now calls `productionLogger.apiRequest`, so timeouts get a dated record. The offline script passed 43/43, covering both record orders and non-merging of different or missing IDs. The 504 logging has no behavioral test, and no live 500 or 504 has been triggered.
 - [x] **SERVER-LOG-LINK-02** (2026-11-25) — Verify on a real run: a deliberate server 500 should produce one browser-side issue and one server-side issue linked by run ID. Needs RESTART-03 first, so the manifest exists. Live run `server500-4` (`QA_SERVER500=1`, `tests/e2e/qa-server-500.spec.ts`, invalid JSON to the test-only `/api/retrieval/executor-tree-test`): exactly two P1 `HTTP_INTERNAL_ERROR` issues for that route with run ID `server500-4`, one browser and one server with a live log-line reference; `server_log` `LINKED`. Earlier runs also created a P3 console echo of the same response; `tests/e2e/fixtures/qa.ts` now drops it only when status and route match a captured response. Regression run `selftest-6`: 6 passed, 1 intentional failure, 1 opt-in skip; offline script 43/43. Not exercised live: a thrown (unhandled) error with the requestId merge, and a 504. The two issues stay separate because the server issue has no feature label. Receipt: `.tmp/review/qa-server-log-link-02-2026-11-25.txt`.
 - Earlier caveat (resolved 2026-11-25): PID 36612 predated the manifest. The restarted server (PID 24008) has a verified manifest that points at its log.
+
+## Handoff 2026-12-23: board sync, corpus panel, open checks
+
+State (verified this session, uncommitted):
+- `scripts/atlas/sync-kanban-source-checkboxes-v1.mjs`: close, `--create`, `--rank`, `--restore=<receipt>`. 130 tickets closed, 1,051 created; board 5,566 (283 completed, 5,283 pending).
+- Receipts: `.tmp/atlas/kanban-source-sync-v1-1798042086779.json`, `.tmp/atlas/kanban-source-create-v1-1798042822715.json` (gitignored; keep for undo).
+- `graphify:daily` (sveltekit-frontend) runs `atlas:kanban:daily` first; the step was tested, the whole daily command was not.
+- `/admin/atlas` lists the DSPy Firecrawl snapshots (`firecrawl-snapshot-listing-v1.ts`); 39 panel tests and `svelte-check-native` passed.
+- Restored the edited LangGraph/LangChain capture under `docs/.okf/dev/raw/` (copy of edited bytes in `docs/reports/archive/2026-12-23-okf-capture-restore/`).
+
+Open:
+- [x] KBSYNC-01 Check `kanban_task_dependencies` for orphaned rows (read the column names first). Ran 2026-12-23 (`docs/reports/kanban-db-validation-2026-12-23.txt`): 3,031 edges, 0 missing parents, 0 missing children, 8 completed children with an uncompleted parent (not investigated).
+- [x] KBSYNC-02 Count `atlas_packets` rows with an empty `source_ref`. Ran 2026-12-23 (`docs/reports/kanban-db-validation-2026-12-23.txt`): 1 of 61,718 (not repaired).
+- [ ] KBSYNC-03 `.opencode/ace-packet.json` is missing or unreadable: find out why, then validate or rebuild through its producer. 2026-12-23: `.opencode/ace-packet.json` does not exist; the June baseline is in `.opencode/production/`. CLAUDE.md names `scripts/ingest/compress-cards.mjs` as producer and records the card bodies as absent. A diagnostic Top-10 packet and DSPy proposal (`.tmp/atlas/ace-top10-kbsync-03/`) named a different producer and grounded 51 of 66 quotes, so it is not accepted.
+- [ ] KBSYNC-04 Run one agentic error-fix path end to end over MCP and A2A (tools were listed only, none called).
+- [ ] KBSYNC-05 Explain the 167 older tickets that have no `ticket_created` event.
+- [ ] KBSYNC-06 Decide how to handle tickets with no matching task (108 found; a reworded task creates a new ticket).
+- [ ] KBSYNC-07 Run `npm run graphify:daily` once the gates below are cleared. Ran 2026-12-23: kanban step passed (workboard built, 0 closed, 83 created; 5,366 pending, 283 completed), then the Graphify step failed with `SNAPSHOT_SOURCE_CHANGED_BEFORE_MATERIALIZATION:.okf/runbooks/language-parser-tooling-master-list-v1.md` (log `.tmp/atlas/graphify-daily-20261223.log`). Needs a new admitted workspace snapshot (operator). Rerun 2026-12-23 after a new snapshot (`9bc71d17…`, 34,743 sources) was captured, audited and admitted (workspace revision `sha256:b62ebf93…`, scope source authority only): materialization, hygiene, provenance dry run, derivation and binding dry run (31,826 rows, not written) passed; the source-changed error is gone. It then stopped at `GRAPHIFY_PROMOTION_ADMISSION_BLOCKED` (`NOT_SAFE_TO_PROJECT`: 1 of 11 predicates PASS, 3 PARTIAL_PROVEN, 7 NOT_PROVEN; `docs/reports/atlas-canonical-projection-fabric-audit-2026-12-23.json`; log `.tmp/atlas/snapshot-admission-20261223/graphify-daily.log`). Stays open until those predicates pass. Snapshot compared with the 2026-12-22 one: 234 sources added, 1 removed, 104 changed, 34,405 unchanged.
+
+Blocked on operator decisions (not tasks to force): projection admission needs the deferred `source_revision` backfill; the startup validator needs `:18094`, which needs a GPU lease. TurboVec `:8791` was started this session with an empty index.
+
+## RUNTIME — Service readiness
+
+- [ ] RUNTIME-01 Audit remaining all-interface Docker bindings and direct :8090 listener
+- [ ] RUNTIME-02 Verify service authentication and internal consumers
+- [ ] RUNTIME-03 Separate process health from index readiness
+- [ ] RUNTIME-04 Inspect TurboVec persistence, index ownership and consumer reachability
+- [ ] RUNTIME-05 Add version and image digest readback to startup receipts
+
+## DAILY — Graphify execution
+
+- [ ] DAILY-01 Inventory mandatory and optional startup dependencies
+- [ ] DAILY-02 Separate CPU maintenance from GPU maintenance
+- [ ] DAILY-03 Preserve current source authority admission gates
+- [x] DAILY-04 Allow Kanban and OpenSpec synchronization independently of projection. `npm run atlas:kanban:daily` runs on its own and passed 2026-12-23 while projection was still blocked.
+- [ ] DAILY-05 Emit per-stage completed, deferred and blocked receipts
+- [ ] DAILY-06 Test daily CPU maintenance with RTX unavailable
+- [ ] DAILY-07 Verify full daily completion only after every mandatory stage passes
+
+## CORPUS — Knowledge admission
+
+- [ ] CORPUS-01 Inventory pinned .okf documentation manifests
+- [ ] CORPUS-02 Calculate expected versus acquired document coverage 2026-12-23: of 5,587 URLs listed in `.okf` JSON/YAML/JSONL files, 5,370 have no Markdown file whose name matches (crude filename match; many are passing links, not intended sources). List: `.tmp/atlas/pg18-pdf-canary/okf-urls-without-saved-copy.json`. PostgreSQL 18 PDF Chapter 11 test (no database writes): `.tmp/atlas/pg18-pdf-canary/result.json`.
+- [ ] CORPUS-03 Inspect existing external document table owners
+- [ ] CORPUS-04 Verify chunk checksums and byte spans
+- [ ] CORPUS-05 Measure EG2 embedding coverage by domain 2026-12-23 counts: 864 external doc chunks, 852 with `content_embedding` (the 12 CUDA chunks have none); the column does not show EG2 lineage. Code chunks: 171,327 `semantic_768_eg2_trt_rtx_v1` rows.
+- [ ] CORPUS-06 Extract API signatures and versioned symbols with LangExtract
+- [ ] CORPUS-07 Resolve OAK ontology tuples with exact source provenance
+- [ ] CORPUS-08 Verify repository symbol crosswalks
+- [ ] CORPUS-09 Expose corpus completeness and admission separately
+
+## COMPUTE — CPU helpers
+
+- [ ] COMPUTE-01 Inventory existing PyTorch ATen and LibTorch owners
+- [ ] COMPUTE-02 Benchmark CPU cosine and masked Top-K
+- [ ] COMPUTE-03 Verify deterministic ordinal tie-breaking
+- [ ] COMPUTE-04 Build CSR adjacency from admitted tuples
+- [ ] COMPUTE-05 Test Python and C++ feature ABI parity
+- [ ] COMPUTE-06 Avoid unnecessary CUDA dependencies and GPU allocation
+
+## AGENT — Repair orchestration
+
+- [ ] AGENT-01 Inspect existing LangGraph checkpoint and workflow owners
+- [ ] AGENT-02 Bind DSPy diagnosis to verified ACE packets
+- [ ] AGENT-03 Validate all llama-server quotations against source spans
+- [ ] AGENT-04 Persist inference timing and model identity receipts
+- [ ] AGENT-05 Dispatch approved repair packets through ACP or A2A
+- [ ] AGENT-06 Enforce task leases and isolated worktrees
+- [ ] AGENT-07 Verify tests and database readback independently
+- [ ] AGENT-08 Publish qualified completion through Kanban and SSE
+
+## ADMIN — Visual operations
+
+- [ ] ADMIN-01 Expose domain corpus completeness on existing admin page
+- [ ] ADMIN-02 Display source authority and graph currentness
+- [ ] ADMIN-03 Display TurboVec process health separately from index readiness
+- [ ] ADMIN-04 Display OpenSpec checked versus verified completion 2026-12-23: `/admin/ai-dashboard` now shows live PostgreSQL ticket counts (status only, not verified completion).
+- [ ] ADMIN-05 Display local model inference and agent repair receipts
+- [ ] ADMIN-06 Expose actionable blockers and recommended next tasks
+
+## DOCPIPE — Captured documentation to retrieval and training (handoff 2026-12-23)
+
+State: `scripts/atlas/capture-doc-site-v1.py` (BeautifulSoup, Pydantic, robots.txt; allowlist: `oaklib`) is registered as `capture_doc_site` in `sveltekit-frontend/scripts/mcp/atlas-tools-mcp.mjs`. First OAK capture: `.okf/docs/oaklib/snapshots/20261223T173315Z` (200 pages, 2 failures, cap reached, made before the Pydantic change, `LOCAL_UNADMITTED`). Nothing is committed. `C:` had 8.1 GB free.
+
+Order: 01-04 write local files only. 05 onward each need explicit approval.
+
+- [ ] DOCPIPE-01 Read the 2 failures in the first OAK manifest, then rerun with `--max-pages 500` until `frontierExhausted` is true or the cap is reported.
+  <!-- wfu: reads=scripts/atlas/capture-doc-site-v1.py; writes=.okf/docs/oaklib; p.site=oaklib; p.maxPages=500 -->
+- [ ] DOCPIPE-02 Chunk saved HTML one page at a time into `.okf/docs/<site>/chunks/`: heading-aware, code blocks whole, at most 512 tokens measured by the EG2 tokenizer, each with URL, source span, page and chunk SHA-256, capture id. Check the existing external-doc chunking owners before writing a new one.
+- [ ] DOCPIPE-03 Assign a domain per chunk by exact vocabulary match; leave unmatched chunks `UNRESOLVED`. Domain is a field, not the only copy of the file.
+- [ ] DOCPIPE-04 Parse code blocks with tree-sitter or ast-grep and record symbol and ontology links as proposals with byte spans. Registry writes and graph admission stay separate.
+- [ ] DOCPIPE-05 Present page and chunk counts, disk estimate, per-page transaction and rollback plan for loading `atlas_external_doc_pages` and `atlas_external_doc_chunks` through the existing admission owner.
+- [ ] DOCPIPE-06 After approval, add EG2 vectors to pgvector with recorded representation and model revision. CPU `:8094` corpus vectors need their own qualification; never mix with EG1 vectors.
+- [ ] DOCPIPE-07 Build OAK/OBO concept and tuple proposals from admitted chunks (`atlas_ontology_concepts` and tuples are empty); HyperGraphRAG uses reviewed tuples only.
+- [ ] DOCPIPE-08 Rebuild Qdrant and TurboVec from PostgreSQL only (`:8791` was empty). Do not load from files.
+- [ ] DOCPIPE-09 Store raw HTML with checksums in SeaweedFS S3.
+- [ ] DOCPIPE-10 Export QLoRA data only from reviewed chunks with a recorded licence; held-out evaluation before any adapter use.
+- [ ] DOCPIPE-11 Score retrieval with reviewed gold queries (Recall@10, MRR, nDCG, P95) before any ACE packet recommendation. The PG18 PDF test used 12 unreviewed queries over one chapter.
+- [x] DOCPIPE-12 Verify the captured-sites list on `/admin/atlas` (`local-doc-captures-v1.ts`, `DocCorpusPanel.svelte`): page data, rendered panel and `svelte-check-native`.
+  - Done 2026-12-23: page data 200; headless browser shows dspy and oaklib rows with no page errors; svelte-check-native 0 errors.

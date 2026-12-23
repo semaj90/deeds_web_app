@@ -12,6 +12,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MIGRATION = path.join(ROOT, 'sveltekit-frontend/drizzle/manual/20261018_openspec_task_source_index_v1.sql');
 const DEFAULT_OUTPUT = path.join(ROOT, '.tmp/openspec-task-source-index-v1/receipt.json');
 const MAX_SOURCE_ROWS_PER_SNAPSHOT = 10_000;
+// The workstation task index covers Parent Atlas work only (operator, 2026-12-23).
+// Legal OpenSpec is a separate portfolio; the table constraint rejects it too.
+const OUT_OF_SCOPE_PREFIXES = ['legal/openspec/'];
 
 function assertSnapshotSize(sourceRowCount) {
   if (!Number.isSafeInteger(sourceRowCount) || sourceRowCount < 0) throw new Error('INVALID_SOURCE_ROW_COUNT');
@@ -46,8 +49,14 @@ function buildSourceRows(census, root = ROOT) {
   if (computeOpenSpecWorkspaceRevisionV1(root) !== workspaceRevision) throw new Error('WORKSPACE_SNAPSHOT_STALE');
   const rows = [];
   const invalid = [];
+  let excludedOutOfScope = 0;
   for (const task of census.tasks ?? []) {
     if (task.archived || task.declaredChecked) continue;
+    const scopeRef = String(task.taskRef ?? '').replaceAll('\\', '/');
+    if (OUT_OF_SCOPE_PREFIXES.some((prefix) => scopeRef.startsWith(prefix))) {
+      excludedOutOfScope += 1;
+      continue;
+    }
     const match = /^(.*tasks\.md)#L([1-9][0-9]*)$/.exec(task.taskRef ?? '');
     const sourcePath = match ? match[1] : '';
     const sourceLine = match ? Number(match[2]) : 0;
@@ -108,6 +117,7 @@ function buildSourceRows(census, root = ROOT) {
     rowManifestChecksum,
     rows: rows.map((row) => ({ ...row, snapshotId })),
     invalid,
+    excludedOutOfScope,
   };
 }
 
@@ -130,6 +140,8 @@ function buildReport(censusPath, census, plan) {
     sourceRowCount: plan.rows.length,
     maxSourceRowsPerSnapshot: MAX_SOURCE_ROWS_PER_SNAPSHOT,
     invalidRowCount: plan.invalid.length,
+    excludedOutOfScopeCount: plan.excludedOutOfScope ?? 0,
+    excludedPrefixes: OUT_OF_SCOPE_PREFIXES,
     rowManifestChecksum: plan.rowManifestChecksum,
     identityStates: Object.fromEntries(['DECLARED_ID', 'DERIVED_ID', 'AMBIGUOUS'].map((state) => [state, plan.rows.filter((row) => row.identityStatus === state).length])),
     sourceRefIndex: { column: 'source_ref', method: 'btree', uniquePerSnapshot: true },
@@ -159,7 +171,7 @@ function buildReport(censusPath, census, plan) {
 async function applySnapshot(census, plan, report) {
   if (plan.invalid.length) throw new Error('APPLY_BLOCKED_INVALID_SOURCE_ROWS');
   assertSnapshotSize(plan.rows.length);
-  if (plan.rows.length !== census.summary.uncheckedTasks) throw new Error('SOURCE_ROW_COUNT_DOES_NOT_MATCH_CENSUS');
+  if (plan.rows.length + plan.excludedOutOfScope !== census.summary.uncheckedTasks) throw new Error('SOURCE_ROW_COUNT_DOES_NOT_MATCH_CENSUS');
   const expectedReadback = [...plan.rows]
     .sort((a, b) => a.sourceRef < b.sourceRef ? -1 : a.sourceRef > b.sourceRef ? 1 : 0)
     .map((row) => ({
@@ -287,7 +299,7 @@ async function main() {
   if (args.apply) await applySnapshot(census, plan, report);
   fs.mkdirSync(path.dirname(args.output), { recursive: true });
   fs.writeFileSync(args.output, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-  console.log(JSON.stringify({ status: report.status, mode: report.mode, sourceRowCount: report.sourceRowCount, invalidRowCount: report.invalidRowCount, snapshotId: report.workspaceSnapshot, writesPerformed: report.writesPerformed, output: relative(args.output) }, null, 2));
+  console.log(JSON.stringify({ status: report.status, mode: report.mode, sourceRowCount: report.sourceRowCount, excludedOutOfScopeCount: report.excludedOutOfScopeCount, invalidRowCount: report.invalidRowCount, snapshotId: report.workspaceSnapshot, writesPerformed: report.writesPerformed, output: relative(args.output) }, null, 2));
   if (report.status === 'BLOCKED_SOURCE_ROWS_INVALID' || report.status === 'BLOCKED_SOURCE_ROW_CAP') process.exitCode = 2;
 }
 

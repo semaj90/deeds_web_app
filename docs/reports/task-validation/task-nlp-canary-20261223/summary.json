@@ -1,0 +1,31 @@
+{
+ "schema": "atlas.task-nlp-canary.v1",
+ "databaseWrites": 0,
+ "tasks": 7,
+ "tuples": 65,
+ "embedding": {
+  "model": "google/embeddinggemma-2",
+  "endpoint": ":8094",
+  "dims": 768,
+  "calibrated": false,
+  "modelId": "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx",
+  "artifactManifestSha256": "ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996",
+  "providers": [
+   "CPUExecutionProvider"
+  ],
+  "truncatedInputs": 0
+ },
+ "qualifiedFeatureOrdinals": 0,
+ "taskFeatureBitset": null,
+ "latencyMs": {
+  "posMs": 230.2,
+  "labelLookupMs": 260.3,
+  "ontologyRowsMs": 146.2,
+  "symbolLookupMs": 122.5,
+  "embedMs": 10850.0
+ },
+ "files": {
+  "task-nlp.jsonl": "sha256:7fff5046c6908220513846c1f0af04240dc1bee5593be84ddcfef0d057eb18f5",
+  "task-tuples.parquet": "sha256:c5a609529a367fa28b269911cb4d00b50d704f6b6fa01a113f0a3b5575af3067"
+ }
+}

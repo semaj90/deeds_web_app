@@ -1,0 +1,74 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "GNN-01",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#d4c22e5234f8b277",
+  "taskHash": "sha256:b164d500146d6c0c78851e9d1f18eeee675fbe28b744365eea17971f0b26907a",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L59",
+  "validatedAt": "2026-12-23T22:46:09.838Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_graph_runtime/networkx_executor.py",
+      "sha256": "sha256:f4e2883b31b01080cf3731e40826ecdeef3122696f74302c11c5e53ed1e3cf8a",
+      "uncommitted": false
+    },
+    {
+      "path": "python/atlas_compute/typed_graph_runtime.py",
+      "sha256": "sha256:7fbf0f533e44efda5f2ec8196a7f567939e7b24793d04d20f4c834317dc51b99",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "The named graph executor exists",
+      "command": "bfsOwner",
+      "tests": [],
+      "status": "PROVEN"
+    },
+    {
+      "text": "No GraphSAGE producer or trainer exists, as the inventory states",
+      "command": "noSageProducer",
+      "tests": [],
+      "note": "A match means the inventory is out of date",
+      "status": "BLOCKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "bfsOwner",
+      "command": "git grep -n --untracked -E def run_bfs_neighborhood -- python/atlas_graph_runtime/networkx_executor.py",
+      "cwd": ".",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 79,
+      "outputSha256": "sha256:0df9e1d05dc0bc3c125b1db9b6ce5ba12ff99c4ba4f6be7cc094dd91492a06e6",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "matches": [
+        "python/atlas_graph_runtime/networkx_executor.py:289:def run_bfs_neighborhood(\r"
+      ]
+    },
+    {
+      "name": "noSageProducer",
+      "command": "git grep -n --untracked -E def (train|encode)_[a-z_0-9]*graphsage[a-z_0-9]*\\( -- python packages services scripts :!python/tests :!scripts/atlas/task-validation",
+      "cwd": ".",
+      "exitCode": 0,
+      "ok": false,
+      "durationMs": 3262,
+      "outputSha256": "sha256:3dc8ae466594f234afbb947a88446c99e82d4b52739c86cfae2d81ddcc46b191",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "matches": [
+        "python/atlas_graph_runtime/real_graph_sage_fusion_v3.py:331:def train_graphsage_encoder_v3(\r",
+        "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py:125:def encode_tree_nodes_graphsage_v1(\r"
+      ]
+    }
+  ],
+  "qualification": "BLOCKED"
+}

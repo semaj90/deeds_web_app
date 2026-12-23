@@ -1,0 +1,27 @@
+{
+  "schema": "atlas.task-validation-cohort.v1",
+  "commands": {
+    "stream": { "kind": "vitest", "spec": "src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts" },
+    "parity": { "kind": "vitest", "spec": "src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts" },
+    "topk": { "kind": "unittest", "pattern": "test_topk_paginator.py" },
+    "noNative": { "kind": "absent", "regex": "ctypes|cffi|\\.node\\b|cpp_extension", "paths": ["python/atlas_compute/topk_paginator.py"] },
+    "noHalfvecDims": { "kind": "absent", "regex": "halfvec_dims", "paths": ["sveltekit-frontend/src", "scripts", "python", "services", "packages", ":!scripts/atlas/task-validation"] }
+  },
+  "tasks": [
+    { "declaredId": "SIMD-AUDIT-03", "implementation": ["sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts"], "criteria": [
+      { "text": "Records and checksums identical for chunk sizes 1, 7, 64, 4096 and whole buffer (LF, CRLF, no final newline, blank lines, multibyte), equal to V8 JSON.parse", "command": "stream", "tests": ["streamed records and checksums are identical"] },
+      { "text": "Truncated last record rejected at every chunk size", "command": "stream", "tests": ["a truncated last record is rejected"] },
+      { "text": "Oversized line rejected", "command": "stream", "tests": ["rejects a record exceeding the configured line bound"], "note": "Separate test; not repeated across chunk sizes" } ] },
+    { "declaredId": "SIMD-AUDIT-04", "implementation": ["sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts", "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts"], "criteria": [
+      { "text": "Native and V8 agree on duplicate keys, large integers, floats, deep nesting, empty document; differences recorded (BOM)", "command": "parity", "tests": ["BOM prefix"], "wholeSuite": true },
+      { "text": "Engine parity on raw invalid UTF-8", "command": null, "tests": [], "note": "The bridge takes JS strings; only the stream bridge is tested for invalid bytes" } ] },
+    { "declaredId": "TOPK-06", "implementation": ["python/atlas_compute/topk_paginator.py", "python/tests/test_topk_paginator.py"], "criteria": [
+      { "text": "CPU stable_topk keeps O(offset + k) memory on 162,000 candidates and matches a full sort", "command": "topk", "tests": ["test_stable_topk_memory_ceiling_162k"] } ] },
+    { "declaredId": "TOPK-08", "implementation": ["python/atlas_compute/topk_paginator.py", "python/atlas_compute/__init__.py", "python/tests/test_topk_paginator.py"], "criteria": [
+      { "text": "Package re-export resolves without loading torch", "command": "topk", "tests": ["test_package_reexport_stays_torch_free"] },
+      { "text": "Tensor failover returns true indices with real ids", "command": "topk", "tests": ["test_tensor_failover_returns_true_indices_with_real_ids"] },
+      { "text": "No native or custom-kernel binding in the paginator", "command": "noNative", "tests": [] } ] },
+    { "declaredId": "LOG-02", "implementation": [], "criteria": [
+      { "text": "No halfvec_dims use in application, script, python, service or package source", "command": "noHalfvecDims", "tests": [], "note": "The caller that raised the original diagnostic error was not identified" } ] }
+  ]
+}

@@ -4,7 +4,7 @@ from .spectral_reference import hypergraph_spectral_sparse_v1, hypergraph_role_p
 
 
 def bounded_observed_paths_v1(snapshot, seeds, *, max_hops=2, max_paths=128, max_fanout=None,
-                              allowed_role_transitions=None):
+                              allowed_role_transitions=None, eligible_entities=None, max_candidates=None):
     """Return role-preserving entity→fact→entity witnesses for diagnostics."""
     if not 0 <= max_hops <= 2 or not 1 <= max_paths <= 512:
         raise ValueError("OBSERVED_GRAPH_PATH_BUDGET_INVALID")
@@ -19,6 +19,13 @@ def bounded_observed_paths_v1(snapshot, seeds, *, max_hops=2, max_paths=128, max
         allowed_role_transitions = frozenset(tuple(pair) for pair in allowed_role_transitions)
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("OBSERVED_GRAPH_SEED_IDENTITY_INVALID")
+    if max_candidates is not None and (type(max_candidates) is not int or not len(seeds) <= max_candidates <= 512):
+        raise ValueError("OBSERVED_GRAPH_CANDIDATE_BUDGET_INVALID")
+    if eligible_entities is not None:
+        if (not isinstance(eligible_entities, (set, frozenset))
+                or any(not isinstance(x, str) or not x for x in eligible_entities)
+                or not set(seeds) <= eligible_entities):
+            raise ValueError("OBSERVED_GRAPH_ELIGIBILITY_INVALID")
     facts = set(snapshot.fact_nodes)
     by_entity, by_fact = {}, {}
     for fact, entity, role in snapshot.edges:
@@ -38,6 +45,8 @@ def bounded_observed_paths_v1(snapshot, seeds, *, max_hops=2, max_paths=128, max
                 if any(step["fact"] == fact for step in path):
                     continue
                 for target, to_role in sorted(by_fact[fact]):
+                    if eligible_entities is not None and target not in eligible_entities:
+                        continue
                     if allowed_role_transitions is not None and (from_role, to_role) not in allowed_role_transitions:
                         continue
                     if target in visited or target in expanded:
@@ -45,6 +54,8 @@ def bounded_observed_paths_v1(snapshot, seeds, *, max_hops=2, max_paths=128, max
                     if max_fanout is not None and len(expanded) >= max_fanout:
                         truncated = True
                         continue
+                    if max_candidates is not None and len(visited) >= max_candidates:
+                        return paths, True
                     expanded.add(target)
                     step = {"from": entity, "fromRole": from_role, "fact": fact,
                             "to": target, "toRole": to_role}
@@ -58,7 +69,9 @@ def bounded_observed_paths_v1(snapshot, seeds, *, max_hops=2, max_paths=128, max
     return paths, truncated
 
 
-def rank_observed_hypergraph_v1(envelope: dict) -> dict:
+def rank_observed_hypergraph_v1(envelope: dict, *, role_max_iterations: int = 50) -> dict:
+    if isinstance(role_max_iterations, bool) or not isinstance(role_max_iterations, int) or not 1 <= role_max_iterations <= 1000:
+        raise ValueError("OBSERVED_GRAPH_ITERATION_LIMIT_INVALID")
     if (envelope.get("schema") != "atlas.observed-hypergraph-input.v1"
             or envelope.get("canonicalAuthority") is not False
             or envelope.get("writesPerformed") is not False):
@@ -152,7 +165,8 @@ def rank_observed_hypergraph_v1(envelope: dict) -> dict:
     if transitions is not None:
         entity_index = {entity: i for i, entity in enumerate(entities)}
         directed = hypergraph_role_personalized_pagerank_sparse_v1(
-            role_matrices, [1.0] * len(fact_ids), [entity_index[s] for s in sorted(seeds)], transitions=transitions)
+            role_matrices, [1.0] * len(fact_ids), [entity_index[s] for s in sorted(seeds)],
+            transitions=transitions, max_iterations=role_max_iterations)
         scores = dict(zip(entities, map(float, directed["scores"])))
         for key, chunk in chunks.items():
             chunk["score"] = scores["codebase_chunk_index:" + key]

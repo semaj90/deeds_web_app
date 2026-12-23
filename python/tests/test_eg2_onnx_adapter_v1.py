@@ -14,6 +14,7 @@ if str(PYTHON_ROOT) not in sys.path:
     sys.path.insert(0, str(PYTHON_ROOT))
 
 from atlas_graph_runtime.eg2_onnx_adapter_v1 import (
+    source_token_spans_v1,
     DEFAULT_EG2_ONNX_DIR,
     EG2_ONNX_ALLOWED_DIMS,
     Eg2OnnxClientV1,
@@ -134,3 +135,17 @@ def test_live_eg2_onnx_server_mrl_dims() -> None:
         assert res.tokenizer_sha256 == tokenizer_digest
         assert res.instance_id == instance_id
         assert res.truncated_count == 0
+def test_source_token_spans_preserve_unicode_and_budget():
+    from atlas_graph_runtime.eg2_onnx_adapter_v1 import (
+        DEFAULT_EG2_ONNX_DIR, _load_cached_tokenizer, load_task_prompts)
+    tokenizer = _load_cached_tokenizer(str(DEFAULT_EG2_ONNX_DIR / "tokenizer.json"))
+    text = "Résumé 🧭 source evidence\n" * 60
+    prefix = load_task_prompts()["Document"]
+    spans = source_token_spans_v1(text, tokenizer, prefix=prefix, max_tokens=64, overlap_tokens=8)
+    raw = text.encode()
+    assert len(spans) > 1 and spans[0]["startByte"] == 0 and spans[-1]["endByte"] == len(raw)
+    for span in spans:
+        part = text[span["startChar"]:span["endChar"]]
+        assert raw[span["startByte"]:span["endByte"]] == part.encode()
+        assert len(tokenizer.encode(prefix + part.strip()).ids) <= 64
+    assert all(a["endByte"] >= b["startByte"] for a, b in zip(spans, spans[1:]))

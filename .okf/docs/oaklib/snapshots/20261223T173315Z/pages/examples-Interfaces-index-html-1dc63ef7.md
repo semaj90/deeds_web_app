@@ -1,0 +1,22 @@
+<!-- source: https://incatools.github.io/ontology-access-kit/examples/Interfaces/index.html -->
+
+# Interfaces Examples[](#interfaces-examples "Link to this heading")
+
+* [Basic Ontology Interface Demo](BasicOntologyInterface.html)
+  + [Loading from obo files using Pronto](BasicOntologyInterface.html#Loading-from-obo-files-using-Pronto)
+  + [SQL Database access](BasicOntologyInterface.html#SQL-Database-access)
+  + [Loading from OWL ontologies using owlfun](BasicOntologyInterface.html#Loading-from-OWL-ontologies-using-owlfun)
+  + [Wrapping remote ontology portals](BasicOntologyInterface.html#Wrapping-remote-ontology-portals)
+  + [Wrapping SPARQL Endpoints](BasicOntologyInterface.html#Wrapping-SPARQL-Endpoints)
+* [Graph Operations](BasicOntologyInterface.html#Graph-Operations)
+  + [Rendering using GraphViz](BasicOntologyInterface.html#Rendering-using-GraphViz)
+* [ClassEnrichmentCalculationInterface Examples](ClassEnrichmentCalculationInterface.html)
+* [MappingProviderInterface Examples](MappingProviderInterface.html)
+* [Import libraries](MappingProviderInterface.html#Import-libraries)
+* [Declare variables](MappingProviderInterface.html#Declare-variables)
+* [Functions](MappingProviderInterface.html#Functions)
+  + [Part 1](MappingProviderInterface.html#Part-1)
+* [Bioportal => SSSOM](MappingProviderInterface.html#Bioportal-=>-SSSOM)
+* [Local Ontology => SSSOM](MappingProviderInterface.html#Local-Ontology-=>-SSSOM)
+  + [Part 2](MappingProviderInterface.html#Part-2)
+* [Get mappings using `lexmatch`](MappingProviderInterface.html#Get-mappings-using-lexmatch)

@@ -1,0 +1,370 @@
+[
+ {
+  "declaredId": "SIMD-AUDIT-03",
+  "taskId": "parent-atlas-gpu-sidecar-patch-tournament#069218e6f74e951f",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Records and checksums identical for chunk sizes 1, 7, 64, 4096 and whole buffer (LF, CRLF, no final newline, blank lines, multibyte), equal to V8 JSON.parse",
+   "Truncated last record rejected at every chunk size",
+   "Oversized line rejected"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798063706901/SIMD-AUDIT-03.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "SIMD-AUDIT-04",
+  "taskId": "parent-atlas-gpu-sidecar-patch-tournament#484a452f5f450080",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Native and V8 agree on duplicate keys, large integers, floats, deep nesting, empty document; differences recorded (BOM)",
+   "Raw invalid UTF-8 bytes fail closed in the NDJSON stream",
+   "Raw invalid UTF-8 bytes are rejected by the native byte entry point"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798066929316/SIMD-AUDIT-04.json",
+  "staleFiles": [],
+  "persistedRow": "none"
+ },
+ {
+  "declaredId": "TOPK-08",
+  "taskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#94bd683c5730e2ae",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Package re-export resolves without loading torch",
+   "Tensor failover returns true indices with real ids",
+   "No native or custom-kernel binding in the paginator"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798063706901/TOPK-08.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "TOPK-06",
+  "taskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#eb198629301a50be",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "CPU stable_topk keeps O(offset + k) memory on 162,000 candidates and matches a full sort"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798063706901/TOPK-06.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "TILE-03",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#0e28e809361ecf27",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Candidate concept-tile fixture tests pass"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798066090478/TILE-03.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "GNN-03",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#14d5ac24d67855cf",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Directed edges, duplicates, isolates and ordinals in the scalar oracle",
+   "Invalid ordinals and nonfinite features rejected"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-03.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "BRIDGE-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#17abaa8dfd7988d7",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Concept-tile and bridge fixture tests all pass"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798066090478/BRIDGE-04.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "TILE-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#1f94617d0fd90311",
+  "declaredStatus": "open",
+  "kanban": "pending/todo",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Scalar and native parity on schema tuples; malformed UTF-8 fails closed",
+   "Forced AVX2 and forced scalar agree, parse and mask kernels",
+   "Without the addon the JS mask path matches the native byte range"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798066929316/TILE-04.json",
+  "staleFiles": [],
+  "persistedRow": "none"
+ },
+ {
+  "declaredId": "BRIDGE-07",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#395c80543c9322ef",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Strict schema rejects unused top-level and nested fields; backend is reported",
+   "Bridge exposes its runtime dispatch identity"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798066929316/BRIDGE-07.json",
+  "staleFiles": [],
+  "persistedRow": "stale"
+ },
+ {
+  "declaredId": "GNN-02",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#3cceaea7bea316de",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "1-2 hop export keeps the three edge families apart",
+   "Invalid depth and unknown edge kind fail closed"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-02.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "PROJ-02",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#412bd01cabe6b3fb",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "K-Means and UMAP outputs carry canonical_authority=False and diagnostic_only=True",
+   "No t-SNE use and no production caller of the cuML functions"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798065503570/PROJ-02.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "ALIGN-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#4917dc66a1a98fc1",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "BLOCKED",
+  "evidenceScope": [
+   "CPU layout fixture tests pass",
+   "CPU proof passes, fixture only, no writes, no GPU",
+   "Dataset checksum recorded in the task reproduces"
+  ],
+  "notProven": [
+   "Dataset checksum recorded in the task reproduces"
+  ],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798065503570/ALIGN-04.json",
+  "staleFiles": [],
+  "persistedRow": "none"
+ },
+ {
+  "declaredId": "SCAF-08",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#541c993898984c18",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Cross-revision aliases, missing features, nonfinite labels and split leakage"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798066090478/SCAF-08.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "ML-DATA-05",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#567db47f4b46f647",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Fixture JSONL is marked synthetic",
+   "Negative controls: stale revision, alias duplicate, missing label, disconnected graph fact, rank tie"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798065503570/ML-DATA-05.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "GNN-05",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#56a461422506816f",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Receipt carries input graph and model checksums, zero split overlap and per-query readback",
+   "Receipt carries graph revision, edge evidence checksums, sampler seed and neighborhood budget"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798066929316/GNN-05.json",
+  "staleFiles": [],
+  "persistedRow": "none"
+ },
+ {
+  "declaredId": "ML-CPU-01",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#665101a4f9f9ed5b",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PARTIAL",
+  "evidenceScope": [
+   "The selected MLP owner takes its columns from the V2 layout encoder",
+   "Eight named features plus missing-mask columns in fixed order",
+   "Baseline suite for the selected owner passes on CPU",
+   "The FourHead scoring entry point rejects substitute and subclass models",
+   "No other independent ranking-policy authority"
+  ],
+  "notProven": [
+   "No other independent ranking-policy authority"
+  ],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798067016401/ML-CPU-01.json",
+  "staleFiles": [],
+  "persistedRow": "none"
+ },
+ {
+  "declaredId": "GNN-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#9c32ffd931fd98f1",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Challenger compared with the feature MLP, not materialized or canonical",
+   "Query-group leakage rejected",
+   "Reuses the existing mean-neighbor oracle"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-04.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "GNN-01",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#a940026792f22032",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "BLOCKED",
+  "evidenceScope": [
+   "The named graph executor exists",
+   "No GraphSAGE producer or trainer exists, as the inventory states"
+  ],
+  "notProven": [
+   "No GraphSAGE producer or trainer exists, as the inventory states"
+  ],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-01.json",
+  "staleFiles": [],
+  "persistedRow": "none"
+ },
+ {
+  "declaredId": "SCAF-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#e0cf72b2180d10c4",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "Ranking alignment tests pass on Python 3.13"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798066090478/SCAF-04.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "LOG-02",
+  "taskId": "parent-atlas-runtime-log-remediation#4689ea9d480b5cd7",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PROVEN",
+  "evidenceScope": [
+   "No halfvec_dims use in application, script, python, service or package source"
+  ],
+  "notProven": [],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798063706901/LOG-02.json",
+  "staleFiles": [],
+  "persistedRow": "current"
+ },
+ {
+  "declaredId": "LOG-07",
+  "taskId": "parent-atlas-runtime-log-remediation#d5060248cd001d8e",
+  "declaredStatus": "checked",
+  "kanban": "completed/done",
+  "validationStatus": "PARTIAL",
+  "evidenceScope": [
+   "The collection named in the task is reachable and green now",
+   "Retrieval through TRACE returns hits with 0 committed writes"
+  ],
+  "notProven": [
+   "Retrieval through TRACE returns hits with 0 committed writes"
+  ],
+  "reviewStatus": "criteria mapped by Claude Code, not independently reviewed",
+  "productionReady": false,
+  "receipt": "docs/reports/task-validation/batch-1798065503570/LOG-07.json",
+  "staleFiles": [],
+  "persistedRow": "none"
+ }
+]

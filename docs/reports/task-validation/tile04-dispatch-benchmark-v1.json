@@ -1,0 +1,109 @@
+{
+  "schema": "atlas.simdjson-dispatch-benchmark.v1",
+  "measuredAt": "2026-12-23T22:58:09.849Z",
+  "addonPath": "C:\\Users\\james\\Videos\\deeds-web-app\\simd-bridge\\cpp\\build-x64-fallback\\Release\\tensorrt_bridge.node",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11700F @ 2.50GHz",
+  "node": "v22.23.3",
+  "samples": 60,
+  "warmup": 5,
+  "avx2OverScalarSpeedupP50": {
+    "validate": 2.12,
+    "minifyThenV8Parse": 1.53,
+    "mask": 1.3
+  },
+  "runs": [
+    {
+      "implementation": "fallback",
+      "backend": "fallback (Generic fallback implementation)",
+      "documentBytes": 669391,
+      "lutBytes": 1048576,
+      "validate": {
+        "p50Ms": 3.0443,
+        "p95Ms": 4.6637,
+        "gbPerSecondP50": 0.22
+      },
+      "minifyThenV8Parse": {
+        "p50Ms": 10.9091,
+        "p95Ms": 17.2029,
+        "gbPerSecondP50": 0.061
+      },
+      "v8ParseOnly": {
+        "p50Ms": 2.3142,
+        "p95Ms": 4.3708,
+        "gbPerSecondP50": 0.289
+      },
+      "maskScalar": {
+        "p50Ms": 1.6319,
+        "p95Ms": 2.1689,
+        "gbPerSecondP50": 0.643
+      },
+      "maskAvx2": {
+        "p50Ms": 0.8686,
+        "p95Ms": 1.6936,
+        "gbPerSecondP50": 1.207
+      }
+    },
+    {
+      "implementation": "haswell",
+      "backend": "haswell (Intel/AMD AVX2)",
+      "documentBytes": 669391,
+      "lutBytes": 1048576,
+      "validate": {
+        "p50Ms": 1.433,
+        "p95Ms": 2.2487,
+        "gbPerSecondP50": 0.467
+      },
+      "minifyThenV8Parse": {
+        "p50Ms": 7.1173,
+        "p95Ms": 11.4192,
+        "gbPerSecondP50": 0.094
+      },
+      "v8ParseOnly": {
+        "p50Ms": 2.2026,
+        "p95Ms": 4.3387,
+        "gbPerSecondP50": 0.304
+      },
+      "maskScalar": {
+        "p50Ms": 1.1882,
+        "p95Ms": 1.9697,
+        "gbPerSecondP50": 0.882
+      },
+      "maskAvx2": {
+        "p50Ms": 0.9136,
+        "p95Ms": 1.4812,
+        "gbPerSecondP50": 1.148
+      }
+    },
+    {
+      "implementation": "icelake",
+      "backend": "icelake (Intel/AMD AVX512)",
+      "documentBytes": 669391,
+      "lutBytes": 1048576,
+      "validate": {
+        "p50Ms": 0.9958,
+        "p95Ms": 1.7621,
+        "gbPerSecondP50": 0.672
+      },
+      "minifyThenV8Parse": {
+        "p50Ms": 8.6441,
+        "p95Ms": 11.0931,
+        "gbPerSecondP50": 0.077
+      },
+      "v8ParseOnly": {
+        "p50Ms": 2.162,
+        "p95Ms": 4.1714,
+        "gbPerSecondP50": 0.31
+      },
+      "maskScalar": {
+        "p50Ms": 1.3166,
+        "p95Ms": 2.1379,
+        "gbPerSecondP50": 0.796
+      },
+      "maskAvx2": {
+        "p50Ms": 0.9743,
+        "p95Ms": 1.645,
+        "gbPerSecondP50": 1.076
+      }
+    }
+  ]
+}

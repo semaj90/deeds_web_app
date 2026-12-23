@@ -1,0 +1,1824 @@
+{
+ "schema": "atlas.doc-site-capture.v1",
+ "site": "oaklib",
+ "base": "https://incatools.github.io/ontology-access-kit/",
+ "capturedAt": "2026-12-23T17:35:01.110683+00:00",
+ "productVersion": null,
+ "admission": "LOCAL_UNADMITTED",
+ "canonicalAuthority": false,
+ "pageCount": 200,
+ "failureCount": 2,
+ "frontierExhausted": false,
+ "pages": [
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/index.html",
+   "title": "Ontology Access Kit (OAK) Documentation \u2014 oaklib  documentation",
+   "file": "index-html-f23295ed",
+   "htmlSha256": "sha256:84164a886eef2c14061a2c39e56bfb755cebae7bcc692fe421417585a1941a72",
+   "markdownSha256": "sha256:acc39de5d0ff0addc4358574cba349a67e991450d432dca4f264251996e9417c",
+   "htmlBytes": 15555,
+   "markdownChars": 4583
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/introduction.html",
+   "title": "Introduction \u2014 oaklib  documentation",
+   "file": "introduction-html-2830a75c",
+   "htmlSha256": "sha256:814bd50d47b6102a6d294c18d82610375de376acebb17e007a87414453c4ccda",
+   "markdownSha256": "sha256:d12c381dfea2550db00ca858cb061dd9ee0960910790dcc1013eecf5c3f5e184",
+   "htmlBytes": 13750,
+   "markdownChars": 2839
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/index.html",
+   "title": "Tutorial \u2014 oaklib  documentation",
+   "file": "intro-index-html-bfebb0a9",
+   "htmlSha256": "sha256:3322a69f6ec79e397b77c349f044bd14d085c228fa6535e5fba1d4a3f12af8db",
+   "markdownSha256": "sha256:3dad45d5a2693ecaeeaec3af4883c394f6068b3ba64d5ea8dea1359c4bf87a25",
+   "htmlBytes": 15297,
+   "markdownChars": 4203
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/index.html",
+   "title": "The OAK Guide \u2014 oaklib  documentation",
+   "file": "guide-index-html-8dfb4d6e",
+   "htmlSha256": "sha256:443e02345e9eaf9025f56c8a12712544d0b24de716263a935883ccc02e41da9d",
+   "markdownSha256": "sha256:9f719e7b0a120fb35caaca907e3bf2c2af4f2ee02a6e146bcb15e7028b0bcc44",
+   "htmlBytes": 19931,
+   "markdownChars": 6795
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/index.html",
+   "title": "OAK Library Documentation \u2014 oaklib  documentation",
+   "file": "packages-index-html-fd4aea64",
+   "htmlSha256": "sha256:7d3f9199539f8ac3553b411e960d52aa5410e15d75ee14160888035fedbaffa8",
+   "markdownSha256": "sha256:273ba9b59f0caa1f03c050137b9a8d19debc65fb66c67855ee4c1c195a4f9147",
+   "htmlBytes": 13721,
+   "markdownChars": 3687
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/cli.html",
+   "title": "Command Line \u2014 oaklib  documentation",
+   "file": "cli-html-85594d1a",
+   "htmlSha256": "sha256:16ff5d4a5896f90ef9022ea7da088a08660bfe8ed4d07053f35852ed4d5f4b7c",
+   "markdownSha256": "sha256:dfa22470acf9012c5b5f2d8f028c00b18adb197b649de5448d120781ed37236f",
+   "htmlBytes": 523368,
+   "markdownChars": 169241
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/index.html",
+   "title": "Datamodels \u2014 oaklib  documentation",
+   "file": "datamodels-index-html-84b36ff4",
+   "htmlSha256": "sha256:64fc5b3a5fb45cf3a827fb01811187990dd1e7e83a8dfea5bbe46a7f8b65a69c",
+   "markdownSha256": "sha256:d4c6dd9415ed84bfb0b52daf976ffec7c910405430597e9b5f11e7ea74b0ca15",
+   "htmlBytes": 20187,
+   "markdownChars": 5613
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/howtos/index.html",
+   "title": "How-To Guides \u2014 oaklib  documentation",
+   "file": "howtos-index-html-d6dc43fd",
+   "htmlSha256": "sha256:1b735aa2f2cbab782907801bce112c9883916f700e90d5088fafd6f468c97b6b",
+   "markdownSha256": "sha256:5071c78f5f8dd5e9844befc3e32b55586cd723b8a0aeed99237133eed86d106a",
+   "htmlBytes": 15787,
+   "markdownChars": 4867
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/index.html",
+   "title": "Examples \u2014 oaklib  documentation",
+   "file": "examples-index-html-70899e74",
+   "htmlSha256": "sha256:2292bb185782105ccca3ffa61936d94ac3b0ae791c8c6e4d05d12a9ac5eb1012",
+   "markdownSha256": "sha256:b0264bfa8d47befb03918f3d98900a386e46a8e816f41fe371a70876b87bb567",
+   "htmlBytes": 13962,
+   "markdownChars": 3702
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/glossary.html",
+   "title": "Glossary \u2014 oaklib  documentation",
+   "file": "glossary-html-0f25f86a",
+   "htmlSha256": "sha256:58328a4ceacf19c10a974796d4d6a69cb4943098305d63a3a32ac841d5b29d05",
+   "markdownSha256": "sha256:83cbe57bebfd5ec55cc026baf0b2fbf5457fae2c2cce0923884bf4fac6a8169e",
+   "htmlBytes": 76436,
+   "markdownChars": 37112
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/faq/index.html",
+   "title": "FAQ \u2014 oaklib  documentation",
+   "file": "faq-index-html-8a66780d",
+   "htmlSha256": "sha256:ac175615c18e095053acbbd1e85d78b2cfde24f94c3e602ba286ade9ae45af95",
+   "markdownSha256": "sha256:78908c813f938f3bc28b97c05699489a55cf6543a96f4f828a5546bf3053c610",
+   "htmlBytes": 12531,
+   "markdownChars": 3738
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/tutorial01.html",
+   "title": "Part 1: Getting Started \u2014 oaklib  documentation",
+   "file": "intro-tutorial01-html-0c91202a",
+   "htmlSha256": "sha256:14406ccb8ffe265a4496e93881ad189baf7fc3b969cf6a3034260f1f1a65a6ff",
+   "markdownSha256": "sha256:e8ea38e311ccc476d228189889e2410334781c39bdd6a6a07380d0b09cf6f11f",
+   "htmlBytes": 49170,
+   "markdownChars": 17536
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/tutorial02.html",
+   "title": "Part 2: Basic Python \u2014 oaklib  documentation",
+   "file": "intro-tutorial02-html-0beaa151",
+   "htmlSha256": "sha256:6b07c13c91d77f18bf0b682074bfc1ace41c2c8f38e1ec35e7e804e3c14fe2e1",
+   "markdownSha256": "sha256:9cd34a249a3eaaabc2c6035888d511e2e67b33e0a3ee715d580f616e19137c53",
+   "htmlBytes": 16906,
+   "markdownChars": 3430
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/tutorial03.html",
+   "title": "Part 3: Triplestore Backends \u2014 oaklib  documentation",
+   "file": "intro-tutorial03-html-69c59d06",
+   "htmlSha256": "sha256:0f0af9dfea97578b9b9a6483e449dfc6e3ee0eba9beebaf12ec514ae5791c2b5",
+   "markdownSha256": "sha256:ac0393071452a673a7345b8eb35806e2d52b623b34f63aa289dedcae73a98672",
+   "htmlBytes": 14969,
+   "markdownChars": 3277
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/tutorial04.html",
+   "title": "Part 4: OboGraphs \u2014 oaklib  documentation",
+   "file": "intro-tutorial04-html-f9660df8",
+   "htmlSha256": "sha256:954fda3c483c45fc730f52634c2f14dffc3960d0d732bfca6543451f7bd1fa9b",
+   "markdownSha256": "sha256:39b4a643a2962c07b9906ceaf098a845b3ea4c058790219fc171e2f5d4b07527",
+   "htmlBytes": 11615,
+   "markdownChars": 2879
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/tutorial05.html",
+   "title": "Part 5: Graph Visualization \u2014 oaklib  documentation",
+   "file": "intro-tutorial05-html-6fa2c751",
+   "htmlSha256": "sha256:ceabadd57d43afd41768e34f48fdcac2548464724c4bdb5fd2bf912f35d26362",
+   "markdownSha256": "sha256:c1788a91e0f7930f32f0cd72de8139c9f3ddb4bbf41c3564179fd5fe824fb15d",
+   "htmlBytes": 11266,
+   "markdownChars": 1764
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/tutorial06.html",
+   "title": "Part 6: Working With OWL \u2014 oaklib  documentation",
+   "file": "intro-tutorial06-html-2396dc51",
+   "htmlSha256": "sha256:faab49bd384f49f851f2d1d7da6ba1e884fa4a901d6ebb5e1311195aee46471b",
+   "markdownSha256": "sha256:94cb1b74608db91f466fdfb9eb8fd6f183ac3c30c63c8f30b7feaeade2b7bb9e",
+   "htmlBytes": 18376,
+   "markdownChars": 3515
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/tutorial07.html",
+   "title": "Part 7: SQLite files \u2014 oaklib  documentation",
+   "file": "intro-tutorial07-html-233f6062",
+   "htmlSha256": "sha256:8ec2e2ed6815643b4b500aca9073c4d3a58ce5d345e23a0c5a5b68d3e67fb858",
+   "markdownSha256": "sha256:3c4a061c056173decb2ee8c42f724504225d36a477110558196014886cfe6722",
+   "htmlBytes": 19540,
+   "markdownChars": 5199
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/intro/tutorial08.html",
+   "title": "Part 8: Applying Changes to Ontologies \u2014 oaklib  documentation",
+   "file": "intro-tutorial08-html-fb54f079",
+   "htmlSha256": "sha256:06fdff292aef2e9a0377edc33a074d5ba677e8a0b4601f8ccbc86397c2fd325c",
+   "markdownSha256": "sha256:0d26ba2db264bbb4f509a648fcfda02683ab9662b19ff2c793df1ff5b02abaae",
+   "htmlBytes": 14415,
+   "markdownChars": 3466
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/basics.html",
+   "title": "OAK Basics \u2014 oaklib  documentation",
+   "file": "guide-basics-html-ca314b1e",
+   "htmlSha256": "sha256:c50b974f56cb34211f13a3e93c78a4e6ba5dd7784f472d3060479ffdb566026f",
+   "markdownSha256": "sha256:bf4e698c32eb13bea52111b9a9640341eb42d9a84ce8620e769e87955aeb66ca",
+   "htmlBytes": 18818,
+   "markdownChars": 6640
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/curies-and-uris.html",
+   "title": "Identifying entities: CURIEs and URIs \u2014 oaklib  documentation",
+   "file": "guide-curies-and-uris-html-919bb3ee",
+   "htmlSha256": "sha256:9064001cde8ff5776e6c5917eb7052f7f153e1cb93461f331292907493d8a16e",
+   "markdownSha256": "sha256:fc6a5f43472050f98cdd511d6885d0479eb7bfab741882787f137797800e5e45",
+   "htmlBytes": 19017,
+   "markdownChars": 4819
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/primary-labels.html",
+   "title": "Primary Labels \u2014 oaklib  documentation",
+   "file": "guide-primary-labels-html-372f268c",
+   "htmlSha256": "sha256:74914d60bacdd3f1f0148f671c7f9ce49b0eaeb0cb912dadb7043797ba67cf24",
+   "markdownSha256": "sha256:5cb850e0cb459eb5a3675ccf210ce19cbebb0cff4459df0ae9a7ac581033904d",
+   "htmlBytes": 16107,
+   "markdownChars": 4050
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/aliases.html",
+   "title": "Aliases and Synonyms \u2014 oaklib  documentation",
+   "file": "guide-aliases-html-bc629392",
+   "htmlSha256": "sha256:299496fedddba9faeadf4d47b7f216d75886f4664bfb3b3f9a667265fb37f7e6",
+   "markdownSha256": "sha256:42208a78592e000e34b44e8b4c175d88d55a170676cda22328b65561ef39a58d",
+   "htmlBytes": 25840,
+   "markdownChars": 8417
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/mappings.html",
+   "title": "Mappings and Cross-References \u2014 oaklib  documentation",
+   "file": "guide-mappings-html-8bd62582",
+   "htmlSha256": "sha256:3c52e7919db2ef35132b673f1847453923bb9a0876f934f0f7c790d919c54d8b",
+   "markdownSha256": "sha256:799952f484acba7ee6c1c8ec49b5ad191ea622fa1d87d43d3fc38e0924c9de42",
+   "htmlBytes": 21548,
+   "markdownChars": 7393
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/obsoletion.html",
+   "title": "Obsoletion \u2014 oaklib  documentation",
+   "file": "guide-obsoletion-html-97fd0041",
+   "htmlSha256": "sha256:f8e497c0dc619f06ff13d7c412785c1c3e65d871e6865e0d0567d40a61b4f5da",
+   "markdownSha256": "sha256:59f16fccca66e772ecd1a7cc2f2e085f5e7a7c6cf444f5b0acdc99c6d2211a3a",
+   "htmlBytes": 23123,
+   "markdownChars": 6058
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/relationships-and-graphs.html",
+   "title": "Relationships and Graphs \u2014 oaklib  documentation",
+   "file": "guide-relationships-and-graphs-html-a368da68",
+   "htmlSha256": "sha256:dff755655f75473b8cc554a6fe003022987aeb1c2d1221a967b39b77f35f0afe",
+   "markdownSha256": "sha256:8eaedd15b2f24e20658516885361ef262beb12b0aec3abceae01c8ae8d9cb815",
+   "htmlBytes": 55779,
+   "markdownChars": 19363
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/associations.html",
+   "title": "Associations and Curated Annotations \u2014 oaklib  documentation",
+   "file": "guide-associations-html-e6ffd42e",
+   "htmlSha256": "sha256:698503128bd2ff163e6001310e22a0ef8119aacb862677a157411091605c4f25",
+   "markdownSha256": "sha256:84fa6ecdd42d3a4c601941596fce5659a79fab1a7948693c75681771e6d90411",
+   "htmlBytes": 15386,
+   "markdownChars": 4926
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/enrichment.html",
+   "title": "Enrichment and Over-Representation Analysis \u2014 oaklib  documentation",
+   "file": "guide-enrichment-html-1421451e",
+   "htmlSha256": "sha256:54a2491f649dee5c35d3fe08166b73a5219f7ecd0da1341b0d9d2625735c3a73",
+   "markdownSha256": "sha256:0279b174de48f771d9b8c20462940a1e3bd6a2e22fbf04491253a863261376c1",
+   "htmlBytes": 29235,
+   "markdownChars": 10355
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/similarity.html",
+   "title": "Computing Similarity between Entities \u2014 oaklib  documentation",
+   "file": "guide-similarity-html-b02ec7e9",
+   "htmlSha256": "sha256:ac263c331808152851ef6c271d94dc389e32bbcb20b0c6e91caa3cb93d787298",
+   "markdownSha256": "sha256:511f596a9500fd112077cfcd8259a32f95e02d3e16fa2725ec31448057037ffe",
+   "htmlBytes": 34453,
+   "markdownChars": 13918
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/learning-more.html",
+   "title": "Learning More \u2014 oaklib  documentation",
+   "file": "guide-learning-more-html-3559bf40",
+   "htmlSha256": "sha256:33118e909aa2bdf8e09ee7c2cb66f97e00a6756437539b7e65c8af3b1297d5cb",
+   "markdownSha256": "sha256:f465feceacddc297ff14b5ceb706ed1432cf1a6f9029ba26e460d82473128255",
+   "htmlBytes": 7858,
+   "markdownChars": 578
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/architecture.html",
+   "title": "Architecture \u2014 oaklib  documentation",
+   "file": "packages-architecture-html-c95c36b8",
+   "htmlSha256": "sha256:22c4bd8449c1d4db7dd1b829d960cc0afbb9a158f7dc644151799f9dba8c369b",
+   "markdownSha256": "sha256:bc4923b381566003fcc8b5ad289272c7874666332d6a50cc16b7a7bd65d77d51",
+   "htmlBytes": 16626,
+   "markdownChars": 6249
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/index.html",
+   "title": "Interfaces \u2014 oaklib  documentation",
+   "file": "packages-interfaces-index-html-a114576c",
+   "htmlSha256": "sha256:db36ba0d0bbc47f99ddfef45ea9315580f8fb8b63e97b62ec6e0e7c4b019729b",
+   "markdownSha256": "sha256:ee7acc9a7fee2e245400343793e60c8d6cee5525bffd854995ee83a1a9ee3fd0",
+   "htmlBytes": 69569,
+   "markdownChars": 31760
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/index.html",
+   "title": "Implementations \u2014 oaklib  documentation",
+   "file": "packages-implementations-index-html-db0cf0b1",
+   "htmlSha256": "sha256:2550671c1bfc4777e1c81cbea868cb705097d6536e499d87c58fbe9b6eda9386",
+   "markdownSha256": "sha256:b34cc1046be72003bd0d5649d645446400c350ab20d539b56c2ce980e886a24e",
+   "htmlBytes": 19530,
+   "markdownChars": 4754
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/selectors.html",
+   "title": "Ontology Adapter Selectors \u2014 oaklib  documentation",
+   "file": "packages-selectors-html-579a24fb",
+   "htmlSha256": "sha256:597fd98e0785645d0a4c5d27af2ed0aba82c49710cc8ee43ed087a0c69d1e6a7",
+   "markdownSha256": "sha256:608a2e92c5baf5dcbe75db3062dba96b9662e4935d100d098707441453e2b24d",
+   "htmlBytes": 35743,
+   "markdownChars": 10300
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/converters/index.html",
+   "title": "Converters \u2014 oaklib  documentation",
+   "file": "packages-converters-index-html-e3dcbeca",
+   "htmlSha256": "sha256:30ed91833f9950f2893ba0174e9ee94bde6f00d3aadf13ef9a62a8e9ddea1699",
+   "markdownSha256": "sha256:c01087af27f14f32ac2574ee87415f6e64f1cd6450c0074a9381935342f5e0d1",
+   "htmlBytes": 13852,
+   "markdownChars": 3240
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/utilities.html",
+   "title": "Utilities \u2014 oaklib  documentation",
+   "file": "packages-utilities-html-c185c991",
+   "htmlSha256": "sha256:8edbe74bd085ead346e2ada8501b4b1ac379a7b1292c290a818274547037a9e5",
+   "markdownSha256": "sha256:3909dd7a379a62cf15752288625c3646210a88797b7d324dc1ded0e762146c1d",
+   "htmlBytes": 11434,
+   "markdownChars": 2167
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/index.html",
+   "title": "Ontology Metadata Ontology Schema \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-index-html-abf9c700",
+   "htmlSha256": "sha256:68d897812600c62ce8c7f63e9738b176eb36bf9b88ab67a238a13eca2226899b",
+   "markdownSha256": "sha256:998bfc66331efd4bf1f4ce1addf1bc861b2498ec29c6506f5031bbdc47e50bb8",
+   "htmlBytes": 45771,
+   "markdownChars": 11236
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/search/index.html",
+   "title": "search datamodel \u2014 oaklib  documentation",
+   "file": "datamodels-search-index-html-804dfe3f",
+   "htmlSha256": "sha256:d81a6f55bd02b8e5b53ee3ba7b1380c60afae40b6ade0a6ef6cd29b126289175",
+   "markdownSha256": "sha256:d2a88f6180ae5d86e7c499f894f24cd34e5040732458c2ea3fa4b0834976c2de",
+   "htmlBytes": 22094,
+   "markdownChars": 5046
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/obograph/index.html",
+   "title": "Obographs Datamodel \u2014 oaklib  documentation",
+   "file": "datamodels-obograph-index-html-f4a7ecd8",
+   "htmlSha256": "sha256:e5cd79d3d1d7307299e5f99dad706051c4c94f0dcfbfd9e556b918c483f98425",
+   "markdownSha256": "sha256:6d24b43487425f7020e2eb8e8f2ae4e5756988e5e3dae7854751921dbe03ea91",
+   "htmlBytes": 31956,
+   "markdownChars": 10381
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/sssom/index.html",
+   "title": "SSSOM \u2014 oaklib  documentation",
+   "file": "datamodels-sssom-index-html-95b4d0a7",
+   "htmlSha256": "sha256:a397b2ac8153f9b88e87ad7b3145aee408cc3a26dddad54c53f89627a7e464f7",
+   "markdownSha256": "sha256:1c7e694ae95e5bc6438ce299a5e5e3cf7cd5852507aa06f0bcbb7de16c96f73d",
+   "htmlBytes": 8400,
+   "markdownChars": 260
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/funowl/index.html",
+   "title": "FunOwl \u2014 oaklib  documentation",
+   "file": "datamodels-funowl-index-html-4de612f2",
+   "htmlSha256": "sha256:a81f578c7c479c07718d9ce89bace40b469e65095ad27ef07ae430dd93a52053",
+   "markdownSha256": "sha256:b6ac8176f902736ef4f3555b60c2dce3cfea28d515f78a8ee88200baf626cd1f",
+   "htmlBytes": 8843,
+   "markdownChars": 519
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/kgcl/index.html",
+   "title": "KGCL \u2014 oaklib  documentation",
+   "file": "datamodels-kgcl-index-html-7577f2f2",
+   "htmlSha256": "sha256:9142d4f3ec86f1ebac2aac0f25a4e46725e2cae0c3a902c27f963e9d0f05f19d",
+   "markdownSha256": "sha256:b4c1dc8ec6d42d93fea662b039e85f76270d4a828a689b726eb5df53a142075d",
+   "htmlBytes": 8332,
+   "markdownChars": 250
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/semsql/index.html",
+   "title": "SemSQL \u2014 oaklib  documentation",
+   "file": "datamodels-semsql-index-html-32321bf2",
+   "htmlSha256": "sha256:e087e25e8463df20c4c426398938039ef410e63d23bf32c5287cde340fbedb7a",
+   "markdownSha256": "sha256:eb5e5cec73d0afe81a05541a44a31a78fdd8c684460411b376a20aaf07f9af05",
+   "htmlBytes": 8421,
+   "markdownChars": 281
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/similarity/index.html",
+   "title": "Semantic Similarity \u2014 oaklib  documentation",
+   "file": "datamodels-similarity-index-html-e1b655c6",
+   "htmlSha256": "sha256:aefffa6ef8dd336d119ae5d49c60ff6f61595c8a7534228f034cdd354eeb73cb",
+   "markdownSha256": "sha256:7029f6b34639cc11da95100d2c01e6931a3242eb7f358b16fe7ff3ae79f67712",
+   "htmlBytes": 25383,
+   "markdownChars": 6343
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/summary-statistics/index.html",
+   "title": "Summary Statistics Datamodel \u2014 oaklib  documentation",
+   "file": "datamodels-summary-statistics-index-html-1dab1426",
+   "htmlSha256": "sha256:4c64b6a382c0437cdb5fcc2d8fffd138ee080ebacc16f1a745d4adaa09018658",
+   "markdownSha256": "sha256:2e6708d5f04ec206dc20c3992521314f21f38de55f1d46834b75ab3027df69d2",
+   "htmlBytes": 31257,
+   "markdownChars": 9885
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/taxon-constraints/index.html",
+   "title": "Taxon Constraints Reporting Datamodel \u2014 oaklib  documentation",
+   "file": "datamodels-taxon-constraints-index-html-dfa95806",
+   "htmlSha256": "sha256:64f7f0429402fa9e28f0f7a2545b867ab4cbd7730cd09d36c647e3022b60206b",
+   "markdownSha256": "sha256:8ad47bfa4aabfeadcaec0840dda34938098678f20ffdac6a809adcf06b7aae9e",
+   "htmlBytes": 20323,
+   "markdownChars": 4699
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/validation/index.html",
+   "title": "Validation Results Data Model \u2014 oaklib  documentation",
+   "file": "datamodels-validation-index-html-b9717e68",
+   "htmlSha256": "sha256:99a35d73bc1c738d6e24427c9d506a475c2eacaddc4b6f01ef27bceb45bcf3bb",
+   "markdownSha256": "sha256:9369551961c8f242c1b1ba04250f2afe87d116215ec17fb942e0a01802d1a9b5",
+   "htmlBytes": 25176,
+   "markdownChars": 6025
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/lexical-index/index.html",
+   "title": "Lexical Index \u2014 oaklib  documentation",
+   "file": "datamodels-lexical-index-index-html-691fe0d7",
+   "htmlSha256": "sha256:e649c19e55543a3471980261e51c6885174bfce5c2a54827b7caadf7e8523ecb",
+   "markdownSha256": "sha256:5927df33c267566cb03dc1d2368f321065c0c761f55438d12dde1a65666008e5",
+   "htmlBytes": 18501,
+   "markdownChars": 3728
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/mapping-rules/index.html",
+   "title": "Mapping Rules Datamodel \u2014 oaklib  documentation",
+   "file": "datamodels-mapping-rules-index-html-0f10c466",
+   "htmlSha256": "sha256:d483479b3ee7fc1e1393c8a70da31d7d17c1a4df172b33cd5696e53317d769ed",
+   "markdownSha256": "sha256:fe3afad0d876e4796d4dc7752481af31726777ab460fbae995da9bcad9bd235d",
+   "htmlBytes": 25451,
+   "markdownChars": 6600
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/text-annotator/index.html",
+   "title": "Text Annotator Datamodel \u2014 oaklib  documentation",
+   "file": "datamodels-text-annotator-index-html-8cb6dca6",
+   "htmlSha256": "sha256:799856a3c3242b063511d7ee60402b496825d046f464ab83bd55ba2ffd63e8fb",
+   "markdownSha256": "sha256:d821d7d0711d01f64f411ac8552c31ba5a421f7acb246290822ce4a8edda7a46",
+   "htmlBytes": 20642,
+   "markdownChars": 4284
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/cross-ontology-diff/index.html",
+   "title": "Cross-Ontology Diff \u2014 oaklib  documentation",
+   "file": "datamodels-cross-ontology-diff-index-html-4e992533",
+   "htmlSha256": "sha256:4bf256f51cfede19e36acf974942822b00708d44e0a117dd6d97d72b0d3653f6",
+   "markdownSha256": "sha256:e47bfc77270a9604f4d9ef11a2dbf97d850a80ea19a1b559edddc28964ea84ce",
+   "htmlBytes": 24567,
+   "markdownChars": 7013
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/association/index.html",
+   "title": "OAK Association Data Model \u2014 oaklib  documentation",
+   "file": "datamodels-association-index-html-8d3f8e26",
+   "htmlSha256": "sha256:afbe57c21f59a6bb677c7a719bafaba847e6517ecee0f1c65edaaaa6263e99d8",
+   "markdownSha256": "sha256:cb152af27f52377707e0ca1a781626af254de718d7fe189991d9353f3f010d54",
+   "htmlBytes": 30490,
+   "markdownChars": 9414
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/class-enrichment/index.html",
+   "title": "Class Enrichment Datamodel \u2014 oaklib  documentation",
+   "file": "datamodels-class-enrichment-index-html-e0fc5532",
+   "htmlSha256": "sha256:fa295cfc7293b2a99c6374ac4ec5cda91e08d35d26a600490b807df9543114ca",
+   "markdownSha256": "sha256:f6f626fb2c182618ed7875ec94b39a3cba720599468bb355dc6fa60f4ad7bbee",
+   "htmlBytes": 18555,
+   "markdownChars": 3817
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/item-list/index.html",
+   "title": "Item List Data Model \u2014 oaklib  documentation",
+   "file": "datamodels-item-list-index-html-1195a746",
+   "htmlSha256": "sha256:368d0f983b2bc9ad499bea056a9dcb88499d85c8e11a421e41db202ff13f5cd2",
+   "markdownSha256": "sha256:d133aa2bfdc79f0679522d8dad9054633870144841df04be2d510956c198eedb",
+   "htmlBytes": 18845,
+   "markdownChars": 3803
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/value-set-configuration/index.html",
+   "title": "Value Set Configuration \u2014 oaklib  documentation",
+   "file": "datamodels-value-set-configuration-index-html-92b8c248",
+   "htmlSha256": "sha256:ebb10988fa167e58898aa7b5875087d3809bb0f8166a65ad807300f0f509dc9c",
+   "markdownSha256": "sha256:0a2605f867aba69c16d5b98e62d15987048b70741f3a169445a6b8d383908f0e",
+   "htmlBytes": 16483,
+   "markdownChars": 2996
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/fhir/index.html",
+   "title": "FHIR in LinkML \u2014 oaklib  documentation",
+   "file": "datamodels-fhir-index-html-650b5bfc",
+   "htmlSha256": "sha256:3f2a0215cb601bca48b67f4b94343b5c68da338e567cfbd484b27fe9ab32f7c5",
+   "markdownSha256": "sha256:bac382f542135405a276776625394c131c8d58256adc5bac8478fe6a64524d13",
+   "htmlBytes": 22962,
+   "markdownChars": 4281
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/howtos/validate-an-obo-ontology.html",
+   "title": "How to Validate an OBO ontology using Obo Metadata Ontology schema \u2014 oaklib  documentation",
+   "file": "howtos-validate-an-obo-ontology-html-d13a572e",
+   "htmlSha256": "sha256:7c8c5e709c856d09c5e59e199b6687964e63dc16ebc27f674ab5db2bcce7320a",
+   "markdownSha256": "sha256:e4b942411a9d1ee4fda44f8a8d82c1291da07cd86f30d4f2d4f50a634376ed31",
+   "htmlBytes": 15166,
+   "markdownChars": 3524
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/howtos/write-a-plugin.html",
+   "title": "How to write a plugin \u2014 oaklib  documentation",
+   "file": "howtos-write-a-plugin-html-11850efc",
+   "htmlSha256": "sha256:2b42f78a95a404976a2071a83e0d82ffd35e3c355e01622ba10ed9bdb3247a20",
+   "markdownSha256": "sha256:da28002af17f233516cb386473024946802d1a7ce0dabe39786a4f269a1880f2",
+   "htmlBytes": 17151,
+   "markdownChars": 4503
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/howtos/fhir-conversions.html",
+   "title": "FHIR Conversions \u2014 oaklib  documentation",
+   "file": "howtos-fhir-conversions-html-a1da8e08",
+   "htmlSha256": "sha256:106db256a0fc451c7a4d907c914eb83644e943987595535ee70967334c20950d",
+   "markdownSha256": "sha256:dd5d1fc6b167f7e9f5c7f1e451c61e423775b5c8c825a9d33cf4385c798f79b0",
+   "htmlBytes": 13095,
+   "markdownChars": 3427
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/howtos/use-oak-expression-language.html",
+   "title": "Using the OAK Expression Language \u2014 oaklib  documentation",
+   "file": "howtos-use-oak-expression-language-html-a09eb2d6",
+   "htmlSha256": "sha256:f08231d5f480c24d806e24f215d3e4457cd389d7ad96152af136bcf8bb618afe",
+   "markdownSha256": "sha256:fb5d489b5f768744a643f3a33dfd5e0ef8e162cfd17e5ca6678c869b14d86e81",
+   "htmlBytes": 41599,
+   "markdownChars": 10872
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/howtos/use-llms.html",
+   "title": "How to use Large Language Models (LLMs) with OAK \u2014 oaklib  documentation",
+   "file": "howtos-use-llms-html-3b14f233",
+   "htmlSha256": "sha256:b27b741a6bc64d6e62238c4b3f526bfdd16863747dc516382c2f4cd9a53856e0",
+   "markdownSha256": "sha256:8e43105aa43aca27c6455309b208e7be1dc2637acb1ea3024c7319b5bdffdd08",
+   "htmlBytes": 26636,
+   "markdownChars": 8852
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/index.html",
+   "title": "Commands \u2014 oaklib  documentation",
+   "file": "examples-Commands-index-html-e511be28",
+   "htmlSha256": "sha256:c589886be0c3f906c2e28afc7496c2b1aacdbfcee2e225de5322b0fc15bf2040",
+   "markdownSha256": "sha256:14bd02864122cc587f705c102cdf98a37213f25ced71d120f3ed1c09f29f440b",
+   "htmlBytes": 22235,
+   "markdownChars": 7000
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/index.html",
+   "title": "Ontologies \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-index-html-cf31bbd6",
+   "htmlSha256": "sha256:e36a3adad06187c07e3105052caaf550c546983effc1a9ecbad15d67074d6c1f",
+   "markdownSha256": "sha256:3c435e0e045058045ac81269213eb91c7313d28596daab06282abff94e3f6e01",
+   "htmlBytes": 9641,
+   "markdownChars": 615
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Adapters/index.html",
+   "title": "Adapter Examples \u2014 oaklib  documentation",
+   "file": "examples-Adapters-index-html-c89dc5c3",
+   "htmlSha256": "sha256:04c6a554ebe020aea656a8443004b24f7b9733a6d96badc3a64548f27ad0623b",
+   "markdownSha256": "sha256:f608c85799074a99bcc6901cead315de6c0c155c7b54d3bb314f142d73e3f044",
+   "htmlBytes": 8352,
+   "markdownChars": 689
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Interfaces/index.html",
+   "title": "Interfaces Examples \u2014 oaklib  documentation",
+   "file": "examples-Interfaces-index-html-1dc63ef7",
+   "htmlSha256": "sha256:9eb072cd671401969d2ea2da0a6b059f1012d47e9a28c6b0d99bb53bbdf3b7f4",
+   "markdownSha256": "sha256:42f50096a5c1c6f3f9c808f54734db9c357adada6fb2d9f45768695d14093933",
+   "htmlBytes": 11226,
+   "markdownChars": 1576
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Embeddings/index.html",
+   "title": "Embeddings Examples \u2014 oaklib  documentation",
+   "file": "examples-Embeddings-index-html-f6f2229b",
+   "htmlSha256": "sha256:0dd7e3f68d890617ba21444a742ef315980f96cc1cca2e24a26e3d1360989b05",
+   "markdownSha256": "sha256:7489ea4fdc13c20a662df1b0b6d89ffe42124854447ed316816032570c2692bf",
+   "htmlBytes": 13177,
+   "markdownChars": 3357
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/AdHoc/index.html",
+   "title": "Ad Hoc Examples \u2014 oaklib  documentation",
+   "file": "examples-AdHoc-index-html-23e47342",
+   "htmlSha256": "sha256:de13b6b90c7cadcd42362a7dba64281d424e027620cc0aefd5b5a7f640e3c01c",
+   "markdownSha256": "sha256:b241fb670900dc598f3499c92a9aebe48ba1f4525863adec714e7feee2469ac9",
+   "htmlBytes": 9209,
+   "markdownChars": 965
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/faq/general.html",
+   "title": "FAQ: General \u2014 oaklib  documentation",
+   "file": "faq-general-html-5ad01e11",
+   "htmlSha256": "sha256:804b03aab751b99dd4269071485e415502320c1cb8d7eb1e36da2330c80e013e",
+   "markdownSha256": "sha256:8d3b0a30028185b0564e972a1d9f33c00b0fc49988f753aed4ce5e4364265608",
+   "htmlBytes": 24883,
+   "markdownChars": 9145
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/faq/ontologies.html",
+   "title": "FAQ: Ontologies \u2014 oaklib  documentation",
+   "file": "faq-ontologies-html-842b9de5",
+   "htmlSha256": "sha256:5ff663d359cbe5ad2637e1fec34148a89ea7297fa159e0c67a4a03a558e77046",
+   "markdownSha256": "sha256:c8efc549f2f23627bce20cc3ad3f1ef3cf4a2089eccd6b4a79c0ed21d994e2f5",
+   "htmlBytes": 11242,
+   "markdownChars": 2240
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/faq/architecture.html",
+   "title": "FAQ: Architecture and Design \u2014 oaklib  documentation",
+   "file": "faq-architecture-html-0f0e4e9d",
+   "htmlSha256": "sha256:bea471e733c9684865eeef71e0f8677c2d5362a88638d2be5a8470ca52fb927b",
+   "markdownSha256": "sha256:a05d3ac7f0b577bc55ff526121efc427e80c4ce241e9b082c833d70c5808b9d9",
+   "htmlBytes": 15304,
+   "markdownChars": 3843
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/faq/contributing.html",
+   "title": "FAQ: Contributing \u2014 oaklib  documentation",
+   "file": "faq-contributing-html-cabf067d",
+   "htmlSha256": "sha256:5a5e435460e244416ed80ec4495ea30d0ecc898743c210dbee0e5466c2a44b57",
+   "markdownSha256": "sha256:e3d1932cf9eae9a9e73e339bde5ca242e6d41f41ae62e61955a0598e9ecb56c4",
+   "htmlBytes": 7612,
+   "markdownChars": 779
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/faq/troubleshooting.html",
+   "title": "FAQ: Troubleshooting \u2014 oaklib  documentation",
+   "file": "faq-troubleshooting-html-f26ae9f0",
+   "htmlSha256": "sha256:63610b33add6ffd06d8bc344e45a7839482ed8a2b679c8b204a75ad8d10947c1",
+   "markdownSha256": "sha256:0f8a773c0be614f3923c62062e5d50b7462c1f7fa2abe5a95c970fabdf4c3d23",
+   "htmlBytes": 10786,
+   "markdownChars": 2308
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/genindex.html",
+   "title": "Index \u2014 oaklib  documentation",
+   "file": "genindex-html-5f016a7d",
+   "htmlSha256": "sha256:6e2b1fcc50f483e5a5741188b94ca8807f5f33d5c496054d995098e43fd1b268",
+   "markdownSha256": "sha256:f269b0f85457e6f3474a51da1c6666749fd8deabf0b31ee6b175000db8215dad",
+   "htmlBytes": 307990,
+   "markdownChars": 222194
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/py-modindex.html",
+   "title": "Python Module Index \u2014 oaklib  documentation",
+   "file": "py-modindex-html-eb9132da",
+   "htmlSha256": "sha256:e53dadbada5c094e34d94fe5696dd2e0f23a54724de78113352214551b3373df",
+   "markdownSha256": "sha256:fd343e8569bab1ebe25610e639cc534c0ab401bbb60961f790b69be8722c2b9b",
+   "htmlBytes": 8130,
+   "markdownChars": 1596
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/ubergraph.html",
+   "title": "Ubergraph Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-ubergraph-html-413c8d11",
+   "htmlSha256": "sha256:d4d5179fe56429c717c1ee2c4633d32d02f83fdbefc7746bb37be1885f24667d",
+   "markdownSha256": "sha256:9c6e429a94653726c006799c925aecfc3b8b159cfe8aeee7bf3a74999c878ced",
+   "htmlBytes": 19707,
+   "markdownChars": 4100
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/basic.html",
+   "title": "Basic Ontology Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-basic-html-f1a616dd",
+   "htmlSha256": "sha256:a06bf888590d686cc5bbb2132516f3b02ee5a59b4609380f13d56b92a9816a1f",
+   "markdownSha256": "sha256:bd05845fd0c1848542f8b2d9dda0ad1882ff371de297c2dc8f7bd0cf4be86027",
+   "htmlBytes": 202775,
+   "markdownChars": 56078
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/search.html",
+   "title": "Search Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-search-html-a499a8cc",
+   "htmlSha256": "sha256:ece146665ccb9910dc19d30d0a457c0f97a20a3d03deab551178d4f6e301b532",
+   "markdownSha256": "sha256:d3e10fbca9a8a045c7d89b9b7e8b7c42aefcab8ebcccf2704b7e2e29c24ab872",
+   "htmlBytes": 27886,
+   "markdownChars": 5390
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/subsetting.html",
+   "title": "Subsetting \u2014 oaklib  documentation",
+   "file": "packages-interfaces-subsetting-html-75bf738b",
+   "htmlSha256": "sha256:311fd7e48542e84ecdeb7d5793b4c405f8d00601c38b7b5a56c5d16ebab5389d",
+   "markdownSha256": "sha256:54dcfba6ce7025b9f8af5566f4e83b637f05391691c9b776083cf48f16ca893d",
+   "htmlBytes": 18274,
+   "markdownChars": 3136
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/validator.html",
+   "title": "Validator Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-validator-html-3ceffb86",
+   "htmlSha256": "sha256:98d466db334765372ed43f21d743576af59b8678a5bf9b392a5469c045cdfe23",
+   "markdownSha256": "sha256:db4b4ddaa74be1aba758fe836400ee056de1bb91d76728f134dcaaaa6ed27568",
+   "htmlBytes": 37903,
+   "markdownChars": 10124
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/relation-graph.html",
+   "title": "Relation Graph \u2014 oaklib  documentation",
+   "file": "packages-interfaces-relation-graph-html-aa6e1ca3",
+   "htmlSha256": "sha256:0ed835b5a4174ce667bba40a3bc8158d29ad423b947d8910be0d48e88d4214f5",
+   "markdownSha256": "sha256:1691271bc81703fe1aa4818a3d199437bf0637085fb0acd5678018ccb017f304",
+   "htmlBytes": 20086,
+   "markdownChars": 3363
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/mapping-provider.html",
+   "title": "Mapping Provider Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-mapping-provider-html-1a86c3ec",
+   "htmlSha256": "sha256:77be8e6cbc72fb9b27e4d3e949964fdac29a0048f154ebb176d06183d47c0f99",
+   "markdownSha256": "sha256:97b125103d5c239e62a417a7e365ff51ef646ec89b472657e88fab23f70b1a2d",
+   "htmlBytes": 49816,
+   "markdownChars": 11052
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/obograph.html",
+   "title": "OboGraph Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-obograph-html-873c157a",
+   "htmlSha256": "sha256:3182f4e8c986114093ff95462070001b85cf140ab071fb13102032edbe179268",
+   "markdownSha256": "sha256:21e2f72e5a5ba9372422bed6e29844c6a70a0bb93e6461916ca9413e59bef3c8",
+   "htmlBytes": 75707,
+   "markdownChars": 17452
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/text-annotator.html",
+   "title": "Text Annotator Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-text-annotator-html-92e5c37d",
+   "htmlSha256": "sha256:f88e6d61c67f741afcaae206546685da88c2dac13a36a0ab4d35b5ae4da20fb7",
+   "markdownSha256": "sha256:7de1ebceeb344e9f5283b265975548fb0ccdc87a429054ada3572663274c80e2",
+   "htmlBytes": 30195,
+   "markdownChars": 6515
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/summary-statistics.html",
+   "title": "Summary Statistics \u2014 oaklib  documentation",
+   "file": "packages-interfaces-summary-statistics-html-c5f322bf",
+   "htmlSha256": "sha256:462462ef02f4811abdf187dec6ccbb1a59495fcd21d079d8c180754f51271a15",
+   "markdownSha256": "sha256:3fee91dbc3b0cd3f974a6d183968b656749af12b2afa59e9dd3358714c8ec75a",
+   "htmlBytes": 24837,
+   "markdownChars": 4689
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/differ.html",
+   "title": "Differ Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-differ-html-7c43c197",
+   "htmlSha256": "sha256:461f6c31c5ba9e85e0b10c4592c41dfeed00d1c0dff808dac5a18bbb3408199f",
+   "markdownSha256": "sha256:36ca1c0ea6a2b00f34c25faacd87ce493e0571135a310c6ed971ef6fae44a642",
+   "htmlBytes": 23808,
+   "markdownChars": 4844
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/patcher.html",
+   "title": "Patcher Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-patcher-html-128f7d42",
+   "htmlSha256": "sha256:d8b0c4db6a70e1e2a7eb1509bb7a92b226f6cd4229a41c076b6c40e18f7886ad",
+   "markdownSha256": "sha256:bb579b7796d712a4f2c1811014b751323c4413af2cf021dd4591b17e94e9865e",
+   "htmlBytes": 28229,
+   "markdownChars": 5177
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/semantic-similarity.html",
+   "title": "Semantic Similarity Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-semantic-similarity-html-fcaa0516",
+   "htmlSha256": "sha256:455a88a28a8130856a529616a2af5dfbb39271469c4ee0008420b2078bcc3923",
+   "markdownSha256": "sha256:7efcd01806a353cbca16619a3a717acb0d9faf20298683dd518054d9ad6aa8ad",
+   "htmlBytes": 50231,
+   "markdownChars": 10631
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/embedding-provider.html",
+   "title": "Embedding Provider Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-embedding-provider-html-1a19a766",
+   "htmlSha256": "sha256:49d9babfc57ef8581f83f12a305540a5ab4b19de84890c3194c702e7c71878ad",
+   "markdownSha256": "sha256:c25fa4ef5c26c523d7fe877a0a67cc4faaac03e3b53c5a63310861e1f62c589c",
+   "htmlBytes": 60439,
+   "markdownChars": 15194
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/association-provider.html",
+   "title": "Association Provider Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-association-provider-html-1557383e",
+   "htmlSha256": "sha256:cb199192d1977123271f91be58d2d83c1816265f7967644fc8fec22a9053dd00",
+   "markdownSha256": "sha256:bbb7a5126796f2114daf090fda6edd5fb34f4a6552134ab425095132e60296d8",
+   "htmlBytes": 78495,
+   "markdownChars": 17533
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/class-enrichment.html",
+   "title": "Class Enrichment Calculation Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-class-enrichment-html-bbe5410d",
+   "htmlSha256": "sha256:e1f85044134853c8f4727d2df7454e4cc5828356aa281cba4e55e3867b595514",
+   "markdownSha256": "sha256:9f96e40b98676e564d62a47510589777e7303f45141a8d226fe6eb1d96da675e",
+   "htmlBytes": 28233,
+   "markdownChars": 5695
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/dumper.html",
+   "title": "Dumper Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-dumper-html-33d375a6",
+   "htmlSha256": "sha256:707e7c1c714ee1475e0abad9ad166b7955a8da242c5b1ea16dd71156d0ee3d54",
+   "markdownSha256": "sha256:6d05919fca160d1fab7da89deaf848177ccb91533395f7af20236a93b2510fc9",
+   "htmlBytes": 14969,
+   "markdownChars": 1797
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/owl.html",
+   "title": "OWL Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-owl-html-03336556",
+   "htmlSha256": "sha256:4e19dd629e57e5409ade042f18807bb8011193d6e4075a37907dd173b4f3bde8",
+   "markdownSha256": "sha256:9499d74c63982983c9706f750e7b91ce790670ae52ce5caedeb4ace90a7f745c",
+   "htmlBytes": 63196,
+   "markdownChars": 13293
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/interfaces/aggregator.html",
+   "title": "Aggregator Interface \u2014 oaklib  documentation",
+   "file": "packages-interfaces-aggregator-html-8208363a",
+   "htmlSha256": "sha256:5b22c0e096240179d40e7627ac22eef356d6acc509abf472de32e0d4780dfcc1",
+   "markdownSha256": "sha256:d3bb00e8cf944a723a12ea8c778212ccc6ee5bddbc8dc2ac1d22d3f102d29b02",
+   "htmlBytes": 8658,
+   "markdownChars": 174
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/pronto.html",
+   "title": "Pronto / OBO Files Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-pronto-html-714943ae",
+   "htmlSha256": "sha256:49958907664a8efa56c779b53cecbf0430fd08297e1d09068da9b00edc0f1e7c",
+   "markdownSha256": "sha256:de5ab214a5d43f417d61b0484ac7950f61b068c453676629fa60ac9e3dd1c59b",
+   "htmlBytes": 20432,
+   "markdownChars": 3864
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/sqldb.html",
+   "title": "SQL Database Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-sqldb-html-a2fb094a",
+   "htmlSha256": "sha256:cfbf70e5c3eedc52c00b28f60c58eef036ae5134a272dbbfb349bce182d32a79",
+   "markdownSha256": "sha256:b01f488e16e28740feb2739a09672911f0492de343a374865e5d2aaac9b81b22",
+   "htmlBytes": 23622,
+   "markdownChars": 5098
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/ols.html",
+   "title": "Ontology Lookup Service (OLS) Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-ols-html-f6d76600",
+   "htmlSha256": "sha256:7061c473ac6bfc92f52adaf5395c8e4716037d3c5a866f7036892ef5c29c494a",
+   "markdownSha256": "sha256:2bf19e881b02f3a9b28188966f2a28bad21101e507e534b25c071802eefc5e68",
+   "htmlBytes": 14956,
+   "markdownChars": 2029
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/simple_obo.html",
+   "title": "Simple OBO Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-simple-obo-html-064c31ec",
+   "htmlSha256": "sha256:df19392d45bfaf47783d7200648fe84c2c5471c5178606860493d31394b6add4",
+   "markdownSha256": "sha256:34ad29424e7011101f788e150390909910558b6a0b427fd40fb62ade1db7041f",
+   "htmlBytes": 15450,
+   "markdownChars": 2186
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/obograph.html",
+   "title": "OBO Graph Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-obograph-html-6251b517",
+   "htmlSha256": "sha256:974081dbf2223013df66a545f89744fba23c72db845ca8717d18fd157ca15fdc",
+   "markdownSha256": "sha256:948947e0b785e8afe3a64cc5369b5f1cd7e333d1c775575de6f0fd1b82ff75aa",
+   "htmlBytes": 15815,
+   "markdownChars": 2185
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/bioportal.html",
+   "title": "Bioportal Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-bioportal-html-066605e4",
+   "htmlSha256": "sha256:cc198dfaa0f0239530b90dd5c1a504f578a2db94a2bd7d388d4c505138630a04",
+   "markdownSha256": "sha256:a8b052e523133a7b620a6ae1ca25751275694283d6e25d13ca383182f43d44b9",
+   "htmlBytes": 12780,
+   "markdownChars": 1692
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/sparql.html",
+   "title": "Sparql Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-sparql-html-1d0a21d2",
+   "htmlSha256": "sha256:5caea182318d49a0890e1826b6f6c0132a2729c0bd60b7282bc1533969c6bd6f",
+   "markdownSha256": "sha256:c0473361ef915cce80d6d5e28240b3b320d12f02e1e319d7b1fffe13ec9d08a3",
+   "htmlBytes": 14588,
+   "markdownChars": 2095
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/ontobee.html",
+   "title": "Ontobee Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-ontobee-html-d501dad7",
+   "htmlSha256": "sha256:3bcf1bc825338860e92ade20bbf0e8ffc2d8e1c3fdc124e6dcd545258441d126",
+   "markdownSha256": "sha256:ccc2e63e0ed541d64422b7cf2eb4cbf423cfa1c7f3a4f1895b50d3d2c0a61807",
+   "htmlBytes": 18514,
+   "markdownChars": 3641
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/gilda.html",
+   "title": "Gilda Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-gilda-html-9cd866c0",
+   "htmlSha256": "sha256:7fe5c2df7709946676cb6b867c5bc43c560029f7c7ebdb2598ef2c7354e17dbc",
+   "markdownSha256": "sha256:b83c001da256e57a0d07b7179fb5983737b41d0e1a0c7987df5fd15f8eed5c8d",
+   "htmlBytes": 14384,
+   "markdownChars": 1900
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/aggregator.html",
+   "title": "Aggregator Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-aggregator-html-c456242a",
+   "htmlSha256": "sha256:fcd125fc66a1d070af6d814f281bd11b9f83ce1860ca26a535728a7cd872aba6",
+   "markdownSha256": "sha256:9c6c49da31dd22c146fbcf3f1ba29a276c19bd5024e1179a5c2c59bb4d76aea8",
+   "htmlBytes": 17482,
+   "markdownChars": 2790
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/pantherdb.html",
+   "title": "PantherDB Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-pantherdb-html-f6283aa3",
+   "htmlSha256": "sha256:edeb91a83d7aa37af5df1b48dfb11d425b0d19be7abf716e20efb99a77088525",
+   "markdownSha256": "sha256:296b634f8bf446a0b68f1bd32f3a1130e01fb4894fb43fde1007825648e1ba1a",
+   "htmlBytes": 16941,
+   "markdownChars": 2893
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/robot-template.html",
+   "title": "ROBOT Template Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-robot-template-html-7adfa375",
+   "htmlSha256": "sha256:e08f94683f316e773a3f406e94d6080ecd1f69cdc69b0b771de96a4657af7380",
+   "markdownSha256": "sha256:b9ae7c808cb6b4e4dc9bce4a098806b973894b32df3e6aef913caf1a6f03f6b3",
+   "htmlBytes": 12783,
+   "markdownChars": 2310
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/translator.html",
+   "title": "Translator Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-translator-html-865dd7ad",
+   "htmlSha256": "sha256:e58885ea09468887153ec5eb07000311ecbc39767973a7853e7f5e9a2b5f3345",
+   "markdownSha256": "sha256:b87ca44daab28ba5794c6fee84e1b359cfa35f7ec0deb351a9ab1c5210bf3f0a",
+   "htmlBytes": 13157,
+   "markdownChars": 1450
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/llm.html",
+   "title": "LLM Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-llm-html-90b2f63b",
+   "htmlSha256": "sha256:7a74c438dd75bd7d1dcb6de91f968898db2418aeb5510c943a259c86e630e3eb",
+   "markdownSha256": "sha256:a55e9952bae3d2a14c682c19605152521ca8feec71f1077ad20ea58388e7a98b",
+   "htmlBytes": 10624,
+   "markdownChars": 874
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/src/oaklib.utilities.obograph_utils.html",
+   "title": "oaklib.utilities.obograph_utils \u2014 oaklib  documentation",
+   "file": "packages-src-oaklib-utilities-obograph-utils-html-01d62955",
+   "htmlSha256": "sha256:2879226fabfad35d554d5ac1efa370a22cc6c29605393d9eacae6d3016a5091e",
+   "markdownSha256": "sha256:1915f65935cb3112de93b696149e5e108d1e33754f736e1cc07a1901c1fc6e86",
+   "htmlBytes": 17860,
+   "markdownChars": 3631
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/src/oaklib.utilities.graph.relationship_walker.html",
+   "title": "oaklib.utilities.graph.relationship_walker \u2014 oaklib  documentation",
+   "file": "packages-src-oaklib-utilities-graph-relationship-walker-html-d1e5542a",
+   "htmlSha256": "sha256:46379bfe7f24161a4ef4bef43143ed4c03b400128c001ef05c604b40b90d2581",
+   "markdownSha256": "sha256:f65f13c830643b5fe813c1884a36396edc4684ff01570f817f6319cac17f45da",
+   "htmlBytes": 9309,
+   "markdownChars": 673
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/src/oaklib.utilities.graph.networkx_bridge.html",
+   "title": "oaklib.utilities.graph.networkx_bridge \u2014 oaklib  documentation",
+   "file": "packages-src-oaklib-utilities-graph-networkx-bridge-html-7521fbdc",
+   "htmlSha256": "sha256:a76b0b50a0e4cb49318bc440efd56c70156925e7a7ebecdbd6157864c2897fca",
+   "markdownSha256": "sha256:e8d43251430988b06e82e876a0f41d271c88dfaa66a069b1fa10e419eefc72c8",
+   "htmlBytes": 9749,
+   "markdownChars": 802
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/src/oaklib.utilities.lexical.lexical_indexer.html",
+   "title": "oaklib.utilities.lexical.lexical_indexer \u2014 oaklib  documentation",
+   "file": "packages-src-oaklib-utilities-lexical-lexical-indexer-html-de84cd85",
+   "htmlSha256": "sha256:49d872508be90ec868d578a8d9bda7d915109674abc647b142e9091e374f88d6",
+   "markdownSha256": "sha256:8b07709488de72c58a7a16b87fccd07c2635c6349d1b90d6860307f9c791c651",
+   "htmlBytes": 12126,
+   "markdownChars": 1831
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/src/oaklib.utilities.subsets.slimmer_utils.html",
+   "title": "oaklib.utilities.subsets.slimmer_utils \u2014 oaklib  documentation",
+   "file": "packages-src-oaklib-utilities-subsets-slimmer-utils-html-560c620d",
+   "htmlSha256": "sha256:cf9df5407fa9f97bb57d1b5b79ae9d362071399d602db178553cd5bf9594dd7a",
+   "markdownSha256": "sha256:9698dbe5f79b4ed663cd3e7b3992f482a66568d21d2bcc5e8d008d0623ddfd35",
+   "htmlBytes": 9806,
+   "markdownChars": 825
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/src/oaklib.utilities.apikey_manager.html",
+   "title": "oaklib.utilities.apikey_manager \u2014 oaklib  documentation",
+   "file": "packages-src-oaklib-utilities-apikey-manager-html-3bb7bf84",
+   "htmlSha256": "sha256:b952a3a44e78ae8f01c6c70816fe9fdce85e06fcf2763e99c8b16580bca9a4b2",
+   "markdownSha256": "sha256:7cc55a15568345b28ba7892dac3aebbe3a83bc5bcec2cc7631642d027d95ebd2",
+   "htmlBytes": 9186,
+   "markdownChars": 569
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/src/oaklib.utilities.taxon.taxon_constraint_utils.html",
+   "title": "oaklib.utilities.taxon.taxon_constraint_utils \u2014 oaklib  documentation",
+   "file": "packages-src-oaklib-utilities-taxon-taxon-constraint-utils-html-f95e7acf",
+   "htmlSha256": "sha256:2eec9d68712e7bdd15c1512e408fb0da3dab6377eaa8c1f253354b79bb396993",
+   "markdownSha256": "sha256:eaf4c89d11d4fa2dbad4c7073f71b478a1f7d2246bd283c0b972e229e90e35d9",
+   "htmlBytes": 8565,
+   "markdownChars": 372
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/src/oaklib.utilities.table_filler.html",
+   "title": "oaklib.utilities.table_filler \u2014 oaklib  documentation",
+   "file": "packages-src-oaklib-utilities-table-filler-html-319e0781",
+   "htmlSha256": "sha256:6220e543edc53c07d49d63d556fc788f74d0d3a9a6b598599e267fbba69788e8",
+   "markdownSha256": "sha256:6a5d672bf23bf510d492c6e27432d5a59c2697a370b2c493523f17bd9673f0f6",
+   "htmlBytes": 9862,
+   "markdownChars": 942
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/search-syntax.html",
+   "title": "Search Syntax \u2014 oaklib  documentation",
+   "file": "search-syntax-html-7e1058b0",
+   "htmlSha256": "sha256:0493944adf0970c2c5aa07e23b783c10bd271683b34f3ce3573edd91f4b4bceb",
+   "markdownSha256": "sha256:cf3784a4b466daef9a771365c2be07576e022eb5e4218596b431e2de515056e1",
+   "htmlBytes": 11200,
+   "markdownChars": 2121
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Mappings.html",
+   "title": "OAK mappings command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Mappings-html-01854bb2",
+   "htmlSha256": "sha256:8d29a6b0b9b3041e36ef18169218ded694f57d0d4584c549bbb52f16951e6a43",
+   "markdownSha256": "sha256:2bb62b26d767aecec23238ef31750ed470df2329464ae43dc94b5d5897405758",
+   "htmlBytes": 43236,
+   "markdownChars": 16142
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/concepts.html",
+   "title": "Ontology Concepts \u2014 oaklib  documentation",
+   "file": "concepts-html-1fd21e14",
+   "htmlSha256": "sha256:ba11622e928b3a341d6f97959be61341a8aa39bcf57e2515af4c9d5b3fc6c68f",
+   "markdownSha256": "sha256:c9fa412e4d71fad9b50fb43730948b1fd628041c9e62e40009ecf5248de1d87e",
+   "htmlBytes": 13889,
+   "markdownChars": 7002
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/howtos/perform-lexical-matching.html",
+   "title": "<no title> \u2014 oaklib  documentation",
+   "file": "howtos-perform-lexical-matching-html-6a1b867b",
+   "htmlSha256": "sha256:548aeb13e4c80f038d89362ebc30c07a3572f06e3a8f5d807b66ab22e33a28b5",
+   "markdownSha256": "sha256:0c0853b0b10b8d6c16f130177f5d6a78d2a02d89c05294c662c37f702ba71a60",
+   "htmlBytes": 5656,
+   "markdownChars": 108
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Apply.html",
+   "title": "OAK apply command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Apply-html-077559f0",
+   "htmlSha256": "sha256:f503d0ca49011cadb086824217372f5bded4c3dbb65695bd6375c93d20974d2e",
+   "markdownSha256": "sha256:971bc014b2365ce22ca70751fb6ac20d8b144e56204f78ef52a370b1cde12584",
+   "htmlBytes": 37286,
+   "markdownChars": 12967
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Associations.html",
+   "title": "OAK associations command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Associations-html-ad6e530e",
+   "htmlSha256": "sha256:1cd7b951be075221e7450b49ab23b50ad9785429e5fe81173c164bbb8a2d3f77",
+   "markdownSha256": "sha256:fbe77893ae0448e58d3b9993c3ecadae3cce0b8eb7a5c0f96b5b52298bf4499c",
+   "htmlBytes": 65025,
+   "markdownChars": 46086
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Crawl.html",
+   "title": "command: crawl \u2014 oaklib  documentation",
+   "file": "examples-Commands-Crawl-html-9e2800ed",
+   "htmlSha256": "sha256:d618693914a2cf95e1f7ae585c5d0541adcb68f0e6199b1b167ded43d38ae867",
+   "markdownSha256": "sha256:ea40c25a679154de9384c58b83b89e9a9898dc8e06fdffc337f77c4282b40d6d",
+   "htmlBytes": 28772,
+   "markdownChars": 9268
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/DiffViaMappings.html",
+   "title": "OAK diff-via-mappings command \u2014 oaklib  documentation",
+   "file": "examples-Commands-DiffViaMappings-html-ad92c0f6",
+   "htmlSha256": "sha256:924009b6560952cd854659713123d37b7c1d6d23f65b97a25055362f3fe00d47",
+   "markdownSha256": "sha256:3142f889cf4d824bcb972c82e6a53aac28d3236502adb531b9b3ca96197ba00c",
+   "htmlBytes": 61681,
+   "markdownChars": 21530
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Disjoints.html",
+   "title": "OAK disjoints command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Disjoints-html-8059c6dc",
+   "htmlSha256": "sha256:c7f61aa7472a8cad48bc0f941f4546c413702e085d358f4c5207cb9f74e88a71",
+   "markdownSha256": "sha256:57696f2dcee6b8ea5c06e786a0d575a3f1061922860ff8d28afe52c42dd04212",
+   "htmlBytes": 54375,
+   "markdownChars": 17996
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Enrichment.html",
+   "title": "OAK enrichment command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Enrichment-html-90ae3916",
+   "htmlSha256": "sha256:77a66ae3ddff8a6ed4988bfe49cb31d090ab9f42b00686683550fac8557c08d0",
+   "markdownSha256": "sha256:611cd60f2b9a5442284626d842413bec59f4a0b8548039ece65f5c30a56d0bc7",
+   "htmlBytes": 45450,
+   "markdownChars": 14658
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/LogicalDefinitions.html",
+   "title": "OAK logical-definitions command \u2014 oaklib  documentation",
+   "file": "examples-Commands-LogicalDefinitions-html-8224f51b",
+   "htmlSha256": "sha256:3921a333e4412a2870866e0c953ea616137f987f481914e2f9c667c88788d59b",
+   "markdownSha256": "sha256:45cf268296b8a83f1df8d9592a991bb0a5a6d20a35e16f561f8587aca8e01048",
+   "htmlBytes": 37913,
+   "markdownChars": 13358
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Obsoletes.html",
+   "title": "OAK obsoletes command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Obsoletes-html-cda2b62a",
+   "htmlSha256": "sha256:b955a29cc922fc69b26556e292c4c85be8eb81eefb7f4e46875eadfb19c07551",
+   "markdownSha256": "sha256:1dd9a24d5e64f1b14b775043e131b0be616baa993b48bc105f8e9b55e941788a",
+   "htmlBytes": 14977,
+   "markdownChars": 2331
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Paths.html",
+   "title": "OAK paths command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Paths-html-1e01a1e8",
+   "htmlSha256": "sha256:677d1ea2b917abed144c3f63cd9234e4937d681b0d97ca24be7d93857dc9d922",
+   "markdownSha256": "sha256:d7fb6e8c6704c6b09fa2efeeabbd07ee0175c67736994228a3d6be77f69a0e14",
+   "htmlBytes": 29967,
+   "markdownChars": 11479
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Relationships.html",
+   "title": "OAK relationships command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Relationships-html-849f8e12",
+   "htmlSha256": "sha256:3c3a6ccce9cff08c4c15a2583db3a031f06f611c8b74bb6184f06ef370c83b95",
+   "markdownSha256": "sha256:8f4ed63e053668ced97f5818028840dd7186f1d27db33cdb307a032203b3a149",
+   "htmlBytes": 48156,
+   "markdownChars": 25846
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Rollup.html",
+   "title": "OAK rollup command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Rollup-html-3275a213",
+   "htmlSha256": "sha256:3a66b7c4d6df974dcc42ffb45cf6e0297f2012344e56f8f80a8c4849b6b2e9f4",
+   "markdownSha256": "sha256:a54667e4300f629f6f883ed8a3be2ff4414fcb7d57dab099b15fe03afb1a92a1",
+   "htmlBytes": 16165,
+   "markdownChars": 3254
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/Statistics.html",
+   "title": "OAK statistics command \u2014 oaklib  documentation",
+   "file": "examples-Commands-Statistics-html-9a432279",
+   "htmlSha256": "sha256:5a6e4fe343646b2564201b8825eab06e215467440898cc711946485694d6a292",
+   "markdownSha256": "sha256:db3d6b9c6884b8f4991b27c19a706b898cb3796324aba895c8267f3890dcbed9",
+   "htmlBytes": 55555,
+   "markdownChars": 23657
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/TaxonConstraints.html",
+   "title": "OAK taxon-constraints command \u2014 oaklib  documentation",
+   "file": "examples-Commands-TaxonConstraints-html-5bc88cdf",
+   "htmlSha256": "sha256:962c66c5ac616825a1216c7e3007294a4dc4c064f2b2175f234167fc474797d8",
+   "markdownSha256": "sha256:f2bfcb996f18949f7c7bd5868a2fde2bb071e670e9b6f35a2586b5c806f2cd58",
+   "htmlBytes": 23776,
+   "markdownChars": 7552
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/TermsetSimilarity.html",
+   "title": "OAK termset-similarity command \u2014 oaklib  documentation",
+   "file": "examples-Commands-TermsetSimilarity-html-ad61469c",
+   "htmlSha256": "sha256:f3f7226d008c53b956bbac56adaa2981f2eb4bc1ca38f6678eb39d3b76ed2b31",
+   "markdownSha256": "sha256:1cae08e2cb8a54694390ff2cb2e52ee29bfba8ab5e59c64a5365f0cf06667dcd",
+   "htmlBytes": 21106,
+   "markdownChars": 7884
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/ValidateDefinitions.html",
+   "title": "OAK validate-definitions command \u2014 oaklib  documentation",
+   "file": "examples-Commands-ValidateDefinitions-html-42ff33d5",
+   "htmlSha256": "sha256:ad9ea5d393d1ed2745b4e04c54097e6cadba0ee6365bfe0711c1dba66fb1d98e",
+   "markdownSha256": "sha256:1be852d36b8cc915878544bcaf2bb75e1cc949d155f7af3287a6af8e5650e5a4",
+   "htmlBytes": 69841,
+   "markdownChars": 26885
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Commands/ValidateMappings.html",
+   "title": "OAK validate-mappings command \u2014 oaklib  documentation",
+   "file": "examples-Commands-ValidateMappings-html-f364e42f",
+   "htmlSha256": "sha256:b2af93a90cf33c272a5616ea7915806d98901a1cee1e26d91414f1b7b01eeb52",
+   "markdownSha256": "sha256:0697e7b4a028aee4ae99ecd102b047883bf9935980e7be25fedcb82076770966",
+   "htmlBytes": 36677,
+   "markdownChars": 10569
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/CHEBI/index.html",
+   "title": "CHEBI Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-CHEBI-index-html-f9bbfd06",
+   "htmlSha256": "sha256:0857942b47684ce1dcf2fb2183cccceb7804857294738768e3e79f94f59c6e4c",
+   "markdownSha256": "sha256:7185f07c1db7e65c015b3ad5bc823cf48cf3530c685a431667589f431983f51d",
+   "htmlBytes": 13560,
+   "markdownChars": 2895
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/CL/index.html",
+   "title": "CL Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-CL-index-html-2255a4b0",
+   "htmlSha256": "sha256:956b3231ae9318270b1c4de607f562a8b643955c50abd5ad0680a37864ec8dab",
+   "markdownSha256": "sha256:f17646a1c1e7f5adac059e040cdddfa5fabc7d40b1034a807819daf8f0b14509",
+   "htmlBytes": 10849,
+   "markdownChars": 1248
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/ENVO/index.html",
+   "title": "ENVO Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-ENVO-index-html-5b64a8d2",
+   "htmlSha256": "sha256:4d75cb261842c3763e2a769c632f4352faf96a75ad176c983d52f4e29b119bae",
+   "markdownSha256": "sha256:0fd827b728b241ac41fec0861694cf6b9c6bcfe0585825749f472326f03ec547",
+   "htmlBytes": 9024,
+   "markdownChars": 224
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/GO/index.html",
+   "title": "GO Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-GO-index-html-cc8a9abb",
+   "htmlSha256": "sha256:0eb875303aa770a3c245ad917ace17aa7ad02e323af5dcc0c0b33c7933c1c4ae",
+   "markdownSha256": "sha256:7fa9d591a2ed37d3125d13ed4b3b267b2195f5783d9770aec256521032c7cf97",
+   "htmlBytes": 9244,
+   "markdownChars": 295
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/HP/index.html",
+   "title": "HP Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-HP-index-html-842db698",
+   "htmlSha256": "sha256:a75ff4131fb01e91e3bbb5d020890249e0cc48ce926077783a426647839a77a0",
+   "markdownSha256": "sha256:c02cc8385899897dcdc3636234313a004f3f82daf05e0fe5a28db2ff4a302504",
+   "htmlBytes": 8790,
+   "markdownChars": 198
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/LOINC/index.html",
+   "title": "LOINC Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-LOINC-index-html-e6b9f4fb",
+   "htmlSha256": "sha256:8d347156f200261c1824b919e83d24ddeb74bfe4944f3b995a0f9644c501b9d3",
+   "markdownSha256": "sha256:759d3aa784024eddec85ffbf0909c9e7a12fc5775cb49e9b436ceeb6f3801470",
+   "htmlBytes": 8807,
+   "markdownChars": 210
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/MAXO/index.html",
+   "title": "MAXO Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-MAXO-index-html-d83bf784",
+   "htmlSha256": "sha256:365c4f7163d093e593cb528871179fd25fd1efb52b1849cc4c5626732a790559",
+   "markdownSha256": "sha256:5877bacaad407cc7966d81a538b1db58c491825e21014adadf8197e3af647c7b",
+   "htmlBytes": 8822,
+   "markdownChars": 209
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/MONDO/index.html",
+   "title": "MONDO Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-MONDO-index-html-e227c98b",
+   "htmlSha256": "sha256:d42c5bb3954b0cc1cfe1145472556d1df30b99db37fcea1cef5034b623316417",
+   "markdownSha256": "sha256:f446f8a7bfa555497c237376cca51d41c98a51aa099bc15b83803e5a7ca31218",
+   "htmlBytes": 9283,
+   "markdownChars": 329
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/NCIT/index.html",
+   "title": "NCIT Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-NCIT-index-html-e9b6df70",
+   "htmlSha256": "sha256:4dfa64b9d804b781ffb5ddf1d6a677dd92773cbfea639f820e7a8a7a6e2212bd",
+   "markdownSha256": "sha256:9956d6f0c5fdec436caa0bd6ab66b4070cbb9a9d6b00a015e71879bdb4e77e15",
+   "htmlBytes": 8848,
+   "markdownChars": 203
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/OBA/index.html",
+   "title": "OBA Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-OBA-index-html-2d4ca715",
+   "htmlSha256": "sha256:7e1fe81fa5130c782f123204762b4d30f80fe882b59a7eafb8d20e11ae7db026",
+   "markdownSha256": "sha256:8575b92756947b54b1cfac71fb65abdc9ea01b29b8a645791a0ed882ba3ad62d",
+   "htmlBytes": 8775,
+   "markdownChars": 198
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/OMOP/index.html",
+   "title": "OMOP Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-OMOP-index-html-606f2bb5",
+   "htmlSha256": "sha256:a28438e891e3829a0dfaf74488d384fc85301677b903645088aaaa8ade606f3b",
+   "markdownSha256": "sha256:e974404d2e2d00b8300072466444a00cccbad485edaadb3121197a4d769bfbb7",
+   "htmlBytes": 8778,
+   "markdownChars": 202
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/PHENIO/index.html",
+   "title": "PhenIO Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-PHENIO-index-html-c8756896",
+   "htmlSha256": "sha256:038ad8f997145de1d1f20b37cc0a1165ddb77f9d826599d95a1d5f5247c1dae3",
+   "markdownSha256": "sha256:71fefa5387ce33948451e5f9c25ea188b9583a5b6e9c824a2e616c04697e9290",
+   "htmlBytes": 8796,
+   "markdownChars": 209
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/SchemaDotOrg/index.html",
+   "title": "Schema.org Examples \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-SchemaDotOrg-index-html-50c37e30",
+   "htmlSha256": "sha256:cac685f2356a575a9991c98c58c5c7d7b9115225e2174a83a5912053a3b67a23",
+   "markdownSha256": "sha256:79183089a1365cac4e22ba3cc183668f3a5b4c5270019db5fb8d47cb0deadedf",
+   "htmlBytes": 8880,
+   "markdownChars": 233
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Adapters/Ubergraph/Ubergraph-Tutorial.html",
+   "title": "Ubergraph Tutorial \u2014 oaklib  documentation",
+   "file": "examples-Adapters-Ubergraph-Ubergraph-Tutorial-html-5c6e88aa",
+   "htmlSha256": "sha256:b41c95475b7529ee3c901cd54bf464920cf0c67671a4c7e5e0e1ee625471bde0",
+   "markdownSha256": "sha256:e355a211a94f37f29fac4407880c69dbd1dbe621d82532cf0f96a28f96d6bfa1",
+   "htmlBytes": 31249,
+   "markdownChars": 15408
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Adapters/LLM/LLM-Tutorial.html",
+   "title": "LLM Tutorial \u2014 oaklib  documentation",
+   "file": "examples-Adapters-LLM-LLM-Tutorial-html-07f613a6",
+   "htmlSha256": "sha256:128c5f3b4624d79554e12a6033533b987e4292fa36161099e28e66739a9883f5",
+   "markdownSha256": "sha256:a4008be7e991f3709153cf098d007a015d16cc87458c2f230d7dbb6cce1b6506",
+   "htmlBytes": 12671,
+   "markdownChars": 2683
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Interfaces/BasicOntologyInterface.html",
+   "title": "Basic Ontology Interface Demo \u2014 oaklib  documentation",
+   "file": "examples-Interfaces-BasicOntologyInterface-html-c5754fd7",
+   "htmlSha256": "sha256:5d1fe1f1dbf89911865120b12894fb1ad160bb45c446ff4349ddbe84d790ae55",
+   "markdownSha256": "sha256:87e704b0312e736f455a86a389fba22113b9908d68686d9b496dcf9bb1c20343",
+   "htmlBytes": 48048,
+   "markdownChars": 10830
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Interfaces/ClassEnrichmentCalculationInterface.html",
+   "title": "ClassEnrichmentCalculationInterface Examples \u2014 oaklib  documentation",
+   "file": "examples-Interfaces-ClassEnrichmentCalculationInterface-html-18767671",
+   "htmlSha256": "sha256:76dc2cc9b355be009f8ee2eaadbb7e830e517a5ffff14cdc2da3644e9b4ae259",
+   "markdownSha256": "sha256:58aab0ac1cf933cdfbf501e9b1e74d3976f6633431da24cbc93c99889c831abe",
+   "htmlBytes": 17465,
+   "markdownChars": 5726
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Interfaces/MappingProviderInterface.html",
+   "title": "MappingProviderInterface Examples \u2014 oaklib  documentation",
+   "file": "examples-Interfaces-MappingProviderInterface-html-1b5ca839",
+   "htmlSha256": "sha256:ac4490a4460060f5cfd71a44113444bbc4de42a69c12d6caa5c3bd349dfbb1b2",
+   "markdownSha256": "sha256:ed67cb8eaa6cb5c824c6f868dec4ec9d4c261a8a77243823296e0a74bd87aacb",
+   "htmlBytes": 148523,
+   "markdownChars": 125474
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Embeddings/Embeddings-Tutorial.html",
+   "title": "Ontology Term Embeddings in OAK \u2014 oaklib  documentation",
+   "file": "examples-Embeddings-Embeddings-Tutorial-html-a5b05b19",
+   "htmlSha256": "sha256:d1b88f135b48792c672f15ab9026d70ce4c0c12f0b404bd12a448fcaed11ef81",
+   "markdownSha256": "sha256:7897b5391f211375ac8444550f4b87a67932b84a01885f66c20a4005c90f5a60",
+   "htmlBytes": 60501,
+   "markdownChars": 14036
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Embeddings/Subsumption-Recapitulation.html",
+   "title": "Subsumption Recapitulation: Do LLM Embeddings Encode the Ontology Hierarchy? \u2014 oaklib  documentation",
+   "file": "examples-Embeddings-Subsumption-Recapitulation-html-b4332634",
+   "htmlSha256": "sha256:8311b7c9d5066ed0b97ee1611a8a6ab7fb70bedee7e5e1d9c03537faf9ce443e",
+   "markdownSha256": "sha256:ecd23bf638dfb6585b586bc12127b1162b6ff06e6d80eab63ff43ea6a80f1d78",
+   "htmlBytes": 73110,
+   "markdownChars": 14906
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Embeddings/Phenotype-Profile-Matching.html",
+   "title": "Phenotype Profile Matching: Classic Semantic Similarity vs LLM Embeddings \u2014 oaklib  documentation",
+   "file": "examples-Embeddings-Phenotype-Profile-Matching-html-942667ee",
+   "htmlSha256": "sha256:aec838898e595f06fc635ffa4c85ab05ee2a5c609e46fd3310b01fdb734baa8a",
+   "markdownSha256": "sha256:19e624ccbdd39e9d912f6dfbc802a31aae97b3ee5dc78a29ea51bfd430534e74",
+   "htmlBytes": 70164,
+   "markdownChars": 14580
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Embeddings/Ontology-vs-Text-Similarity.html",
+   "title": "Where Ontology Similarity and Text-Embedding Similarity Disagree \u2014 oaklib  documentation",
+   "file": "examples-Embeddings-Ontology-vs-Text-Similarity-html-188e8d2e",
+   "htmlSha256": "sha256:57c328dda13a6fac7f41f46aa818d5acce4a131fa03e4bce463e6d948afdfde0",
+   "markdownSha256": "sha256:cb8f29b6c484c2072961558a93997c1f7a9e55ecdac0411b2afe53dbb563f943",
+   "htmlBytes": 169957,
+   "markdownChars": 53666
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/AdHoc/Summarizing-with-LLMs.html",
+   "title": "Summarizing with LLMs \u2014 oaklib  documentation",
+   "file": "examples-AdHoc-Summarizing-with-LLMs-html-0ad482b8",
+   "htmlSha256": "sha256:81c28bb876aec815c78685bfbae6128026ae48529d07bbe9bc5f964109d06a46",
+   "markdownSha256": "sha256:0e2412b9a5b8d9c17634f2f01f1c2606a5229a3029f6af9847491b1729a9ee34",
+   "htmlBytes": 51412,
+   "markdownChars": 36763
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/AdHoc/Text-Content-Analysis.html",
+   "title": "Analyzing Text Content of all Ontologies \u2014 oaklib  documentation",
+   "file": "examples-AdHoc-Text-Content-Analysis-html-0650cca6",
+   "htmlSha256": "sha256:ad481b357d8d0f71cc24f101761d30d1c1aaac1105822236cc2ed9338cf0aabf",
+   "markdownSha256": "sha256:37939b3e7fd077df3972e0896f72850d5685d7c1eb80949c2c17d9b710124f5b",
+   "htmlBytes": 16789,
+   "markdownChars": 3118
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/AdHoc/ValueSets.html",
+   "title": "Value Set Expansion examples \u2014 oaklib  documentation",
+   "file": "examples-AdHoc-ValueSets-html-62363b9f",
+   "htmlSha256": "sha256:a3546af9902af83994fa4ff47f3f9deec773cf64331dc894b888d74008ec9513",
+   "markdownSha256": "sha256:3ed77455d9064e44f272b1b64e74ff30c5bfe55a5f89a79b7281bad3b539e1df",
+   "htmlBytes": 26860,
+   "markdownChars": 12578
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/guide/logical-definitions.html",
+   "title": "Logical Definitions \u2014 oaklib  documentation",
+   "file": "guide-logical-definitions-html-a73297aa",
+   "htmlSha256": "sha256:51cb291c70784fec8c43466b36fdd59bba4bfa70fe2ec59b2a357532a406de0e",
+   "markdownSha256": "sha256:b121a996423beb2a5f79917660f1f9bae0f61eeef20b3ea6df1f128c0777e1d2",
+   "htmlBytes": 21442,
+   "markdownChars": 9312
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/best-practice.html",
+   "title": "Best Practice \u2014 oaklib  documentation",
+   "file": "packages-best-practice-html-dde4d0ad",
+   "htmlSha256": "sha256:21456a21d751cce751a7d842025e9d1bffa16e0f9c327d1b1c0c748a9bde836e",
+   "markdownSha256": "sha256:797ed3ea28eaeb8ad6b9943243bb75da4533dff090d2bef973543eb6d6001004",
+   "htmlBytes": 11912,
+   "markdownChars": 2957
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Developers-Tutorial.html",
+   "title": "OAK Developers Tutorial \u2014 oaklib  documentation",
+   "file": "examples-Developers-Tutorial-html-f054eca3",
+   "htmlSha256": "sha256:1d8979a63a1b2be8a8b7b89cbf916c625a67c52fc63a2d6f9e965ac11e64a698",
+   "markdownSha256": "sha256:86a5e9a34c7bbff14ee7afcae10b4f5eb108c8da5e5867c7473b9c94139ee0af",
+   "htmlBytes": 109200,
+   "markdownChars": 38290
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/examples/Ontologies/GO/Annotation-Analysis.html",
+   "title": "GO Annotation Analysis \u2014 oaklib  documentation",
+   "file": "examples-Ontologies-GO-Annotation-Analysis-html-88f28a5f",
+   "htmlSha256": "sha256:3dade07af54fc7e491a6e0ac70485d39cac696e613f12fded42c85f5b412590c",
+   "markdownSha256": "sha256:7175154a1cc2f271530fca84c76c433d1edd967370b34a742735cd25fe1ecc48",
+   "htmlBytes": 149591,
+   "markdownChars": 73259
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/implementations/funowl.html",
+   "title": "FunOwl Adapter \u2014 oaklib  documentation",
+   "file": "packages-implementations-funowl-html-0107f49d",
+   "htmlSha256": "sha256:96bc0c92a3361fe543b988c0d9d60d9d1e49b09ce44f35633360032bef2b4431",
+   "markdownSha256": "sha256:d9883f93320f7afc931bebd69370b88ae121d7be3d1dbffa308feb69a67fc20f",
+   "htmlBytes": 11007,
+   "markdownChars": 2001
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/converters/data-model-converter.html",
+   "title": "Abstract Class \u2014 oaklib  documentation",
+   "file": "packages-converters-data-model-converter-html-13a1a1ef",
+   "htmlSha256": "sha256:2d861db505da91ef4bf15fd63f25480bb455675e6dcd1f5518b348f1a0f832b6",
+   "markdownSha256": "sha256:07a3a85f104094c9dee3bfef4c0ace50185310f0e8fe76dfcf97c6489f00e05a",
+   "htmlBytes": 16879,
+   "markdownChars": 2292
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/converters/obo-graph-to-fhir.html",
+   "title": "OBO Graph to FHIR Converter \u2014 oaklib  documentation",
+   "file": "packages-converters-obo-graph-to-fhir-html-c3a36154",
+   "htmlSha256": "sha256:ba7dc88b26dba8ab34bb9f96ddccd981bfb9286404f00227308bf2b565b2279e",
+   "markdownSha256": "sha256:3c2ce866bd5152edd8dc3ab40c9e24eb72e0b7d85eaff14c15dcd2af139ae7f9",
+   "htmlBytes": 24379,
+   "markdownChars": 5960
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/converters/obo-graph-to-obo-format.html",
+   "title": "OBO Graph to OBO Format Converter \u2014 oaklib  documentation",
+   "file": "packages-converters-obo-graph-to-obo-format-html-a9cdf6ce",
+   "htmlSha256": "sha256:c7f9993f678e587ac203fa8824ce84016add23a25a05539a949c018d09feff7f",
+   "markdownSha256": "sha256:5f5bd6f9ac89494cfb133b4b355e843ccdb3d0eeb2b61805d7dcd3480b684aa6",
+   "htmlBytes": 19106,
+   "markdownChars": 2695
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/packages/converters/obo-graph-to-owl.html",
+   "title": "OBO Graph to OWL Converter \u2014 oaklib  documentation",
+   "file": "packages-converters-obo-graph-to-owl-html-750fd0e3",
+   "htmlSha256": "sha256:397bb9a90343fb13e17554c9cef797b92508dd17f4063830a4bf9aa8767b0452",
+   "markdownSha256": "sha256:f49f873520b67f069c0b29ce12fcdb805498635558a37d9a7603915730482822",
+   "htmlBytes": 7550,
+   "markdownChars": 192
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Annotation.html",
+   "title": "Class: Annotation \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Annotation-html-9a6d3113",
+   "htmlSha256": "sha256:069aaa3038678dec282478823a3297ca7de2f097c55e96126a27ef3c9354b863",
+   "markdownSha256": "sha256:441d7bb2686184e544b5cceb4dff42e0a4b0bb0809b07e7629ed4c9157fc77b9",
+   "htmlBytes": 10006,
+   "markdownChars": 2405
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/AnnotationPropertyMixin.html",
+   "title": "Class: AnnotationPropertyMixin \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-AnnotationPropertyMixin-html-1281ba5f",
+   "htmlSha256": "sha256:eec29e81ec7d870f4b95d390587cc9b4cb83e6b9040f73be8e1f92e724beb8bf",
+   "markdownSha256": "sha256:7b57fdf62bab81f953ac6cab15ef5102f82f821c7d4b53c34211ffd91bc15f80",
+   "htmlBytes": 10207,
+   "markdownChars": 2565
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/HasCategory.html",
+   "title": "Class: HasCategory \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-HasCategory-html-59234bc8",
+   "htmlSha256": "sha256:48b64751b030ce12f0ac1244aff27aca6825e4a20e78dd8896dd19c6d48a77f9",
+   "markdownSha256": "sha256:c130591f1e59f226e22a2146e15c18b2ac97d8ffbf99d0542ee170cb3d9ffcd0",
+   "htmlBytes": 11756,
+   "markdownChars": 3549
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/HasLifeCycle.html",
+   "title": "Class: HasLifeCycle \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-HasLifeCycle-html-d0ffad5d",
+   "htmlSha256": "sha256:40a91a0b29ef32f0b0883d108b759e03deee2cb0d3d87a219d077a04940f322e",
+   "markdownSha256": "sha256:550ac869e73432517d327fccac9392bbed970a4ced58d074f23c9872ab91143c",
+   "htmlBytes": 19273,
+   "markdownChars": 9267
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/HasMappings.html",
+   "title": "Class: HasMappings \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-HasMappings-html-a5c0fcef",
+   "htmlSha256": "sha256:7b2dd58b1f2c8796abed33886a223a59437ea0f48c907d9bfcc6134bcc3dc27c",
+   "markdownSha256": "sha256:23773e7004f0ee569898e37f225c20b00692925e90051d4227540f402177c6ad",
+   "htmlBytes": 12632,
+   "markdownChars": 4059
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/HasMinimalMetadata.html",
+   "title": "Class: HasMinimalMetadata \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-HasMinimalMetadata-html-6fca24ea",
+   "htmlSha256": "sha256:303ca95fae7a0787702920d8541a39f33b2416b68c752aac267fbb46dccbb60c",
+   "markdownSha256": "sha256:54af49763639d84e51a4b58deeb8aaaa57851cb7e8edb96db71f044d76fdebbc",
+   "htmlBytes": 10933,
+   "markdownChars": 3285
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/HasProvenance.html",
+   "title": "Class: HasProvenance \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-HasProvenance-html-adf51935",
+   "htmlSha256": "sha256:da49eec8ac9075501d1a0d4def52877659dbbaf44d3667a984c01877e7919cb2",
+   "markdownSha256": "sha256:6190d3b6bafb281af0c25531ccca0696fc82b1d344fae289b6643c44bf5ea0c0",
+   "htmlBytes": 18986,
+   "markdownChars": 8487
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/HasSynonyms.html",
+   "title": "Class: HasSynonyms \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-HasSynonyms-html-6a5177df",
+   "htmlSha256": "sha256:5ae22bb515e5ac8bc0db28ddbddba1147f86bbf480169a7765299077f2df274c",
+   "markdownSha256": "sha256:3f9cd54247785ac821eb97b57caed753b86b5ebf9d2af160cac2fe10bd3f71e1",
+   "htmlBytes": 16272,
+   "markdownChars": 6885
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/HasUserInformation.html",
+   "title": "Class: HasUserInformation \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-HasUserInformation-html-2b0d07aa",
+   "htmlSha256": "sha256:7bb30eabf14d25a9f2255515ec74a4d62ecdef4e4846a8ed319f4343d9f52d93",
+   "markdownSha256": "sha256:b21a8b6effae0536dbec446ddf3f8597e5c07d6b4ab2df6b2e5501ded11a0faf",
+   "htmlBytes": 14815,
+   "markdownChars": 5571
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Anonymous.html",
+   "title": "Class: Anonymous \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Anonymous-html-f226e66e",
+   "htmlSha256": "sha256:e77b329aeeccf42061ee3a5838497b414ab30cf1a434b9b9a39a0e81795e3674",
+   "markdownSha256": "sha256:ed2382d650f39c131f16e5eca6ca99e837738a0dc4d4ccab115d83c0ee1fade8",
+   "htmlBytes": 8557,
+   "markdownChars": 1772
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/AnonymousClassExpression.html",
+   "title": "Class: AnonymousClassExpression \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-AnonymousClassExpression-html-8ac76f36",
+   "htmlSha256": "sha256:47551f19f8726dad5dcc1a4c0817c3fc4d0f584708988f28d3252f7d0f735bdf",
+   "markdownSha256": "sha256:429f0afa980d4ffecf91251ba89f8dc5e696f0a2eeefeb17b1ad0413b08b47e9",
+   "htmlBytes": 8676,
+   "markdownChars": 1709
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Restriction.html",
+   "title": "Class: Restriction \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Restriction-html-6931fb20",
+   "htmlSha256": "sha256:6ce3bc51c92bc3e1c9d8520189ea1f72a9daedc332261ce0aff742ceea730c6b",
+   "markdownSha256": "sha256:28fa46347c2b1cb946bb3d2d716f00669462f4d8d47509cb33c8cebbdfb40bda",
+   "htmlBytes": 17925,
+   "markdownChars": 7260
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Any.html",
+   "title": "Class: Any \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Any-html-c492b413",
+   "htmlSha256": "sha256:78226504e04cbbb69af8594a6d0bde57d4af06f6615f42659aca66b172ac2168",
+   "markdownSha256": "sha256:c8b4f03ca164c62611a1bc1a50f2ca7df14daa749c481e84ed601afcd69b35ed",
+   "htmlBytes": 17494,
+   "markdownChars": 3445
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Axiom.html",
+   "title": "Class: Axiom \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Axiom-html-89cddf2f",
+   "htmlSha256": "sha256:64ed0df63394cc48bebe1f09f2ab0a74025a2f95454d01c90463a356fe88e2f3",
+   "markdownSha256": "sha256:63bd1790717ee578677e9020c5142f8d81389b69765b3e4e766a5f12ad7bf6be",
+   "htmlBytes": 24208,
+   "markdownChars": 12221
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Expression.html",
+   "title": "Class: Expression \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Expression-html-3d0df620",
+   "htmlSha256": "sha256:41f04dcb809182b79a398b00849df3cbe9770f296fba6c432f31f56d925b8352",
+   "markdownSha256": "sha256:64652c61040126a65ce71a08103243066a157e141d5dcde6e1697c1d55bd0411",
+   "htmlBytes": 8649,
+   "markdownChars": 1609
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/ClassExpression.html",
+   "title": "Class: ClassExpression \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-ClassExpression-html-ff46e708",
+   "htmlSha256": "sha256:0d3037c769f32c9bd04592b3fc464e4b7744b8cf868bdcbbd6d64a58156d1826",
+   "markdownSha256": "sha256:6e25c9b6531eb30ac6e80ece776aa3b5087f1cf47cbb50e3042cf34f1453225e",
+   "htmlBytes": 19695,
+   "markdownChars": 6734
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/PropertyExpression.html",
+   "title": "Class: PropertyExpression \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-PropertyExpression-html-2b68a98c",
+   "htmlSha256": "sha256:9d95673e9f1e9503524f2d068d323b36d783197615da6459496ca6f550c36332",
+   "markdownSha256": "sha256:240627ae30e52a8497b5afa2b0e6b5c50515db2c74440929012e7e5a7e85fe1e",
+   "htmlBytes": 10442,
+   "markdownChars": 2491
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/NotObsoleteAspect.html",
+   "title": "Class: NotObsoleteAspect \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-NotObsoleteAspect-html-a632eafb",
+   "htmlSha256": "sha256:8ccd2ceeae6e6e555e0d8dfb506e38381ef7dab8337c74676754dc36554fe859",
+   "markdownSha256": "sha256:36871cc503b9981922f21800ca82c38a01c3e1e568b67c7cd281623df19ed961",
+   "htmlBytes": 14061,
+   "markdownChars": 3510
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/ObsoleteAspect.html",
+   "title": "Class: ObsoleteAspect \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-ObsoleteAspect-html-f5abf29e",
+   "htmlSha256": "sha256:66aff5f1d4385a2289d423e24e8dce487d8b438ac2a8ec57ec9f6c7fd820e4ec",
+   "markdownSha256": "sha256:470c87ccd22dd3b261b69c46c8411c8257f30e964bee7d48b4f855fc969753be",
+   "htmlBytes": 28086,
+   "markdownChars": 7025
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Thing.html",
+   "title": "Class: Thing \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Thing-html-7553a357",
+   "htmlSha256": "sha256:8e474a009f15b896f33aba9786b7e673daff2f70e2abefc175832a487313e8c7",
+   "markdownSha256": "sha256:6aae45d3e8704c2f8b93d415bea0376c396a15d6bd69cbc19de706ad2dac11b4",
+   "htmlBytes": 42839,
+   "markdownChars": 9796
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/NamedObject.html",
+   "title": "Class: NamedObject \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-NamedObject-html-e072b388",
+   "htmlSha256": "sha256:56df1b55e9183c36c10f75e3058164161b2494df0198a28a91b8039fa9542fbd",
+   "markdownSha256": "sha256:ac3be2275603789df6f6d814a1c7ebf20bce8bad028b6e1ce25c4bd12113e646",
+   "htmlBytes": 11800,
+   "markdownChars": 3054
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Ontology.html",
+   "title": "Class: Ontology \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Ontology-html-186ddf6e",
+   "htmlSha256": "sha256:69d8173746f9c71b4e9ce53472dd191230c5bd9344fe96243f383852a52df040",
+   "markdownSha256": "sha256:4c4f6f85d1fc1514d52186027988cff8dacfa433bf35bf3dfb21d743ed997a63",
+   "htmlBytes": 22240,
+   "markdownChars": 8366
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Term.html",
+   "title": "Class: Term \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Term-html-ca004611",
+   "htmlSha256": "sha256:ab0e85a44e4cde6ce27f7b2982dee9005e56e8045b736badac58bdbb62e03699",
+   "markdownSha256": "sha256:ab53e2c0e1a7e35239b8bc6a9242352d42943f9d1161020463fe86cb0478e114",
+   "htmlBytes": 54386,
+   "markdownChars": 28917
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Class.html",
+   "title": "Class: Class \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Class-html-c7d9eb8f",
+   "htmlSha256": "sha256:66dfd645d58d8374298b15594ad9579eb97123916d3c9a80830ecd487f848faa",
+   "markdownSha256": "sha256:21e74ee51694c34726a8724e3c6819d943d59720da5550edb94e145391e1555f",
+   "htmlBytes": 70612,
+   "markdownChars": 35729
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/NamedIndividual.html",
+   "title": "Class: NamedIndividual \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-NamedIndividual-html-9308dd00",
+   "htmlSha256": "sha256:c36f014851affb53ba56725fdd127762208814970ddf64b935aee0dad3bee10e",
+   "markdownSha256": "sha256:7733154c9dc9122cf8bfde3aa811cc1c2280df49c6ef199cc7cd20084b6171ab",
+   "htmlBytes": 60470,
+   "markdownChars": 30955
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Agent.html",
+   "title": "Class: Agent \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Agent-html-c524e38a",
+   "htmlSha256": "sha256:514c8e16fe630eb294b8d1a5dd3c5b3e023c266df4b6b02cb6ff3094649c530d",
+   "markdownSha256": "sha256:71f1370b411cf04e16b6216365b57f818cf341ebaef8e457e487c62c8ec860f1",
+   "htmlBytes": 62831,
+   "markdownChars": 30221
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/HomoSapiens.html",
+   "title": "Class: HomoSapiens \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-HomoSapiens-html-169efd61",
+   "htmlSha256": "sha256:0ff5afcb645761535ca3b428887d1d31947ccfb363b37188d6a7f6f3a2355ab0",
+   "markdownSha256": "sha256:d7c89b70b607c180c55957237621a13572aca44e9db21beaed635a2a17917eb9",
+   "htmlBytes": 53996,
+   "markdownChars": 28956
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Image.html",
+   "title": "Class: Image \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Image-html-7b25b1ce",
+   "htmlSha256": "sha256:eba5f433cde95d6cd370799055265c522215d08496792b64f9efa98961360f33",
+   "markdownSha256": "sha256:4c9bb77699051a9790485adf9cf3a73c527798a49cc675f0ac8e8cd2d9ce5a4c",
+   "htmlBytes": 57527,
+   "markdownChars": 28890
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Property.html",
+   "title": "Class: Property \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Property-html-5cd3c5f8",
+   "htmlSha256": "sha256:e4c5faba4b1838ff046cce2affad8139a2655969852a8c1cf6b40f3464545841",
+   "markdownSha256": "sha256:befaa29e1cea9d2fe8a111db1f6df87e47685416827653ef873d4b7c9527eae5",
+   "htmlBytes": 66777,
+   "markdownChars": 33293
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/AnnotationProperty.html",
+   "title": "Class: AnnotationProperty \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-AnnotationProperty-html-8b57c244",
+   "htmlSha256": "sha256:8c200c02fc41bac33f4076a68cad8276a5426bbad5956174e1e6afc95b79af2e",
+   "markdownSha256": "sha256:e8139b306c2dc46ab30e8e3f327e130341e0b484b44238e936c4bb1c88d6c32f",
+   "htmlBytes": 59692,
+   "markdownChars": 32305
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/datamodels/ontology-metadata/Subset.html",
+   "title": "Class: Subset \u2014 oaklib  documentation",
+   "file": "datamodels-ontology-metadata-Subset-html-86af0821",
+   "htmlSha256": "sha256:05ee175b520a88fad5c3d6938445463d7553b65b3c41ceeefe6b3545600b9c53",
+   "markdownSha256": "sha256:134f0c792179da07abf76623fbe79a2083604157c39bf265ed27f3167f58378b",
+   "htmlBytes": 61725,
+   "markdownChars": 31420
+  }
+ ],
+ "failures": [
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/converters/obo-graph-to-fhir.html",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  },
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/selectors.html",
+   "error": "HTTPError: HTTP Error 404: Not Found"
+  }
+ ]
+}

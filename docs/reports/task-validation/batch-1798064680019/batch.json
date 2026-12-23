@@ -1,0 +1,69 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-23T22:24:40.000Z",
+  "matrix": [
+    {
+      "declaredId": "LOG-07",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798064680019/LOG-07.json",
+      "receiptSha256": "sha256:d9127c339a38826defe4cf1aa7cb9cd24d552f8bdff8fda5923e0fa1880ca5a1",
+      "seconds": 0.1,
+      "notProven": [
+        "Retrieval through TRACE returns hits with 0 committed writes"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "ML-CPU-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798064680019/ML-CPU-01.json",
+      "receiptSha256": "sha256:f773503349d8555ce84b6134048a94ed097fd1a98839ac656ef955007e34d4d3",
+      "seconds": 8,
+      "notProven": [
+        "No other independent ranking-policy authority"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "ML-DATA-05",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798064680019/ML-DATA-05.json",
+      "receiptSha256": "sha256:669dbc16abd2eec98d9b6563797f0a6e1c7c2b97c9c27481f649394247003bdd",
+      "seconds": 0.2,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:c06ad90436fdbb513bd7a905ebb6cf98ba6af239c5a2cd22be35ad1cce75a5d5",
+        "receipt_sha256": "sha256:669dbc16abd2eec98d9b6563797f0a6e1c7c2b97c9c27481f649394247003bdd",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:24:40.000Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_alignment_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L46",
+        "receipt_path": "docs/reports/task-validation/batch-1798064680019/ML-DATA-05.json"
+      }
+    },
+    {
+      "declaredId": "PROJ-02",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798064680019/PROJ-02.json",
+      "receiptSha256": "sha256:f5e5e4bc67cb3d4f95a0b3572bb1658f5c97448b4c6b3360fcd95b9cc42b45ee",
+      "seconds": 29.8,
+      "notProven": [
+        "K-Means and UMAP outputs carry canonical_authority=False and diagnostic_only=True"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "ALIGN-04",
+      "qualification": "BLOCKED",
+      "receipt": "docs/reports/task-validation/batch-1798064680019/ALIGN-04.json",
+      "receiptSha256": "sha256:d8aeb66351b52f1d76d082d40435fe985e1520cd61c46c940c65aa7f5d89754e",
+      "seconds": 1.3,
+      "notProven": [
+        "Dataset checksum recorded in the task reproduces"
+      ],
+      "rowProposal": null
+    }
+  ]
+}

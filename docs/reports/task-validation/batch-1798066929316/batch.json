@@ -1,0 +1,91 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-23T23:02:09.298Z",
+  "matrix": [
+    {
+      "declaredId": "BRIDGE-07",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066929316/BRIDGE-07.json",
+      "receiptSha256": "sha256:101ce16b718b83b2a588e90c86068f8ab23d7a7645d9ce07f3ed25aca0b872b5",
+      "seconds": 22,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:334730bdc6c94f318b0310087cf7276c8c25f81c6f52d999bdff35f4766ad93d",
+        "receipt_sha256": "sha256:101ce16b718b83b2a588e90c86068f8ab23d7a7645d9ce07f3ed25aca0b872b5",
+        "result": "PASS",
+        "validated_at": "2026-12-23T23:02:09.298Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json && node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/simdjson-bridge.spec.ts --reporter=json",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L176",
+        "receipt_path": "docs/reports/task-validation/batch-1798066929316/BRIDGE-07.json"
+      }
+    },
+    {
+      "declaredId": "TILE-04",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066929316/TILE-04.json",
+      "receiptSha256": "sha256:ac9bbbce53f1cd368a76522a4bcca5bffbeb7f659954d6f12507ad974c431691",
+      "seconds": 25.2,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:83718856060dae965672fb2ae9b55a968f5f86d5a3f762f204b3d241aeb8feb2",
+        "receipt_sha256": "sha256:ac9bbbce53f1cd368a76522a4bcca5bffbeb7f659954d6f12507ad974c431691",
+        "result": "PASS",
+        "validated_at": "2026-12-23T23:02:09.298Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json && node.exe --test --test-reporter=tap src/lib/server/gpu/simdjson-avx2-parity.test.mjs && node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/nes-lut-mask-fallback.spec.ts --reporter=json",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L161",
+        "receipt_path": "docs/reports/task-validation/batch-1798066929316/TILE-04.json"
+      }
+    },
+    {
+      "declaredId": "SIMD-AUDIT-04",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066929316/SIMD-AUDIT-04.json",
+      "receiptSha256": "sha256:9f68e02a8387253c5902941cf7a7206936f71fc863e6b19773474ba161be2022",
+      "seconds": 17.5,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:01713d478b9099df8542edc05c85674f5584e2fcd655536f9c14e6aabe187c8e",
+        "receipt_sha256": "sha256:9f68e02a8387253c5902941cf7a7206936f71fc863e6b19773474ba161be2022",
+        "result": "PASS",
+        "validated_at": "2026-12-23T23:02:09.298Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts --reporter=json && node.exe --test --test-reporter=tap src/lib/server/gpu/native-simdjson-parity.test.mjs",
+        "source_ref": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L428",
+        "receipt_path": "docs/reports/task-validation/batch-1798066929316/SIMD-AUDIT-04.json"
+      }
+    },
+    {
+      "declaredId": "GNN-05",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798066929316/GNN-05.json",
+      "receiptSha256": "sha256:96f1e7414ee9a28bad834af77d3c67d2a8d743bd8d6ab3273cd8a884be6c6670",
+      "seconds": 0.7,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:ca43e407d82b38597c5dff283af805ea450e83798b470aaaaf9ae8056476fac6",
+        "receipt_sha256": "sha256:96f1e7414ee9a28bad834af77d3c67d2a8d743bd8d6ab3273cd8a884be6c6670",
+        "result": "PASS",
+        "validated_at": "2026-12-23T23:02:09.298Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_gnn04_graphsage_challenger_v1.py && py -3.13 -m unittest discover -v -s tests -p test_gnn05_receipt_fields_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L63",
+        "receipt_path": "docs/reports/task-validation/batch-1798066929316/GNN-05.json"
+      }
+    },
+    {
+      "declaredId": "ML-CPU-01",
+      "qualification": "BLOCKED",
+      "receipt": "docs/reports/task-validation/batch-1798066929316/ML-CPU-01.json",
+      "receiptSha256": "sha256:a1d7384d72455db01d2a9bf6ada5cb47e5b01c4dad23adb80b57389e0c88525c",
+      "seconds": 6.1,
+      "notProven": [
+        "The FourHead scoring entry point rejects substitute and subclass models",
+        "No other independent ranking-policy authority"
+      ],
+      "rowProposal": null
+    }
+  ]
+}

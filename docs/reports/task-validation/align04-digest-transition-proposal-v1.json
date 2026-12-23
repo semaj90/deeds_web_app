@@ -1,0 +1,34 @@
+{
+  "schema": "atlas.dataset-digest-transition.v1",
+  "qualification": "PROPOSAL_ONLY",
+  "taskId": "ALIGN-04",
+  "change": "manifest_digest payload gained source_family",
+  "implementationCommit": "0d40e0c0105",
+  "previous": {
+    "sha256": "8fc60a76fc983c48761365a7d94cd4a5a197d2a010d9710911dd1a2822d58e44",
+    "includesSourceFamily": false
+  },
+  "current": {
+    "sha256": "61612464ee6d90fb7a28ca9e0f89c7375a5285140b4fce75c2840e92bf7229b4",
+    "includesSourceFamily": true
+  },
+  "rowCount": 4,
+  "candidateKeys": [
+    "fixture-0",
+    "fixture-1",
+    "fixture-2",
+    "fixture-3"
+  ],
+  "sourceFamilies": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "fixtureOnly": true,
+  "finding": "Hashing today's fixture rows without source_family gives the historical digest exactly, so row count, order and every shared field match what was hashed then.",
+  "notVerified": [
+    "source lineage of any real dataset"
+  ],
+  "databaseWrites": 0
+}

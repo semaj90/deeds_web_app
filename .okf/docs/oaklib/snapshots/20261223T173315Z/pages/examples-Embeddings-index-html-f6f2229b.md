@@ -1,0 +1,40 @@
+<!-- source: https://incatools.github.io/ontology-access-kit/examples/Embeddings/index.html -->
+
+# Embeddings Examples[](#embeddings-examples "Link to this heading")
+
+Notebooks demonstrating the [Embedding Provider Interface](../../packages/interfaces/embedding-provider.html#embedding-provider-interface): ontology term
+embeddings from OLS, LLMs and the ontology closure, and how they compare with
+classic semantic similarity.
+
+* [Ontology Term Embeddings in OAK](Embeddings-Tutorial.html)
+  + [Connecting to OLS](Embeddings-Tutorial.html#Connecting-to-OLS)
+  + [Vectors as numpy and pandas](Embeddings-Tutorial.html#Vectors-as-numpy-and-pandas)
+  + [Pairwise similarity](Embeddings-Tutorial.html#Pairwise-similarity)
+  + [Nearest neighbours and text search](Embeddings-Tutorial.html#Nearest-neighbours-and-text-search)
+  + [Classic semantic similarity as vectors: the `closure` model](Embeddings-Tutorial.html#Classic-semantic-similarity-as-vectors:-the-closure-model)
+  + [Comparing the similarity structure of models](Embeddings-Tutorial.html#Comparing-the-similarity-structure-of-models)
+  + [Comparing sets of terms](Embeddings-Tutorial.html#Comparing-sets-of-terms)
+  + [LLM embeddings computed on demand](Embeddings-Tutorial.html#LLM-embeddings-computed-on-demand)
+  + [Command line](Embeddings-Tutorial.html#Command-line)
+  + [See also](Embeddings-Tutorial.html#See-also)
+* [Subsumption Recapitulation: Do LLM Embeddings Encode the Ontology Hierarchy?](Subsumption-Recapitulation.html)
+  + [Sampling term pairs](Subsumption-Recapitulation.html#Sampling-term-pairs)
+  + [Vectors for every model](Subsumption-Recapitulation.html#Vectors-for-every-model)
+  + [1. Does embedding similarity track ontology similarity?](Subsumption-Recapitulation.html#1.-Does-embedding-similarity-track-ontology-similarity?)
+  + [2. Is a term’s parent closer than its sibling?](Subsumption-Recapitulation.html#2.-Is-a-term's-parent-closer-than-its-sibling?)
+  + [Where the models get it wrong](Subsumption-Recapitulation.html#Where-the-models-get-it-wrong)
+  + [Summary](Subsumption-Recapitulation.html#Summary)
+* [Phenotype Profile Matching: Classic Semantic Similarity vs LLM Embeddings](Phenotype-Profile-Matching.html)
+  + [Disease profiles and simulated patients](Phenotype-Profile-Matching.html#Disease-profiles-and-simulated-patients)
+  + [The OAK API, for one patient and one disease](Phenotype-Profile-Matching.html#The-OAK-API,-for-one-patient-and-one-disease)
+  + [Vectors and scores](Phenotype-Profile-Matching.html#Vectors-and-scores)
+  + [Results](Phenotype-Profile-Matching.html#Results)
+  + [Discussion](Phenotype-Profile-Matching.html#Discussion)
+* [Where Ontology Similarity and Text-Embedding Similarity Disagree](Ontology-vs-Text-Similarity.html)
+  + [Sampling pairs](Ontology-vs-Text-Similarity.html#Sampling-pairs)
+  + [Annotation-frequency IC](Ontology-vs-Text-Similarity.html#Annotation-frequency-IC)
+  + [Scoring](Ontology-vs-Text-Similarity.html#Scoring)
+  + [How well does each ontology measure agree with text?](Ontology-vs-Text-Similarity.html#How-well-does-each-ontology-measure-agree-with-text?)
+  + [Selecting the corners](Ontology-vs-Text-Similarity.html#Selecting-the-corners)
+  + [The corner pairs](Ontology-vs-Text-Similarity.html#The-corner-pairs)
+  + [What the corners show](Ontology-vs-Text-Similarity.html#What-the-corners-show)

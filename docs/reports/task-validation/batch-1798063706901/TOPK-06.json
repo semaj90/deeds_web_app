@@ -1,0 +1,50 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "TOPK-06",
+  "taskId": "parent-atlas-graph-pagerank-okf-fanout-hardening#0ee3795f761497ff",
+  "taskHash": "sha256:02f394ca85b6e9b96efab412d16cf7a69a268ed54104c930bf3a3c2650c41015",
+  "sourceRef": "openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening/tasks.md#L160",
+  "validatedAt": "2026-12-23T22:08:26.881Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_compute/topk_paginator.py",
+      "sha256": "sha256:9c169fd6456fc79948bc72641fae3b29ec31a4cbfff95c4bf631d788df714759",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_topk_paginator.py",
+      "sha256": "sha256:b324fe47a841b5d4594dd3f1918ea40a4fa80dfab4f7e1568da70686cc4ab971",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "CPU stable_topk keeps O(offset + k) memory on 162,000 candidates and matches a full sort",
+      "command": "topk",
+      "tests": [
+        "test_stable_topk_memory_ceiling_162k"
+      ],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "topk",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_topk_paginator.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 4509,
+      "outputSha256": "sha256:d2b0d9ecb5970618f66906b5048fa60c501101cca84c26cb6dea50d802195bca",
+      "passed": 10,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

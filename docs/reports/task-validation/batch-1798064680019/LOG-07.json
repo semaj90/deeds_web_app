@@ -1,0 +1,55 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "LOG-07",
+  "taskId": "parent-atlas-runtime-log-remediation#a6ce078f66963410",
+  "taskHash": "sha256:aac83ab47c60b16c010aaf04842e50d958c2060d100bbc3dbf31351f8607b93e",
+  "sourceRef": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md#L18",
+  "validatedAt": "2026-12-23T22:24:40.000Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "scripts/atlas/agentic-validation-runtime-smoke-v1.mjs",
+      "sha256": "sha256:99b2e323fb3a4f3c91b96296e81aa430671bb9d50093ec4d3a2c394681e5687a",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "The collection named in the task is reachable and green now",
+      "command": "collection",
+      "tests": [],
+      "note": "Point count is not asserted: the task records 15,404",
+      "status": "PROVEN"
+    },
+    {
+      "text": "Retrieval through TRACE returns hits with 0 committed writes",
+      "command": null,
+      "tests": [],
+      "note": "The smoke requires ATLAS_SEMANTIC_REPRESENTATION_REVISION, which the task does not record; not run",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "collection",
+      "command": "curl -s -m 8 http://127.0.0.1:6333/collections/atlas_codebase_eg2_mrl_v1",
+      "cwd": ".",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 52,
+      "outputSha256": "sha256:406718dbfd4bf307cb9fa9573310b447480eb24b0574f907b2540e3ec92d6ffa",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "observed": {
+        "status": "ok",
+        "result.status": "green"
+      }
+    }
+  ],
+  "qualification": "PARTIAL"
+}

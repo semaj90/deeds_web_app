@@ -81,3 +81,13 @@ describe('CSR input guard', () => {
 		}
 	});
 });
+
+// SIMD-AUDIT-04: the byte entry point must reject malformed UTF-8, not repair it.
+describe('native simdjson rejects raw malformed UTF-8 bytes', { skip }, () => {
+	for (const bytes of [[0x80], [0xc0, 0xaf], [0xed, 0xa0, 0x80], [0xf0, 0x9f, 0x98], [0xff], [0xf4, 0x90, 0x80, 0x80]]) {
+		it(bytes.map((b) => b.toString(16)).join(' '), () => {
+			const doc = Buffer.concat([Buffer.from('{"edges":[[0,1]],"s":"'), Buffer.from(bytes), Buffer.from('"}')]);
+			assert.throws(() => addon.simdJsonToCSR(doc), /UTF8_ERROR/);
+		});
+	}
+});

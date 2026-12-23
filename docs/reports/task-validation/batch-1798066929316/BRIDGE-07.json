@@ -1,0 +1,78 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "BRIDGE-07",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#b5dbfe0f68401b78",
+  "taskHash": "sha256:334730bdc6c94f318b0310087cf7276c8c25f81c6f52d999bdff35f4766ad93d",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L176",
+  "validatedAt": "2026-12-23T23:02:09.298Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+      "sha256": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+      "sha256": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565",
+      "uncommitted": true
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.spec.ts",
+      "sha256": "sha256:d1c0c7e6753aba761857a3e27e76ad600cbef432ef4df62ea7b3e197b57587bd",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Strict schema rejects unused top-level and nested fields; backend is reported",
+      "command": "stream",
+      "tests": [
+        "walks strict schemas and rejects unused top-level and nested",
+        "reports the parser backend actually used"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Bridge exposes its runtime dispatch identity",
+      "command": "bridge",
+      "tests": [
+        "exposes runtime-dispatch SIMD backend"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "stream",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 12438,
+      "outputSha256": "sha256:7ba96669c77d2354b10f8b443e0771cd7b0ab5c9719442c48b1d6a80adfcd1fe",
+      "passed": 14,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "bridge",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/simdjson-bridge.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 9528,
+      "outputSha256": "sha256:34f472f03d8871ffe95a5bb7e6166821a6bde0aa0b26a61ca2470783ec8b2296",
+      "passed": 7,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

@@ -9,6 +9,7 @@
  * owner. docs/.okf/dev (TS crawler corpus) and docs/.okf/pinned (python pipeline captures) are
  * local reference/generated corpora and are labelled as such, never CANONICAL.
  */
+import { readFirecrawlSnapshots, type FirecrawlSnapshotRow } from './firecrawl-snapshot-listing-v1.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -277,6 +278,7 @@ export interface DocIntelligenceStudioSnapshotV1 {
 	symbolIndexStatus: SymbolIndexStatus;
 	analysisStatus: AnalysisStatus;
 	admissionHandoff: { result: string; blockers: { code: string; count?: number }[]; source: string } | null;
+	firecrawlSnapshots?: FirecrawlSnapshotRow[];
 	sources: SourceCapture[];
 	issues: ValidationIssue[];
 	validation: { status: 'PASS' | 'PARTIAL' | 'FAIL'; issues: ValidationIssue[] };
@@ -927,6 +929,7 @@ export async function buildDocIntelligenceStudioSnapshotV1(opts: { pool: Pool | 
 		symbolIndexStatus: readSymbolIndexStatus(root),
 		analysisStatus: readAnalysisStatus(),
 		admissionHandoff: readHandoffFromReport(root),
+		firecrawlSnapshots: readFirecrawlSnapshots(root),
 		sources: local.sources,
 		issues,
 		validation: { status: hard ? 'FAIL' : issues.length ? 'PARTIAL' : 'PASS', issues },

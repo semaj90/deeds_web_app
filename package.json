@@ -173,6 +173,25 @@
     "atlas:docs:go-retrieval-dense-lineage": "node scripts/atlas/audit-go-retrieval-dense-lineage-v1.mjs",
     "atlas:docs:analysis-pass-current-reconciliation": "node scripts/atlas/plan-analysis-pass-current-reconciliation-v1.mjs",
     "atlas:docs:workboard": "node scripts/atlas/build-openspec-workboard-v1.mjs",
+
+    "atlas:kanban:sync": "node scripts/atlas/build-openspec-workboard-v1.mjs && node scripts/atlas/sync-kanban-source-checkboxes-v1.mjs",
+
+    "atlas:kanban:sync:apply": "node scripts/atlas/build-openspec-workboard-v1.mjs && node scripts/atlas/sync-kanban-source-checkboxes-v1.mjs --apply",
+
+
+    "atlas:kanban:daily": "npm run atlas:kanban:sync:apply && node scripts/atlas/sync-kanban-source-checkboxes-v1.mjs --create --apply && node scripts/atlas/sync-kanban-source-checkboxes-v1.mjs --params --apply && node scripts/atlas/write-task-context-packet-v1.mjs --declared --rehearse",
+
+
+
+    "atlas:task-packet:rehearse": "node scripts/atlas/build-openspec-workboard-v1.mjs && node scripts/atlas/write-task-context-packet-v1.mjs --declared --rehearse",
+
+
+
+    "atlas:task-packet:recommend": "node scripts/atlas/write-task-context-packet-v1.mjs --recommend",
+
+
+
+    "atlas:task-packet:test": "node --test scripts/atlas/write-task-context-packet-v1.test.mjs",
     "atlas:packet-parser:native:proof": "node scripts/atlas/prove-atlas-packet-parser-native-v1.mjs",
     "atlas:docs:evidence-census": "node scripts/atlas/audit-openspec-evidence-fabric-v1.mjs",
     "atlas:embedding:caller-guard": "node scripts/atlas/audit-embedding-direct-endpoints-v1.mjs --check",

@@ -81,6 +81,7 @@ try {
     proposals, rejected, proposalChecksum: sha(JSON.stringify(proposals)), scannedPackets: proposals.length + rejected.length,
     expectedNew: 'Canonical materializer validation and separate approval required', writesPerformed: false,
     canonicalAuthority: false, productionAdmission: false, trainingEligible: false };
-  writeFileSync('.tmp/review/wave35-exact-lineage-canaries-v2.json', JSON.stringify(report, null, 2) + '\n');
+  const output = process.argv[4] ?? '.tmp/review/wave35-exact-lineage-canaries-v2.json';
+  writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
   console.log(JSON.stringify({ proposals: proposals.length, rejected: rejected.length, checksum: report.proposalChecksum }));
 } finally { await db.end(); }

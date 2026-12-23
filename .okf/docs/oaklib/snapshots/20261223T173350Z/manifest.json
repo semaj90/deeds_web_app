@@ -1,0 +1,24 @@
+{
+ "schema": "atlas.doc-site-capture.v1",
+ "site": "oaklib",
+ "base": "https://incatools.github.io/ontology-access-kit/",
+ "capturedAt": "2026-12-23T17:33:50.993455+00:00",
+ "productVersion": null,
+ "admission": "LOCAL_UNADMITTED",
+ "canonicalAuthority": false,
+ "pageCount": 1,
+ "failureCount": 0,
+ "frontierExhausted": false,
+ "pages": [
+  {
+   "url": "https://incatools.github.io/ontology-access-kit/index.html",
+   "title": "Ontology Access Kit (OAK) Documentation \u2014 oaklib  documentation",
+   "file": "index-html-f23295ed",
+   "htmlSha256": "sha256:84164a886eef2c14061a2c39e56bfb755cebae7bcc692fe421417585a1941a72",
+   "markdownSha256": "sha256:acc39de5d0ff0addc4358574cba349a67e991450d432dca4f264251996e9417c",
+   "htmlBytes": 15555,
+   "markdownChars": 4583
+  }
+ ],
+ "failures": []
+}

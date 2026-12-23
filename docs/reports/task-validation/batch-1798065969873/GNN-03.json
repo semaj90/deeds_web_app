@@ -1,0 +1,59 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "GNN-03",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#fd0c8a6987628019",
+  "taskHash": "sha256:db5951d81b3815e86731cab20a407f06f84a17855621dea0b6d2bc405cd32dd8",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L61",
+  "validatedAt": "2026-12-23T22:46:09.838Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_compute/graph_tensor_metrics_v1.py",
+      "sha256": "sha256:3af4e33bbf4cde8590ae8b8ffd6dacc2811af59d2f27cf3ad0e87aa69ed4d23f",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_graph_tensor_metrics_v1.py",
+      "sha256": "sha256:5c3322cb9dd6410b7e4a72292a000090181d6b8428a5661651fe0871f1175caa",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Directed edges, duplicates, isolates and ordinals in the scalar oracle",
+      "command": "tensor",
+      "tests": [
+        "test_scalar_oracle_preserves_directed_edges_isolates_duplicates_and_ordinals"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Invalid ordinals and nonfinite features rejected",
+      "command": "tensor",
+      "tests": [
+        "test_scalar_oracle_rejects_invalid_ordinals_and_nonfinite_features"
+      ],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "tensor",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_graph_tensor_metrics_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 3861,
+      "outputSha256": "sha256:1cef5ed293d1981075afb043eb919105293147cf078ad95826bec11d5fc06d58",
+      "passed": 7,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

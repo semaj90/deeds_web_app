@@ -1,0 +1,18 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-23T23:03:36.384Z",
+  "matrix": [
+    {
+      "declaredId": "ML-CPU-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798067016401/ML-CPU-01.json",
+      "receiptSha256": "sha256:e8b6ea89b7d3332100d231b752375e1bfeb7f1a44942fb5d692dcb52e4f58f8b",
+      "seconds": 5.5,
+      "notProven": [
+        "No other independent ranking-policy authority"
+      ],
+      "rowProposal": null
+    }
+  ]
+}

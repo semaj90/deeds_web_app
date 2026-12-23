@@ -3,6 +3,15 @@ import pytest
 from atlas_compute.external_doc_structural_symbols_v1 import extract_doc_symbol_proposals
 
 
+def test_sphinx_doctest_calls_preserve_utf8_byte_spans():
+    text = 'R\u00e9sum\u00e9\r\n```\r\n>>> adapter.basic_search("T cell")\r\n... adapter.outgoing_relationship_map(curie)\r\n```\r\n'
+    raw = text.encode('utf8')
+    result = extract_doc_symbol_proposals(text, sha256(raw).hexdigest())
+    calls = [s for s in result['symbols'] if s['kind'] == 'call_reference']
+    assert [s['name'] for s in calls] == ['basic_search', 'outgoing_relationship_map']
+    assert all(raw[s['startByte']:s['endByte']].decode() == s['name'] for s in calls)
+
+
 def test_parser_spans_are_utf8_and_not_prose():
     text = "猫 mentions fake()\n\n```python\ndef example():\n    pass\n```"
     result = extract_doc_symbol_proposals(text, sha256(text.encode()).hexdigest())

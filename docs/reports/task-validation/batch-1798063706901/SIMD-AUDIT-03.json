@@ -1,0 +1,62 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "SIMD-AUDIT-03",
+  "taskId": "parent-atlas-gpu-sidecar-patch-tournament#bf7ccb25cc6102ec",
+  "taskHash": "sha256:2d5ef05fdf7bef1526bed6c97b02cb6bf41e4da3a78d7e2cebdeaf6eba82a294",
+  "sourceRef": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L427",
+  "validatedAt": "2026-12-23T22:08:26.881Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+      "sha256": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Records and checksums identical for chunk sizes 1, 7, 64, 4096 and whole buffer (LF, CRLF, no final newline, blank lines, multibyte), equal to V8 JSON.parse",
+      "command": "stream",
+      "tests": [
+        "streamed records and checksums are identical"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Truncated last record rejected at every chunk size",
+      "command": "stream",
+      "tests": [
+        "a truncated last record is rejected"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Oversized line rejected",
+      "command": "stream",
+      "tests": [
+        "rejects a record exceeding the configured line bound"
+      ],
+      "note": "Separate test; not repeated across chunk sizes",
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "stream",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 26196,
+      "outputSha256": "sha256:ec37efd3a4d1a60bb6e30d7530514d2383573c59e1ec66cfc9e2d68c0f033e86",
+      "passed": 14,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

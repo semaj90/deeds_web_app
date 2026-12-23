@@ -48,6 +48,7 @@ const ATLAS_TOOLS_MCP_PERMISSIONS: Record<string, { permissionClass: MCPPermissi
   trace_database: { permissionClass: 'READ', approvalRequired: false },
   trace_tool_chain: { permissionClass: 'READ', approvalRequired: false },
   find_source_refs: { permissionClass: 'READ', approvalRequired: false },
+  read_captured_doc_page: { permissionClass: 'READ', approvalRequired: false },
   find_feature: { permissionClass: 'READ', approvalRequired: false },
   find_route: { permissionClass: 'READ', approvalRequired: false },
   record_outcome: { permissionClass: 'WRITE', approvalRequired: true },

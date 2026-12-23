@@ -3,7 +3,7 @@
  * scripts/atlas/build-openspec-workboard-v1.mjs; kept here so they can be unit-tested.
  *
  * Syntax — an HTML comment, invisible when rendered, on the checkbox line or in its indented block:
- *   <!-- wfu: depends=ID,ID; est=MINUTES; reads=path,path; writes=path,path; proof: EXECUTION_RECEIPT_ID -->
+ *   <!-- wfu: depends=ID,ID; est=MINUTES; reads=path,path; writes=path,path; proof: EXECUTION_RECEIPT_ID; p.NAME=value -->
  *
  * - `depends=none` / `reads=none` / `writes=none` declare an EMPTY set (an observation, not an omission).
  * - A task with no comment declares nothing; its dependency/cost features stay ABSENT downstream.
@@ -67,6 +67,16 @@ export function parseWfu(blockText) {
   for (const part of m[1].split(';').map((p) => p.trim()).filter(Boolean)) {
     const separator = part.includes('=') ? '=' : (part.startsWith('proof:') ? ':' : -1);
     if (separator < 1) { out.warnings.push(`MALFORMED:${part.slice(0, 40)}`); continue; }
+    // Task parameters: `p.name=value`. The name keeps its case; values cannot contain `;`.
+    const param = /^p\.([A-Za-z][A-Za-z0-9_]{0,63})\s*=\s*(.*)$/.exec(part);
+    if (param) {
+      const [, name, raw] = param;
+      out.params ??= {};
+      if (Object.hasOwn(out.params, name)) out.warnings.push(`PARAM_DUPLICATE:${name}`);
+      else if (!raw || raw.length > 500) out.warnings.push(`PARAM_INVALID:${name}`);
+      else out.params[name] = raw.trim();
+      continue;
+    }
     const key = part.slice(0, part.indexOf(separator)).trim().toLowerCase();
     const value = part.slice(part.indexOf(separator) + 1).trim();
     if (!WFU_KEYS.has(key)) { out.warnings.push(`UNKNOWN_KEY:${key}`); continue; }

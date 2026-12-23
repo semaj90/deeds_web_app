@@ -95,7 +95,7 @@ try {
     workspaceId: prior.workspaceId, workspaceRevision: prior.workspaceRevision,
     projectionRevision: prior.projectionRevision, queryVectorSha256: data.verified_query_vector_sha256,
     results, canonicalAuthority: false, productionAdmission: false, trainingEligible: false, writesPerformed: false };
-  writeFileSync('.tmp/review/wave35-go-canonical-readback-v4.json', JSON.stringify(report,null,2)+'\n', {flag:'wx'});
+  writeFileSync(process.argv[2] ?? '.tmp/review/wave35-go-canonical-readback-v4.json', JSON.stringify(report,null,2)+'\n', {flag:'wx'});
   console.log(JSON.stringify({ rows: results.length, pgMatched: results.filter(r=>r.pgIdentityMatched).length,
     localByteMatches: results.filter(r=>r.localSourceBytes==='MATCH').length }));
   if (results.some(r=>!r.pgIdentityMatched)) process.exitCode = 1;

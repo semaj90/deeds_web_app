@@ -24,6 +24,16 @@ import {
 
 const ROOT = 'C:/Users/james/Videos/deeds-web-app';
 
+test('captured documentation lookup advertises read-only bounded input', async () => {
+  const listed = await dispatch('tools/list', {}, 0);
+  assert.ok(listed.tools.some(t => t.name === 'read_captured_doc_page'));
+  const args = {site:'oaklib', snapshot:'20261223T173449Z',
+    url:'https://incatools.github.io/ontology-access-kit/introduction.html'};
+  assert.equal(validateToolCallArguments('read_captured_doc_page', args).valid, true);
+  assert.equal(validateToolCallArguments('read_captured_doc_page', {...args, snapshot:'../outside'}).valid, false);
+  assert.equal(validateToolCallArguments('read_captured_doc_page', {...args, maxBytes:100001}).valid, false);
+});
+
 test('MCP call arguments are validated against the exact schema advertised by tools/list', async () => {
   const initialized = await dispatch('initialize', {}, 0);
   const listed = await dispatch('tools/list', {}, 0);

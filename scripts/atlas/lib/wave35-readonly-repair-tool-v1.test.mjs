@@ -18,6 +18,14 @@ test('refuses a changed receipt', async () => {
   const lookup = createWave35ReadOnlyRepairToolV1({ tool, z, expectedSha256: '0'.repeat(64) });
   await assert.rejects(lookup.invoke({}), /REPAIR_RECEIPT_STALE/);
 });
+test('refuses cancelled requests before reading', async () => {
+  let reads = 0;
+  const controller = new AbortController();
+  controller.abort();
+  const lookup = createWave35ReadOnlyRepairToolV1({ tool, z, expectedSha256: digest, onRead: () => reads++ });
+  await assert.rejects(lookup.invoke({}, { signal: controller.signal }), /REPAIR_LOOKUP_CANCELLED/);
+  assert.equal(reads, 0);
+});
 test('returns bounded metadata for the pinned receipt', async () => {
   let reads = 0;
   const lookup = createWave35ReadOnlyRepairToolV1({ tool, z, expectedSha256: digest, onRead: () => reads++ });

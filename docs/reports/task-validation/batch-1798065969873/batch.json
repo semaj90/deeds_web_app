@@ -1,0 +1,83 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-23T22:46:09.838Z",
+  "matrix": [
+    {
+      "declaredId": "GNN-01",
+      "qualification": "BLOCKED",
+      "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-01.json",
+      "receiptSha256": "sha256:66b8d4d2f85e8ebee72cba51defdedb52a31ffe1b99cc25322e5d396666a8067",
+      "seconds": 3.3,
+      "notProven": [
+        "No GraphSAGE producer or trainer exists, as the inventory states"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "GNN-02",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-02.json",
+      "receiptSha256": "sha256:63e89f396222dfcef6bb9441158e43b438c51e0dd501c63f01acd8e0e859a7e6",
+      "seconds": 1.5,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:086e654ee513eae748b9305341ea9c6dd111fb80180deb039edac38ca2e9cab7",
+        "receipt_sha256": "sha256:63e89f396222dfcef6bb9441158e43b438c51e0dd501c63f01acd8e0e859a7e6",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:46:09.838Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_gnn02_neighborhood_export_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L60",
+        "receipt_path": "docs/reports/task-validation/batch-1798065969873/GNN-02.json"
+      }
+    },
+    {
+      "declaredId": "GNN-03",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-03.json",
+      "receiptSha256": "sha256:54bab9160326cbafcd47d277d2114a69affa473dfdbe39642434ac41ba99980f",
+      "seconds": 3.9,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:db5951d81b3815e86731cab20a407f06f84a17855621dea0b6d2bc405cd32dd8",
+        "receipt_sha256": "sha256:54bab9160326cbafcd47d277d2114a69affa473dfdbe39642434ac41ba99980f",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:46:09.838Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_graph_tensor_metrics_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L61",
+        "receipt_path": "docs/reports/task-validation/batch-1798065969873/GNN-03.json"
+      }
+    },
+    {
+      "declaredId": "GNN-04",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-04.json",
+      "receiptSha256": "sha256:f72ad0a79e8c6b8f4046152e35476b3dcc349739b3e8ab27ca5fb2280542198b",
+      "seconds": 0.6,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:54f2b25aefe81f9c279e0eddf428bfc0eec1507944f73cbba13ad2cc168b482e",
+        "receipt_sha256": "sha256:f72ad0a79e8c6b8f4046152e35476b3dcc349739b3e8ab27ca5fb2280542198b",
+        "result": "PASS",
+        "validated_at": "2026-12-23T22:46:09.838Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "py -3.13 -m unittest discover -v -s tests -p test_gnn04_graphsage_challenger_v1.py && git grep -n --untracked -E mean_incoming_neighbor_aggregation_reference -- python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+        "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L62",
+        "receipt_path": "docs/reports/task-validation/batch-1798065969873/GNN-04.json"
+      }
+    },
+    {
+      "declaredId": "GNN-05",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798065969873/GNN-05.json",
+      "receiptSha256": "sha256:3487502532d333f673734d04714f0fbd8239d02b1b0624255e414464a3ce538a",
+      "seconds": 0.5,
+      "notProven": [
+        "Receipt carries graph revision, edge evidence checksums, sampler seed and neighborhood budget"
+      ],
+      "rowProposal": null
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "GNN-02",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#ceb4a82f254ae957",
+  "taskHash": "sha256:086e654ee513eae748b9305341ea9c6dd111fb80180deb039edac38ca2e9cab7",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L60",
+  "validatedAt": "2026-12-23T22:46:09.838Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_graph_runtime/networkx_executor.py",
+      "sha256": "sha256:f4e2883b31b01080cf3731e40826ecdeef3122696f74302c11c5e53ed1e3cf8a",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_gnn02_neighborhood_export_v1.py",
+      "sha256": "sha256:aa7ca1924ef6be5700ccca450afcd5ff0ee2b08249d88c380ef9f31526df3a64",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "1-2 hop export keeps the three edge families apart",
+      "command": "neighborhood",
+      "tests": [
+        "test_exports_1_2_hop_neighborhood_separating_edge_families"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Invalid depth and unknown edge kind fail closed",
+      "command": "neighborhood",
+      "tests": [
+        "test_rejects_invalid_depth_and_unknown_edge_kind"
+      ],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "neighborhood",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_gnn02_neighborhood_export_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 1521,
+      "outputSha256": "sha256:2702bc6735f935f1d26e9b1297d5129c69ca741a56b9ee41631e7b895bf512a1",
+      "passed": 2,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

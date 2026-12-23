@@ -81,5 +81,6 @@ const report = { schema: 'atlas.wave35.triage-cohort-observations.v1', taskKey: 
   cohortSha256: sha(cohortRaw), inputSha256: sha(inputRaw), ordinalChecksum: cohort.ordinalChecksum,
   lexicalRevision: index.weightingRevision, rows, qualification: 'CPU_QUERY_TRT_DOCUMENT_DIAGNOSTIC',
   canonicalAuthority: false, productionAdmission: false };
-writeFileSync('.tmp/review/wave35-triage-cohort-observations-v1.json', JSON.stringify(report,null,2)+'\n');
+writeFileSync(process.argv[2] ?? '.tmp/review/wave35-triage-cohort-observations-v1.json',
+  JSON.stringify(report,null,2)+'\n', {flag:'wx'});
 console.log(JSON.stringify({ rows: rows.length, taskKey: task.taskKey, modelCompatible: q.modelRevision === model }));

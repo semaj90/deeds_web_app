@@ -1,0 +1,87 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "SIMD-AUDIT-04",
+  "taskId": "parent-atlas-gpu-sidecar-patch-tournament#34dcdab979164c02",
+  "taskHash": "sha256:01713d478b9099df8542edc05c85674f5584e2fcd655536f9c14e6aabe187c8e",
+  "sourceRef": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L428",
+  "validatedAt": "2026-12-23T23:02:09.298Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts",
+      "sha256": "sha256:ea45b7c344e540c912a18995935c012773171f389e7809476bdff9b4018cf645",
+      "uncommitted": true
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+      "sha256": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565",
+      "uncommitted": true
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/native-simdjson-parity.test.mjs",
+      "sha256": "sha256:3b07954d9c579ae03cae966e1b9905816c05bb277813dca3b3a7e1f43ec71f8a",
+      "uncommitted": true
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Native and V8 agree on duplicate keys, large integers, floats, deep nesting, empty document; differences recorded (BOM)",
+      "command": "parity",
+      "tests": [
+        "BOM prefix"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Raw invalid UTF-8 bytes fail closed in the NDJSON stream",
+      "command": "parity",
+      "tests": [
+        "NDJSON stream fails closed on lone continuation byte",
+        "NDJSON stream fails closed on above U+10FFFF"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Raw invalid UTF-8 bytes are rejected by the native byte entry point",
+      "command": "nativeUtf8",
+      "tests": [
+        "f4 90 80 80"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "parity",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 13533,
+      "outputSha256": "sha256:2bc8ed8552a9268649eca8bc672042765173870dd596601dd23f38b3c533e32f",
+      "passed": 19,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "nativeUtf8",
+      "command": "node.exe --test --test-reporter=tap src/lib/server/gpu/native-simdjson-parity.test.mjs",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 4001,
+      "outputSha256": "sha256:12c679d9848942bede84381797f086e775078dd5fa271b27e50b74ce5534aa2f",
+      "passed": 19,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

@@ -232,6 +232,21 @@
 		<EvidenceStreamDeck />
 	</section>
 
+	<section class="board-shell" aria-labelledby="kanban-live-title">
+		<p class="eyebrow">PostgreSQL</p>
+		<h2 id="kanban-live-title">Kanban tickets</h2>
+		{#if data.kanbanTicketCounts}
+			<p class="subtitle compact">
+				{data.kanbanTicketCounts.reduce((n, r) => n + r.count, 0)} tickets:
+				{data.kanbanTicketCounts.map((r) => `${r.count} ${r.status}`).join(', ')}.
+				Completed is the ticket status, not a verified receipt.
+				<a href="/admin/atlas/taskboard">Open the taskboard</a>.
+			</p>
+		{:else}
+			<p class="empty-state">PostgreSQL ticket counts are unavailable.</p>
+		{/if}
+	</section>
+
 	<section class="board-shell">
 		<div class="board-header">
 			<div>

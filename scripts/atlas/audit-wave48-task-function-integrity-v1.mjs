@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const requireFrontend = createRequire(path.join(root, 'sveltekit-frontend/package.json'));
 const ts = requireFrontend('typescript');
+const { parse: parseSvelte } = requireFrontend('svelte/compiler');
 const sha = b => createHash('sha256').update(b).digest('hex');
 const bare = s => String(s ?? '').replace(/^sha256:/, '');
 const count = (map, key) => { map[key] = (map[key] ?? 0) + 1; };
@@ -74,6 +75,31 @@ export function inspectTs(bytes, ref) {
   return { sourceRevision: 'sha256:' + sha(bytes), declarations };
 }
 
+// Svelte's compiler supplies separate module and instance script coordinates.
+export function inspectSvelte(bytes, ref) {
+  const source = bytes.toString('utf8');
+  if (!Buffer.from(source).equals(bytes)) return { error: 'INVALID_UTF8' };
+  let parsed;
+  try { parsed = parseSvelte(source, { filename: ref, modern: true }); }
+  catch { return { error: 'SVELTE_PARSE_DIAGNOSTICS' }; }
+  const declarations = [];
+  for (const [scope, block] of [['instance', parsed.instance], ['module', parsed.module]]) {
+    if (!block) continue;
+    const { start, end } = block.content;
+    const prefix = Buffer.byteLength(source.slice(0, start));
+    const inner = Buffer.from(source.slice(start, end));
+    if (!bytes.subarray(prefix, prefix + inner.length).equals(inner)) return { error: 'SVELTE_SOURCE_MISMATCH' };
+    const result = inspectTs(inner, ref + '.ts');
+    if (result.error) return result;
+    for (const d of result.declarations) {
+      const byteStart = prefix + d.byteStart, byteEnd = prefix + d.byteEnd;
+      if (sha(bytes.subarray(byteStart, byteEnd)) !== d.declarationSha256) return { error: 'SVELTE_SOURCE_MISMATCH' };
+      declarations.push({ ...d, byteStart, byteEnd, scope, qualifiedName: scope + '.' + d.qualifiedName });
+    }
+  }
+  return { sourceRevision: 'sha256:' + sha(bytes), declarations };
+}
+
 export function classifyCandidate(row, parsed, exists, taskMatches) {
   if (!taskMatches) return 'TASK_STALE_OR_CLOSED';
   if (!exists) return 'MISSING_SOURCE';
@@ -120,6 +146,10 @@ function main() {
       const data = fs.readFileSync(source);
       cache.set(row.sourceRef, data.length <= 2_000_000 ? inspectTs(data, row.sourceRef) : { error: 'SOURCE_TOO_LARGE' });
     }
+    if (source && !cache.has(row.sourceRef) && /\.svelte$/i.test(row.sourceRef)) {
+      const data = fs.readFileSync(source);
+      cache.set(row.sourceRef, data.length <= 2_000_000 ? inspectSvelte(data, row.sourceRef) : { error: 'SOURCE_TOO_LARGE' });
+    }
     if (!tasks.has(row.taskRef)) {
       const file = safeFile(row.taskRef);
       tasks.set(row.taskRef, file ? fs.readFileSync(file, 'utf8').split(/\r?\n/) : []);
@@ -139,4 +169,10 @@ function main() {
   const report = { schema: 'atlas.wave48.task-function-integrity.v1', inputSha256: sha(bytes),
     rows: rows.length, tasks: new Set(rows.map(r => r.taskKey)).size, counts, evidenceCounts,
     canonicalAuthority: false, productionAdmission: false, trainingEligible: false, results };
-  const out = path
+  const outputName = process.argv[2] ?? 'wave48-task-function-integrity-v3.json';
+  if (!/^wave48-task-function-integrity-v\d+\.json$/.test(outputName)) throw Error('OUTPUT_NAME_INVALID');
+  const out = path.join(root, '.tmp/review', outputName);
+  fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
+  console.log(JSON.stringify({ rows: report.rows, tasks: report.tasks, counts, evidenceCounts, out: path.relative(root, out) }));
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

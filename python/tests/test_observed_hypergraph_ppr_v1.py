@@ -74,6 +74,24 @@ def test_fanout_cap_is_deterministic_and_preserves_roles():
             bounded_observed_paths_v1(snapshot, ["task:t"], max_fanout=invalid)
 
 
+def test_eligibility_precedes_fanout_and_total_candidate_cap():
+    fact = {"fact_id": "f", "graph_revision": "g", "checksum": "c", "evidence_refs": ["ref"],
+            "participant_ids": ["task:t", "chunk:a", "chunk:b", "chunk:c"],
+            "participant_node_keys": ["task:t", "chunk:a", "chunk:b", "chunk:c"],
+            "participant_roles": ["Task", "Source", "Source", "Source"]}
+    snapshot = build_snapshot([fact], graph_revision="g")
+    paths, capped = bounded_observed_paths_v1(snapshot, ["task:t"], max_fanout=1,
+        eligible_entities={"task:t", "chunk:b", "chunk:c"}, max_candidates=2)
+    assert capped and [p["target"] for p in paths] == ["chunk:b"]
+    assert paths[0]["steps"][0]["toRole"] == "Source"
+    paths, capped = bounded_observed_paths_v1(snapshot, ["task:t"],
+        eligible_entities={"task:t", "chunk:b", "chunk:c"}, max_candidates=2)
+    assert capped and len(paths) == 1
+    for options in ({"eligible_entities": {"chunk:b"}}, {"max_candidates": True}, {"max_candidates": 0}):
+        with pytest.raises(ValueError):
+            bounded_observed_paths_v1(snapshot, ["task:t"], **options)
+
+
 def test_role_directed_ppr_and_witnesses_exclude_reverse_relations():
     data = envelope()
     data["allowedRoleTransitions"] = [["Task", "SourceChunk"]]
@@ -96,3 +114,17 @@ def test_invalid_role_policy_is_refused(transitions):
     data["allowedRoleTransitions"] = transitions
     with pytest.raises(ValueError, match="ROLE_TRANSITIONS_INVALID"):
         rank_observed_hypergraph_v1(data)
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1001, True, 1.5])
+def test_role_iteration_limit_is_bounded(limit):
+    with pytest.raises(ValueError, match="OBSERVED_GRAPH_ITERATION_LIMIT_INVALID"):
+        rank_observed_hypergraph_v1(envelope(), role_max_iterations=limit)
+
+
+def test_role_iteration_limit_reports_nonconvergence():
+    data = envelope()
+    data["allowedRoleTransitions"] = [["Task", "SourceChunk"]]
+    result = rank_observed_hypergraph_v1(data, role_max_iterations=1)
+    assert result["roleRanking"]["iterations"] == 1
+    assert not result["roleRanking"]["converged"]

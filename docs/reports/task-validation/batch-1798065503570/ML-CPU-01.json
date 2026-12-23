@@ -1,0 +1,98 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "ML-CPU-01",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#f17ab1e5775f73f9",
+  "taskHash": "sha256:bcbd4c4dfc2fff8a66ddc54c40b52d11161abca2abf630482f370ba676f61eb9",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L49",
+  "validatedAt": "2026-12-23T22:38:23.551Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/atlas_compute/ranking_baselines_v1.py",
+      "sha256": "sha256:bd534fd7d0377be24e8677f74fa0129533a87f2cf443acb79637fc627356af20",
+      "uncommitted": false
+    },
+    {
+      "path": "python/atlas_compute/ranking_feature_layout_v2.py",
+      "sha256": "sha256:d97e84c59dc379ffbad2236fdb061f8248afe2a798147367213d398ceef228fd",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "The selected MLP owner takes its columns from the V2 layout encoder",
+      "command": "layoutOwner",
+      "tests": [],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Eight named features plus missing-mask columns in fixed order",
+      "command": "layout",
+      "tests": [
+        "test_mask_kept_and_concatenated_in_known_order"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Baseline suite for the selected owner passes on CPU",
+      "command": "baselines",
+      "tests": [],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "No other independent ranking-policy authority",
+      "command": null,
+      "tests": [],
+      "note": "A governance decision; no command can show it",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "layoutOwner",
+      "command": "git grep -n --untracked -E _, _, x = encode_cpu\\(rows\\) -- python/atlas_compute/ranking_baselines_v1.py",
+      "cwd": ".",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 38,
+      "outputSha256": "sha256:78f8df2942d238aea45b06a5c6e4bb52906aaf6a65a32764de186094450226e8",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "matches": [
+        "python/atlas_compute/ranking_baselines_v1.py:19:    _, _, x = encode_cpu(rows)\r"
+      ]
+    },
+    {
+      "name": "layout",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_feature_layout_v2.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 414,
+      "outputSha256": "sha256:b5e4bf72f00927949f060b9617443a9b4377cde9460e5e41c22e633e2b167d36",
+      "passed": 8,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "baselines",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_baselines_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 5735,
+      "outputSha256": "sha256:7376457328ba3b3ac5f2ac9659bf9e1465a7ff17373a7e60e9590d16fe64f9f0",
+      "passed": 9,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

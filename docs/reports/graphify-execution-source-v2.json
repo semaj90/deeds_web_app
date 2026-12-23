@@ -1,14 +1,14 @@
 {
   "schema": "atlas.graphify-execution-source.v2",
   "sourceKind": "ADMITTED_WORKSPACE_SNAPSHOT",
-  "workspaceRevision": "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c",
-  "snapshotRevision": "sha256:891a8d9c8a8f656bb4bc553ae77b188f043263b1b8323bbc43f1784010e9c258",
-  "materializedRoot": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\workspace-source-snapshots\\891a8d9c8a8f656bb4bc553ae77b188f043263b1b8323bbc43f1784010e9c258",
-  "snapshotSourceCount": 30327,
-  "sourceCount": 30105,
-  "repositoryCount": 7,
-  "sourceCohortChecksum": "sha256:5dd39938beddee3908f0dd06fe338ea07c98980a27c750a9cb7e01a555697889",
-  "selectionChecksum": "sha256:7c0c36d079a4a115e0157d2db53d1429f2a5805301bc1d35998bbb1773643131",
+  "workspaceRevision": "sha256:b62ebf93e799a9ea88e369c27834b62dcdac732e264dfc6b10f3a0f9cff538e7",
+  "snapshotRevision": "sha256:9bc71d17240836db9a98a161613f400ae3e2c4826432ed225f5a19db7235eb4b",
+  "materializedRoot": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\workspace-source-snapshots\\9bc71d17240836db9a98a161613f400ae3e2c4826432ed225f5a19db7235eb4b",
+  "snapshotSourceCount": 34743,
+  "sourceCount": 34517,
+  "repositoryCount": 5,
+  "sourceCohortChecksum": "sha256:483a9a739f7b9e8604a5fc8151a88b9eefb3cc548055eef2cc9337db69f64b69",
+  "selectionChecksum": "sha256:98304edb1161f7418679c79ddcf204fd2a51f913990aeede1678e6a6e3be2a26",
   "selectionReportRef": ".tmp/atlas/graphify-daily-selection-hygiene-v1.json",
   "repositories": [
     {
@@ -27,24 +27,14 @@
       "membershipChecksum": "sha256:a5ef50c67bfca368125d4c6fa49c5c104fd74dda9fc9ec13cf39de1641e07817"
     },
     {
-      "repositoryId": "repo:models/embeddinggemma_300m",
-      "sourceCount": 13,
-      "membershipChecksum": "sha256:0d73c7ea49dcfac6aa81fd58b25ed70c35eefdabd7470a20da64d1da9d92d50b"
-    },
-    {
       "repositoryId": "repo:root",
-      "sourceCount": 29026,
-      "membershipChecksum": "sha256:7bb414d4def3f72d6e4c9598b448f0713f8c2e010a8a242b2d7f25f11c7943cf"
-    },
-    {
-      "repositoryId": "repo:sites/parent-atlas-gateboard",
-      "sourceCount": 21,
-      "membershipChecksum": "sha256:13bbd4c16df3a5f313437efe3ac6821b6c4d5d2659e98c98385881fc5baf3a30"
+      "sourceCount": 33465,
+      "membershipChecksum": "sha256:1133b424cb8f756a4ceb502ffcb202892db2f3ad61a388a33b99b2ed1a8a2f62"
     },
     {
       "repositoryId": "repo:turbovec",
-      "sourceCount": 86,
-      "membershipChecksum": "sha256:748fb077f64e0e5df0186faa3915ff5fd2067b4c70b8b9b410211d4ed23efd12"
+      "sourceCount": 93,
+      "membershipChecksum": "sha256:675f086f10b7b5c37d9fe58bce693db1b54c45332ec5aaf4afe723841cb3f342"
     }
   ],
   "admissionReceiptRef": "docs/reports/workspace-revision-tournament-admission-v1.json"

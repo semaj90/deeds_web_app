@@ -2587,3 +2587,227 @@ The proposed evidence constraint was checked against the live catalog in a read-
 - Cancelled pool waiters release late connections without issuing queries. Checked-out reads use a read-only transaction, statement timeout and connection destruction on cancellation.
 - Focused retrieval regression: 43/43 passed. Earlier kernel, graph and lease tests passed after updating the database fixture. Full frontend check is recorded in the v68 check log.
 - Live graph admission and cross-process GPU allocation enforcement remain unproven. Task 4.8 stays open. No persistent writes or GPU execution occurred.
+
+### Wave 48 — source, lineage and retrieval diagnostic
+
+- HEAD `2dd9a56d990e28d4465cafd048d94b53466a17c0` at inspection. The working tree contains unrelated changes. The admitted workspace receipt identifies `sha256:a79485b05c18c6443ea811b575513d6b507746e10c8dafa2221a294ccb41ed58`; this does not establish authority for the current working tree.
+- The live read-only Go-predicate census found 125,821 matches, 150 unqualified memberships, 54,110 without membership and 219,452 missing source identity. Counts are first-failure classifications, not a byte-level admission audit. See `.tmp/review/wave48-canonical-lineage-census-v1.json`.
+- The existing bounded CAS planner found zero eligible packets for that admitted workspace and repository. Eight qualified CAS proposals remain unavailable. No DML or rollback rehearsal was executed. See `.tmp/review/wave48-lineage-cas-proposal-v1.json`.
+- Authenticated Go retrieval reconciled 3/3 results against PG18 and local source bytes. See `.tmp/review/wave48-go-authenticated-readback-v1.json`. This is a bounded replay of the existing qualified scope.
+- Catalog readback inspected 477 columns, 226 indexes and 236 constraints across the requested identity and lineage owners. See `.tmp/review/wave48-relational-catalog-v1.json`. No migration was applied.
+- Independent source readback verified 2,244 task-function declaration proposals. The 2,635-row input covers 552 task keys; 198 missing files are quarantined. Review and workspace admission remain pending. See `.tmp/review/wave48-independent-readback-v1.json`.
+- Query feature readback confirms 64/64 masks `0x143f` (8 of 13 bits). PCA/SVD/UMAP comparison uses the eight common observed columns only, with a source-path holdout. Neighbor agreement is diagnostic and lacks reviewed relevance labels. See `.tmp/review/wave48-13d-projection-diagnostic-v1.json`.
+- CPU E-means on the same previously frozen 2,048 × 768 cohort converged in 16 iterations, mean cosine 0.877647. See `.tmp/review/wave48-emeans-diagnostic-v1.json`.
+- The three-source ACE diagnostic counted 1,561 tokens with the serving tokenizer and retained exact source spans. Workspace admission and inference remain separate. See `.tmp/review/wave48-ace-diagnostic-v1.json`.
+- Tests passed 5/5 Node, 12/12 bitmap, 6/6 LangGraph checkpoint and 21/21 Python. Strict OpenSpec validation passed. Production admission and training eligibility remain false.
+- Fresh CPU-only EG2 query and document re-encoding used the same pinned artifact for all 64 candidates. The 13D Arrow/ATen round-trip preserved 512/832 available cells (`0x143f`), with the other five features masked. See `.tmp/review/wave48-same-model-features-v1.json` and `.tmp/review/wave48-same-model-64.arrow`. These are diagnostic vectors, not canonical replacements.
+- On that single query, top-ten overlap with 768D was BM25 0.5, MRL512 0.8, MRL256/128 0.5. Reviewed relevance and current graph comparison remain unavailable. See `.tmp/review/wave48-retrieval-comparison-v1.json`.
+- CPU E-means converged on the identical frozen 2,048-vector matrix in 16 iterations, mean cosine 0.877647. See `.tmp/review/wave48-emeans-diagnostic-v1.json`.
+- Existing MCP search gained a local bounded top-ten alignment mode. Six focused MCP tests and native TypeScript checking passed. The full Svelte checker exhausted its heap, so its current result remains unverified. No running service was restarted.
+
+- Fresh workboard partition: 6,489 open leaves, 5,614 assigned to 969 unique packages, 875 in review. Feasibility and membership agree; no scheduler selections. See .tmp/review/wave48-workboard-audit-v1.json. The earlier saved board is a different snapshot.
+- Catalog ownership matrix: .tmp/review/wave48-schema-ownership-v1.json maps 13 existing owners with no missing fields in the inspected contracts. Column presence does not establish populated lineage. No migration was applied or justified by this inspection.
+- Scoped authenticated Go readback reconciled 3/3 results. The lineage census and CAS proposal do not authorize current-worktree admission; the admitted scope yielded no eligible CAS proposals. See .tmp/review/wave48-go-authenticated-readback-v1.json, wave48-canonical-lineage-census-v1.json and wave48-lineage-cas-proposal-v1.json.
+- The 64-row diagnostic has 512/832 observed feature cells. Mask 0x143f means bits 0–5, 10 and 12 are present; OBO, GraphSAGE, PPR, exact symbol and AST depth are masked. See .tmp/review/wave48-same-model-features-v1.json and wave48-same-model-readback-v1.json.
+- Documentation inventory and additive root proposal: .tmp/review/wave48-doc-source-coverage-v1.json and wave48-doc-root-proposal-v1.json. Roots remain unpinned proposals pending capture/version verification. No paid crawling or ingestion.
+- CPU projection diagnostics use 8 observed columns with a source-path split. Neighborhood preservation is not reviewed relevance. The serving tokenizer measured 1,561 tokens for a three-source diagnostic prompt; no model synthesis or task execution was performed. See .tmp/review/wave48-13d-projection-diagnostic-v1.json and wave48-ace-diagnostic-v1.json.
+- Remaining gates include current workspace authority, reviewed relevance labels, current admitted graph witnesses and authorized real-task execution with independent validation. TOP10-04/05/07 and SACT-09 remain open. productionAdmission=false, trainingEligible=false.
+
+
+### Wave 48 — pinned retrieval and feature provenance readback
+
+- Diagnostic top-ten reranking uses the pinned EG2 CPU executor. The bounded live page scored 9 of 10 files; the missing result has no semantic vote. This is a page-local ranking.
+- Frozen 64-candidate feature export preserves 512/832 available cells and nulls for unavailable values. Independent checksum, ordinal and mask readback passed. Feature-specific normalization revisions remain unassigned where no authoritative revision was recovered.
+- The live MCP inventory returned 214 tools; the optional kb.rg_atlas_search registration was absent. Current graph admission and workspace authority remain unproven.
+- Isolated top-ten task tests passed 6/6; native TypeScript check passed. The isolated result is proposal-only and does not close the task.
+- Receipt index .tmp/review/wave48-convergence-receipts-v3.json SHA256 ada95d2de4565e45fde6eed36f04688590f0d748ac19d7b593fb5a2bc089bb4d. No persistent writes, GPU execution, deployment or training.
+
+
+### Wave 48 — source-qualified tuple and registry readback
+
+- The available candidate file contains 2,635 proposals for 552 tasks. The reported 2,368/564 inventory has not been recovered as a distinct snapshot.
+- Source audit v4 verified 2,244 declarations. The existing tuple schema validated 2,244 gated proposals; independent source/task readback passed. Historical registry joins matched 1,009, with 1,235 lacking an exact binding. No selected-frame source binding was verified; the selected frame is not trusted authority.
+- Grouped review proposals preserve shared task, source and declaration identities. The largest connected group contains 2,147 rows, making the proposed split heavily imbalanced. All labels remain unreviewed.
+- Svelte compiler script-scope and reranking tests passed 8/8. No task checkbox changed.
+- Receipt index .tmp/review/wave48-convergence-receipts-v4.json SHA256 d3c128599f5289f164334dbf78aa8c6af082e3f9c81b5dad92e4241ff5f8adb9. No persistent writes, training, GPU execution or deployment.
+
+
+### Wave 48 — query graph, capture and lineage review
+
+- Verified 18 source files and 10 static import edges on the nominated query page. Compared lexical, EG2, RRF and forward/reverse PPR on nine identical seeds. PPR parity error below 5e-9; graph admission and relevance labels remain unproven.
+- Verified all 168 local DSPy page hashes. No matching DSPy pages or chunks were found in the live external-document tables. No ingestion was performed.
+- The existing trusted workspace resolver returned NO_OPERATOR_PIN. The read-only lineage review refused. Two isolated checkpoint tests passed, including stale review rejection.
+- Leakage-safe proposed splits retain 861 train, 81 validation and 76 holdout rows; 1,226 cross-split rows are excluded. All labels remain unreviewed.
+- Receipt index .tmp/review/wave48-convergence-receipts-v5.json SHA256 23bb4ab19ed7038979ee039a4e8cc2b86e687ed9ff222ee9788589a82c8156fc. No task closure, persistent writes, training or GPU execution.
+
+### Wave 48 — versioned documentation ingestion proposal
+
+- Reused the frozen DSPy 3.5.0 snapshot and 1,744 existing chunks. Independently verified 168 pages, exact UTF-8 spans, chunk identities and proposal checksums.
+- The existing PostgreSQL admission classifier, run in a read-only repeatable-read transaction, classified 168 pages as MISSING, zero as CONFLICT or ALREADY_ADMITTED_EXACT.
+- The review-only projection is .tmp/review/wave48-dspy-ingestion-v2/receipt.json. Its page payload SHA256 is ef20333200cbc824f195ed71c21128cce05e737cd1e6857dbaf1d50f5be1009b. Retrieval timestamps, symbol/concept admission and EG2 embedding remain unbound.
+- Existing admission and handoff tests passed 23/23. Receipt index .tmp/review/wave48-convergence-receipts-v6.json records the readback. No ingestion or canonical write was performed.
+
+### Wave 48 — multilingual signature readback
+
+- Independently rechecked 2,244 declaration spans across 983 source files. Structured parameter observations are available for 2,122 Python and TypeScript/JavaScript proposals; 122 C/C++/CUDA proposals still need structured compiler evidence.
+- A bounded Clang AST canary matched 14 task proposals for one declaration in native/atlas_core/src/atlas_core.cpp. This is parser evidence, not CPU/GPU execution proof. CUDA and remaining C++ signatures remain unqualified.
+- No workspace admission or execution provider was inferred. Receipt index .tmp/review/wave48-convergence-receipts-v7.json SHA256 11ab6a57f4f7ed29d05f4625d5eba17361795ba725bc1ca28495c8ecd5bf7291. No canonical writes or task closure.
+
+### Wave 48 — PostgreSQL PDF local retrieval and ACE canary
+
+- The PostgreSQL 18.7 PDF (SHA256 58311c9709cf28503cd9f58b85f3918d643b81d1503aeecbe96d0ebb1c175ca8) has 3,178 text-layer pages. Tesseract page 41 was checked separately. The local index contains 5,881 EG2-tokenized chunks, at most 480 tokens each, with extracted-page UTF-8 spans. Independent PDF readback passed.
+- The structure pass recorded 716 SQL syntax proposals and page-level outline paths. This is not a full CST of prose. The 64 deduplicated PostgreSQL ontology mention proposals passed byte-span and chunk binding readback and remain GATED.
+- On five weak keyword-anchor queries, full-corpus EG2 mean nDCG@10 was 0.7150 and Recall@10 was 0.1822. CPU BM25 scored 0.7223 and 0.2034 respectively. These are overlapping-chunk, keyword-derived labels, not reviewed relevance judgments.
+- A bounded Ornith request returned a structured recommendation with a source-bound reference at 1,981 actual prompt tokens. The existing ACE packet builder produced a proposal-only packet. Recommendation correctness remains unreviewed.
+- Read-only PostgreSQL inspection found no matching persisted PDF pages or chunks. Local indexing is not canonical ingestion. Workspace admission, persistent ingestion and production retrieval remain unproven. No database writes, training or task closures occurred.
+- Receipts are under .tmp/review/wave48-postgresql-local-index-v1/, including eg2-full-receipt-v1.json, bm25-full-v1.json, ontology-readback-v1.json, ace-full-readback-v1.json and ace-context-packet-v1.json.
+- Bounded RRF over the top ten per lane scored 0.7619 nDCG@10 and 0.2298 Recall@10 on the same five weak queries. This is an offline diagnostic, not a production fusion evaluation. The loaded GGUF path was read from /props and its file SHA256 was a9a8d6d859b540502f57c53ef78a4a608df818061b180022a32b9af46698d5c6. The tokenizer revision remains unpinned independently.
+- The separate SQL-aware boundary proposal verified 5,881 chunks and all 660 unique detected SQL spans. It changes 43 chunk spans, including two EG2 top-ten entries for the first query. Its retrieval quality requires a new embedding pass. The scored results above apply to the original token-window index.
+- The 50 query/candidate diagnostic rows passed feature readback with masks 0x1421, 0x1430 and 0x1431. These masks reflect available top-lane score receipts and local lexical/span observations. Workspace, graph and canonical symbol authority remain unqualified.
+
+### OAK documentation extraction and ACE proposal
+
+- Firecrawl MCP fetched the official introduction as HTML and Markdown and the glossary as Markdown, both HTTP 200. The introduction also exists in the local OAK snapshot. The live captures are content-pinned, with product version unknown.
+- Existing document chunking produced 63 verified chunks from two pages, maximum 367 EG2 tokens. CPU EG2 scored all 63; the Python example ranked first at 0.782 cosine. This single query has no reviewed relevance labels.
+- Four ontology tuple proposals passed TypeScript schema and Python source-span validation. The API and graph concept IDs are existing broad Atlas concepts; the predicates remain proposals. An adversarial changed-byte probe returned SOURCE_SPAN_MISMATCH.
+- The first full packet exceeded 4,096 tokens before inference. Compact packet v2 passed live Ornith synthesis at 2,209 prompt tokens, matching server usage. The model cited the introduction; its explanation remains subject to semantic review.
+- Receipts: .tmp/review/oak-mcp-readback-v1.json, oak-mcp-eg2-ranking-v1.json, oak-mcp-ace-packet-v2.json, oak-mcp-recommendation-v2.json. No database writes or canonical admission occurred.
+- Added read_captured_doc_page to the existing Atlas MCP server. It reads one exact allowlisted OAK snapshot page with HTML/Markdown checksum verification and bounded output. The local MCP dispatch returned the introduction and its SHA256. The server requires a normal client reconnect to expose new tools in an already-running process.
+- Node MCP and capture-guard tests passed 51/51. The independent OAK readback also checked the compact packet and model citation. Product version and production admission remain unverified.
+
+### Wave 48 — TOP10-07 isolated proposal readback
+
+- A live read-only Top-K query returned 10 results. Independent readback verified 153 symbol name spans across nine files. One SQL result was unsupported. Graph scores remain historical and workspace admission remains unproven.
+- The current isolated patch replay passed 6/6 Node tests from a 3/3 baseline. Proposed tests failed against the original implementation. Patch SHA-256 `c693ed4d307eea36c87a87580a2aa7024767a2989540a2e6fe2cf2caa09e7f08`; readback `.tmp/review/wave48-top10-isolated-readback-v2.json`.
+- Local symbol-mask and MCP wrapper tests passed 18/18. The live MCP inventory listed 214 tools without `kb.rg_atlas_search`; deployment of optional registration remains unproven.
+- The source-bound task packet used 1,560 measured Ornith tokens. Independent source readback passed for three implementation excerpts. Synthesis is a proposal requiring semantic review. See `.tmp/review/wave48-top10-task-independent-readback-v3.json`.
+- Execution grant is absent. No canonical task closure, persistent writes, deployment or training. Workspace and graph admission remain unproven.
+
+### Wave 48 — frozen corpus and bounded acceptance readback
+
+The [gate summary](../../.tmp/review/wave48-frozen-gates-v2.json) binds the local receipts by SHA-256. All outputs remain proposal-only.
+
+- Frozen 2,048 source spans (at most 512 EG2 tokens), with 500 domain review candidates, 500 provisional queries and 40 repair candidates. Source readback passed; independent domain/relevance reviews and execution grants remain outstanding. Historical symbol bindings cover 477 rows; exact historical tree bindings cover 0. Split sizes are uneven because source groups stay intact.
+- CPU EG2 Hit@10 0.9930 / MRR 0.9035, BM25 0.8955 / 0.7055, RRF 0.9895 / 0.8829 on 287 provisional positive queries. The 213 negative queries have no measured abstention accuracy. Source-derived labels make these diagnostic scores optimistic.
+- Query-bound 64-row feature sample: 383/832 cells (46.03%), masks 0x1431 and 0x1631. Arrow and CPU ATen bit-exact; per-feature provenance is in wave48-frozen-feature-provenance-v1.ndjson. No current graph or workspace authority was inferred.
+- Existing 2,048-vector historical matrix E-means converged in 16 iterations (mean cosine 0.87764745, max_iter 60). The SOM 20x20 codebook is 64D latent; the transform and revision binding for this cohort remain unproven. Ten source-import graph queries matched the PPR reference within 5e-9; graph admission remains blocked.
+- Authenticated Go replay reconciled 3/3 against PG18 and local source bytes for the historical workspace. The live MCP inventory returned 214 tools. Focused Node 21/21, Python 21/21, and Mastra/LangGraph 14/14 tests passed. Native addon smoke and the MSVC golden verifier passed.
+- Ranked ACE proposal used 1,585 actual prompt tokens and three source spans. Independent citation readback passed; semantic review is pending. TOP10-07 isolated patch passed 6/6 tests and independent readback. No canonical task closure occurred.
+- The historical broad lineage planner timed out. The bounded follow-up rejected 14 packets (13 membership bounds, one source binding mismatch), yielding 0/8 proposals. Trusted workspace authority reports NO_OPERATOR_PIN. No migration or backfill is approved.
+- Operator decisions remain separate for a trusted workspace pin and source admission, reviewed labels, and any future scoped persistent transaction or canonical patch. No datastore writes, service restarts, installs, GPU jobs, training, commits or pushes were performed.
+- Local file inventory and hashes are in .tmp/review/wave48-local-file-inventory-v1.json. Existing unrelated work was preserved. Production admission and training eligibility remain false.
+
+Follow-up readback: wave48-frozen-gates-v3.json (SHA-256 feba0e4dbeda0867542fbd19e386808ef171a6a5c4022e563713716d631e0b30) supersedes v2. The 64-row v4 observations now bind query and document vector digests and model/tokenizer identity. PFB1 and ARPC CPU round-trips and tamper rejection passed; 9 codec tests passed. Native SIMD parity on this particular sample is unproven. C++/protobufjs and C++/Python tile wire parity passed (376 bytes). The existing Windows CTest build contains Linux executable paths, so its four selected tests did not run through CTest; direct portable invocations passed where reported. Go focused tests passed.
+The ranked ACE replay used 1,585 tokens and returned a substantive proposal with a verified citation. Semantic review remains pending. Current local file inventory is wave48-local-file-inventory-v2.json; it includes pre-existing work and does not establish authorship.
+
+The live catalog DDL readback in wave48-schema-ddl-readback-v1.json contains 477 columns, 236 constraints and 226 indexes across 14 owners. No additive migration is justified by the observed contracts. The native mask parity canary dispatched avx512-vpopcntdq and matched scalar Hamming on eight packed lanes; this is a mask test, not a vector cosine parity claim. See wave48-native-mask-parity-v1.json. Operator decisions and their boundaries are recorded in wave48-operator-gates-v1.json.
+### Wave 48 — TRACE captured-document MCP readback
+
+- Registered `read_captured_doc_page` on the existing TRACE server. It returns a bounded, checksum-verified OAK Markdown capture with the matching HTML and manifest digests. It never fetches URLs or writes observations to Engram, including on errors.
+- In-memory MCP transport verified all three pages in snapshot `20261223T173449Z`. The product version is unknown. Receipt `.tmp/review/captured-doc-mcp-proof-v1.json` has SHA256 `6a62a154025081704d3a52baee3e1b838c19d7a64d044d7e591a1c198b66974d`.
+- TRACE deployment and client reconnection remain unverified. This does not admit ontology tuples or database embeddings. Focused tests passed 10/10 and frontend check reported 0 errors and 7 warnings. No service restart or datastore writes.
+### Wave 48 — governed lineage workflow and exact-source census
+
+- Extended the existing LangGraph review owner with source and structural verification, classification, proposal validation, approval interruption, scoped execution, readback, projection reconciliation and retrieval replay. Host ports remain required. Isolated checkpoint tests pass, including stale and revoked grant refusal. No live write port was invoked.
+- `.tmp/review/wave48-exact-source-lineage-census-v2.json` (`d856b23fc188dc41e951f5b1fd9242700f491f33b936cab7a4d5ad9e083c66b3`) found 13 missing-lineage packets with exact current file bytes and verified historical source bindings in the frozen scope. None had matching chunk rows under the same workspace and binding. Canonical rebuild is required. The eight-row CAS proposal remains unavailable and no operator pin was supplied.
+- The captured-document MCP reader now supports the existing DSPy 3.5.0 snapshot as well as OAK. In-memory transport verified four selected pages. `.tmp/review/captured-doc-mcp-proof-v2.json` has SHA256 `e3a083ed99bbdce3ec62d26ef7070556dd5997591df4844a5f85164e461e0c02`. Live TRACE deployment remains unverified.
+
+### Wave 48 — conditional structural rebuild readback
+
+- Eight historical packets have source-byte-bound structural rebuild proposals. The independent parser/tokenizer readback verified 313 spans, including 171 named spans, with a 512-token ceiling and complete non-whitespace coverage. These are proposals; no canonical chunks were created.
+- `.tmp/review/wave48-structural-rebuild-proposal-v2.json` has SHA256 `8e0e0da50407c26a26115e6dc44eced700df8772d0139430fe723dc1785a0d9c`. The readback receipt `.tmp/review/wave48-structural-rebuild-readback-v2.json` has SHA256 `12c945c07ec034a2838c1338bd3145db72bfb389ea44f31fa55f66055c2eece9`.
+- `.tmp/review/wave48-rebuild-cas-review-v1.json` has SHA256 `568f55813e4be5e81bebdd7bff9b0da67e3545be26abeb21abdbdefa0a341e3b`. Read-only preimage checks found no matching chunks or packet memberships for the eight. Graph repository matches do not establish source namespace authority. All eight remain execution-ineligible pending trusted workspace admission, canonical chunk production, source namespace, representation/outbox receipts and scoped approval.
+- Local proposal readback passed for 8 packets and 313 spans. Focused structural and lineage tests passed 30/30. No persistent writes, execution grants or production promotion occurred.
+
+### Wave 48 — proposed chunk identities
+
+- The existing revision-qualified ID helper produced 313 distinct proposed chunk IDs and projection IDs for the eight packets. Independent byte and ID derivation readback passed 313/313; the read-only PostgreSQL collision check found zero existing IDs at observation time.
+- `.tmp/review/wave48-chunk-identity-proposal-v1.json` has SHA256 `e80b966862c8f65e56a476ea3132c9735376402abd08650b0ff1128cb76e583d`. Proposed IDs are not stored rows. Physical row IDs and source namespaces remain unassigned. No embedding or projection has been created.
+- The next gate is a trusted workspace/source namespace binding and an authorized canonical producer with representation and outbox receipts. The proposal does not authorize a transaction.
+
+### Wave 48 — conditional lineage CAS payload
+
+- `.tmp/review/wave48-lineage-cas-payload-v1.json` (SHA256 `dba8c31a64e1ce90563de2cb8a3a1b86821d34da11815267594a81c6a320eb65`) binds eight packet preimages to 313 proposed memberships and the source/identity receipts. Independent payload and identity readback passed.
+- This is a review payload, not executable SQL. Physical row IDs, source namespaces, lineage producer revisions and proven status remain unset. No canonical rows, embeddings or projections were written. Recheck preimages and obtain scoped approval before any canonical producer runs.
+
+### Wave 48 — historical namespace evidence
+
+- Read-only execution-ledger joins resolved all eight files to registered workspace `625743d2-092b-4fa8-abe0-9dc094920c80`. The authoritative selection is `graphify_execution_authority`, not the legacy `canonical_authority` flag on every historical execution. The selected rows are `LEGACY_IMPORTED`; this does not admit the current workspace.
+- `.tmp/review/wave48-execution-namespace-audit-v2.json` has SHA256 `f356199ad4defec0c23de3722d5f1e3d6640c23a7ff8431fd73dc212a9e2b4e8`. Independent readback passed 8/8. The earlier audit requiring all historical execution flags to be true is superseded by the authority-table check.
+- `.tmp/review/wave48-lineage-cas-payload-v2.json` has SHA256 `950c79f92ac86be7f671b4e37d1946b64d41d5c56962b0daac096ad636af8bb6`. It includes 313 historical namespace candidates; canonical namespace fields remain unset. The current trusted workspace resolver still requires the operator pin and live admission readback. No execution authorization was granted. Focused authority and review tests passed 48/48.
+
+### Wave 48 — rebuild workflow replay
+
+- The existing LangGraph workflow now accepts a separately classified canonical rebuild for independent proposal review and stops before the rebind grant or transaction path. A rebuild cannot be executed through the rebind path.
+- `.tmp/review/wave48-lineage-review-replay-v1.json` has SHA256 `395f82a714a12fca6e03d756147915ced1aaf3fd59374d8f3d87496071650e09`. Replay checked the eight-packet payload, 313 proposed identities and historical namespace evidence; status was `REBUILD_REVIEW_REQUIRED` with zero execution calls. This was a local replay of receipts, without a fresh database read. Workflow tests passed 7/7.
+
+### Wave 48 — source-bound parser depth feature replay
+
+- Tree-sitter parsed the exact frozen source bytes for 46/64 query candidates and independently verified enclosing named declarations and depth. Sixteen lack an enclosing named declaration; two lack a supported source parser. This uses root-relative node depth divided by 16, capped at 1.
+- `.tmp/review/wave48-parser-depth-diagnostic-v1.json` has SHA256 `f59d9904578a961e85fc675d9cdaf9a5c9d65de2cd4db499f4ffbd5d91bb99d1`. The proposed mask delta in `.tmp/review/wave48-parser-depth-features-v1.json` (SHA256 `3a8e04501d002040f7c67ff4465930e0a4e12f1cec09a535c58e3afdfc85f84c`) increases diagnostic availability from 383/832 to 429/832 (46.03% to 51.56%). Arrow and CPU ATen parity passed; independent readback confirmed only bit 11 and its value changed.
+- Workspace admission and canonical feature persistence remain unproven. The depth projection is diagnostic only. Focused projection tests passed 16/16.
+
+### Wave 48 — qualified-transform MRL diagnostic
+
+- The existing normalized-prefix transform supplied 512D, 256D and 128D cosine observations for all 64 frozen query/candidate pairs. A separate CPU EG2 replay matched all 192 scores and vector digests with maximum absolute error 0. This verifies numerical parity for the diagnostic transform, not production projection admission.
+- `.tmp/review/wave48-mrl-feature-diagnostic-v1.json` has SHA256 `df0bba08e065455dab8b6b3dc70814a7a63d022f7a17f6e73369e16a25d48fe2`. The Arrow/ATen receipt `.tmp/review/wave48-mrl-arrow-replay-v1.json` has SHA256 `ffba9697badb13b3cf3176d2ac0544933202a8290fdb4ae6d2e7a8057f31b6e4`. Independent Arrow readback passed 64/64.
+- Diagnostic availability increased to 621/832 (74.64%), from 383/832 before parser and MRL observations. Masks are `0x143f` (1), `0x163f` (17), and `0x1e3f` (46). OBO, GraphSAGE and PPR remain unavailable; workspace authority and production admission remain unproven.
+
+### Wave 48 frozen OBO overlap diagnostic
+
+- Reused the existing OBO matcher against the two local versioned vocabularies. On the same 64 frozen query/candidate pairs, 28 had a literal query term and 8 had shared terms. The remaining 20 scored zero from a measured empty intersection; 36 had no query terms and stayed masked.
+- Independent byte-span and checksum readback verified 13 literal witnesses and all 64 rows. Diagnostic availability is 649/832 (78.00%). Receipt `.tmp/review/wave48-obo-feature-diagnostic-v1.json` SHA256 `9fb23b0acf3d3660d1af39548c6744bb050566797e8ae2c4c87513d3829cd595`.
+- These are proposal-only vocabulary matches, not reviewed ontology relations. GraphSAGE, PPR, workspace authority and production admission remain unproven.
+
+### Wave 48 parser-path PPR and extended wire replay
+
+- Built bounded local parser graphs from exact query-matched identifiers to verified declarations. On 28/64 pairs the induced syntax paths produced PPR observations; 18 lack verified declarations and 18 lack matching seeds. Independent NetworkX replay agrees within `4.58e-9`.
+- Combined diagnostic availability is 677/832 (81.37%). This is an aggregate across cells, not a per-candidate admission gate. Syntax-path PPR is a diagnostic and does not establish current authoritative graph edges. GraphSAGE remains masked.
+- `.tmp/review/wave48-parser-ppr-diagnostic-v2.json` SHA256 `1640f5418f0fdfacb51ad7fd8d6d87241e21ff6195eca6f9e073939b87946d32`. Extended Arrow/ATen CPU replay bit-exact for 64 rows, Arrow SHA256 `89ea54e29e6499ef5dc6c386187df096db69dac831051176a3738c2660e8631f`. Focused tests 23 passed, one existing PyTorch warning.
+
+### Wave 48 OAK capture and PDF OCR canaries
+
+- Verified 200 existing OAK HTML/Markdown captures, 4,013 source-bound chunks (maximum 494 EG2 tokens), and 153 Python call-reference proposals. Independent byte and token readback passed. The snapshot has two failed URLs and no pinned product version; it is not an admitted corpus. Index receipt `.tmp/review/wave48-oak-capture-index-v3/receipt.json` SHA256 `9bf6e4ce3c26d55f72286f7711efc441fd07ce4d6c6a49db2e16cf9f9bc0a931`.
+- Firecrawl MCP returned HTTP 200 for the official introduction. Three source-span-bound API tuple proposals passed the existing Zod schema. On 128 sampled chunks and four weak literal-anchor queries, mean Recall@10 / nDCG@10 was EG2 0.760 / 0.764, BM25 0.779 / 0.753, RRF 0.923 / 0.833. These are unreviewed diagnostic labels, not production relevance evidence.
+- Tesseract 5.5 checked six PDF pages against the existing text layer. Word multiset recall ranged from 0.954 to 1.000. Existing page text remains the byte-span authority. See `.tmp/review/wave48-postgres-ocr-canary-v2.json`.
+- Live `:8090/props` and `/v1/models` reported Ornith 1.5 9B, GGUF `hforf.gguf`, context 65,536. ACE retains its separate 4,096-token budget. No database writes, training or production admission.
+- The new OAK ACE packet contains three ranked evidence excerpts and three gated tuple proposals. Independent readback verified their spans and counted 2,106 tokens through the live model template/tokenizer. Packet SHA256 `93fefd8994fc2a653a56614daac3974dedd3fc41f5e4180bb7e0859960a884be`. No new model completion was requested because GPU execution remains separately gated. The existing two-page OAK canary has a separate synthesis receipt.
+### Wave 48 — observed hypergraph traversal and directed PPR
+
+The read-only PG18 cohort matched all 100 historical member rows across 25 observed hyperedges. Local diagnostic traversal returned 0, 8 and 24 witnesses at depths 0, 1 and 2 with fanout 8. A local ordinal map and LSB0 bitmap were checked independently. These identities belong to the frozen observation, not an admitted workspace epoch.
+
+Directed role-pair PPR converged in 90 iterations with a bounded 128-iteration allowance. Independent dense solving on 28 nodes agreed within 2.05e-7. The default 50-iteration limit did not converge for this cohort. The graph remains observed only, with graph and production admission false. No persistent writes occurred.
+
+Receipts: `.tmp/review/wave48-observed-graph-verification-v1.json` (SHA256 `2195852cb31a6dc7e5ac483f2b146523a442465f219afd7a6fae262c3512ed04`), `.tmp/review/wave48-observed-role-ppr-v1.json` (SHA256 `080d86c486e8910d26bfa8f8683c9e09b7d985d81edf9bd6b1bfe5e4e04cb2e8`), and `.tmp/review/wave48-observed-hyperedge-bounds-v2.json` (SHA256 `1963d8921eaafef76d5d0c25de08fe0ecd10dfe0e651c7bd255f76cdd9d954bf`). The focused Python suite passed 19 tests. Current workspace and graph admission remain separate gates.
+
+### Wave 48 — live native ParadeDB plan verification
+
+Eight frozen queries ran against PostgreSQL 18.4 in a repeatable-read, read-only transaction. Each BM25 plan used a ParadeDB Base Scan. The comparison lane uses ts_rank_cd. The plans establish the native execution path; result overlap and single-trial timings do not establish relevance quality. One query returned eight BM25 results.
+
+The full plan receipt is `.tmp/review/wave48-live-fts-pgsearch-benchmark-v1.json` (SHA256 `e429d2d2f99ca3659307c6b12ca0c1884c601795a64260fc6508446b0213bd5c`). Independent plan readback is `.tmp/review/wave48-pgsearch-plan-readback-v1.json` (SHA256 `020ea658bb80cd80ebe308bc437f3d141ef3c63d2771b65a212f8044d238e091`). No database writes occurred.
+
+Authenticated Go BM25 replay returned four qualified results for one historical diagnostic scope. An unauthenticated request returned 401. Independent read-only PG18 joins matched all four identities, lineage states and hashes. The verifier normalizes the optional SHA256 prefix used by the response. Historical workspace scope does not establish current admission. See `.tmp/review/wave48-authenticated-bm25-v1.json` and `.tmp/review/wave48-authenticated-bm25-readback-v5.json` (SHA256 `7ca0cc16f650a1c6b8554dc0314bdabedaa6cb7a05b25dbbbce67d0917a31125`). Earlier failed verifier receipts remain available.
+
+### Wave 48 — full DSPy chunk CPU retrieval comparison
+
+The pinned DSPy 3.5.0 snapshot and existing ingestion proposal supplied 64 complete first chunks from distinct pages. The CPU EG2 worker used the pinned artifact, document and query recipes, and rejected truncation. Queries derive from URL paths and are unreviewed known-item labels. Recall@10 was 0.90625 for 768D, 0.859375 for CPU BM25, 0.890625 for MRL512, 0.921875 for MRL256 and 0.796875 for MRL128. MRR was 0.63190, 0.47722, 0.63177, 0.59103 and 0.50417 respectively. This small diagnostic does not establish production relevance or an MRL promotion.
+
+Independent readback verified all 64 source spans and recalculated metrics from ranks. Receipts `.tmp/review/wave48-dspy-full-chunks-eg2-v1.json` (SHA256 `511ced084d674c160b6a6315c8830feaaaa08dc5322d666d29bc9a7c3d0aab19`) and `.tmp/review/wave48-dspy-full-chunks-readback-v1.json` (SHA256 `b3901f1844ee0d865e2d0f7e7634fdabc67391612bc6ba7ef280ab0a0b4589ac`). No persistent store writes occurred.
+
+The EG2 tokenizer found 768 of 1,744 existing chunks exceed 512 formatted tokens. A local proposal created 1,822 byte-exact child windows for those parents, each at most 512 tokens including the document prefix and special tokens. Independent readback checked source spans, continuous coverage, identities and token counts. Existing parent chunks were preserved. This is a proposal for review, with no embedding or database promotion. The focused EG2 adapter suite passed 4/4.
+
+Receipts `.tmp/review/wave48-dspy-token-windows-receipt-v1.json` (SHA256 `2e797555259cb5f96ef1533f4e2339ea580f0c6df9b1b034c4a9274888ae8084`) and `.tmp/review/wave48-dspy-token-window-readback-v1.json` (SHA256 `581650198f78289b00414b1dd958eee3e5614242d0ace66c77856030d0bdcb59`).
+
+The bounded 64-page token-window CPU comparison returned Recall@10 of 0.875 for EG2 768D and MRL512, 0.859375 for MRL256, 0.796875 for MRL128 and 0.734375 for CPU BM25. MRR was 0.63060, 0.65379, 0.62088, 0.49841 and 0.48354 respectively. Independent readback checked all 64 spans and recalculated metrics. URL-derived queries and first windows are diagnostic labels. Receipt `.tmp/review/wave48-dspy-window-eg2-v1.json` (SHA256 `fdf81dec5093a545c751091c43d1654f8452798b1fa769683a471be93aa1e478`) and `.tmp/review/wave48-dspy-window-readback-v1.json` (SHA256 `65b91fddcb8ef911b359ddaac1eda87ddff73799bbc3ddacdd0d23cd2e9fe5ee`).
+### Wave 48 — current DSPy API crosswalk
+
+The historical task-match receipt referenced an older workboard checksum. Re-ran the existing matcher against the current workboard and verified 22 proposed links across 19 open tasks to installed DSPy 3.5.0 GEPA and RLM definitions. Independent readback checked task file hashes, source definition byte spans and hashes, and documentation chunk coordinates. These are contextual API-name proposals, not proof of implementation dependencies or reviewed labels.
+
+Receipts `.tmp/review/wave48-dspy-task-matches-current-v1/receipt.json` (SHA256 `84ff90051116b2e143402df45e92a2cda7aaee4f2711430a4173132cabeaa5ad`), `.tmp/review/wave48-dspy-installed-api-crosswalk-v1.json` (SHA256 `b02737a551d24741d19a957b89c54a60e4e6883fbcaadd3e00bbca422df48b2f`) and `.tmp/review/wave48-dspy-api-crosswalk-readback-v1.json` (SHA256 `11f0feda0ef168cdd84e10eb254512aee60c24779dedadbd14c1025c2efe5ed0`). No canonical or graph admission.
+### Wave 48 — SQL-aware PDF retrieval delta
+
+Reused the original bounded top-ten scores for unchanged PDF chunks and embedded the 43 changed SQL-aware windows with the pinned CPU EG2 worker. The other 5,838 chunks retained their source coordinates and content hashes. All five top-ten results were bounded against the original cutoff. Independent readback recalculated weak-anchor mean nDCG@10 of 0.72078 and Recall@10 of 0.18289. The original windows scored 0.7150 and 0.1822. These small differences use unreviewed keyword labels and do not establish a quality improvement.
+
+Receipts `.tmp/review/wave48-postgresql-local-index-v1/structural-eg2-delta-v1.json` (SHA256 `db2356333f2dfe61551b91042c7be85223ef9e7648d7362d83d901cf5f2669d7`) and `structural-eg2-delta-readback-v1.json` (SHA256 `19af4048d654c1108bc8b4dd8b13839913e30392f72286ebb998d4d58961796f`). No canonical writes or admission occurred.
+
+On the SQL-aware corpus, CPU BM25 scored 0.72229 mean nDCG@10 and 0.20404 Recall@10. RRF scored 0.76193 and 0.23060 on the same five weak-anchor queries. Independent readback verified source spans, fusion order and metrics. Receipts `structural-hybrid-v1.json` (SHA256 `fb0413ca1a60758688ee7d77703e9a892f073e3f426db71e517f7c8da27c142e`) and `structural-hybrid-readback-v1.json` (SHA256 `9a602377c91944427dce2138bd962b9cf579cacf2cdca3bea88fd43435677e9c`) are under the same directory. Reviewed relevance and admission remain pending.

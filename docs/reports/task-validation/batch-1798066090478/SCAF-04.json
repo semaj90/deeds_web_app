@@ -1,0 +1,49 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "SCAF-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#710b9ebb885fa71f",
+  "taskHash": "sha256:0b8fbe009333fd0369b85c6aaca716e1d396996d868e9b6c2021f85bfacef591",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L124",
+  "validatedAt": "2026-12-23T22:48:10.457Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/tests/test_ranking_alignment_v1.py",
+      "sha256": "sha256:c4cc81c69e2f62fe1535f2ee17df8136cb43026cc44e22fd763b128beedcb433",
+      "uncommitted": false
+    },
+    {
+      "path": "python/atlas_compute/ranking_alignment_v1.py",
+      "sha256": "sha256:2971cbde9ee3386e1bf79d5e66ee9294503e800601348c15e01da03d34eb4493",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Ranking alignment tests pass on Python 3.13",
+      "command": "alignment",
+      "tests": [],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "alignment",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_alignment_v1.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 208,
+      "outputSha256": "sha256:ca96f0bca9dd46d455044a2cb560651eee7a7fd223ccd13817e4cf1dc9c5c7e9",
+      "passed": 21,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

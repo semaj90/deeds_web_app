@@ -1,0 +1,97 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "ALIGN-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#25bcfd3740ecfc19",
+  "taskHash": "sha256:bb76191e293394fab877997cfce647122a9b35a9a00b57f586e7374d5676ea48",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L135",
+  "validatedAt": "2026-12-23T22:38:23.551Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "python/prove_ranking_cpu_gpu_alignment_v2.py",
+      "sha256": "sha256:a5f4de9e57b55f7d1bd648676008859e3161a8033041e218bc1fb197dfcb75bd",
+      "uncommitted": false
+    },
+    {
+      "path": "python/tests/test_ranking_feature_layout_v2.py",
+      "sha256": "sha256:143b82893948e704b822427ac76598393a1afe74230445071af6c53a28b72e7a",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "CPU layout fixture tests pass",
+      "command": "layout",
+      "tests": [
+        "test_mask_kept_and_concatenated_in_known_order",
+        "test_semantic_vectors_dimension_mismatch"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "CPU proof passes, fixture only, no writes, no GPU",
+      "command": "proof",
+      "tests": [],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Dataset checksum recorded in the task reproduces",
+      "command": "proofChecksum",
+      "tests": [],
+      "status": "BLOCKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "layout",
+      "command": "py -3.13 -m unittest discover -v -s tests -p test_ranking_feature_layout_v2.py",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 414,
+      "outputSha256": "sha256:b5e4bf72f00927949f060b9617443a9b4377cde9460e5e41c22e633e2b167d36",
+      "passed": 8,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "proof",
+      "command": "py -3.13 prove_ranking_cpu_gpu_alignment_v2.py --device cpu",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 357,
+      "outputSha256": "sha256:b7e077c55e23e0ccd6fe510f3aa88687388f74ba4765e60c79718df80946279d",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "observed": {
+        "status": "PASS",
+        "fixture_only": true,
+        "writes_performed": false,
+        "gpu_executed": false
+      }
+    },
+    {
+      "name": "proofChecksum",
+      "command": "py -3.13 prove_ranking_cpu_gpu_alignment_v2.py --device cpu",
+      "cwd": "python",
+      "exitCode": 0,
+      "ok": false,
+      "durationMs": 326,
+      "outputSha256": "sha256:b7e077c55e23e0ccd6fe510f3aa88687388f74ba4765e60c79718df80946279d",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "observed": {
+        "dataset_checksum": "61612464ee6d90fb7a28ca9e0f89c7375a5285140b4fce75c2840e92bf7229b4"
+      }
+    }
+  ],
+  "qualification": "BLOCKED"
+}

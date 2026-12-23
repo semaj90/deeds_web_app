@@ -1,0 +1,34 @@
+{
+  "schema": "atlas.task-validation-cohort.v1",
+  "commands": {
+    "collection": { "kind": "http", "url": "http://127.0.0.1:6333/collections/atlas_codebase_eg2_mrl_v1", "expect": { "status": "ok", "result.status": "green" } },
+    "baselines": { "kind": "unittest", "pattern": "test_ranking_baselines_v1.py" },
+    "layout": { "kind": "unittest", "pattern": "test_ranking_feature_layout_v2.py" },
+    "layoutOwner": { "kind": "present", "regex": "_, _, x = encode_cpu\\(rows\\)", "paths": ["python/atlas_compute/ranking_baselines_v1.py"] },
+    "alignment": { "kind": "unittest", "pattern": "test_ranking_alignment_v1.py" },
+    "cuml": { "kind": "unittest", "pattern": "test_cuml_executor_v1.py" },
+    "noProdCaller": { "kind": "absent", "regex": "TSNE\\(|(cuml_kmeans_fit_predict|cuml_umap_transform)\\(", "paths": ["python", "scripts", "sveltekit-frontend/src", "packages", "services", ":!python/atlas_graph_runtime/cuml_executor.py", ":!python/tests/test_cuml_executor_v1.py", ":!scripts/atlas/task-validation"] },
+    "proof": { "kind": "script", "script": "prove_ranking_cpu_gpu_alignment_v2.py", "args": ["--device", "cpu"], "expect": { "status": "PASS", "fixture_only": true, "writes_performed": false, "gpu_executed": false } },
+    "proofChecksum": { "kind": "script", "script": "prove_ranking_cpu_gpu_alignment_v2.py", "args": ["--device", "cpu"], "expect": { "dataset_checksum": "8fc60a76fc983c48761365a7d94cd4a5a197d2a010d9710911dd1a2822d58e44" } }
+  },
+  "tasks": [
+    { "declaredId": "LOG-07", "implementation": ["scripts/atlas/agentic-validation-runtime-smoke-v1.mjs"], "criteria": [
+      { "text": "The collection named in the task is reachable and green now", "command": "collection", "tests": [], "note": "Point count is not asserted: the task records 15,404" },
+      { "text": "Retrieval through TRACE returns hits with 0 committed writes", "command": null, "tests": [], "note": "The smoke requires ATLAS_SEMANTIC_REPRESENTATION_REVISION, which the task does not record; not run" } ] },
+    { "declaredId": "ML-CPU-01", "implementation": ["python/atlas_compute/ranking_baselines_v1.py", "python/atlas_compute/ranking_feature_layout_v2.py"], "criteria": [
+      { "text": "The selected MLP owner takes its columns from the V2 layout encoder", "command": "layoutOwner", "tests": [] },
+      { "text": "Eight named features plus missing-mask columns in fixed order", "command": "layout", "tests": ["test_mask_kept_and_concatenated_in_known_order"], "wholeSuite": true },
+      { "text": "Baseline suite for the selected owner passes on CPU", "command": "baselines", "tests": [], "wholeSuite": true },
+      { "text": "No other independent ranking-policy authority", "command": null, "tests": [], "note": "A governance decision; no command can show it" } ] },
+    { "declaredId": "ML-DATA-05", "implementation": ["python/tests/fixtures/ranking_dataset_v1.jsonl", "python/tests/test_ranking_alignment_v1.py", "python/atlas_compute/ranking_alignment_v1.py"], "criteria": [
+      { "text": "Fixture JSONL is marked synthetic", "command": "alignment", "tests": ["test_fixture_jsonl_is_synthetic"] },
+      { "text": "Negative controls: stale revision, alias duplicate, missing label, disconnected graph fact, rank tie", "command": "alignment", "tests": ["test_stale_rejected", "test_alias_duplicate_of_same_canonical_candidate_rejected", "test_missing_label_rejected", "test_disconnected_graph_fact_cannot_supply_numeric_features", "test_equal_feature_and_label_rows_have_stable_identity_tie_order"] } ] },
+    { "declaredId": "PROJ-02", "implementation": ["python/atlas_graph_runtime/cuml_executor.py", "python/tests/test_cuml_executor_v1.py"], "criteria": [
+      { "text": "K-Means and UMAP outputs carry canonical_authority=False and diagnostic_only=True", "command": "cuml", "tests": ["test_kmeans_execution_parity", "test_umap_execution_parity"], "wholeSuite": true },
+      { "text": "No t-SNE use and no production caller of the cuML functions", "command": "noProdCaller", "tests": [] } ] },
+    { "declaredId": "ALIGN-04", "implementation": ["python/prove_ranking_cpu_gpu_alignment_v2.py", "python/tests/test_ranking_feature_layout_v2.py"], "criteria": [
+      { "text": "CPU layout fixture tests pass", "command": "layout", "tests": ["test_mask_kept_and_concatenated_in_known_order", "test_semantic_vectors_dimension_mismatch"], "wholeSuite": true },
+      { "text": "CPU proof passes, fixture only, no writes, no GPU", "command": "proof", "tests": [] },
+      { "text": "Dataset checksum recorded in the task reproduces", "command": "proofChecksum", "tests": [] } ] }
+  ]
+}

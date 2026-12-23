@@ -1,0 +1,2811 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Where Ontology Similarity and Text-Embedding Similarity Disagree &mdash; oaklib  documentation</title>
+      <link rel="stylesheet" href="../../_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/theme.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/copybutton.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/nbsphinx-code-cells.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="../../_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script src="../../_static/jquery.js?v=5d32c60e"></script>
+        <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+        <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+        <script src="../../_static/doctools.js?v=9a2dae69"></script>
+        <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
+        <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+        <script src="../../_static/copybutton.js?v=046fa432"></script>
+        <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+        <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+        <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Ad Hoc Examples" href="../AdHoc/index.html" />
+    <link rel="prev" title="Phenotype Profile Matching: Classic Semantic Similarity vs LLM Embeddings" href="Phenotype-Profile-Matching.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            oaklib
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../intro/index.html">Tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/index.html">The OAK Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../packages/index.html">OAK Library Documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../cli.html">Command Line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../datamodels/index.html">Datamodels</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../howtos/index.html">How-To Guides</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Commands/index.html">Commands</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Ontologies/index.html">Ontologies</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Adapters/index.html">Adapter Examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Interfaces/index.html">Interfaces Examples</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Embeddings Examples</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="Embeddings-Tutorial.html">Ontology Term Embeddings in OAK</a></li>
+<li class="toctree-l3"><a class="reference internal" href="Subsumption-Recapitulation.html">Subsumption Recapitulation: Do LLM Embeddings Encode the Ontology Hierarchy?</a></li>
+<li class="toctree-l3"><a class="reference internal" href="Phenotype-Profile-Matching.html">Phenotype Profile Matching: Classic Semantic Similarity vs LLM Embeddings</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Where Ontology Similarity and Text-Embedding Similarity Disagree</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#Sampling-pairs">Sampling pairs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#Annotation-frequency-IC">Annotation-frequency IC</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#Scoring">Scoring</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#How-well-does-each-ontology-measure-agree-with-text?">How well does each ontology measure agree with text?</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#Selecting-the-corners">Selecting the corners</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#The-corner-pairs">The corner pairs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#What-the-corners-show">What the corners show</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../AdHoc/index.html">Ad Hoc Examples</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/index.html">FAQ</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">oaklib</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Embeddings Examples</a></li>
+      <li class="breadcrumb-item active">Where Ontology Similarity and Text-Embedding Similarity Disagree</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/examples/Embeddings/Ontology-vs-Text-Similarity.ipynb.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="Where-Ontology-Similarity-and-Text-Embedding-Similarity-Disagree">
+<h1>Where Ontology Similarity and Text-Embedding Similarity Disagree<a class="headerlink" href="#Where-Ontology-Similarity-and-Text-Embedding-Similarity-Disagree" title="Link to this heading"></a></h1>
+<p>For a sample of term pairs in each of several ontologies, we compare:</p>
+<ul class="simple">
+<li><p><strong>ontology similarity</strong>, computed from the terms’ ancestor closures:</p>
+<ol class="arabic simple">
+<li><p>Jaccard over <code class="docutils literal notranslate"><span class="pre">is_a</span></code> ancestors;</p></li>
+<li><p>Jaccard over <code class="docutils literal notranslate"><span class="pre">is_a</span></code> + <code class="docutils literal notranslate"><span class="pre">part_of</span></code> ancestors;</p></li>
+<li><p>IC-weighted Jaccard (simGIC) over <code class="docutils literal notranslate"><span class="pre">is_a</span></code> + <code class="docutils literal notranslate"><span class="pre">part_of</span></code>, with information content (IC) computed from the <strong>ontology structure</strong>;</p></li>
+<li><p>the same, with IC computed from <strong>annotation frequency</strong> where an annotation corpus is available: HPO disease annotations for HP, human GO annotations for GO. MONDO and CL have no comparable corpus here, so they keep structural IC. This is the main measure used for the corners below.</p></li>
+</ol>
+</li>
+<li><p><strong>text similarity</strong>: cosine similarity of the terms’ LLM embeddings, as served by OLS.</p></li>
+</ul>
+<p>IC weighting matters because sharing a generic ancestor says little. Structural IC alone can be misleading: a grouping class with few subclasses (e.g. HP <em>Constitutional symptom</em>) looks specific to the ontology structure even though its descendants (fever, fatigue, …) are annotated to a large fraction of diseases. Annotation-frequency IC corrects this.</p>
+<p>Most pairs fall along a common trend. The interesting cases are the <strong>corners</strong>, where ontology and text disagree:</p>
+<ul class="simple">
+<li><p><strong>ontology-similar, text-dissimilar</strong>: terms that are close in the hierarchy but described in different words;</p></li>
+<li><p><strong>text-similar, ontology-dissimilar</strong>: terms that read alike but are classified apart.</p></li>
+</ul>
+<p>The vectors and measures used here are available through OAK’s <code class="docutils literal notranslate"><span class="pre">EmbeddingProviderInterface</span></code> (<code class="docutils literal notranslate"><span class="pre">closure</span></code> / <code class="docutils literal notranslate"><span class="pre">closure_ic</span></code> models, <code class="docutils literal notranslate"><span class="pre">jaccard</span></code> / <code class="docutils literal notranslate"><span class="pre">weighted_jaccard</span></code> metrics).</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[1]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="n">warnings</span><span class="o">.</span><span class="n">filterwarnings</span><span class="p">(</span><span class="s2">&quot;ignore&quot;</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="ne">UserWarning</span><span class="p">,</span> <span class="n">module</span><span class="o">=</span><span class="s2">&quot;eutils&quot;</span><span class="p">)</span>
+<span class="n">warnings</span><span class="o">.</span><span class="n">filterwarnings</span><span class="p">(</span><span class="s2">&quot;ignore&quot;</span><span class="p">,</span> <span class="n">category</span><span class="o">=</span><span class="ne">DeprecationWarning</span><span class="p">)</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">seaborn</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sns</span>
+
+<span class="c1"># reference palette (categorical slots in fixed order; sequential blue ramp)</span>
+<span class="n">BLUE</span><span class="p">,</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="n">AQUA</span> <span class="o">=</span> <span class="s2">&quot;#2a78d6&quot;</span><span class="p">,</span> <span class="s2">&quot;#eb6834&quot;</span><span class="p">,</span> <span class="s2">&quot;#1baf7a&quot;</span>
+<span class="n">INK</span><span class="p">,</span> <span class="n">INK2</span><span class="p">,</span> <span class="n">GRID</span><span class="p">,</span> <span class="n">SURFACE</span> <span class="o">=</span> <span class="s2">&quot;#0b0b0b&quot;</span><span class="p">,</span> <span class="s2">&quot;#52514e&quot;</span><span class="p">,</span> <span class="s2">&quot;#e4e3df&quot;</span><span class="p">,</span> <span class="s2">&quot;#fcfcfb&quot;</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">({</span>
+    <span class="s2">&quot;figure.facecolor&quot;</span><span class="p">:</span> <span class="n">SURFACE</span><span class="p">,</span> <span class="s2">&quot;axes.facecolor&quot;</span><span class="p">:</span> <span class="n">SURFACE</span><span class="p">,</span> <span class="s2">&quot;savefig.facecolor&quot;</span><span class="p">:</span> <span class="n">SURFACE</span><span class="p">,</span>
+    <span class="s2">&quot;axes.edgecolor&quot;</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">&quot;axes.labelcolor&quot;</span><span class="p">:</span> <span class="n">INK2</span><span class="p">,</span> <span class="s2">&quot;axes.titlecolor&quot;</span><span class="p">:</span> <span class="n">INK</span><span class="p">,</span>
+    <span class="s2">&quot;axes.grid&quot;</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">&quot;grid.color&quot;</span><span class="p">:</span> <span class="n">GRID</span><span class="p">,</span> <span class="s2">&quot;grid.linewidth&quot;</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span>
+    <span class="s2">&quot;axes.spines.top&quot;</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">&quot;axes.spines.right&quot;</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="s2">&quot;xtick.color&quot;</span><span class="p">:</span> <span class="n">INK2</span><span class="p">,</span> <span class="s2">&quot;ytick.color&quot;</span><span class="p">:</span> <span class="n">INK2</span><span class="p">,</span> <span class="s2">&quot;text.color&quot;</span><span class="p">:</span> <span class="n">INK</span><span class="p">,</span>
+    <span class="s2">&quot;font.size&quot;</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">&quot;axes.titlesize&quot;</span><span class="p">:</span> <span class="mi">11</span><span class="p">,</span> <span class="s2">&quot;figure.dpi&quot;</span><span class="p">:</span> <span class="mi">110</span><span class="p">,</span>
+<span class="p">})</span>
+<span class="n">SEQUENTIAL</span> <span class="o">=</span> <span class="n">sns</span><span class="o">.</span><span class="n">blend_palette</span><span class="p">([</span><span class="s2">&quot;#f0efec&quot;</span><span class="p">,</span> <span class="s2">&quot;#86b6ef&quot;</span><span class="p">,</span> <span class="s2">&quot;#2a78d6&quot;</span><span class="p">,</span> <span class="s2">&quot;#0d366b&quot;</span><span class="p">],</span> <span class="n">as_cmap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">oaklib</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_adapter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">oaklib.datamodels.vocabulary</span><span class="w"> </span><span class="kn">import</span> <span class="n">IS_A</span><span class="p">,</span> <span class="n">OWL_CLASS</span><span class="p">,</span> <span class="n">PART_OF</span>
+
+<span class="n">MODEL</span> <span class="o">=</span> <span class="s2">&quot;text-embedding-3-large_pca512&quot;</span>
+<span class="c1"># ontology -&gt; (id prefix, root to sample within; None for the whole ontology)</span>
+<span class="n">ONTOLOGIES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;hp&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;HP&quot;</span><span class="p">,</span> <span class="s2">&quot;HP:0000118&quot;</span><span class="p">),</span>  <span class="c1"># Phenotypic abnormality</span>
+    <span class="s2">&quot;mondo&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;MONDO&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+    <span class="s2">&quot;go&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;GO&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+    <span class="s2">&quot;cl&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;CL&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span>
+<span class="p">}</span>
+<span class="n">PREDICATES</span> <span class="o">=</span> <span class="p">[</span><span class="n">IS_A</span><span class="p">,</span> <span class="n">PART_OF</span><span class="p">]</span>
+<span class="n">N_RELATED</span><span class="p">,</span> <span class="n">N_RANDOM</span><span class="p">,</span> <span class="n">N_SHOW</span> <span class="o">=</span> <span class="mi">300</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">20</span>
+<span class="n">MEASURES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;jaccard_isa&quot;</span><span class="p">:</span> <span class="s2">&quot;Jaccard (is_a)&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;jaccard_isa_partof&quot;</span><span class="p">:</span> <span class="s2">&quot;Jaccard (is_a + part_of)&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;simgic&quot;</span><span class="p">:</span> <span class="s2">&quot;IC-weighted Jaccard, structural IC&quot;</span><span class="p">,</span>
+    <span class="s2">&quot;simgic_ann&quot;</span><span class="p">:</span> <span class="s2">&quot;IC-weighted Jaccard, annotation IC&quot;</span><span class="p">,</span>
+<span class="p">}</span>
+<span class="n">PRIMARY</span> <span class="o">=</span> <span class="s2">&quot;simgic_ann&quot;</span>
+</pre></div>
+</div>
+</div>
+<section id="Sampling-pairs">
+<h2>Sampling pairs<a class="headerlink" href="#Sampling-pairs" title="Link to this heading"></a></h2>
+<p>Purely random pairs are almost all unrelated, so they would pile up in one corner. To cover the whole range of ontology similarity, most pairs are sampled by picking a term, moving up to a random one of its <code class="docutils literal notranslate"><span class="pre">is_a</span></code> ancestors, then down to a random descendant of that ancestor. A smaller number of fully random pairs is added. Only terms from the ontology’s own namespace are used (no imported terms), obsolete terms are excluded, and for HP only terms under <em>Phenotypic abnormality</em> are used (no
+clinical modifiers, inheritance modes, etc).</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">sample_pairs</span><span class="p">(</span><span class="n">adapter</span><span class="p">,</span> <span class="n">prefix</span><span class="p">,</span> <span class="n">root</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
+    <span class="n">rng</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">Random</span><span class="p">(</span><span class="n">seed</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">root</span><span class="p">:</span>
+        <span class="n">candidates</span> <span class="o">=</span> <span class="n">adapter</span><span class="o">.</span><span class="n">descendants</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">predicates</span><span class="o">=</span><span class="p">[</span><span class="n">IS_A</span><span class="p">],</span> <span class="n">reflexive</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">candidates</span> <span class="o">=</span> <span class="n">adapter</span><span class="o">.</span><span class="n">entities</span><span class="p">(</span><span class="n">filter_obsoletes</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">owl_type</span><span class="o">=</span><span class="n">OWL_CLASS</span><span class="p">)</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">candidates</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span> <span class="o">+</span> <span class="s2">&quot;:&quot;</span><span class="p">))</span>
+    <span class="n">term_set</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">terms</span><span class="p">)</span>
+    <span class="n">pairs</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="n">pairs</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">N_RELATED</span><span class="p">:</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span><span class="n">terms</span><span class="p">)</span>
+        <span class="n">ancs</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">adapter</span><span class="o">.</span><span class="n">ancestors</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">predicates</span><span class="o">=</span><span class="p">[</span><span class="n">IS_A</span><span class="p">],</span> <span class="n">reflexive</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">term_set</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ancs</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span><span class="n">ancs</span><span class="p">)</span>
+        <span class="n">descs</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">adapter</span><span class="o">.</span><span class="n">descendants</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">predicates</span><span class="o">=</span><span class="p">[</span><span class="n">IS_A</span><span class="p">],</span> <span class="n">reflexive</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+                 <span class="k">if</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">term_set</span> <span class="ow">and</span> <span class="n">d</span> <span class="o">!=</span> <span class="n">a</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">descs</span><span class="p">:</span>
+            <span class="n">pairs</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="n">rng</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span><span class="n">descs</span><span class="p">)))))</span>
+    <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="n">pairs</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">N_RELATED</span> <span class="o">+</span> <span class="n">N_RANDOM</span><span class="p">:</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+        <span class="n">pairs</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))))</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">pairs</span><span class="p">)</span>
+
+<span class="n">adapters</span><span class="p">,</span> <span class="n">pair_sets</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="n">root</span><span class="p">)</span> <span class="ow">in</span> <span class="n">ONTOLOGIES</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">adapters</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">get_adapter</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;sqlite:obo:</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">),</span> <span class="n">get_adapter</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;ols:</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">))</span>
+    <span class="n">pair_sets</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">sample_pairs</span><span class="p">(</span><span class="n">adapters</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">prefix</span><span class="p">,</span> <span class="n">root</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">pair_sets</span><span class="p">[</span><span class="n">name</span><span class="p">]),</span> <span class="s2">&quot;pairs&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+hp 400 pairs
+mondo 400 pairs
+go 400 pairs
+cl 400 pairs
+</pre></div></div>
+</div>
+</section>
+<section id="Annotation-frequency-IC">
+<h2>Annotation-frequency IC<a class="headerlink" href="#Annotation-frequency-IC" title="Link to this heading"></a></h2>
+<p>For HP, each OMIM/Orphanet/DECIPHER disease in <code class="docutils literal notranslate"><span class="pre">phenotype.hpoa</span></code> is an annotated entity; for GO, each human gene product in <code class="docutils literal notranslate"><span class="pre">goa_human.gaf</span></code>. Annotations are propagated up the <code class="docutils literal notranslate"><span class="pre">is_a</span></code> + <code class="docutils literal notranslate"><span class="pre">part_of</span></code> closure. The IC of a term is <code class="docutils literal notranslate"><span class="pre">-log2((n_t</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">/</span> <span class="pre">(N</span> <span class="pre">+</span> <span class="pre">1))</span></code>, where <code class="docutils literal notranslate"><span class="pre">n_t</span></code> is the number of entities annotated to the term or its descendants and <code class="docutils literal notranslate"><span class="pre">N</span></code> is the number annotated to the root of the term’s own aspect, found by following <code class="docutils literal notranslate"><span class="pre">is_a</span></code> only (so each GO aspect is normalized separately, every
+root has IC 0, and GO molecular functions that are <code class="docutils literal notranslate"><span class="pre">part_of</span></code> a biological process are still normalized within molecular function). Terms with no annotations get <code class="docutils literal notranslate"><span class="pre">log2(N</span> <span class="pre">+</span> <span class="pre">1)</span></code>. Negated annotations (<code class="docutils literal notranslate"><span class="pre">NOT</span></code>) are excluded. The annotation files are cached locally with <code class="docutils literal notranslate"><span class="pre">pystow</span></code>, and their release dates are printed below; the specific pairs and numbers discussed at the end come from these releases.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">gzip</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">io</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">pystow</span>
+
+<span class="n">ANNOTATION_FILES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;hp&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;https://github.com/obophenotype/human-phenotype-ontology/releases/latest/download/phenotype.hpoa&quot;</span><span class="p">,</span>
+           <span class="s2">&quot;phenotype.hpoa&quot;</span><span class="p">,</span> <span class="s2">&quot;#&quot;</span><span class="p">,</span> <span class="s2">&quot;#version:&quot;</span><span class="p">),</span>
+    <span class="c1"># the GO server rejects requests without a user agent</span>
+    <span class="s2">&quot;go&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;https://current.geneontology.org/annotations/goa_human.gaf.gz&quot;</span><span class="p">,</span>
+           <span class="s2">&quot;goa_human.gaf.gz&quot;</span><span class="p">,</span> <span class="s2">&quot;!&quot;</span><span class="p">,</span> <span class="s2">&quot;!date-generated:&quot;</span><span class="p">),</span>
+<span class="p">}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">read_annotation_file</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="n">url</span><span class="p">,</span> <span class="n">filename</span><span class="p">,</span> <span class="n">comment_char</span><span class="p">,</span> <span class="n">version_key</span> <span class="o">=</span> <span class="n">ANNOTATION_FILES</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">pystow</span><span class="o">.</span><span class="n">ensure</span><span class="p">(</span><span class="s2">&quot;oaklib&quot;</span><span class="p">,</span> <span class="s2">&quot;annotations&quot;</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">filename</span><span class="p">,</span> <span class="n">download_kwargs</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">&quot;backend&quot;</span><span class="p">:</span> <span class="s2">&quot;requests&quot;</span><span class="p">,</span> <span class="s2">&quot;headers&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;User-Agent&quot;</span><span class="p">:</span> <span class="s2">&quot;oaklib&quot;</span><span class="p">},</span> <span class="s2">&quot;progress_bar&quot;</span><span class="p">:</span> <span class="kc">False</span><span class="p">})</span>
+    <span class="n">opener</span> <span class="o">=</span> <span class="n">gzip</span><span class="o">.</span><span class="n">open</span> <span class="k">if</span> <span class="n">filename</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;.gz&quot;</span><span class="p">)</span> <span class="k">else</span> <span class="nb">open</span>
+    <span class="k">with</span> <span class="n">opener</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">&quot;rt&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+    <span class="c1"># header lines only occur at the top; skip exactly those</span>
+    <span class="n">n_header</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">comment_char</span><span class="p">))</span>
+    <span class="n">version</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;:&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">lines</span><span class="p">[:</span><span class="n">n_header</span><span class="p">]</span>
+                    <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">version_key</span><span class="p">)),</span> <span class="s2">&quot;unknown&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">lines</span><span class="p">[</span><span class="n">n_header</span><span class="p">:],</span> <span class="n">version</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">hp_annotations</span><span class="p">():</span>
+    <span class="n">lines</span><span class="p">,</span> <span class="n">version</span> <span class="o">=</span> <span class="n">read_annotation_file</span><span class="p">(</span><span class="s2">&quot;hp&quot;</span><span class="p">)</span>
+    <span class="n">df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_csv</span><span class="p">(</span><span class="n">io</span><span class="o">.</span><span class="n">StringIO</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)),</span> <span class="n">sep</span><span class="o">=</span><span class="s2">&quot;</span><span class="se">\t</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">str</span><span class="p">)</span>
+    <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="p">[(</span><span class="n">df</span><span class="o">.</span><span class="n">aspect</span> <span class="o">==</span> <span class="s2">&quot;P&quot;</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">df</span><span class="o">.</span><span class="n">qualifier</span><span class="o">.</span><span class="n">isna</span><span class="p">()]</span>
+    <span class="k">return</span> <span class="n">df</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">&quot;database_id&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">hpo_id</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="nb">set</span><span class="p">),</span> <span class="n">version</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">go_annotations</span><span class="p">():</span>
+    <span class="n">lines</span><span class="p">,</span> <span class="n">version</span> <span class="o">=</span> <span class="n">read_annotation_file</span><span class="p">(</span><span class="s2">&quot;go&quot;</span><span class="p">)</span>
+    <span class="n">df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">read_csv</span><span class="p">(</span><span class="n">io</span><span class="o">.</span><span class="n">StringIO</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)),</span> <span class="n">sep</span><span class="o">=</span><span class="s2">&quot;</span><span class="se">\t</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">header</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">str</span><span class="p">,</span> <span class="n">usecols</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">])</span>
+    <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="o">~</span><span class="n">df</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="s2">&quot;&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">contains</span><span class="p">(</span><span class="s2">&quot;NOT&quot;</span><span class="p">)]</span>
+    <span class="n">df</span><span class="p">[</span><span class="s2">&quot;entity&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="s2">&quot;:&quot;</span> <span class="o">+</span> <span class="n">df</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">df</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">&quot;entity&quot;</span><span class="p">)[</span><span class="mi">4</span><span class="p">]</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="nb">set</span><span class="p">),</span> <span class="n">version</span>
+
+<span class="n">ANNOTATION_SOURCES</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;hp&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;HPO disease annotations&quot;</span><span class="p">,</span> <span class="n">hp_annotations</span><span class="p">),</span>
+                      <span class="s2">&quot;go&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;human GO annotations&quot;</span><span class="p">,</span> <span class="n">go_annotations</span><span class="p">)}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">annotation_counts</span><span class="p">(</span><span class="n">adapter</span><span class="p">,</span> <span class="n">profiles</span><span class="p">):</span>
+    <span class="n">ancestors</span><span class="p">,</span> <span class="n">counts</span> <span class="o">=</span> <span class="p">{},</span> <span class="n">Counter</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">terms</span> <span class="ow">in</span> <span class="n">profiles</span><span class="p">:</span>
+        <span class="n">closure</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">terms</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">t</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ancestors</span><span class="p">:</span>
+                <span class="n">ancestors</span><span class="p">[</span><span class="n">t</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">adapter</span><span class="o">.</span><span class="n">ancestors</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">predicates</span><span class="o">=</span><span class="n">PREDICATES</span><span class="p">,</span> <span class="n">reflexive</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+            <span class="n">closure</span> <span class="o">|=</span> <span class="n">ancestors</span><span class="p">[</span><span class="n">t</span><span class="p">]</span>
+        <span class="n">counts</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">closure</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">counts</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">annotation_ic</span><span class="p">(</span><span class="n">adapter</span><span class="p">,</span> <span class="n">counts</span><span class="p">,</span> <span class="n">terms</span><span class="p">):</span>
+    <span class="c1"># IC relative to the root of the term&#39;s own aspect: the is_a ancestor with the most</span>
+    <span class="c1"># annotations. (is_a only, because GO molecular functions can be part_of processes.)</span>
+    <span class="n">ic</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">terms</span><span class="p">:</span>
+        <span class="n">root_count</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">adapter</span><span class="o">.</span><span class="n">ancestors</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">predicates</span><span class="o">=</span><span class="p">[</span><span class="n">IS_A</span><span class="p">],</span> <span class="n">reflexive</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+        <span class="n">ic</span><span class="p">[</span><span class="n">t</span><span class="p">]</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">log2</span><span class="p">((</span><span class="n">root_count</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">ic</span>
+
+<span class="n">ann_counts</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">label</span><span class="p">,</span> <span class="n">load</span><span class="p">)</span> <span class="ow">in</span> <span class="n">ANNOTATION_SOURCES</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">profiles</span><span class="p">,</span> <span class="n">version</span> <span class="o">=</span> <span class="n">load</span><span class="p">()</span>
+    <span class="n">ann_counts</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">annotation_counts</span><span class="p">(</span><span class="n">adapters</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">profiles</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: IC from </span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2"> (release </span><span class="si">{</span><span class="n">version</span><span class="si">}</span><span class="s2">), </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">profiles</span><span class="p">)</span><span class="si">}</span><span class="s2"> annotated entities&quot;</span><span class="p">)</span>
+<span class="n">hp_ic</span> <span class="o">=</span> <span class="n">annotation_ic</span><span class="p">(</span><span class="n">adapters</span><span class="p">[</span><span class="s2">&quot;hp&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">ann_counts</span><span class="p">[</span><span class="s2">&quot;hp&quot;</span><span class="p">],</span> <span class="p">[</span><span class="s2">&quot;HP:0025142&quot;</span><span class="p">,</span> <span class="s2">&quot;HP:0000118&quot;</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;IC of HP &#39;Constitutional symptom&#39;:&quot;</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">hp_ic</span><span class="p">[</span><span class="s2">&quot;HP:0025142&quot;</span><span class="p">],</span> <span class="mi">2</span><span class="p">),</span> <span class="s2">&quot;bits;&quot;</span><span class="p">,</span>
+      <span class="s2">&quot;&#39;Phenotypic abnormality&#39;:&quot;</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">hp_ic</span><span class="p">[</span><span class="s2">&quot;HP:0000118&quot;</span><span class="p">],</span> <span class="mi">2</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+hp: IC from HPO disease annotations (release 2026-09-02), 12867 annotated entities
+go: IC from human GO annotations (release 2026-05-21T08:10), 38923 annotated entities
+IC of HP &#39;Constitutional symptom&#39;: 2.86 bits; &#39;Phenotypic abnormality&#39;: 0.0
+</pre></div></div>
+</div>
+</section>
+<section id="Scoring">
+<h2>Scoring<a class="headerlink" href="#Scoring" title="Link to this heading"></a></h2>
+<p>For each ontology, closure vectors for all sampled terms are computed in one call so that they share dimensions, then weighted by IC. In the annotation-IC vectors, the shared ancestor with the largest weight is the <strong>most informative common ancestor</strong> (MICA), listed in the tables to show where the ontology places the pair.</p>
+<p>The structural-IC version of these vectors is available directly from the adapter:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">onto</span><span class="o">.</span><span class="n">closure_embedding_predicates</span> <span class="o">=</span> <span class="p">[</span><span class="n">IS_A</span><span class="p">,</span> <span class="n">PART_OF</span><span class="p">]</span>
+<span class="n">onto</span><span class="o">.</span><span class="n">embedding_similarity_matrix</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">&quot;closure_ic&quot;</span><span class="p">)</span>  <span class="c1"># weighted Jaccard = simGIC</span>
+</pre></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">oaklib.utilities.embeddings.closure_embeddings</span><span class="w"> </span><span class="kn">import</span> <span class="n">closure_embeddings</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">jaccard</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">):</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">y</span> <span class="o">&gt;</span> <span class="mi">0</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">x</span> <span class="o">&amp;</span> <span class="n">y</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">/</span> <span class="p">(</span><span class="n">x</span> <span class="o">|</span> <span class="n">y</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">weighted_jaccard</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">running_median</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mi">61</span><span class="p">):</span>
+    <span class="c1"># expected y for each x: median of y over the `window` nearest points in x</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">values</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">&quot;stable&quot;</span><span class="p">)</span>
+    <span class="n">ys</span><span class="p">,</span> <span class="n">fit</span><span class="p">,</span> <span class="n">h</span> <span class="o">=</span> <span class="n">y</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">order</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">empty</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">)),</span> <span class="n">window</span> <span class="o">//</span> <span class="mi">2</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>
+        <span class="n">fit</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">median</span><span class="p">(</span><span class="n">ys</span><span class="p">[</span><span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">i</span> <span class="o">-</span> <span class="n">h</span><span class="p">)</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="n">h</span> <span class="o">+</span> <span class="mi">1</span><span class="p">])</span>
+    <span class="c1"># pairs with the same x get the same expected value, independent of row order</span>
+    <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="n">fit</span><span class="p">)</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">values</span><span class="p">)</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="s2">&quot;median&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">values</span>
+
+<span class="n">frames</span><span class="p">,</span> <span class="n">micas</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">onto</span><span class="p">,</span> <span class="n">ols</span><span class="p">)</span> <span class="ow">in</span> <span class="n">adapters</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">pairs</span> <span class="o">=</span> <span class="n">pair_sets</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">t</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pairs</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">p</span><span class="p">})</span>
+    <span class="n">ids1</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">C1</span> <span class="o">=</span> <span class="n">closure_embeddings</span><span class="p">(</span><span class="n">onto</span><span class="p">,</span> <span class="n">terms</span><span class="p">,</span> <span class="n">predicates</span><span class="o">=</span><span class="p">[</span><span class="n">IS_A</span><span class="p">])</span>
+    <span class="n">ids2</span><span class="p">,</span> <span class="n">vocab</span><span class="p">,</span> <span class="n">C2</span> <span class="o">=</span> <span class="n">closure_embeddings</span><span class="p">(</span><span class="n">onto</span><span class="p">,</span> <span class="n">terms</span><span class="p">,</span> <span class="n">predicates</span><span class="o">=</span><span class="n">PREDICATES</span><span class="p">)</span>
+    <span class="n">struct</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">onto</span><span class="o">.</span><span class="n">information_content_scores</span><span class="p">(</span><span class="n">vocab</span><span class="p">,</span> <span class="n">object_closure_predicates</span><span class="o">=</span><span class="n">PREDICATES</span><span class="p">))</span>
+    <span class="n">W_struct</span> <span class="o">=</span> <span class="n">C2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">struct</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">vocab</span><span class="p">])</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">ann_counts</span><span class="p">:</span>
+        <span class="n">ann</span> <span class="o">=</span> <span class="n">annotation_ic</span><span class="p">(</span><span class="n">onto</span><span class="p">,</span> <span class="n">ann_counts</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">vocab</span><span class="p">)</span>
+        <span class="n">W_ann</span> <span class="o">=</span> <span class="n">C2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">ann</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">vocab</span><span class="p">])</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">W_ann</span> <span class="o">=</span> <span class="n">W_struct</span>
+    <span class="n">ix1</span><span class="p">,</span> <span class="n">ix2</span> <span class="o">=</span> <span class="p">{</span><span class="n">t</span><span class="p">:</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">ids1</span><span class="p">)},</span> <span class="p">{</span><span class="n">t</span><span class="p">:</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">ids2</span><span class="p">)}</span>
+    <span class="n">tids</span><span class="p">,</span> <span class="n">T</span> <span class="o">=</span> <span class="n">ols</span><span class="o">.</span><span class="n">entity_embeddings</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="n">MODEL</span><span class="p">)</span>
+    <span class="n">T</span> <span class="o">=</span> <span class="n">T</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdims</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">tix</span> <span class="o">=</span> <span class="p">{</span><span class="n">t</span><span class="p">:</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">tids</span><span class="p">)}</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">a</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">tix</span> <span class="ow">or</span> <span class="n">b</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">tix</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">shared</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">W_ann</span><span class="p">[</span><span class="n">ix2</span><span class="p">[</span><span class="n">a</span><span class="p">]],</span> <span class="n">W_ann</span><span class="p">[</span><span class="n">ix2</span><span class="p">[</span><span class="n">b</span><span class="p">]])</span>
+        <span class="n">micas</span><span class="p">[(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)]</span> <span class="o">=</span> <span class="n">vocab</span><span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">shared</span><span class="o">.</span><span class="n">argmax</span><span class="p">())]</span> <span class="k">if</span> <span class="n">shared</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">({</span>
+            <span class="s2">&quot;ontology&quot;</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span> <span class="s2">&quot;a&quot;</span><span class="p">:</span> <span class="n">a</span><span class="p">,</span> <span class="s2">&quot;b&quot;</span><span class="p">:</span> <span class="n">b</span><span class="p">,</span>
+            <span class="s2">&quot;jaccard_isa&quot;</span><span class="p">:</span> <span class="n">jaccard</span><span class="p">(</span><span class="n">C1</span><span class="p">[</span><span class="n">ix1</span><span class="p">[</span><span class="n">a</span><span class="p">]],</span> <span class="n">C1</span><span class="p">[</span><span class="n">ix1</span><span class="p">[</span><span class="n">b</span><span class="p">]]),</span>
+            <span class="s2">&quot;jaccard_isa_partof&quot;</span><span class="p">:</span> <span class="n">jaccard</span><span class="p">(</span><span class="n">C2</span><span class="p">[</span><span class="n">ix2</span><span class="p">[</span><span class="n">a</span><span class="p">]],</span> <span class="n">C2</span><span class="p">[</span><span class="n">ix2</span><span class="p">[</span><span class="n">b</span><span class="p">]]),</span>
+            <span class="s2">&quot;simgic&quot;</span><span class="p">:</span> <span class="n">weighted_jaccard</span><span class="p">(</span><span class="n">W_struct</span><span class="p">[</span><span class="n">ix2</span><span class="p">[</span><span class="n">a</span><span class="p">]],</span> <span class="n">W_struct</span><span class="p">[</span><span class="n">ix2</span><span class="p">[</span><span class="n">b</span><span class="p">]]),</span>
+            <span class="s2">&quot;simgic_ann&quot;</span><span class="p">:</span> <span class="n">weighted_jaccard</span><span class="p">(</span><span class="n">W_ann</span><span class="p">[</span><span class="n">ix2</span><span class="p">[</span><span class="n">a</span><span class="p">]],</span> <span class="n">W_ann</span><span class="p">[</span><span class="n">ix2</span><span class="p">[</span><span class="n">b</span><span class="p">]]),</span>
+            <span class="s2">&quot;text_sim&quot;</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">T</span><span class="p">[</span><span class="n">tix</span><span class="p">[</span><span class="n">a</span><span class="p">]]</span> <span class="o">@</span> <span class="n">T</span><span class="p">[</span><span class="n">tix</span><span class="p">[</span><span class="n">b</span><span class="p">]]),</span>
+        <span class="p">})</span>
+    <span class="n">df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
+    <span class="n">df</span><span class="p">[</span><span class="s2">&quot;expected_text&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">running_median</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">PRIMARY</span><span class="p">],</span> <span class="n">df</span><span class="o">.</span><span class="n">text_sim</span><span class="p">)</span>
+    <span class="n">df</span><span class="p">[</span><span class="s2">&quot;text_excess&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">text_sim</span> <span class="o">-</span> <span class="n">df</span><span class="o">.</span><span class="n">expected_text</span>
+    <span class="n">frames</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span><span class="si">}</span><span class="s2"> pairs scored (</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">pairs</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span><span class="si">}</span><span class="s2"> missing a text embedding)&quot;</span><span class="p">)</span>
+<span class="n">scores</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">(</span><span class="n">frames</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+hp: 400 pairs scored (0 missing a text embedding)
+mondo: 400 pairs scored (0 missing a text embedding)
+go: 400 pairs scored (0 missing a text embedding)
+cl: 400 pairs scored (0 missing a text embedding)
+</pre></div></div>
+</div>
+</section>
+<section id="How-well-does-each-ontology-measure-agree-with-text?">
+<h2>How well does each ontology measure agree with text?<a class="headerlink" href="#How-well-does-each-ontology-measure-agree-with-text?" title="Link to this heading"></a></h2>
+<p>Spearman correlation between each ontology measure and text similarity. For MONDO and CL the two IC-weighted columns are identical, because only structural IC is available.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">scipy.stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">spearmanr</span>
+
+<span class="n">agreement</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span>
+    <span class="n">label</span><span class="p">:</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">spearmanr</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="n">m</span><span class="p">],</span> <span class="n">d</span><span class="o">.</span><span class="n">text_sim</span><span class="p">)</span><span class="o">.</span><span class="n">statistic</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">scores</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">&quot;ontology&quot;</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">False</span><span class="p">)}</span>
+    <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">MEASURES</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+<span class="p">})</span>
+<span class="n">agreement</span><span class="o">.</span><span class="n">index</span> <span class="o">=</span> <span class="n">agreement</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span>
+<span class="n">agreement</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>Jaccard (is_a)</th>
+      <th>Jaccard (is_a + part_of)</th>
+      <th>IC-weighted Jaccard, structural IC</th>
+      <th>IC-weighted Jaccard, annotation IC</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>HP</th>
+      <td>0.748</td>
+      <td>0.748</td>
+      <td>0.789</td>
+      <td>0.801</td>
+    </tr>
+    <tr>
+      <th>MONDO</th>
+      <td>0.628</td>
+      <td>0.628</td>
+      <td>0.732</td>
+      <td>0.732</td>
+    </tr>
+    <tr>
+      <th>GO</th>
+      <td>0.706</td>
+      <td>0.725</td>
+      <td>0.760</td>
+      <td>0.795</td>
+    </tr>
+    <tr>
+      <th>CL</th>
+      <td>0.662</td>
+      <td>0.598</td>
+      <td>0.672</td>
+      <td>0.672</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">GRID</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;jaccard_isa&quot;</span><span class="p">,</span> <span class="s2">&quot;simgic&quot;</span><span class="p">,</span> <span class="s2">&quot;simgic_ann&quot;</span><span class="p">]</span>
+<span class="n">fig</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">ONTOLOGIES</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">GRID</span><span class="p">),</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">14</span><span class="p">,</span> <span class="mi">17</span><span class="p">),</span> <span class="n">sharey</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">row</span><span class="p">,</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">df</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">axes</span><span class="p">,</span> <span class="n">scores</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">&quot;ontology&quot;</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">False</span><span class="p">)):</span>
+    <span class="k">for</span> <span class="n">ax</span><span class="p">,</span> <span class="n">m</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">GRID</span><span class="p">):</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">m</span><span class="p">],</span> <span class="n">df</span><span class="o">.</span><span class="n">text_sim</span><span class="p">,</span> <span class="n">s</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">BLUE</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">linewidths</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">rho</span> <span class="o">=</span> <span class="n">spearmanr</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">m</span><span class="p">],</span> <span class="n">df</span><span class="o">.</span><span class="n">text_sim</span><span class="p">)</span><span class="o">.</span><span class="n">statistic</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">MEASURES</span><span class="p">[</span><span class="n">m</span><span class="p">]</span><span class="si">}</span><span class="se">\n</span><span class="s2">Spearman ρ = </span><span class="si">{</span><span class="n">rho</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">set_xlim</span><span class="p">(</span><span class="o">-</span><span class="mf">0.03</span><span class="p">,</span> <span class="mf">1.03</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ax</span> <span class="ow">in</span> <span class="n">axes</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]:</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">&quot;text similarity (cosine)&quot;</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ax</span> <span class="ow">in</span> <span class="n">axes</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s2">&quot;ontology similarity&quot;</span><span class="p">)</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/examples_Embeddings_Ontology-vs-Text-Similarity_11_0.png" src="../../_images/examples_Embeddings_Ontology-vs-Text-Similarity_11_0.png" />
+</div>
+</div>
+</section>
+<section id="Selecting-the-corners">
+<h2>Selecting the corners<a class="headerlink" href="#Selecting-the-corners" title="Link to this heading"></a></h2>
+<p>Comparing percentile ranks of the two measures does not work well here: most pairs have ontology similarity near zero, so a weak ontology similarity can still rank high and a pair with little in common ends up in the “ontology-similar” corner. Instead:</p>
+<ul class="simple">
+<li><p><strong>ontology-similar, text-dissimilar</strong>: among pairs in the top quarter of ontology similarity, the 20 with the lowest text similarity;</p></li>
+<li><p><strong>text-similar, ontology-dissimilar</strong>: the 20 pairs whose text similarity most exceeds what is typical for their level of ontology similarity. “Expected” text similarity is the running median of text similarity over the 61 pairs nearest in ontology similarity (the grey line).</p></li>
+</ul>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[8]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ONTO_ONLY</span><span class="p">,</span> <span class="n">TEXT_ONLY</span> <span class="o">=</span> <span class="n">ORANGE</span><span class="p">,</span> <span class="n">AQUA</span>
+<span class="n">corners</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="n">fig</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">13</span><span class="p">,</span> <span class="mf">11.5</span><span class="p">),</span> <span class="n">sharex</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">sharey</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ax</span><span class="p">,</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">df</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">axes</span><span class="o">.</span><span class="n">flat</span><span class="p">,</span> <span class="n">scores</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">&quot;ontology&quot;</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">False</span><span class="p">)):</span>
+    <span class="n">high</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="n">df</span><span class="p">[</span><span class="n">PRIMARY</span><span class="p">]</span><span class="o">.</span><span class="n">rank</span><span class="p">(</span><span class="n">pct</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mf">0.75</span><span class="p">]</span>
+    <span class="n">onto_only</span> <span class="o">=</span> <span class="n">high</span><span class="o">.</span><span class="n">nsmallest</span><span class="p">(</span><span class="n">N_SHOW</span><span class="p">,</span> <span class="s2">&quot;text_sim&quot;</span><span class="p">)</span>
+    <span class="n">text_only</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">nlargest</span><span class="p">(</span><span class="n">N_SHOW</span><span class="p">,</span> <span class="s2">&quot;text_excess&quot;</span><span class="p">)</span>
+    <span class="n">corners</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">onto_only</span><span class="p">,</span> <span class="n">text_only</span><span class="p">)</span>
+    <span class="n">rest</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">drop</span><span class="p">(</span><span class="n">onto_only</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="n">text_only</span><span class="o">.</span><span class="n">index</span><span class="p">))</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="n">rest</span><span class="p">[</span><span class="n">PRIMARY</span><span class="p">],</span> <span class="n">rest</span><span class="o">.</span><span class="n">text_sim</span><span class="p">,</span> <span class="n">s</span><span class="o">=</span><span class="mi">12</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">BLUE</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.35</span><span class="p">,</span> <span class="n">linewidths</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">line</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="n">PRIMARY</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">line</span><span class="p">[</span><span class="n">PRIMARY</span><span class="p">],</span> <span class="n">line</span><span class="o">.</span><span class="n">expected_text</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">INK2</span><span class="p">,</span> <span class="n">linewidth</span><span class="o">=</span><span class="mf">1.2</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">sub</span><span class="p">,</span> <span class="n">color</span><span class="p">,</span> <span class="n">tag</span> <span class="ow">in</span> <span class="p">((</span><span class="n">onto_only</span><span class="p">,</span> <span class="n">ONTO_ONLY</span><span class="p">,</span> <span class="s2">&quot;O&quot;</span><span class="p">),</span> <span class="p">(</span><span class="n">text_only</span><span class="p">,</span> <span class="n">TEXT_ONLY</span><span class="p">,</span> <span class="s2">&quot;T&quot;</span><span class="p">)):</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">scatter</span><span class="p">(</span><span class="n">sub</span><span class="p">[</span><span class="n">PRIMARY</span><span class="p">],</span> <span class="n">sub</span><span class="o">.</span><span class="n">text_sim</span><span class="p">,</span> <span class="n">s</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span> <span class="n">edgecolors</span><span class="o">=</span><span class="n">SURFACE</span><span class="p">,</span> <span class="n">linewidths</span><span class="o">=</span><span class="mf">1.2</span><span class="p">,</span> <span class="n">zorder</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="p">(</span><span class="n">_</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">sub</span><span class="o">.</span><span class="n">iterrows</span><span class="p">(),</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">ax</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">tag</span><span class="si">}{</span><span class="n">k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="n">PRIMARY</span><span class="p">],</span> <span class="n">r</span><span class="o">.</span><span class="n">text_sim</span><span class="p">),</span> <span class="n">xytext</span><span class="o">=</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
+                        <span class="n">textcoords</span><span class="o">=</span><span class="s2">&quot;offset points&quot;</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mf">6.5</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">INK2</span><span class="p">)</span>
+    <span class="n">rho</span> <span class="o">=</span> <span class="n">spearmanr</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">PRIMARY</span><span class="p">],</span> <span class="n">df</span><span class="o">.</span><span class="n">text_sim</span><span class="p">)</span><span class="o">.</span><span class="n">statistic</span>
+    <span class="n">ic</span> <span class="o">=</span> <span class="s2">&quot;annotation IC&quot;</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">ANNOTATION_SOURCES</span> <span class="k">else</span> <span class="s2">&quot;structural IC&quot;</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}</span><span class="s2">  (</span><span class="si">{</span><span class="n">ic</span><span class="si">}</span><span class="s2">; n = </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">)</span><span class="si">}</span><span class="s2">, Spearman ρ = </span><span class="si">{</span><span class="n">rho</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">)&quot;</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ax</span> <span class="ow">in</span> <span class="n">axes</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s2">&quot;ontology similarity (IC-weighted Jaccard, is_a + part_of)&quot;</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ax</span> <span class="ow">in</span> <span class="n">axes</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]:</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;text similarity (cosine, </span><span class="si">{</span><span class="n">MODEL</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">&#39;_pca512&#39;</span><span class="p">,</span><span class="w"> </span><span class="s1">&#39;&#39;</span><span class="p">)</span><span class="si">}</span><span class="s2">)&quot;</span><span class="p">)</span>
+<span class="n">handles</span> <span class="o">=</span> <span class="p">[</span><span class="n">plt</span><span class="o">.</span><span class="n">Line2D</span><span class="p">([],</span> <span class="p">[],</span> <span class="n">marker</span><span class="o">=</span><span class="s2">&quot;o&quot;</span><span class="p">,</span> <span class="n">linestyle</span><span class="o">=</span><span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">c</span><span class="p">,</span> <span class="n">markersize</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="p">(</span><span class="n">BLUE</span><span class="p">,</span> <span class="n">ONTO_ONLY</span><span class="p">,</span> <span class="n">TEXT_ONLY</span><span class="p">)]</span>
+<span class="n">handles</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">plt</span><span class="o">.</span><span class="n">Line2D</span><span class="p">([],</span> <span class="p">[],</span> <span class="n">color</span><span class="o">=</span><span class="n">INK2</span><span class="p">,</span> <span class="n">linewidth</span><span class="o">=</span><span class="mf">1.2</span><span class="p">))</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">handles</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;other pairs&quot;</span><span class="p">,</span> <span class="s2">&quot;O: ontology-similar, text-dissimilar&quot;</span><span class="p">,</span>
+                     <span class="s2">&quot;T: text-similar, ontology-dissimilar&quot;</span><span class="p">,</span> <span class="s2">&quot;expected text similarity&quot;</span><span class="p">],</span>
+           <span class="n">loc</span><span class="o">=</span><span class="s2">&quot;upper center&quot;</span><span class="p">,</span> <span class="n">ncol</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">bbox_to_anchor</span><span class="o">=</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">(</span><span class="n">rect</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mf">0.965</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/examples_Embeddings_Ontology-vs-Text-Similarity_13_0.png" src="../../_images/examples_Embeddings_Ontology-vs-Text-Similarity_13_0.png" />
+</div>
+</div>
+</section>
+<section id="The-corner-pairs">
+<h2>The corner pairs<a class="headerlink" href="#The-corner-pairs" title="Link to this heading"></a></h2>
+<p>“IC-Jaccard” is the main measure (annotation IC for HP and GO, structural IC for MONDO and CL); structural-IC and plain Jaccard scores are shown for comparison. “MICA” is the most informative common ancestor.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[9]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">IPython.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">Markdown</span><span class="p">,</span> <span class="n">display</span>
+
+<span class="n">pd</span><span class="o">.</span><span class="n">set_option</span><span class="p">(</span><span class="s2">&quot;display.max_colwidth&quot;</span><span class="p">,</span> <span class="mi">55</span><span class="p">)</span>
+<span class="n">pd</span><span class="o">.</span><span class="n">set_option</span><span class="p">(</span><span class="s2">&quot;display.max_rows&quot;</span><span class="p">,</span> <span class="mi">50</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">corner_table</span><span class="p">(</span><span class="n">onto</span><span class="p">,</span> <span class="n">sub</span><span class="p">,</span> <span class="n">tag</span><span class="p">):</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">sub</span><span class="o">.</span><span class="n">a</span><span class="p">)</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">sub</span><span class="o">.</span><span class="n">b</span><span class="p">)</span> <span class="o">|</span> <span class="p">{</span><span class="n">micas</span><span class="p">[(</span><span class="n">r</span><span class="o">.</span><span class="n">a</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">b</span><span class="p">)]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">sub</span><span class="o">.</span><span class="n">itertuples</span><span class="p">()}</span> <span class="o">-</span> <span class="p">{</span><span class="kc">None</span><span class="p">}</span>
+    <span class="n">labels</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">onto</span><span class="o">.</span><span class="n">labels</span><span class="p">(</span><span class="n">ids</span><span class="p">))</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">sub</span><span class="o">.</span><span class="n">itertuples</span><span class="p">(),</span> <span class="mi">1</span><span class="p">):</span>
+        <span class="n">mica</span> <span class="o">=</span> <span class="n">micas</span><span class="p">[(</span><span class="n">r</span><span class="o">.</span><span class="n">a</span><span class="p">,</span> <span class="n">r</span><span class="o">.</span><span class="n">b</span><span class="p">)]</span>
+        <span class="n">row</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">&quot;#&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">tag</span><span class="si">}{</span><span class="n">k</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span>
+            <span class="s2">&quot;term 1&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">labels</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">a</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">&#39;&#39;</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">a</span><span class="si">}</span><span class="s2">)&quot;</span><span class="p">,</span>
+            <span class="s2">&quot;term 2&quot;</span><span class="p">:</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">labels</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">b</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">&#39;&#39;</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">b</span><span class="si">}</span><span class="s2">)&quot;</span><span class="p">,</span>
+            <span class="s2">&quot;text&quot;</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">text_sim</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
+        <span class="p">}</span>
+        <span class="k">if</span> <span class="n">tag</span> <span class="o">==</span> <span class="s2">&quot;T&quot;</span><span class="p">:</span>
+            <span class="n">row</span><span class="p">[</span><span class="s2">&quot;expected text&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">expected_text</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+        <span class="n">row</span><span class="o">.</span><span class="n">update</span><span class="p">({</span>
+            <span class="s2">&quot;IC-Jaccard&quot;</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">simgic_ann</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
+            <span class="s2">&quot;IC-Jaccard (structural)&quot;</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">simgic</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
+            <span class="s2">&quot;Jaccard is_a&quot;</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">jaccard_isa</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span>
+            <span class="s2">&quot;MICA&quot;</span><span class="p">:</span> <span class="n">labels</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mica</span><span class="p">,</span> <span class="n">mica</span><span class="p">)</span> <span class="k">if</span> <span class="n">mica</span> <span class="k">else</span> <span class="s2">&quot;(none)&quot;</span><span class="p">,</span>
+        <span class="p">})</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">&quot;#&quot;</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">onto_only</span><span class="p">,</span> <span class="n">text_only</span><span class="p">)</span> <span class="ow">in</span> <span class="n">corners</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">onto</span> <span class="o">=</span> <span class="n">adapters</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">display</span><span class="p">(</span><span class="n">Markdown</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;### </span><span class="si">{</span><span class="n">name</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}</span><span class="s2">: ontology-similar, text-dissimilar&quot;</span><span class="p">))</span>
+    <span class="n">display</span><span class="p">(</span><span class="n">corner_table</span><span class="p">(</span><span class="n">onto</span><span class="p">,</span> <span class="n">onto_only</span><span class="p">,</span> <span class="s2">&quot;O&quot;</span><span class="p">))</span>
+    <span class="n">display</span><span class="p">(</span><span class="n">Markdown</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;### </span><span class="si">{</span><span class="n">name</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}</span><span class="s2">: text-similar, ontology-dissimilar&quot;</span><span class="p">))</span>
+    <span class="n">display</span><span class="p">(</span><span class="n">corner_table</span><span class="p">(</span><span class="n">onto</span><span class="p">,</span> <span class="n">text_only</span><span class="p">,</span> <span class="s2">&quot;T&quot;</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="HP:-ontology-similar,-text-dissimilar">
+<h3>HP: ontology-similar, text-dissimilar<a class="headerlink" href="#HP:-ontology-similar,-text-dissimilar" title="Link to this heading"></a></h3>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>term 1</th>
+      <th>term 2</th>
+      <th>text</th>
+      <th>IC-Jaccard</th>
+      <th>IC-Jaccard (structural)</th>
+      <th>Jaccard is_a</th>
+      <th>MICA</th>
+    </tr>
+    <tr>
+      <th>#</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>O1</th>
+      <td>Abnormality of abdominal situs (HP:0011620)</td>
+      <td>Isomerism (HP:0031853)</td>
+      <td>0.28</td>
+      <td>0.30</td>
+      <td>0.36</td>
+      <td>0.50</td>
+      <td>Heterotaxy</td>
+    </tr>
+    <tr>
+      <th>O2</th>
+      <td>Light-chain paraproteinemia (HP:0031048)</td>
+      <td>Increased anti-dust mite IgE antibody level (HP:041...</td>
+      <td>0.29</td>
+      <td>0.41</td>
+      <td>0.54</td>
+      <td>0.72</td>
+      <td>Abnormal circulating immunoglobulin concentration</td>
+    </tr>
+    <tr>
+      <th>O3</th>
+      <td>Partial development of the penile shaft (HP:0008708)</td>
+      <td>Varicocele (HP:0012871)</td>
+      <td>0.38</td>
+      <td>0.32</td>
+      <td>0.45</td>
+      <td>0.67</td>
+      <td>Abnormal male external genitalia morphology</td>
+    </tr>
+    <tr>
+      <th>O4</th>
+      <td>Abnormality of superior crus of antihelix (HP:0011245)</td>
+      <td>Long ear (HP:0400004)</td>
+      <td>0.41</td>
+      <td>0.25</td>
+      <td>0.44</td>
+      <td>0.67</td>
+      <td>Abnormal pinna morphology</td>
+    </tr>
+    <tr>
+      <th>O5</th>
+      <td>Partial functional complement factor D deficiency (...</td>
+      <td>Elevated circulating complement component concentra...</td>
+      <td>0.42</td>
+      <td>0.32</td>
+      <td>0.41</td>
+      <td>0.67</td>
+      <td>Abnormality of complement system</td>
+    </tr>
+    <tr>
+      <th>O6</th>
+      <td>Neoplasm by histology (HP:0011792)</td>
+      <td>Craniopharyngioma (HP:0030062)</td>
+      <td>0.43</td>
+      <td>0.23</td>
+      <td>0.30</td>
+      <td>0.57</td>
+      <td>Neoplasm by histology</td>
+    </tr>
+    <tr>
+      <th>O7</th>
+      <td>Jaw claudication (HP:0030164)</td>
+      <td>Absent superficial temporal artery pulse (HP:6000786)</td>
+      <td>0.44</td>
+      <td>0.33</td>
+      <td>0.46</td>
+      <td>0.70</td>
+      <td>Abnormal arterial physiology</td>
+    </tr>
+    <tr>
+      <th>O8</th>
+      <td>Thin upper lip vermilion (HP:0000219)</td>
+      <td>Abnormal tongue morphology (HP:0030809)</td>
+      <td>0.44</td>
+      <td>0.22</td>
+      <td>0.31</td>
+      <td>0.53</td>
+      <td>Abnormal oral cavity morphology</td>
+    </tr>
+    <tr>
+      <th>O9</th>
+      <td>Geophagia (HP:0025062)</td>
+      <td>Bulimia (HP:0100739)</td>
+      <td>0.44</td>
+      <td>0.39</td>
+      <td>0.54</td>
+      <td>0.75</td>
+      <td>Abnormal eating behavior</td>
+    </tr>
+    <tr>
+      <th>O10</th>
+      <td>Reduced eye contact (HP:0000817)</td>
+      <td>Use of another person's body to communicate (HP:400...</td>
+      <td>0.45</td>
+      <td>0.34</td>
+      <td>0.49</td>
+      <td>0.73</td>
+      <td>Abnormal nonverbal communicative behavior</td>
+    </tr>
+    <tr>
+      <th>O11</th>
+      <td>Anti-NMDA receptor antibody positivity (HP:0032264)</td>
+      <td>Anti-complement component antibody positivity (HP:6...</td>
+      <td>0.45</td>
+      <td>0.38</td>
+      <td>0.46</td>
+      <td>0.75</td>
+      <td>Autoimmune antibody positivity</td>
+    </tr>
+    <tr>
+      <th>O12</th>
+      <td>Nephropathy (HP:0000112)</td>
+      <td>Steroid-dependent nephrotic syndrome (HP:0025650)</td>
+      <td>0.45</td>
+      <td>0.37</td>
+      <td>0.47</td>
+      <td>0.73</td>
+      <td>Abnormal renal physiology</td>
+    </tr>
+    <tr>
+      <th>O13</th>
+      <td>Transient decreased circulating IgG2 concentration ...</td>
+      <td>Increased anti-plant product IgE antibody level (HP...</td>
+      <td>0.45</td>
+      <td>0.34</td>
+      <td>0.43</td>
+      <td>0.62</td>
+      <td>Abnormal circulating immunoglobulin concentration</td>
+    </tr>
+    <tr>
+      <th>O14</th>
+      <td>Mesangial matrix expansion (HP:0033493)</td>
+      <td>Membranous lupus nephritis (HP:0033730)</td>
+      <td>0.47</td>
+      <td>0.28</td>
+      <td>0.32</td>
+      <td>0.46</td>
+      <td>Abnormal renal glomerulus morphology</td>
+    </tr>
+    <tr>
+      <th>O15</th>
+      <td>Anti-GQ1b IgM antibody positivity (HP:0034123)</td>
+      <td>Anti-Kv1.4 antibody (HP:5000048)</td>
+      <td>0.49</td>
+      <td>0.22</td>
+      <td>0.30</td>
+      <td>0.60</td>
+      <td>Autoimmune antibody positivity</td>
+    </tr>
+    <tr>
+      <th>O16</th>
+      <td>Orthostatic hypotension due to autonomic dysfunctio...</td>
+      <td>Reduced sympathoneural responses to the cold presso...</td>
+      <td>0.51</td>
+      <td>0.26</td>
+      <td>0.32</td>
+      <td>0.46</td>
+      <td>Abnormal autonomic nervous system physiology</td>
+    </tr>
+    <tr>
+      <th>O17</th>
+      <td>Midline hand movements (HP:5200009)</td>
+      <td>Stereotypic movements of face and head (HP:5200017)</td>
+      <td>0.52</td>
+      <td>0.52</td>
+      <td>0.61</td>
+      <td>0.77</td>
+      <td>Motor stereotypy</td>
+    </tr>
+    <tr>
+      <th>O18</th>
+      <td>Absent bronchoalveolar dimeric surfactant-protein B...</td>
+      <td>Elevated bronchoalveolar lavage fluid eosinophil pr...</td>
+      <td>0.52</td>
+      <td>0.26</td>
+      <td>0.36</td>
+      <td>0.60</td>
+      <td>Abnormal bronchoalveolar lavage fluid morphology</td>
+    </tr>
+    <tr>
+      <th>O19</th>
+      <td>Torsade de pointes (HP:0001664)</td>
+      <td>Ventricular escape rhythm (HP:0005155)</td>
+      <td>0.52</td>
+      <td>0.48</td>
+      <td>0.57</td>
+      <td>0.78</td>
+      <td>Ventricular arrhythmia</td>
+    </tr>
+    <tr>
+      <th>O20</th>
+      <td>Dysphonia (HP:0001618)</td>
+      <td>Abnormal cry (HP:0025429)</td>
+      <td>0.54</td>
+      <td>0.25</td>
+      <td>0.31</td>
+      <td>0.60</td>
+      <td>Abnormality of the voice</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="HP:-text-similar,-ontology-dissimilar">
+<h3>HP: text-similar, ontology-dissimilar<a class="headerlink" href="#HP:-text-similar,-ontology-dissimilar" title="Link to this heading"></a></h3>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>term 1</th>
+      <th>term 2</th>
+      <th>text</th>
+      <th>expected text</th>
+      <th>IC-Jaccard</th>
+      <th>IC-Jaccard (structural)</th>
+      <th>Jaccard is_a</th>
+      <th>MICA</th>
+    </tr>
+    <tr>
+      <th>#</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>T1</th>
+      <td>Periorbital fullness (HP:0000629)</td>
+      <td>Lower eyelid edema (HP:0012568)</td>
+      <td>0.84</td>
+      <td>0.46</td>
+      <td>0.11</td>
+      <td>0.16</td>
+      <td>0.30</td>
+      <td>Abnormality of the periorbital region</td>
+    </tr>
+    <tr>
+      <th>T2</th>
+      <td>Complete duplication of distal phalanx of the thumb...</td>
+      <td>Complete duplication of the distal phalanx of the 2...</td>
+      <td>0.94</td>
+      <td>0.62</td>
+      <td>0.30</td>
+      <td>0.37</td>
+      <td>0.54</td>
+      <td>Complete duplication of the distal phalanges of the...</td>
+    </tr>
+    <tr>
+      <th>T3</th>
+      <td>Psychotic episodes (HP:0000725)</td>
+      <td>Focal aware emotional seizure with laughing (HP:003...</td>
+      <td>0.58</td>
+      <td>0.26</td>
+      <td>0.01</td>
+      <td>0.06</td>
+      <td>0.22</td>
+      <td>Abnormal nervous system physiology</td>
+    </tr>
+    <tr>
+      <th>T4</th>
+      <td>Osteoma cutis (HP:0025027)</td>
+      <td>Patchy sclerosis of the proximal phalanx of the 3rd...</td>
+      <td>0.49</td>
+      <td>0.20</td>
+      <td>0.00</td>
+      <td>0.01</td>
+      <td>0.05</td>
+      <td>(none)</td>
+    </tr>
+    <tr>
+      <th>T5</th>
+      <td>Patchy sclerosis of the distal phalanx of the 3rd f...</td>
+      <td>Partial duplication of the distal phalanx of the 3r...</td>
+      <td>0.77</td>
+      <td>0.49</td>
+      <td>0.15</td>
+      <td>0.20</td>
+      <td>0.35</td>
+      <td>Abnormality of the distal phalanx of the 3rd finger</td>
+    </tr>
+    <tr>
+      <th>T6</th>
+      <td>Partial duplication of the middle phalanx of the 2n...</td>
+      <td>Triangular epiphysis of the distal phalanx of the 3...</td>
+      <td>0.65</td>
+      <td>0.38</td>
+      <td>0.07</td>
+      <td>0.17</td>
+      <td>0.36</td>
+      <td>Abnormal toe morphology</td>
+    </tr>
+    <tr>
+      <th>T7</th>
+      <td>Absent middle phalanx of 4th finger (HP:0009294)</td>
+      <td>Patchy sclerosis of the middle phalanx of the 4th f...</td>
+      <td>0.78</td>
+      <td>0.52</td>
+      <td>0.16</td>
+      <td>0.19</td>
+      <td>0.33</td>
+      <td>Abnormality of the middle phalanx of the 4th finger</td>
+    </tr>
+    <tr>
+      <th>T8</th>
+      <td>Small epiphysis of the proximal phalanx of the 2nd ...</td>
+      <td>Osteolytic defects of the distal phalanx of the 3rd...</td>
+      <td>0.68</td>
+      <td>0.42</td>
+      <td>0.08</td>
+      <td>0.17</td>
+      <td>0.35</td>
+      <td>Abnormal toe morphology</td>
+    </tr>
+    <tr>
+      <th>T9</th>
+      <td>Synostosis involving the 5th metacarpal (HP:0009708)</td>
+      <td>Proximal radioulnar joint dislocation (HP:6000890)</td>
+      <td>0.57</td>
+      <td>0.31</td>
+      <td>0.02</td>
+      <td>0.04</td>
+      <td>0.13</td>
+      <td>Abnormality of the upper limb</td>
+    </tr>
+    <tr>
+      <th>T10</th>
+      <td>Enlarged epiphysis of the middle phalanx of the 3rd...</td>
+      <td>Broad 1st metacarpal (HP:0010027)</td>
+      <td>0.72</td>
+      <td>0.46</td>
+      <td>0.10</td>
+      <td>0.18</td>
+      <td>0.36</td>
+      <td>Abnormal finger phalanx morphology</td>
+    </tr>
+    <tr>
+      <th>T11</th>
+      <td>Sclerosis of the distal phalanx of the 2nd finger (...</td>
+      <td>Sclerosis of the proximal phalanx of the 5th finger...</td>
+      <td>0.92</td>
+      <td>0.66</td>
+      <td>0.33</td>
+      <td>0.44</td>
+      <td>0.62</td>
+      <td>Sclerosis of finger phalanx</td>
+    </tr>
+    <tr>
+      <th>T12</th>
+      <td>Late-onset proximal muscle weakness (HP:0003694)</td>
+      <td>Progressive proximal muscle weakness (HP:0009073)</td>
+      <td>0.91</td>
+      <td>0.65</td>
+      <td>0.29</td>
+      <td>0.46</td>
+      <td>0.70</td>
+      <td>Proximal muscle weakness</td>
+    </tr>
+    <tr>
+      <th>T13</th>
+      <td>Abnormality of liposaccharide metabolism (HP:0010968)</td>
+      <td>Abnormality of abdominal situs (HP:0011620)</td>
+      <td>0.45</td>
+      <td>0.20</td>
+      <td>0.00</td>
+      <td>0.02</td>
+      <td>0.20</td>
+      <td>(none)</td>
+    </tr>
+    <tr>
+      <th>T14</th>
+      <td>Bone-in-a-bone appearance of forearm (HP:0003955)</td>
+      <td>Bullet-shaped middle phalanx of the 3rd finger (HP:...</td>
+      <td>0.58</td>
+      <td>0.33</td>
+      <td>0.03</td>
+      <td>0.06</td>
+      <td>0.17</td>
+      <td>Abnormality of the upper limb</td>
+    </tr>
+    <tr>
+      <th>T15</th>
+      <td>Triangular epiphysis of the distal phalanx of the 2...</td>
+      <td>Bracket epiphysis of the distal phalanx of the 5th ...</td>
+      <td>0.84</td>
+      <td>0.60</td>
+      <td>0.26</td>
+      <td>0.35</td>
+      <td>0.58</td>
+      <td>Abnormal toe epiphysis morphology</td>
+    </tr>
+    <tr>
+      <th>T16</th>
+      <td>Short distal phalanx of the 4th finger (HP:0009290)</td>
+      <td>Aplasia of the distal phalanx of the 2nd finger (HP...</td>
+      <td>0.83</td>
+      <td>0.60</td>
+      <td>0.21</td>
+      <td>0.31</td>
+      <td>0.49</td>
+      <td>Aplasia/Hypoplasia of the distal phalanges of the hand</td>
+    </tr>
+    <tr>
+      <th>T17</th>
+      <td>Abnormality of the joint spaces of the elbow (HP:00...</td>
+      <td>Irregular epiphysis of the proximal phalanx of the ...</td>
+      <td>0.54</td>
+      <td>0.31</td>
+      <td>0.02</td>
+      <td>0.07</td>
+      <td>0.18</td>
+      <td>Abnormality of the upper limb</td>
+    </tr>
+    <tr>
+      <th>T18</th>
+      <td>Elevated circulating dihydroxyphenylacetic acid con...</td>
+      <td>Elevated circulating 2-aminoadipic acid concentrati...</td>
+      <td>0.72</td>
+      <td>0.49</td>
+      <td>0.13</td>
+      <td>0.21</td>
+      <td>0.45</td>
+      <td>Abnormal circulating organic compound concentration</td>
+    </tr>
+    <tr>
+      <th>T19</th>
+      <td>Broad distal phalanx of the toes (HP:0010186)</td>
+      <td>Broad proximal phalanx of the 5th toe (HP:0100430)</td>
+      <td>0.93</td>
+      <td>0.69</td>
+      <td>0.34</td>
+      <td>0.48</td>
+      <td>0.68</td>
+      <td>Broad phalanx of the toes</td>
+    </tr>
+    <tr>
+      <th>T20</th>
+      <td>Hyperplasia of midface (HP:0012371)</td>
+      <td>Abnormality of levator labii superioris (HP:3000071)</td>
+      <td>0.59</td>
+      <td>0.36</td>
+      <td>0.05</td>
+      <td>0.14</td>
+      <td>0.33</td>
+      <td>Abnormality of the face</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="MONDO:-ontology-similar,-text-dissimilar">
+<h3>MONDO: ontology-similar, text-dissimilar<a class="headerlink" href="#MONDO:-ontology-similar,-text-dissimilar" title="Link to this heading"></a></h3>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>term 1</th>
+      <th>term 2</th>
+      <th>text</th>
+      <th>IC-Jaccard</th>
+      <th>IC-Jaccard (structural)</th>
+      <th>Jaccard is_a</th>
+      <th>MICA</th>
+    </tr>
+    <tr>
+      <th>#</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>O1</th>
+      <td>dilated cardiomyopathy 2A (MONDO:0012746)</td>
+      <td>46,XY sex reversal 6 (MONDO:0013410)</td>
+      <td>0.10</td>
+      <td>0.28</td>
+      <td>0.28</td>
+      <td>0.50</td>
+      <td>familial cardiomyopathy</td>
+    </tr>
+    <tr>
+      <th>O2</th>
+      <td>autism, susceptibility to, 20 (MONDO:0030004)</td>
+      <td>gallbladder disease 4 (MONDO:1010151)</td>
+      <td>0.14</td>
+      <td>0.28</td>
+      <td>0.28</td>
+      <td>0.70</td>
+      <td>inherited disease susceptibility</td>
+    </tr>
+    <tr>
+      <th>O3</th>
+      <td>monosodium glutamate sensitivity (MONDO:0009280)</td>
+      <td>Lamb-Shaffer syndrome (MONDO:0014778)</td>
+      <td>0.14</td>
+      <td>0.29</td>
+      <td>0.29</td>
+      <td>0.83</td>
+      <td>hereditary disease</td>
+    </tr>
+    <tr>
+      <th>O4</th>
+      <td>trigonocephaly (MONDO:0000156)</td>
+      <td>osteogenesis imperfecta, type 20 (MONDO:0032846)</td>
+      <td>0.19</td>
+      <td>0.35</td>
+      <td>0.35</td>
+      <td>0.61</td>
+      <td>bone development disease</td>
+    </tr>
+    <tr>
+      <th>O5</th>
+      <td>Huntington disease, non-human animal (MONDO:1010231)</td>
+      <td>acute equine grass sickness (MONDO:1016381)</td>
+      <td>0.20</td>
+      <td>0.20</td>
+      <td>0.20</td>
+      <td>0.50</td>
+      <td>central nervous system disorder, non-human animal</td>
+    </tr>
+    <tr>
+      <th>O6</th>
+      <td>portosystemic shunt, non-human animal (MONDO:1011409)</td>
+      <td>XX difference of sexual development, dog (MONDO:101...</td>
+      <td>0.20</td>
+      <td>0.23</td>
+      <td>0.23</td>
+      <td>0.56</td>
+      <td>disorder of development or morphogenesis, non-human...</td>
+    </tr>
+    <tr>
+      <th>O7</th>
+      <td>fumaric aciduria (MONDO:0011730)</td>
+      <td>Leber-like hereditary optic neuropathy, autosomal r...</td>
+      <td>0.23</td>
+      <td>0.31</td>
+      <td>0.31</td>
+      <td>0.54</td>
+      <td>inborn mitochondrial metabolism disorder</td>
+    </tr>
+    <tr>
+      <th>O8</th>
+      <td>spinocerebellar degeneration with slow eye movement...</td>
+      <td>Alzheimer disease 5 (MONDO:0011194)</td>
+      <td>0.23</td>
+      <td>0.30</td>
+      <td>0.30</td>
+      <td>0.53</td>
+      <td>hereditary dementia</td>
+    </tr>
+    <tr>
+      <th>O9</th>
+      <td>infectious ectromelia (MONDO:0005809)</td>
+      <td>ascarid impaction, non-human animal (MONDO:1014847)</td>
+      <td>0.24</td>
+      <td>0.34</td>
+      <td>0.34</td>
+      <td>0.71</td>
+      <td>infectious disease, non-human animal</td>
+    </tr>
+    <tr>
+      <th>O10</th>
+      <td>spondyloepimetaphyseal dysplasia with joint laxity,...</td>
+      <td>congenital disorder of glycosylation, type iit (MON...</td>
+      <td>0.25</td>
+      <td>0.22</td>
+      <td>0.22</td>
+      <td>0.50</td>
+      <td>congenital disorder of glycosylation</td>
+    </tr>
+    <tr>
+      <th>O11</th>
+      <td>asphyxiating thoracic dystrophy 4 (MONDO:0013441)</td>
+      <td>pseudohypoaldosteronism type 1 (MONDO:0019161)</td>
+      <td>0.25</td>
+      <td>0.24</td>
+      <td>0.24</td>
+      <td>0.46</td>
+      <td>inherited renal tubular disease</td>
+    </tr>
+    <tr>
+      <th>O12</th>
+      <td>moyamoya angiopathy-short stature-facial dysmorphis...</td>
+      <td>aneurysm, intracranial berry, 9 (MONDO:0012949)</td>
+      <td>0.26</td>
+      <td>0.45</td>
+      <td>0.45</td>
+      <td>0.66</td>
+      <td>cerebral arterial disease</td>
+    </tr>
+    <tr>
+      <th>O13</th>
+      <td>onychodystrophy, non-human animal (MONDO:1017354)</td>
+      <td>Appaloosa horse parentage syndrome (MONDO:1017535)</td>
+      <td>0.26</td>
+      <td>0.45</td>
+      <td>0.45</td>
+      <td>0.83</td>
+      <td>skin disorder, non-human animal</td>
+    </tr>
+    <tr>
+      <th>O14</th>
+      <td>primary lateral sclerosis, adult, 1 (MONDO:0012708)</td>
+      <td>KY-related neuromyopathy (MONDO:1010194)</td>
+      <td>0.29</td>
+      <td>0.31</td>
+      <td>0.31</td>
+      <td>0.65</td>
+      <td>hereditary neuromuscular disease</td>
+    </tr>
+    <tr>
+      <th>O15</th>
+      <td>subcortical band heterotopia (MONDO:0020491)</td>
+      <td>pfeiffer rockelein syndrome (MONDO:0043172)</td>
+      <td>0.30</td>
+      <td>0.24</td>
+      <td>0.24</td>
+      <td>0.69</td>
+      <td>syndromic disease</td>
+    </tr>
+    <tr>
+      <th>O16</th>
+      <td>osteopetrosis, non-human animal (MONDO:1010300)</td>
+      <td>cataract and non-ketotic hyperglycinemia, grivet (M...</td>
+      <td>0.30</td>
+      <td>0.28</td>
+      <td>0.28</td>
+      <td>0.61</td>
+      <td>hereditary disease, non-human animal</td>
+    </tr>
+    <tr>
+      <th>O17</th>
+      <td>Bardet-Biedl syndrome 3 (MONDO:0010832)</td>
+      <td>retinitis pigmentosa 55 (MONDO:0013312)</td>
+      <td>0.32</td>
+      <td>0.28</td>
+      <td>0.28</td>
+      <td>0.48</td>
+      <td>ARL6-related ciliopathy</td>
+    </tr>
+    <tr>
+      <th>O18</th>
+      <td>abacavir toxicity (MONDO:0027653)</td>
+      <td>carbon monoxide poisoning (MONDO:0800373)</td>
+      <td>0.34</td>
+      <td>0.44</td>
+      <td>0.44</td>
+      <td>0.83</td>
+      <td>poisoning</td>
+    </tr>
+    <tr>
+      <th>O19</th>
+      <td>trochlear nerve disorder (MONDO:0007002)</td>
+      <td>foix chavany Marie syndrome (MONDO:0023171)</td>
+      <td>0.34</td>
+      <td>0.23</td>
+      <td>0.23</td>
+      <td>0.62</td>
+      <td>cranial nerve neuropathy</td>
+    </tr>
+    <tr>
+      <th>O20</th>
+      <td>autism, susceptibility to, X-linked 4 (MONDO:0010440)</td>
+      <td>polycystic kidney disease 9, susceptibility to (MON...</td>
+      <td>0.35</td>
+      <td>0.28</td>
+      <td>0.28</td>
+      <td>0.70</td>
+      <td>inherited disease susceptibility</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="MONDO:-text-similar,-ontology-dissimilar">
+<h3>MONDO: text-similar, ontology-dissimilar<a class="headerlink" href="#MONDO:-text-similar,-ontology-dissimilar" title="Link to this heading"></a></h3>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>term 1</th>
+      <th>term 2</th>
+      <th>text</th>
+      <th>expected text</th>
+      <th>IC-Jaccard</th>
+      <th>IC-Jaccard (structural)</th>
+      <th>Jaccard is_a</th>
+      <th>MICA</th>
+    </tr>
+    <tr>
+      <th>#</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>T1</th>
+      <td>rete testis adenoma (MONDO:0003893)</td>
+      <td>epididymal adenomatoid tumor (MONDO:0004227)</td>
+      <td>0.78</td>
+      <td>0.39</td>
+      <td>0.20</td>
+      <td>0.20</td>
+      <td>0.47</td>
+      <td>male reproductive system neoplasm</td>
+    </tr>
+    <tr>
+      <th>T2</th>
+      <td>non-keratinizing sinonasal squamous cell carcinoma ...</td>
+      <td>maxillary sinus adenocarcinoma (MONDO:0004328)</td>
+      <td>0.73</td>
+      <td>0.38</td>
+      <td>0.18</td>
+      <td>0.18</td>
+      <td>0.30</td>
+      <td>nasal cavity and paranasal sinus carcinoma</td>
+    </tr>
+    <tr>
+      <th>T3</th>
+      <td>familial sleep-related hypermotor epilepsy (MONDO:0...</td>
+      <td>neuronal ceroid lipofuscinosis 8 northern epilepsy ...</td>
+      <td>0.72</td>
+      <td>0.39</td>
+      <td>0.20</td>
+      <td>0.20</td>
+      <td>0.43</td>
+      <td>variable age epilepsy syndrome</td>
+    </tr>
+    <tr>
+      <th>T4</th>
+      <td>peripheral focal chorioretinitis (MONDO:0001393)</td>
+      <td>retinal vasculitis (MONDO:0006950)</td>
+      <td>0.74</td>
+      <td>0.41</td>
+      <td>0.27</td>
+      <td>0.27</td>
+      <td>0.52</td>
+      <td>uveitis</td>
+    </tr>
+    <tr>
+      <th>T5</th>
+      <td>mycosis fungoides, dog (MONDO:1010943)</td>
+      <td>mycosis fungoides, domestic cat (MONDO:1010944)</td>
+      <td>0.84</td>
+      <td>0.55</td>
+      <td>0.37</td>
+      <td>0.37</td>
+      <td>0.59</td>
+      <td>mycosis fungoides, non-human animal</td>
+    </tr>
+    <tr>
+      <th>T6</th>
+      <td>brain stem ependymoma (MONDO:0003477)</td>
+      <td>central neurocytoma (MONDO:0019134)</td>
+      <td>0.70</td>
+      <td>0.44</td>
+      <td>0.32</td>
+      <td>0.32</td>
+      <td>0.57</td>
+      <td>brain cancer</td>
+    </tr>
+    <tr>
+      <th>T7</th>
+      <td>acute tracheobronchitis, non-human animal (MONDO:10...</td>
+      <td>chronic tracheobronchitis, non-human animal (MONDO:...</td>
+      <td>0.90</td>
+      <td>0.64</td>
+      <td>0.58</td>
+      <td>0.58</td>
+      <td>0.86</td>
+      <td>bronchitis, non-human animal</td>
+    </tr>
+    <tr>
+      <th>T8</th>
+      <td>endobronchial lipoma (MONDO:0000961)</td>
+      <td>lipid-rich breast carcinoma (MONDO:0021090)</td>
+      <td>0.50</td>
+      <td>0.24</td>
+      <td>0.07</td>
+      <td>0.07</td>
+      <td>0.27</td>
+      <td>neoplasm</td>
+    </tr>
+    <tr>
+      <th>T9</th>
+      <td>malignant thyroid stimulating hormone producing neo...</td>
+      <td>functional pancreatic neuroendocrine tumor (MONDO:0...</td>
+      <td>0.55</td>
+      <td>0.30</td>
+      <td>0.10</td>
+      <td>0.10</td>
+      <td>0.25</td>
+      <td>functioning endocrine neoplasm</td>
+    </tr>
+    <tr>
+      <th>T10</th>
+      <td>childhood immature teratoma of ovary (MONDO:0004082)</td>
+      <td>childhood central nervous system germinoma (MONDO:0...</td>
+      <td>0.63</td>
+      <td>0.38</td>
+      <td>0.17</td>
+      <td>0.17</td>
+      <td>0.31</td>
+      <td>malignant childhood germ cell neoplasm</td>
+    </tr>
+    <tr>
+      <th>T11</th>
+      <td>congenital renal dysplasia, non-human animal (MONDO...</td>
+      <td>congenital renal aplasia, non-human animal (MONDO:1...</td>
+      <td>0.88</td>
+      <td>0.64</td>
+      <td>0.51</td>
+      <td>0.51</td>
+      <td>0.83</td>
+      <td>congenital renal anomaly, non-human animal</td>
+    </tr>
+    <tr>
+      <th>T12</th>
+      <td>oculocutaneous albinism, SLC45A2-related, dog (MOND...</td>
+      <td>craniomandibular osteopathy, SLC37A2-related, dog (...</td>
+      <td>0.62</td>
+      <td>0.39</td>
+      <td>0.22</td>
+      <td>0.22</td>
+      <td>0.58</td>
+      <td>hereditary disease, non-human animal</td>
+    </tr>
+    <tr>
+      <th>T13</th>
+      <td>testicular Brenner tumor (MONDO:0003118)</td>
+      <td>Bartholin gland adenoma (MONDO:0003419)</td>
+      <td>0.55</td>
+      <td>0.31</td>
+      <td>0.13</td>
+      <td>0.13</td>
+      <td>0.36</td>
+      <td>reproductive system neoplasm</td>
+    </tr>
+    <tr>
+      <th>T14</th>
+      <td>parapharyngeal meningioma (MONDO:0004502)</td>
+      <td>benign neoplasm of epiglottis (MONDO:0021446)</td>
+      <td>0.50</td>
+      <td>0.27</td>
+      <td>0.08</td>
+      <td>0.08</td>
+      <td>0.32</td>
+      <td>neoplasm</td>
+    </tr>
+    <tr>
+      <th>T15</th>
+      <td>aneurysm, intracranial berry, 8 (MONDO:0012811)</td>
+      <td>aneurysm, intracranial berry, 9 (MONDO:0012949)</td>
+      <td>0.90</td>
+      <td>0.67</td>
+      <td>0.77</td>
+      <td>0.77</td>
+      <td>0.92</td>
+      <td>intracranial berry aneurysm</td>
+    </tr>
+    <tr>
+      <th>T16</th>
+      <td>subacute progressive myopathy, non-human animal (MO...</td>
+      <td>sepsis, non-human animal (MONDO:1014821)</td>
+      <td>0.52</td>
+      <td>0.30</td>
+      <td>0.11</td>
+      <td>0.11</td>
+      <td>0.47</td>
+      <td>non-human animal disease</td>
+    </tr>
+    <tr>
+      <th>T17</th>
+      <td>dilated cardiomyopathy 1R (MONDO:0013261)</td>
+      <td>dilated cardiomyopathy 1GG (MONDO:0013339)</td>
+      <td>0.86</td>
+      <td>0.64</td>
+      <td>0.54</td>
+      <td>0.54</td>
+      <td>0.71</td>
+      <td>familial isolated dilated cardiomyopathy</td>
+    </tr>
+    <tr>
+      <th>T18</th>
+      <td>breast rhabdomyosarcoma (MONDO:0002859)</td>
+      <td>childhood pleomorphic rhabdomyosarcoma (MONDO:0004233)</td>
+      <td>0.77</td>
+      <td>0.56</td>
+      <td>0.38</td>
+      <td>0.38</td>
+      <td>0.60</td>
+      <td>rhabdomyosarcoma</td>
+    </tr>
+    <tr>
+      <th>T19</th>
+      <td>spinal cord lipoma (MONDO:0001790)</td>
+      <td>diffuse intrinsic pontine glioma (MONDO:0006033)</td>
+      <td>0.49</td>
+      <td>0.30</td>
+      <td>0.10</td>
+      <td>0.10</td>
+      <td>0.29</td>
+      <td>central nervous system neoplasm</td>
+    </tr>
+    <tr>
+      <th>T20</th>
+      <td>primary ciliary dyskinesia CCDC39-related, dog (MON...</td>
+      <td>mucolipidosis, GNPTAB-related, domestic cat (MONDO:...</td>
+      <td>0.53</td>
+      <td>0.35</td>
+      <td>0.16</td>
+      <td>0.16</td>
+      <td>0.42</td>
+      <td>hereditary disease, non-human animal</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="GO:-ontology-similar,-text-dissimilar">
+<h3>GO: ontology-similar, text-dissimilar<a class="headerlink" href="#GO:-ontology-similar,-text-dissimilar" title="Link to this heading"></a></h3>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>term 1</th>
+      <th>term 2</th>
+      <th>text</th>
+      <th>IC-Jaccard</th>
+      <th>IC-Jaccard (structural)</th>
+      <th>Jaccard is_a</th>
+      <th>MICA</th>
+    </tr>
+    <tr>
+      <th>#</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>O1</th>
+      <td>catecholamine uptake (GO:0090493)</td>
+      <td>migracytosis (GO:0140495)</td>
+      <td>0.14</td>
+      <td>0.16</td>
+      <td>0.25</td>
+      <td>0.50</td>
+      <td>transport</td>
+    </tr>
+    <tr>
+      <th>O2</th>
+      <td>ground meristem histogenesis (GO:0010066)</td>
+      <td>style development (GO:0048479)</td>
+      <td>0.15</td>
+      <td>0.21</td>
+      <td>0.27</td>
+      <td>0.62</td>
+      <td>plant gross anatomical part developmental process</td>
+    </tr>
+    <tr>
+      <th>O3</th>
+      <td>positive regulation of interferon-beta production (...</td>
+      <td>RNA destabilization (GO:0050779)</td>
+      <td>0.25</td>
+      <td>0.17</td>
+      <td>0.25</td>
+      <td>0.42</td>
+      <td>positive regulation of macromolecule metabolic process</td>
+    </tr>
+    <tr>
+      <th>O4</th>
+      <td>selenocysteine incorporation (GO:0001514)</td>
+      <td>regulation of translation at postsynapse, modulatin...</td>
+      <td>0.26</td>
+      <td>0.18</td>
+      <td>0.26</td>
+      <td>0.47</td>
+      <td>regulation of translation</td>
+    </tr>
+    <tr>
+      <th>O5</th>
+      <td>telomerase holoenzyme complex (GO:0005697)</td>
+      <td>repressor ecdysone receptor complex (GO:0008231)</td>
+      <td>0.27</td>
+      <td>0.17</td>
+      <td>0.49</td>
+      <td>0.50</td>
+      <td>nuclear protein-containing complex</td>
+    </tr>
+    <tr>
+      <th>O6</th>
+      <td>dichotomous subdivision of terminal units involved ...</td>
+      <td>pulmonary artery endothelial tube morphogenesis (GO...</td>
+      <td>0.32</td>
+      <td>0.17</td>
+      <td>0.19</td>
+      <td>0.50</td>
+      <td>epithelial tube morphogenesis</td>
+    </tr>
+    <tr>
+      <th>O7</th>
+      <td>potassium:proton exchanging ATPase complex (GO:0005...</td>
+      <td>HFE-transferrin receptor complex (GO:1990712)</td>
+      <td>0.33</td>
+      <td>0.23</td>
+      <td>0.42</td>
+      <td>0.50</td>
+      <td>plasma membrane protein complex</td>
+    </tr>
+    <tr>
+      <th>O8</th>
+      <td>3'(2'),5'-bisphosphate nucleotidase activity (GO:00...</td>
+      <td>wax-ester hydrolase activity (GO:0050398)</td>
+      <td>0.33</td>
+      <td>0.17</td>
+      <td>0.24</td>
+      <td>0.50</td>
+      <td>hydrolase activity, acting on ester bonds</td>
+    </tr>
+    <tr>
+      <th>O9</th>
+      <td>cardiac conduction system development (GO:0003161)</td>
+      <td>principal sensory nucleus of trigeminal nerve devel...</td>
+      <td>0.33</td>
+      <td>0.18</td>
+      <td>0.22</td>
+      <td>0.43</td>
+      <td>animal organ development</td>
+    </tr>
+    <tr>
+      <th>O10</th>
+      <td>L-galactose dehydrogenase activity (GO:0010349)</td>
+      <td>prostaglandin F synthase activity (GO:0047017)</td>
+      <td>0.33</td>
+      <td>0.46</td>
+      <td>0.48</td>
+      <td>0.78</td>
+      <td>oxidoreductase activity, acting on the CH-OH group ...</td>
+    </tr>
+    <tr>
+      <th>O11</th>
+      <td>glossopharyngeal nerve development (GO:0021563)</td>
+      <td>nephron epithelium development (GO:0072009)</td>
+      <td>0.34</td>
+      <td>0.17</td>
+      <td>0.24</td>
+      <td>0.46</td>
+      <td>system development</td>
+    </tr>
+    <tr>
+      <th>O12</th>
+      <td>cellular response to acetylcholine (GO:1905145)</td>
+      <td>response to 3,3',5-triiodo-L-thyronine (GO:1905242)</td>
+      <td>0.34</td>
+      <td>0.19</td>
+      <td>0.24</td>
+      <td>0.41</td>
+      <td>response to nitrogen compound</td>
+    </tr>
+    <tr>
+      <th>O13</th>
+      <td>negative regulation of lipid transport (GO:0032369)</td>
+      <td>regulation of testosterone secretion (GO:2000843)</td>
+      <td>0.35</td>
+      <td>0.26</td>
+      <td>0.28</td>
+      <td>0.41</td>
+      <td>regulation of lipid transport</td>
+    </tr>
+    <tr>
+      <th>O14</th>
+      <td>thioglucosidase binding (GO:0010180)</td>
+      <td>succinate-semialdehyde dehydrogenase binding (GO:00...</td>
+      <td>0.37</td>
+      <td>0.19</td>
+      <td>0.46</td>
+      <td>0.75</td>
+      <td>enzyme binding</td>
+    </tr>
+    <tr>
+      <th>O15</th>
+      <td>late endosome (GO:0005770)</td>
+      <td>fusiform vesicle (GO:0120002)</td>
+      <td>0.37</td>
+      <td>0.34</td>
+      <td>0.65</td>
+      <td>0.83</td>
+      <td>cytoplasmic vesicle</td>
+    </tr>
+    <tr>
+      <th>O16</th>
+      <td>ADP-glyceromanno-heptose 6-epimerase activity (GO:0...</td>
+      <td>alanine racemase activity (GO:0008784)</td>
+      <td>0.38</td>
+      <td>0.23</td>
+      <td>0.29</td>
+      <td>0.55</td>
+      <td>racemase and epimerase activity</td>
+    </tr>
+    <tr>
+      <th>O17</th>
+      <td>anterior compartment pattern formation (GO:0007387)</td>
+      <td>polarity specification of proximal/distal axis (GO:...</td>
+      <td>0.39</td>
+      <td>0.21</td>
+      <td>0.27</td>
+      <td>0.45</td>
+      <td>regionalization</td>
+    </tr>
+    <tr>
+      <th>O18</th>
+      <td>inflammatory response (GO:0006954)</td>
+      <td>clearance of foreign intracellular nucleic acids (G...</td>
+      <td>0.39</td>
+      <td>0.17</td>
+      <td>0.23</td>
+      <td>0.40</td>
+      <td>defense response</td>
+    </tr>
+    <tr>
+      <th>O19</th>
+      <td>calcium oxalate binding (GO:0046904)</td>
+      <td>L-cysteine binding (GO:1902485)</td>
+      <td>0.40</td>
+      <td>0.35</td>
+      <td>0.46</td>
+      <td>0.64</td>
+      <td>carboxylic acid binding</td>
+    </tr>
+    <tr>
+      <th>O20</th>
+      <td>mitochondrion-derived vesicle mediated transport (G...</td>
+      <td>flavonoid transport from endoplasmic reticulum to p...</td>
+      <td>0.40</td>
+      <td>0.21</td>
+      <td>0.31</td>
+      <td>0.60</td>
+      <td>transport</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="GO:-text-similar,-ontology-dissimilar">
+<h3>GO: text-similar, ontology-dissimilar<a class="headerlink" href="#GO:-text-similar,-ontology-dissimilar" title="Link to this heading"></a></h3>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>term 1</th>
+      <th>term 2</th>
+      <th>text</th>
+      <th>expected text</th>
+      <th>IC-Jaccard</th>
+      <th>IC-Jaccard (structural)</th>
+      <th>Jaccard is_a</th>
+      <th>MICA</th>
+    </tr>
+    <tr>
+      <th>#</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>T1</th>
+      <td>negative regulation of dendritic spine development ...</td>
+      <td>positive regulation of dendritic spine morphogenesi...</td>
+      <td>0.83</td>
+      <td>0.38</td>
+      <td>0.06</td>
+      <td>0.07</td>
+      <td>0.16</td>
+      <td>regulation of dendritic spine development</td>
+    </tr>
+    <tr>
+      <th>T2</th>
+      <td>establishment or maintenance of cytoskeleton polari...</td>
+      <td>maintenance of neuroblast polarity (GO:0045201)</td>
+      <td>0.74</td>
+      <td>0.39</td>
+      <td>0.04</td>
+      <td>0.07</td>
+      <td>0.38</td>
+      <td>establishment or maintenance of cell polarity</td>
+    </tr>
+    <tr>
+      <th>T3</th>
+      <td>regulation of retrograde transport, endosome to Gol...</td>
+      <td>regulation of protein localization to endosome (GO:...</td>
+      <td>0.75</td>
+      <td>0.41</td>
+      <td>0.11</td>
+      <td>0.18</td>
+      <td>0.43</td>
+      <td>regulation of localization</td>
+    </tr>
+    <tr>
+      <th>T4</th>
+      <td>negative regulation of male germ cell proliferation...</td>
+      <td>positive regulation of male germ cell proliferation...</td>
+      <td>0.88</td>
+      <td>0.56</td>
+      <td>0.31</td>
+      <td>0.32</td>
+      <td>0.44</td>
+      <td>regulation of germ cell proliferation</td>
+    </tr>
+    <tr>
+      <th>T5</th>
+      <td>peptidyl-arginine methylation, to symmetrical-dimet...</td>
+      <td>peptidyl-arginine methylation, to asymmetrical-dime...</td>
+      <td>0.97</td>
+      <td>0.66</td>
+      <td>0.79</td>
+      <td>0.82</td>
+      <td>0.90</td>
+      <td>peptidyl-arginine omega-N-methylation</td>
+    </tr>
+    <tr>
+      <th>T6</th>
+      <td>regulation of respiratory burst involved in inflamm...</td>
+      <td>positive regulation of respiratory burst involved i...</td>
+      <td>0.94</td>
+      <td>0.65</td>
+      <td>0.47</td>
+      <td>0.49</td>
+      <td>0.57</td>
+      <td>regulation of respiratory burst involved in inflamm...</td>
+    </tr>
+    <tr>
+      <th>T7</th>
+      <td>UDP-N-acetylglucosamine transmembrane transporter a...</td>
+      <td>2,3,4,5-tetrahydropyridine-2,6-dicarboxylate N-succ...</td>
+      <td>0.47</td>
+      <td>0.19</td>
+      <td>0.00</td>
+      <td>0.02</td>
+      <td>0.17</td>
+      <td>molecular_function</td>
+    </tr>
+    <tr>
+      <th>T8</th>
+      <td>redox taxis (GO:0009455)</td>
+      <td>detection of redox state (GO:0051776)</td>
+      <td>0.74</td>
+      <td>0.46</td>
+      <td>0.17</td>
+      <td>0.22</td>
+      <td>0.38</td>
+      <td>response to redox state</td>
+    </tr>
+    <tr>
+      <th>T9</th>
+      <td>isocitrate-homoisocitrate dehydrogenase activity (G...</td>
+      <td>negative regulation of catalytic activity (GO:0043086)</td>
+      <td>0.43</td>
+      <td>0.15</td>
+      <td>0.00</td>
+      <td>0.03</td>
+      <td>0.14</td>
+      <td>(none)</td>
+    </tr>
+    <tr>
+      <th>T10</th>
+      <td>negative regulation of pentadecane biosynthetic pro...</td>
+      <td>negative regulation of heptadecane biosynthetic pro...</td>
+      <td>0.90</td>
+      <td>0.63</td>
+      <td>0.43</td>
+      <td>0.55</td>
+      <td>0.78</td>
+      <td>regulation of alkane biosynthetic process</td>
+    </tr>
+    <tr>
+      <th>T11</th>
+      <td>cyclin B2-CDK1 complex (GO:0097126)</td>
+      <td>cyclin B3-CDK2 complex (GO:0097127)</td>
+      <td>0.92</td>
+      <td>0.66</td>
+      <td>0.59</td>
+      <td>0.70</td>
+      <td>0.86</td>
+      <td>cyclin-dependent protein kinase holoenzyme complex</td>
+    </tr>
+    <tr>
+      <th>T12</th>
+      <td>protein localization to linear element (GO:0036181)</td>
+      <td>positive regulation of protein localization to pres...</td>
+      <td>0.44</td>
+      <td>0.18</td>
+      <td>0.00</td>
+      <td>0.02</td>
+      <td>0.14</td>
+      <td>biological_process</td>
+    </tr>
+    <tr>
+      <th>T13</th>
+      <td>RNA polymerase III type 3 promoter sequence-specifi...</td>
+      <td>RNA polymerase III transcription regulatory region ...</td>
+      <td>0.92</td>
+      <td>0.66</td>
+      <td>0.59</td>
+      <td>0.69</td>
+      <td>0.80</td>
+      <td>RNA polymerase III transcription regulatory region ...</td>
+    </tr>
+    <tr>
+      <th>T14</th>
+      <td>integrin alpha9-beta1 complex (GO:0034679)</td>
+      <td>negative regulation of fibronectin-dependent thymoc...</td>
+      <td>0.41</td>
+      <td>0.15</td>
+      <td>0.00</td>
+      <td>0.00</td>
+      <td>0.00</td>
+      <td>(none)</td>
+    </tr>
+    <tr>
+      <th>T15</th>
+      <td>positive regulation of dendrite morphogenesis (GO:0...</td>
+      <td>positive regulation of neuron projection arborizati...</td>
+      <td>0.80</td>
+      <td>0.54</td>
+      <td>0.27</td>
+      <td>0.31</td>
+      <td>0.46</td>
+      <td>regulation of cell morphogenesis</td>
+    </tr>
+    <tr>
+      <th>T16</th>
+      <td>alcohol O-cinnamoyltransferase activity (GO:0047182)</td>
+      <td>allyl-alcohol dehydrogenase activity (GO:0047655)</td>
+      <td>0.64</td>
+      <td>0.39</td>
+      <td>0.04</td>
+      <td>0.11</td>
+      <td>0.33</td>
+      <td>catalytic activity</td>
+    </tr>
+    <tr>
+      <th>T17</th>
+      <td>protein-N(PI)-phosphohistidine-trehalose phosphotra...</td>
+      <td>galactosamine-6-phosphate isomerase activity (GO:00...</td>
+      <td>0.48</td>
+      <td>0.24</td>
+      <td>0.01</td>
+      <td>0.04</td>
+      <td>0.20</td>
+      <td>catalytic activity</td>
+    </tr>
+    <tr>
+      <th>T18</th>
+      <td>symbiont-mediated disruption of host mitochondrion ...</td>
+      <td>spore dispersal (GO:0075325)</td>
+      <td>0.42</td>
+      <td>0.19</td>
+      <td>0.00</td>
+      <td>0.05</td>
+      <td>0.30</td>
+      <td>biological_process</td>
+    </tr>
+    <tr>
+      <th>T19</th>
+      <td>regulation of central B cell deletion (GO:0002898)</td>
+      <td>positive regulation of central B cell anergy (GO:00...</td>
+      <td>0.78</td>
+      <td>0.56</td>
+      <td>0.31</td>
+      <td>0.33</td>
+      <td>0.42</td>
+      <td>regulation of central tolerance induction</td>
+    </tr>
+    <tr>
+      <th>T20</th>
+      <td>positive regulation of attachment of spindle microt...</td>
+      <td>regulation of chromosome attachment to the nuclear ...</td>
+      <td>0.65</td>
+      <td>0.44</td>
+      <td>0.15</td>
+      <td>0.23</td>
+      <td>0.44</td>
+      <td>regulation of cell cycle process</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="CL:-ontology-similar,-text-dissimilar">
+<h3>CL: ontology-similar, text-dissimilar<a class="headerlink" href="#CL:-ontology-similar,-text-dissimilar" title="Link to this heading"></a></h3>
+</section>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>term 1</th>
+      <th>term 2</th>
+      <th>text</th>
+      <th>IC-Jaccard</th>
+      <th>IC-Jaccard (structural)</th>
+      <th>Jaccard is_a</th>
+      <th>MICA</th>
+    </tr>
+    <tr>
+      <th>#</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>O1</th>
+      <td>olfactory ensheathing cell (CL:0011028)</td>
+      <td>Astro-NT NN_1 Slc36a2 astrocyte (Mmus) (CL:4307029)</td>
+      <td>0.06</td>
+      <td>0.36</td>
+      <td>0.36</td>
+      <td>0.65</td>
+      <td>glial cell</td>
+    </tr>
+    <tr>
+      <th>O2</th>
+      <td>melanophage (CL:0002060)</td>
+      <td>CD8-alpha-positive plasmacytoid dendritic cell (CL:...</td>
+      <td>0.18</td>
+      <td>0.41</td>
+      <td>0.41</td>
+      <td>0.68</td>
+      <td>mononuclear phagocyte</td>
+    </tr>
+    <tr>
+      <th>O3</th>
+      <td>M13 retinal ganglion cell (CL:0003046)</td>
+      <td>untufted pyramidal neuron (CL:4023095)</td>
+      <td>0.25</td>
+      <td>0.41</td>
+      <td>0.41</td>
+      <td>0.65</td>
+      <td>central nervous system neuron</td>
+    </tr>
+    <tr>
+      <th>O4</th>
+      <td>H2 horizontal cell (CL:0004218)</td>
+      <td>spinal cord medial motor column neuron (CL:2000024)</td>
+      <td>0.27</td>
+      <td>0.43</td>
+      <td>0.43</td>
+      <td>0.72</td>
+      <td>central nervous system neuron</td>
+    </tr>
+    <tr>
+      <th>O5</th>
+      <td>pvalb chandelier GABAergic interneuron (CL:4023036)</td>
+      <td>GPe-NDB-SI LHX6-LHX8-GBX1 GABA GABAergic interneuro...</td>
+      <td>0.27</td>
+      <td>0.53</td>
+      <td>0.53</td>
+      <td>0.67</td>
+      <td>GABAergic interneuron</td>
+    </tr>
+    <tr>
+      <th>O6</th>
+      <td>M6 retinal ganglion cell (CL:0003035)</td>
+      <td>cervicothoracic ganglion enkephalin neuron (CL:4033...</td>
+      <td>0.27</td>
+      <td>0.40</td>
+      <td>0.40</td>
+      <td>0.68</td>
+      <td>neuron</td>
+    </tr>
+    <tr>
+      <th>O7</th>
+      <td>thalamic excitatory neuron (CL:4023068)</td>
+      <td>BF SKOR1 Glut glutamatergic neuron of the basal gan...</td>
+      <td>0.29</td>
+      <td>0.46</td>
+      <td>0.46</td>
+      <td>0.71</td>
+      <td>glutamatergic neuron</td>
+    </tr>
+    <tr>
+      <th>O8</th>
+      <td>CD38-negative IgG-negative class switched memory B ...</td>
+      <td>lymphoblast (CL:0017005)</td>
+      <td>0.29</td>
+      <td>0.32</td>
+      <td>0.32</td>
+      <td>0.54</td>
+      <td>lymphocyte</td>
+    </tr>
+    <tr>
+      <th>O9</th>
+      <td>CNS neuron (sensu Nematoda and Protostomia) (CL:000...</td>
+      <td>cutaneous/subcutaneous mechanoreceptor cell (CL:000...</td>
+      <td>0.29</td>
+      <td>0.38</td>
+      <td>0.38</td>
+      <td>0.63</td>
+      <td>neuron</td>
+    </tr>
+    <tr>
+      <th>O10</th>
+      <td>Oriens-Lacunosum Moleculare neuron (CL:0020074)</td>
+      <td>pvalb chandelier GABAergic interneuron (Homo sapien...</td>
+      <td>0.30</td>
+      <td>0.59</td>
+      <td>0.59</td>
+      <td>0.77</td>
+      <td>cerebral cortex GABAergic interneuron</td>
+    </tr>
+    <tr>
+      <th>O11</th>
+      <td>extramedullary cell (CL:0000251)</td>
+      <td>ovarian nerve plexus ganglion TH neuron (CL:4033174)</td>
+      <td>0.31</td>
+      <td>0.38</td>
+      <td>0.38</td>
+      <td>0.60</td>
+      <td>neuron</td>
+    </tr>
+    <tr>
+      <th>O12</th>
+      <td>tufted pyramidal neuron (CL:4023094)</td>
+      <td>SN EBF2 GABA GABAergic interneuron (Primate) (CL:43...</td>
+      <td>0.31</td>
+      <td>0.33</td>
+      <td>0.33</td>
+      <td>0.59</td>
+      <td>central nervous system neuron</td>
+    </tr>
+    <tr>
+      <th>O13</th>
+      <td>monocyte (CL:0000576)</td>
+      <td>adipose dendritic cell (CL:0002462)</td>
+      <td>0.32</td>
+      <td>0.45</td>
+      <td>0.45</td>
+      <td>0.71</td>
+      <td>myeloid leukocyte</td>
+    </tr>
+    <tr>
+      <th>O14</th>
+      <td>jugular ganglion SP neuron (CL:4033154)</td>
+      <td>A14 dopaminergic neuron (CL:4072011)</td>
+      <td>0.33</td>
+      <td>0.36</td>
+      <td>0.36</td>
+      <td>0.57</td>
+      <td>neuron</td>
+    </tr>
+    <tr>
+      <th>O15</th>
+      <td>dendritic cell (CL:0000451)</td>
+      <td>melanophage (CL:0002060)</td>
+      <td>0.33</td>
+      <td>0.50</td>
+      <td>0.50</td>
+      <td>0.76</td>
+      <td>mononuclear phagocyte</td>
+    </tr>
+    <tr>
+      <th>O16</th>
+      <td>lymph node macrophage (CL:0000868)</td>
+      <td>langerin-negative, CD103-negative lymph node dendri...</td>
+      <td>0.35</td>
+      <td>0.42</td>
+      <td>0.42</td>
+      <td>0.68</td>
+      <td>mononuclear phagocyte</td>
+    </tr>
+    <tr>
+      <th>O17</th>
+      <td>pore cell (CL:0000425)</td>
+      <td>glycocalyx secreting cell (CL:0000660)</td>
+      <td>0.36</td>
+      <td>0.47</td>
+      <td>0.47</td>
+      <td>0.73</td>
+      <td>extracellular matrix secreting cell</td>
+    </tr>
+    <tr>
+      <th>O18</th>
+      <td>hippocampal CA4 neuron (CL:4023061)</td>
+      <td>geniculate ganglion SPARCL1 neuron (CL:4033158)</td>
+      <td>0.37</td>
+      <td>0.45</td>
+      <td>0.45</td>
+      <td>0.67</td>
+      <td>neuron</td>
+    </tr>
+    <tr>
+      <th>O19</th>
+      <td>CD8-positive, alpha-beta cytotoxic T cell (CL:0000794)</td>
+      <td>immature NK T cell stage II, mouse (CL:0002040)</td>
+      <td>0.40</td>
+      <td>0.46</td>
+      <td>0.46</td>
+      <td>0.68</td>
+      <td>alpha-beta T cell</td>
+    </tr>
+    <tr>
+      <th>O20</th>
+      <td>autonomic neuron (CL:0000107)</td>
+      <td>type 2 spiral ganglion neuron (CL:4023116)</td>
+      <td>0.41</td>
+      <td>0.51</td>
+      <td>0.51</td>
+      <td>0.74</td>
+      <td>peripheral nervous system neuron</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<section id="CL:-text-similar,-ontology-dissimilar">
+<h3>CL: text-similar, ontology-dissimilar<a class="headerlink" href="#CL:-text-similar,-ontology-dissimilar" title="Link to this heading"></a></h3>
+</section>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>term 1</th>
+      <th>term 2</th>
+      <th>text</th>
+      <th>expected text</th>
+      <th>IC-Jaccard</th>
+      <th>IC-Jaccard (structural)</th>
+      <th>Jaccard is_a</th>
+      <th>MICA</th>
+    </tr>
+    <tr>
+      <th>#</th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>T1</th>
+      <td>fibroblast of cardiac tissue (CL:0002548)</td>
+      <td>fibroblast of areolar connective tissue (CL:1000303)</td>
+      <td>0.72</td>
+      <td>0.34</td>
+      <td>0.20</td>
+      <td>0.20</td>
+      <td>0.79</td>
+      <td>fibroblast</td>
+    </tr>
+    <tr>
+      <th>T2</th>
+      <td>kidney collecting duct epithelial cell (CL:1000454)</td>
+      <td>epithelial cell of early distal convoluted tubule (...</td>
+      <td>0.81</td>
+      <td>0.47</td>
+      <td>0.39</td>
+      <td>0.39</td>
+      <td>0.52</td>
+      <td>epithelial cell of nephron</td>
+    </tr>
+    <tr>
+      <th>T3</th>
+      <td>promonocyte (CL:0000559)</td>
+      <td>monocyte (CL:0000576)</td>
+      <td>0.67</td>
+      <td>0.35</td>
+      <td>0.21</td>
+      <td>0.21</td>
+      <td>0.43</td>
+      <td>progenitor cell</td>
+    </tr>
+    <tr>
+      <th>T4</th>
+      <td>Kit-positive erythroid progenitor cell (CL:0002000)</td>
+      <td>primitive erythroid progenitor (CL:0002361)</td>
+      <td>0.68</td>
+      <td>0.38</td>
+      <td>0.23</td>
+      <td>0.23</td>
+      <td>0.52</td>
+      <td>erythroid lineage cell</td>
+    </tr>
+    <tr>
+      <th>T5</th>
+      <td>sheath cell (sensu Nematoda) (CL:0000367)</td>
+      <td>socket cell (sensu Nematoda) (CL:0000389)</td>
+      <td>0.75</td>
+      <td>0.45</td>
+      <td>0.32</td>
+      <td>0.32</td>
+      <td>0.50</td>
+      <td>supporting cell (sensu Nematoda)</td>
+    </tr>
+    <tr>
+      <th>T6</th>
+      <td>internal epithelial cell of tympanic membrane (CL:0...</td>
+      <td>epithelial cell of amnion (CL:0002536)</td>
+      <td>0.57</td>
+      <td>0.28</td>
+      <td>0.13</td>
+      <td>0.13</td>
+      <td>0.67</td>
+      <td>epithelial cell</td>
+    </tr>
+    <tr>
+      <th>T7</th>
+      <td>somatotropin secreting cell (CL:0000295)</td>
+      <td>hypothalamic gonadotropin-releasing hormone neuron ...</td>
+      <td>0.55</td>
+      <td>0.25</td>
+      <td>0.07</td>
+      <td>0.07</td>
+      <td>0.26</td>
+      <td>secretory cell</td>
+    </tr>
+    <tr>
+      <th>T8</th>
+      <td>dark chief cell of parathyroid gland (CL:0002143)</td>
+      <td>transitional cell of parathyroid gland (CL:0002263)</td>
+      <td>0.78</td>
+      <td>0.48</td>
+      <td>0.43</td>
+      <td>0.43</td>
+      <td>0.58</td>
+      <td>epithelial cell of parathyroid gland</td>
+    </tr>
+    <tr>
+      <th>T9</th>
+      <td>brown preadipocyte (CL:0002335)</td>
+      <td>adipose microvascular endothelial cell (CL:2000072)</td>
+      <td>0.52</td>
+      <td>0.25</td>
+      <td>0.10</td>
+      <td>0.10</td>
+      <td>0.50</td>
+      <td>connective tissue cell</td>
+    </tr>
+    <tr>
+      <th>T10</th>
+      <td>gastric goblet cell (CL:1000313)</td>
+      <td>pyloric gastric gland goblet cell (CL:1000323)</td>
+      <td>0.89</td>
+      <td>0.62</td>
+      <td>0.58</td>
+      <td>0.58</td>
+      <td>0.83</td>
+      <td>gastric goblet cell</td>
+    </tr>
+    <tr>
+      <th>T11</th>
+      <td>cerebellar basket cell (CL:2000027)</td>
+      <td>dentate gyrus of hippocampal formation basket cell ...</td>
+      <td>0.75</td>
+      <td>0.48</td>
+      <td>0.45</td>
+      <td>0.45</td>
+      <td>0.62</td>
+      <td>basket cell</td>
+    </tr>
+    <tr>
+      <th>T12</th>
+      <td>olfactory receptor cell (CL:0000207)</td>
+      <td>extraglomerular mesangial cell (CL:0002173)</td>
+      <td>0.47</td>
+      <td>0.21</td>
+      <td>0.03</td>
+      <td>0.03</td>
+      <td>0.21</td>
+      <td>eukaryotic cell</td>
+    </tr>
+    <tr>
+      <th>T13</th>
+      <td>fast muscle myoblast (CL:0000858)</td>
+      <td>skeletal muscle satellite stem cell (CL:0008011)</td>
+      <td>0.59</td>
+      <td>0.33</td>
+      <td>0.16</td>
+      <td>0.16</td>
+      <td>0.55</td>
+      <td>muscle precursor cell</td>
+    </tr>
+    <tr>
+      <th>T14</th>
+      <td>squamous epithelial cell (CL:0000076)</td>
+      <td>epithelial cell of thymus (CL:0002293)</td>
+      <td>0.59</td>
+      <td>0.34</td>
+      <td>0.16</td>
+      <td>0.16</td>
+      <td>0.67</td>
+      <td>epithelial cell</td>
+    </tr>
+    <tr>
+      <th>T15</th>
+      <td>type II cell of adrenal medulla (CL:0002082)</td>
+      <td>type I cell of adrenal medulla (CL:0002083)</td>
+      <td>0.93</td>
+      <td>0.68</td>
+      <td>0.87</td>
+      <td>0.87</td>
+      <td>0.88</td>
+      <td>adrenal medulla chromaffin cell</td>
+    </tr>
+    <tr>
+      <th>T16</th>
+      <td>immature CD8-alpha-negative CD11b-negative dendriti...</td>
+      <td>mature CD8-alpha-negative CD11b-negative dendritic ...</td>
+      <td>0.89</td>
+      <td>0.65</td>
+      <td>0.72</td>
+      <td>0.72</td>
+      <td>0.86</td>
+      <td>CD8-alpha-negative CD11b-negative dendritic cell</td>
+    </tr>
+    <tr>
+      <th>T17</th>
+      <td>myoepithelial cell of trachea gland (CL:4033021)</td>
+      <td>stomach smooth muscle circular layer cell (CL:4047036)</td>
+      <td>0.49</td>
+      <td>0.25</td>
+      <td>0.07</td>
+      <td>0.07</td>
+      <td>0.35</td>
+      <td>contractile cell</td>
+    </tr>
+    <tr>
+      <th>T18</th>
+      <td>Astro-TE NN_3 Crym astrocyte (Mmus) (CL:4307047)</td>
+      <td>Astro-OLF NN_1 Stk32a astrocyte (Mmus) (CL:4307052)</td>
+      <td>0.72</td>
+      <td>0.48</td>
+      <td>0.41</td>
+      <td>0.41</td>
+      <td>0.68</td>
+      <td>astrocyte</td>
+    </tr>
+    <tr>
+      <th>T19</th>
+      <td>migratory trunk neural crest cell (CL:0000011)</td>
+      <td>migratory neural crest cell (CL:0000333)</td>
+      <td>0.93</td>
+      <td>0.69</td>
+      <td>0.84</td>
+      <td>0.84</td>
+      <td>0.94</td>
+      <td>migratory neural crest cell</td>
+    </tr>
+    <tr>
+      <th>T20</th>
+      <td>stratified cuboidal epithelial cell (CL:0000241)</td>
+      <td>kidney proximal convoluted tubule epithelial cell (...</td>
+      <td>0.48</td>
+      <td>0.25</td>
+      <td>0.07</td>
+      <td>0.07</td>
+      <td>0.40</td>
+      <td>columnar/cuboidal epithelial cell</td>
+    </tr>
+  </tbody>
+</table>
+</div></div>
+</div>
+</section>
+<section id="What-the-corners-show">
+<h2>What the corners show<a class="headerlink" href="#What-the-corners-show" title="Link to this heading"></a></h2>
+<p><strong>Measures.</strong> IC weighting improves agreement with text in every ontology, and annotation-frequency IC improves it further where it is available: HP 0.79 → 0.80 and GO 0.76 → 0.80 (Spearman ρ, structural → annotation IC). In the tables, “(none)” means the pair shares only ancestors with zero IC, i.e. only a root (annotation IC is normalized per root, so each GO aspect root has IC 0).</p>
+<p><strong>Ontology-similar, text-dissimilar.</strong></p>
+<ul class="simple">
+<li><p><strong>HP:</strong> clinically related pairs whose wording differs, for example <em>Jaw claudication</em> / <em>Absent superficial temporal artery pulse</em> (both signs of giant cell arteritis), <em>Light-chain paraproteinemia</em> / <em>Increased anti-dust mite IgE antibody level</em>, <em>Geophagia</em> / <em>Bulimia</em>, and <em>Torsade de pointes</em> / <em>Ventricular escape rhythm</em>. With annotation IC, weak groupings such as <em>Constitutional symptom</em> (2.9 bits rather than 7.7) no longer make this list.</p></li>
+<li><p><strong>GO:</strong> pairs that share a specific function the names don’t reveal, such as two oxidoreductases acting on CH-OH groups (<em>L-galactose dehydrogenase</em> / <em>prostaglandin F synthase</em>) and <em>late endosome</em> / <em>fusiform vesicle</em> (both cytoplasmic vesicles), alongside processes joined at a mid-level grouping.</p></li>
+<li><p><strong>CL:</strong> mostly neurons, glia and immune cells. Many have taxonomy-style labels (<em>Astro-NT NN_1 Slc36a2 astrocyte (Mmus)</em>, <em>GPe-NDB-SI LHX6-LHX8-GBX1 GABA …</em>) that give a text model little to work with, or are related by lineage that the name doesn’t state (<em>melanophage</em> / <em>plasmacytoid dendritic cell</em>: mononuclear phagocytes).</p></li>
+<li><p><strong>MONDO:</strong> this corner still contains broad groupings such as <em>hereditary disease</em> and <em>inherited disease susceptibility</em> (e.g. <em>monosodium glutamate sensitivity</em> / <em>Lamb-Shaffer syndrome</em>). MONDO has only structural IC here, so these broad classes are not discounted. An annotation-based IC for MONDO (for example from disease-gene or disease-phenotype associations) would be the natural fix.</p></li>
+</ul>
+<p><strong>Text-similar, ontology-dissimilar.</strong> In every ontology this corner is dominated by one pattern: <strong>systematic variants</strong>. These are terms built from the same template that differ in one slot. The text model sees near-duplicates; the ontology deliberately separates them along that axis.</p>
+<ul class="simple">
+<li><p>HP: digit and phalanx terms (e.g. <em>Sclerosis of the distal phalanx of the 2nd finger</em> / <em>… proximal phalanx of the 5th finger</em>, text 0.92), and onset or progression qualifiers (<em>Late-onset</em> / <em>Progressive proximal muscle weakness</em>, 0.91).</p></li>
+<li><p>GO: opposite regulation (<em>negative regulation of dendritic spine development</em> / <em>positive regulation of dendritic spine morphogenesis</em>, 0.83; also male germ cell proliferation and respiratory burst), and near-identical chemistry (<em>symmetrical</em> / <em>asymmetrical</em> dimethylarginine, 0.97; <em>pentadecane</em> / <em>heptadecane</em> biosynthesis; <em>cyclin B2-CDK1</em> / <em>cyclin B3-CDK2</em> complex).</p></li>
+<li><p>MONDO: numbered genetic subtypes (<em>intracranial berry aneurysm 8</em> / <em>9</em>, <em>dilated cardiomyopathy 1R</em> / <em>1GG</em>), species variants (<em>mycosis fungoides, dog</em> / <em>domestic cat</em>), and acute / chronic pairs.</p></li>
+<li><p>CL: subtypes and developmental stages (<em>type I</em> / <em>type II cell of adrenal medulla</em>, 0.93; <em>immature</em> / <em>mature</em> dendritic cells; <em>promonocyte</em> / <em>monocyte</em>).</p></li>
+</ul>
+<p>Some of these pairs are also fairly close in the ontology (for example the GO symmetrical / asymmetrical dimethylarginine pair, IC-Jaccard 0.79). They appear here because their text similarity is far above what is typical for their level of ontology similarity, not because the ontology considers them unrelated. The practical point is that cosine similarity of label embeddings treats a single changed word (a digit, a sign, a number, a species) as a small difference, even when it is the whole
+point of the distinction. A few pairs are better candidates for a missing link, such as HP <em>Periorbital fullness</em> / <em>Lower eyelid edema</em> (text 0.84, sharing only <em>Abnormality of the periorbital region</em>).</p>
+<p><strong>CL and ``part_of``.</strong> For CL, following <code class="docutils literal notranslate"><span class="pre">part_of</span></code> brings anatomical ancestors into the closure, and these can dilute similarity between cells of the same type in different tissues. For example, <em>fibroblast of cardiac tissue</em> / <em>fibroblast of areolar connective tissue</em> has <code class="docutils literal notranslate"><span class="pre">is_a</span></code> Jaccard 0.79 but IC-weighted Jaccard 0.20.</p>
+<p><strong>Caveats.</strong> 400 pairs per ontology; one text model (text-embedding-3-large via OLS, which embeds a fixed text per class); annotation IC only for HP and GO. The specific pairs and numbers above come from the HPO annotation release 2026-09-02 and the human GO annotation file generated 2026-05-21 (printed above); later releases will shift them somewhat. The annotation files are cached by <code class="docutils literal notranslate"><span class="pre">pystow</span></code> under <code class="docutils literal notranslate"><span class="pre">~/.data/oaklib/annotations</span></code>; delete them (or pass <code class="docutils literal notranslate"><span class="pre">force=True</span></code> to <code class="docutils literal notranslate"><span class="pre">pystow.ensure</span></code>) to
+pick up a newer release. The text-similar corner depends on the running-median window. Vectors are cached locally, so changing <code class="docutils literal notranslate"><span class="pre">MODEL</span></code>, the sample sizes or the corner rules only fetches new terms from OLS.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="Phenotype-Profile-Matching.html" class="btn btn-neutral float-left" title="Phenotype Profile Matching: Classic Semantic Similarity vs LLM Embeddings" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../AdHoc/index.html" class="btn btn-neutral float-right" title="Ad Hoc Examples" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2022-2026, OAK developers.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

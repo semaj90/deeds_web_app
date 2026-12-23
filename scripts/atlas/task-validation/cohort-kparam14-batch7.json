@@ -1,0 +1,55 @@
+{
+  "schema": "atlas.task-validation-cohort.v1",
+  "commands": {
+    "stream": {
+      "kind": "vitest",
+      "spec": "src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts"
+    },
+    "avx2": {
+      "kind": "node",
+      "spec": "src/lib/server/gpu/simdjson-avx2-parity.test.mjs"
+    },
+    "noAddon": {
+      "kind": "vitest",
+      "spec": "src/lib/server/gpu/nes-lut-mask-fallback.spec.ts"
+    }
+  },
+  "tasks": [
+    {
+      "declaredId": "TILE-04",
+      "implementation": [
+        "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+        "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+        "sveltekit-frontend/src/lib/server/gpu/simdjson-avx2-parity.test.mjs",
+        "sveltekit-frontend/src/lib/server/gpu/nes-lut-mask-fallback.spec.ts"
+      ],
+      "criteria": [
+        {
+          "text": "Scalar and native parity on schema tuples; malformed UTF-8 fails closed",
+          "command": "stream",
+          "tests": [
+            "TILE-04: verifies scalar"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Forced AVX2 and forced scalar agree, parse and mask kernels",
+          "command": "avx2",
+          "tests": [
+            "forced AVX2 and forced scalar",
+            "NES LUT mask AVX2 and scalar"
+          ],
+          "wholeSuite": true
+        },
+        {
+          "text": "Without the addon the JS mask path matches the native byte range",
+          "command": "noAddon",
+          "tests": [
+            "matches only domain bytes"
+          ],
+          "wholeSuite": true
+        }
+      ]
+    }
+  ]
+}

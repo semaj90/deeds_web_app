@@ -1,0 +1,39 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "LOG-02",
+  "taskId": "parent-atlas-runtime-log-remediation#c812c0372f2dcf3d",
+  "taskHash": "sha256:1f118347e5ea7285455e4614b3f4f3ea1b0cbd67cd967d453775cb1033405661",
+  "sourceRef": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md#L10",
+  "validatedAt": "2026-12-23T22:08:26.881Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [],
+  "criteria": [
+    {
+      "text": "No halfvec_dims use in application, script, python, service or package source",
+      "command": "noHalfvecDims",
+      "tests": [],
+      "note": "The caller that raised the original diagnostic error was not identified",
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "noHalfvecDims",
+      "command": "git grep -n --untracked -E halfvec_dims -- sveltekit-frontend/src scripts python services packages :!scripts/atlas/task-validation",
+      "cwd": ".",
+      "exitCode": 1,
+      "ok": true,
+      "durationMs": 7365,
+      "outputSha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "passed": 0,
+      "failed": 0,
+      "notRun": 0,
+      "matches": []
+    }
+  ],
+  "qualification": "PROVEN"
+}

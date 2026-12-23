@@ -158,7 +158,7 @@ Source trace, **not** an execution proof. The original GraphSAGE method is Hamil
 - [x] TILE-01 Documented dedicated `4x6` candidate feature tile, tuple identity and separate model KV in `avx2-nary-tile-cache-design.md`.
 - [x] TILE-02 Added CPU-only `python/atlas_compute/candidate_concept_tile_v1.py` and fixture tests; strict four-row layout, mask/padding, immutable digest, N-ary role/revision checks. Source flags are fixture assumptions, not actual lineage join verification.
 - [x] TILE-03 Execute `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p test_candidate_concept_tile_v1.py -v` → **14 tests passed** in the existing Windows Python 3.13 environment; fixture proof only.
-- [x] TILE-04 Added `FastJsonParseOptions` (`forceBackend?: 'auto' | 'v8' | 'native'`, `skipCache?: boolean`) to `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts`, fixed the flaky `-0` UUID in `simdjson-typed-evidence-bridge.spec.ts`, and verified scalar (`V8_JSON_PARSE`) vs AVX2 (`SIMDJSON_NAPI`) parity on schema-qualified tuples plus fail-closed `NDJSON_UTF8_DECODE_FAILED` on malformed UTF-8 (`12/12` passed, `npm run check:native` `0` errors). Current Windows addon reports `icelake (Intel/AMD AVX512)`; `getSimdjsonBackend()` now exposes that runtime dispatch identity and the strict schema test exercises the native parse path, but this checkout does not force an AVX2 backend. Scalar-versus-AVX2 remains unproven, so leave open.
+- [x] TILE-04 Added `FastJsonParseOptions` (`forceBackend?: 'auto' | 'v8' | 'native'`, `skipCache?: boolean`) to `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts`, fixed the flaky `-0` UUID in `simdjson-typed-evidence-bridge.spec.ts`, and verified scalar (`V8_JSON_PARSE`) vs AVX2 (`SIMDJSON_NAPI`) parity on schema-qualified tuples plus fail-closed `NDJSON_UTF8_DECODE_FAILED` on malformed UTF-8 (`12/12` passed, `npm run check:native` `0` errors). Current Windows addon reports `icelake (Intel/AMD AVX512)`; `getSimdjsonBackend()` now exposes that runtime dispatch identity and the strict schema test exercises the native parse path, and at that time no AVX2 backend was forced. **AVX2 correction (2026-12-23):** `SIMDJSON_FORCE_IMPLEMENTATION` forces AVX2 (`haswell`) vs scalar (`fallback`) per process; `simdjson-avx2-parity.test.mjs` passes on both builds for parse/validate and the NES LUT mask (bytes 1..10), and the JS mask fallback range was fixed from 1..15 to 1..10. Recorded differences: native minify turns `-0` into `0` (the bridge routes such input to V8), and the native parse path measured slower than plain `JSON.parse`. Receipt: `docs/reports/task-validation/batch-1798066929316/`.
 - [ ] TILE-05 Bind real domain taxonomy revision, NaryFact/HyperEdge evidence and lineage table to tile admission; reject stale revisions based on canonical lookup rather than row flags.
 - [ ] TILE-06 Compare scalar vs AVX2 tile scoring with explicit 8-lane packing/padding masks, CPUID dispatch, benchmark including conversion overhead.
 - [ ] TILE-07 Bind TurboVec cuVS/Qdrant ordinal candidates to separately indexed semantic_768 vectors; no 4x6 tile ANN index and no extra semantic RRF vote.
@@ -3194,3 +3194,66 @@ SACT-04 evidence 2026-12-22: `node --test scripts/atlas/label-task-function-cand
 - CheiRank dates from 2026-08-09 and mostly ties.
 
 **Not committed:** other modified or untracked paths in the worktree were not reviewed and were left as they were.
+
+### Wave 48 source and retrieval evidence
+
+- SACT-01/02/05: current candidate input has 2,635 rows across 552 task keys. The earlier 2,368/564 figures describe a different snapshot. Independent byte readback verified 2,244 source-bound declaration proposals. 198 missing files are quarantined; 130 revision mismatches, 34 TypeScript parse diagnostics, 17 ambiguous declarations, 8 missing names, 3 unavailable parsers and 1 Python parse failure remain. 64 exact-identifier candidates require relevance review. No canonical symbol admission follows from parsing.
+- TOP10-04/05/07 and SACT-09 remain open. A read-only query returned 10 unique files from 85 candidates, with historical CheiRank on 48. The graph score is dated 2026-08-09. Symbol alignment is diagnostic, and the existing MCP exposure and reviewed relevance evaluation still need verification.
+- SACT-03/TOP10-06: 46 registered sources and 123 manifest page entries were found. Registration does not prove capture or ingestion. PG18 reports 31 pages and 864 chunks. No paid crawl or ingestion was performed.
+- SACT-05: review queue contains 2,244 unreviewed proposals, grouped by source path into 1,445/388/411 provisional splits. Cross-file duplicate and source-family leakage still require review.
+- SACT-06: CPU PCA/SVD/UMAP diagnostic used 64 query-bound rows, eight common observed columns and a 48/16 source-path split. Neighbor Recall@10 was 0.994/0.994/0.756 respectively. Full 13D and reviewed relevance evaluation remain unproven.
+- SACT-07/09: source-bound token offsets and a three-source ACE diagnostic were checked. The serving tokenizer counted 1,561 tokens. No workspace admission, model inference or task closure was authorized by this diagnostic.
+- Wave 35 lineage and agent gates remain open. The current Go-predicate census and scoped CAS proposal are recorded in the Wave 48 checklist receipt. No eligible CAS packet was found for the admitted workspace. No persistent writes or training were performed.
+- TOP10-07: local `kb.rg_atlas_search` diagnostic mode exposes bounded alignment; six focused tests and native TypeScript checking passed. Live MCP deployment remains unverified.
+- SACT-06: the fresh same-model 64-row replay preserved `0x143f` masks through Arrow/ATen. Single-query BM25 and MRL512 top-ten overlap with 768D was 0.5 and 0.8. The 2,048-vector CPU E-means replay converged in 16 iterations. Reviewed relevance, current graph authority and full 13D projection remain pending.
+
+Wave 48 additional evidence (proposal only): the fresh workboard has 6,489 open tasks, 5,614 assigned and 875 awaiting review across 969 unique packages. The catalog ownership map covers 13 existing contracts. The aligned top-ten diagnostic produced 24 callable parameter proposals. See .tmp/review/wave48-convergence-receipts-v1.json for receipt hashes. Reviewed relevance, current workspace and graph admission, live MCP deployment, and authorized task execution remain open. No task checkbox changed.
+
+
+### Wave 48 — pinned retrieval and feature provenance readback
+
+- Diagnostic top-ten reranking uses the pinned EG2 CPU executor. The bounded live page scored 9 of 10 files; the missing result has no semantic vote. This is a page-local ranking.
+- Frozen 64-candidate feature export preserves 512/832 available cells and nulls for unavailable values. Independent checksum, ordinal and mask readback passed. Feature-specific normalization revisions remain unassigned where no authoritative revision was recovered.
+- The live MCP inventory returned 214 tools; the optional kb.rg_atlas_search registration was absent. Current graph admission and workspace authority remain unproven.
+- Isolated top-ten task tests passed 6/6; native TypeScript check passed. The isolated result is proposal-only and does not close the task.
+- Receipt index .tmp/review/wave48-convergence-receipts-v3.json SHA256 ada95d2de4565e45fde6eed36f04688590f0d748ac19d7b593fb5a2bc089bb4d. No persistent writes, GPU execution, deployment or training.
+
+
+### Wave 48 — source-qualified tuple and registry readback
+
+- The available candidate file contains 2,635 proposals for 552 tasks. The reported 2,368/564 inventory has not been recovered as a distinct snapshot.
+- Source audit v4 verified 2,244 declarations. The existing tuple schema validated 2,244 gated proposals; independent source/task readback passed. Historical registry joins matched 1,009, with 1,235 lacking an exact binding. No selected-frame source binding was verified; the selected frame is not trusted authority.
+- Grouped review proposals preserve shared task, source and declaration identities. The largest connected group contains 2,147 rows, making the proposed split heavily imbalanced. All labels remain unreviewed.
+- Svelte compiler script-scope and reranking tests passed 8/8. No task checkbox changed.
+- Receipt index .tmp/review/wave48-convergence-receipts-v4.json SHA256 d3c128599f5289f164334dbf78aa8c6af082e3f9c81b5dad92e4241ff5f8adb9. No persistent writes, training, GPU execution or deployment.
+
+
+### Wave 48 — query graph, capture and lineage review
+
+- Verified 18 source files and 10 static import edges on the nominated query page. Compared lexical, EG2, RRF and forward/reverse PPR on nine identical seeds. PPR parity error below 5e-9; graph admission and relevance labels remain unproven.
+- Verified all 168 local DSPy page hashes. No matching DSPy pages or chunks were found in the live external-document tables. No ingestion was performed.
+- The existing trusted workspace resolver returned NO_OPERATOR_PIN. The read-only lineage review refused. Two isolated checkpoint tests passed, including stale review rejection.
+- Leakage-safe proposed splits retain 861 train, 81 validation and 76 holdout rows; 1,226 cross-split rows are excluded. All labels remain unreviewed.
+- Receipt index .tmp/review/wave48-convergence-receipts-v5.json SHA256 23bb4ab19ed7038979ee039a4e8cc2b86e687ed9ff222ee9788589a82c8156fc. No task closure, persistent writes, training or GPU execution.
+
+Wave 48 documentation proposal: .tmp/review/wave48-dspy-ingestion-v2/receipt.json binds 168 pages and 1,744 chunks to the existing versioned snapshot. Independent source readback passed. The existing read-only admission classifier reports 168 MISSING, 0 CONFLICT, 0 ALREADY_ADMITTED_EXACT. Timestamp, symbol/concept admission and EG2 embedding remain pending. See .tmp/review/wave48-convergence-receipts-v6.json. No task checkbox or database row changed.
+
+Wave 48 multilingual readback: 2,244 source spans independently checked; 2,122 structured Python/TypeScript/JavaScript signatures. Clang matched 14 task proposals for one C++ declaration. Remaining compiler coverage and workspace authority are unverified. See .tmp/review/wave48-convergence-receipts-v7.json. No execution provider was inferred.
+
+### Wave 48 — PostgreSQL PDF local evidence canary
+
+The local PostgreSQL 18.7 PDF index contains 5,881 source-verified chunks and 716 SQL syntax proposals. 64 deduplicated ontology mentions remain gated. Across five weak keyword-anchor queries, EG2 nDCG@10 was 0.7150 and BM25 was 0.7223. A live Ornith recommendation used 1,981 prompt tokens and a verified source reference. This is local proposal evidence and does not establish canonical ingestion or reviewed ranking quality. See .tmp/review/wave48-postgresql-local-index-v1/. No task closure or database writes occurred.
+
+Offline top-ten-per-lane RRF reached 0.7619 nDCG@10 and 0.2298 Recall@10 on the same weak labels. Fifty diagnostic 13D rows passed mask readback. A separate SQL-aware boundary proposal contains all 660 unique detected SQL spans; 43 chunk boundaries differ from the scored corpus and need a new embedding pass. TOP10-04, TOP10-06 and TOP10-07 remain open pending reviewed labels, authorized ingestion and qualified serving integration.
+
+## Next steps after the task-validation and task-NLP canary (2026-12-23)
+
+State: the validation receipt table held 19 rows over 18 tasks, and the task-NLP canary wrote no database rows. Each item below that writes to a database or registry needs its own approval.
+
+- [ ] TASKNLP-01 Operator reviews `docs/reports/task-validation/task-concept-labels-proposal-v1.json` (seven labels, all `PROPOSED`): approve, reject or rename.
+- [ ] TASKNLP-02 Draft concept labels for a bounded sample of pending tasks in the same style (read-only, proposal file only), and measure how many tasks share a label.
+- [ ] TASKNLP-03 Find out why backticked identifiers in the seven task texts have no exact-name match in `atlas_symbol_registry` (read-only).
+- [ ] TASKNLP-04 Reconcile LOG-07: its task line is about a Qdrant zero-row search, its validation receipt about representation binding fields.
+- [ ] TASKNLP-05 Resolve the unproven criteria: ML-CPU-01 (no other ranking-policy authority), GNN-01 (inventory text is out of date), ALIGN-04 (needs a real revision-bound ranking dataset).
+- [ ] TASKNLP-06 Draft the LangGraph evidence-gated routing proposal (proposal only, no new orchestration owner).
+- [ ] TASKNLP-07 OAK read-only audit (Phase 0 of the pasted architecture plan).

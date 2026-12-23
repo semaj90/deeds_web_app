@@ -1,0 +1,26 @@
+{
+  "schema": "atlas.task-validation-cohort.v1",
+  "commands": {
+    "concept": { "kind": "unittest", "pattern": "test_*concept_tile*" },
+    "tile": { "kind": "unittest", "pattern": "test_candidate_concept_tile_v1.py" },
+    "stream": { "kind": "vitest", "spec": "src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts" },
+    "bridge": { "kind": "vitest", "spec": "src/lib/server/gpu/simdjson-bridge.spec.ts" },
+    "alignment": { "kind": "unittest", "pattern": "test_ranking_alignment_v1.py" }
+  },
+  "tasks": [
+    { "declaredId": "BRIDGE-04", "implementation": ["python/tests/test_candidate_concept_tile_v1.py", "python/tests/test_concept_tile_bridge_v1.py"], "criteria": [
+      { "text": "Concept-tile and bridge fixture tests all pass", "command": "concept", "tests": [], "wholeSuite": true } ] },
+    { "declaredId": "BRIDGE-07", "implementation": ["sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts", "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts", "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.spec.ts"], "criteria": [
+      { "text": "Strict schema rejects unused top-level and nested fields; backend is reported", "command": "stream", "tests": ["walks strict schemas and rejects unused top-level and nested", "reports the parser backend actually used"], "wholeSuite": true },
+      { "text": "Bridge exposes its runtime dispatch identity", "command": "bridge", "tests": ["exposes runtime-dispatch SIMD backend"], "wholeSuite": true } ] },
+    { "declaredId": "SCAF-04", "implementation": ["python/tests/test_ranking_alignment_v1.py", "python/atlas_compute/ranking_alignment_v1.py"], "criteria": [
+      { "text": "Ranking alignment tests pass on Python 3.13", "command": "alignment", "tests": [], "wholeSuite": true } ] },
+    { "declaredId": "SCAF-08", "implementation": ["python/tests/test_ranking_alignment_v1.py", "python/atlas_compute/ranking_alignment_v1.py"], "criteria": [
+      { "text": "Cross-revision aliases, missing features, nonfinite labels and split leakage", "command": "alignment", "tests": ["test_cross_query_candidate_revision_aliases_stay_in_one_split", "test_missing_feature_stays_masked", "test_nonfinite_label_rejected", "test_split_manifest_rejects_source_family_leakage"], "wholeSuite": true } ] },
+    { "declaredId": "TILE-03", "implementation": ["python/tests/test_candidate_concept_tile_v1.py"], "criteria": [
+      { "text": "Candidate concept-tile fixture tests pass", "command": "tile", "tests": [], "wholeSuite": true } ] },
+    { "declaredId": "TILE-04", "implementation": ["sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts", "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts"], "criteria": [
+      { "text": "Scalar and native parity on schema tuples; malformed UTF-8 fails closed", "command": "stream", "tests": ["TILE-04: verifies scalar"], "wholeSuite": true },
+      { "text": "Scalar versus AVX2 parity", "command": null, "tests": [], "note": "The task itself says unproven and 'leave open'; the host dispatches AVX-512 and nothing forces AVX2" } ] }
+  ]
+}

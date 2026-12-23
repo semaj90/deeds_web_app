@@ -1,0 +1,58 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "TILE-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#77a7cd72891b215a",
+  "taskHash": "sha256:b14109e0f0d0d8da94442311a2ebb3c85c3210c745c9d333d9774cd562084edb",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L161",
+  "validatedAt": "2026-12-23T22:48:10.457Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+      "sha256": "sha256:a7c3ad6ad76054e1097ad1e365627b8def6f1d5e68b92450d2280a6dc05b294e",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+      "sha256": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f",
+      "uncommitted": false
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Scalar and native parity on schema tuples; malformed UTF-8 fails closed",
+      "command": "stream",
+      "tests": [
+        "TILE-04: verifies scalar"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Scalar versus AVX2 parity",
+      "command": null,
+      "tests": [],
+      "note": "The task itself says unproven and 'leave open'; the host dispatches AVX-512 and nothing forces AVX2",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "stream",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 26418,
+      "outputSha256": "sha256:25d464d95184dc1b40f3db37f655b3ee0105a16f64f0bcc2930a2146331e4e9e",
+      "passed": 14,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

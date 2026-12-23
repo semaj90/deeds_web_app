@@ -21,10 +21,16 @@ const runFile = promisify(execFile);
 
 /** Optional bounded diagnostic. The existing alignment owner checks source and registry revisions. */
 export async function alignTopResultsV1(results, query, frontend) {
-  const aligned = [];
-  for (const result of results.slice(0, PAGE_SIZE)) {
+  const page = results.slice(0, PAGE_SIZE);
+  const aligned = new Array(page.length);
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const index = next++;
+      if (index >= page.length) return;
+      const result = page[index];
     if (!/\.(?:ts|tsx|js|jsx|mjs|mts|svelte)$/.test(result.sourceRef)) {
-      aligned.push({ ...result, alignment: { state: 'UNSUPPORTED_LANGUAGE' } });
+      aligned[index] = { ...result, alignment: { state: 'UNSUPPORTED_LANGUAGE' } };
       continue;
     }
     try {
@@ -32,14 +38,17 @@ export async function alignTopResultsV1(results, query, frontend) {
         'scripts/mcp/symbol-ace-align-v1.mts', JSON.stringify({ file: result.sourceRef, query, maxSymbols: 20 })],
       { cwd: frontend, timeout: 90000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
       const proof = JSON.parse(stdout.slice(stdout.indexOf('{')));
-      aligned.push({ ...result, alignment: { state: 'PROPOSAL_ONLY', sourceRevision: proof.sourceRevision,
+      aligned[index] = { ...result, alignment: { state: 'PROPOSAL_ONLY', sourceRevision: proof.sourceRevision,
         parserRevision: proof.parserRevision, grammarRevision: proof.grammarRevision,
         registry: proof.registry, similarity: proof.similarity,
-        symbols: (proof.ranking ?? []).map(rank => ({ ...rank, evidence: proof.symbols[rank.ordinal] })) } });
+        symbols: (proof.ranking ?? []).map(rank => ({ ...rank, evidence: proof.symbols[rank.ordinal] })) } };
     } catch {
-      aligned.push({ ...result, alignment: { state: 'UNAVAILABLE' } });
+      aligned[index] = { ...result, alignment: { state: 'UNAVAILABLE' } };
     }
-  }
+    }
+  };
+  // Bound concurrent parser/embedding clients and retain original page order.
+  await Promise.all(Array.from({ length: Math.min(2, page.length) }, worker));
   return aligned;
 }
 
@@ -64,6 +73,37 @@ export function fuseRankingsV1(candidates, k = RRF_K) {
       return { ...c, lexicalRank: l, cheirankRank: h, score: 1 / (k + l) + (h === null ? 0 : 1 / (k + h)) };
     })
     .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
+}
+
+/** Rerank only the nominated page. Unavailable EG2 scores cast no semantic vote. */
+export function rerankAlignedPageV1(results, k = RRF_K) {
+  if (!Number.isFinite(k) || k <= 0) throw Error('INVALID_RRF_K');
+  if (results.length > PAGE_SIZE) throw Error('PAGE_SIZE_EXCEEDED');
+  const models = new Set(results.map(r => r.alignment?.similarity)
+    .filter(s => s?.state === 'COMPUTED' && typeof s.modelId === 'string' && s.modelId.length)
+    .map(s => s.modelId));
+  if (models.size > 1) throw Error('EG2_MODEL_MISMATCH');
+  const seen = new Set();
+  const rows = results.map((r, i) => {
+    if (seen.has(r.sourceRef)) throw Error('DUPLICATE_SOURCE');
+    seen.add(r.sourceRef);
+    const similarity = r.alignment?.similarity;
+    const scores = similarity?.state === 'COMPUTED' && typeof similarity.modelId === 'string' && similarity.modelId.length
+      ? (r.alignment.symbols ?? []).map(s => s.cosine).filter(v => Number.isFinite(v) && v >= -1 && v <= 1)
+      : [];
+    return { ...r, initialRank: r.rank ?? i + 1, eg2MaxCosine: scores.length ? Math.max(...scores) : null };
+  });
+  const scored = rows.filter(r => r.eg2MaxCosine !== null)
+    .sort((a,b) => b.eg2MaxCosine - a.eg2MaxCosine || a.initialRank - b.initialRank);
+  const ranks = new Map();
+  scored.forEach((r,i) => ranks.set(r.sourceRef,
+    i && scored[i-1].eg2MaxCosine === r.eg2MaxCosine ? ranks.get(scored[i-1].sourceRef) : i+1));
+  return rows.map(r => {
+    const eg2Rank = ranks.get(r.sourceRef) ?? null;
+    return { ...r, eg2Rank, diagnosticRrf: 1/(k+r.initialRank) + (eg2Rank === null ? 0 : 1/(k+eg2Rank)),
+      rankingState: 'PROPOSAL_ONLY' };
+  }).sort((a,b) => b.diagnosticRrf - a.diagnosticRrf || a.initialRank - b.initialRank)
+    .map((r,i) => ({ ...r, rank: i+1 }));
 }
 
 const FILES_SQL = `
@@ -162,7 +202,9 @@ async function main() {
 
     if (args.includes('--align')) {
       const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../sveltekit-frontend');
-      result.results = await alignTopResultsV1(result.results, query, frontend);
+      result.results = rerankAlignedPageV1(await alignTopResultsV1(result.results, query, frontend));
+      result.ranking = { revision: 'page-eg2-max-rrf-v1', scope: 'NOMINATED_PAGE',
+        semanticOwner: 'symbol-ace-align-v1', k: RRF_K, productionAdmission: false };
     }
 
     if (args.includes('--json')) return console.log(JSON.stringify(result, null, 2));

@@ -991,6 +991,9 @@ def validate_and_score_rank_feature_request_v1(
         ranker = FourHeadAtlasRankerV1(input_dim=len(ATLAS_RANK_FEATURE_NAMES_V1)).eval()
         rank_head_trained = False
     else:
+        # ML-CPU-01: one ranking owner. A type hint does not stop a substitute or a subclass.
+        if type(model) is not FourHeadAtlasRankerV1:
+            raise ValueError(f"RANKER_OWNER_MISMATCH:{type(model).__name__}")
         ranker = model.eval()
         rank_head_trained = True
 
