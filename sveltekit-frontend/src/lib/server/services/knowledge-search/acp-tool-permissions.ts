@@ -34,6 +34,7 @@ export const ACP_TOOL_REQUIRED_PERMISSION: Record<string, AtlasToolPermission> =
 	'nlp:analyze': 'search:read',
 	'nlp:classify_domain': 'search:read',
 	'nlp:ast-chunk': 'search:read',
+	'atlas:symbol-align': 'search:read',
 	'openspec:workboard_recommend': 'search:read',
 	'graph:snapshot-parity:validate': 'graph:read',
 	'atlas:cugraph:pagerank:dry': 'graph:read',

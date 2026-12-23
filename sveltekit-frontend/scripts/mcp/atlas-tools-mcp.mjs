@@ -21,7 +21,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import Ajv from 'ajv';
 import { z } from 'zod';
 import neo4j from 'neo4j-driver';
@@ -402,7 +403,32 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'align_symbols_ace_packet',
+    description:
+      'Read-only: for one repository TS/JS file, align tree-sitter CST and ts-morph AST declarations by exact name span, compare them with atlas_symbol_registry at the file sha256, recommend next actions, and return an unadmitted HINT-only ACE v3 packet. Writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', minLength: 1, maxLength: 512, description: 'Repo-relative source file path.' },
+        maxSymbols: { type: 'integer', minimum: 1, maximum: 100, description: 'Declarations to return (default 20).' },
+        registry: { type: 'boolean', description: 'Set false to skip the PostgreSQL registry read.' },
+      },
+      required: ['file'],
+      additionalProperties: false,
+    },
+  },
 ];
+
+async function alignSymbolsAcePacket(args) {
+  const frontend = fileURLToPath(new URL('../../', import.meta.url));
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [path.join(frontend, 'node_modules/tsx/dist/cli.mjs'), 'scripts/mcp/symbol-ace-align-v1.mts', JSON.stringify(args)],
+    { cwd: frontend, timeout: 30000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+  );
+  return JSON.parse(stdout.slice(stdout.indexOf('{')));
+}
 
 const postgresBackendInspectionInputV1 = z.object({}).strict();
 const postgresBackendInspectionResultV1 = z.object({
@@ -2503,6 +2529,7 @@ export async function dispatch(method, params, id) {
       else if (name === 'recommend_kanban_dag_prefill_algorithm') result = await recommendKanbanDagPrefillAlgorithm(args);
       else if (name === 'gpu_vram_status') result = await gpuVramStatus();
       else if (name === 'gpu_request_vram_release') result = gpuRequestVramRelease(args);
+      else if (name === 'align_symbols_ace_packet') result = await alignSymbolsAcePacket(args);
       else throw new Error(`Unknown tool: ${name}`);
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
     } catch (e) {

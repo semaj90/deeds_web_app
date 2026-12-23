@@ -2262,8 +2262,52 @@ export const TOOLS: Record<string, ACPTool> = {
       }
     ],
     handler: bashWorkerExecute
+  },
+  'atlas:symbol-align': {
+    name: 'atlas:symbol-align',
+    description: 'Read-only: align tree-sitter and ts-morph declarations for one repo TS/JS file, compare with atlas_symbol_registry, and return an unadmitted HINT-only ACE v3 packet. Same script as the atlas-tools MCP tool align_symbols_ace_packet.',
+    category: 'code',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', description: 'Repo-relative source file path' },
+        maxSymbols: { type: 'integer', minimum: 1, maximum: 100 },
+        registry: { type: 'boolean', description: 'Set false to skip the PostgreSQL registry read' }
+      },
+      required: ['file']
+    },
+    outputSchema: { type: 'object' },
+    examples: [
+      {
+        input: { file: 'scripts/atlas/lib/derive-feature-identityv2.mjs', maxSymbols: 20 },
+        output: { schema: 'atlas.symbol-ace-alignment.v1', writesPerformed: false, admitted: false },
+        description: 'Check which declarations are registered at the current file revision'
+      }
+    ],
+    handler: symbolAlignExecute
   }
 };
+
+// Runs the CLI in a child process so ts-morph and native parsers stay out of the server bundle.
+async function symbolAlignExecute(args: any): Promise<ToolResult> {
+  const started = Date.now();
+  if (typeof args?.file !== 'string' || !args.file || args.file.length > 512) {
+    return { success: false, kind: 'result', error: 'file is required (repo-relative, max 512 chars)', duration: 0 };
+  }
+  const input = { file: args.file, maxSymbols: Number(args.maxSymbols) || 20, registry: args.registry !== false };
+  try {
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ['node_modules/tsx/dist/cli.mjs', 'scripts/mcp/symbol-ace-align-v1.mts', JSON.stringify(input)],
+      { cwd: process.cwd(), timeout: 30000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }
+    );
+    return { success: true, kind: 'result', data: JSON.parse(stdout.slice(stdout.indexOf('{'))), duration: Date.now() - started };
+  } catch (error: any) {
+    return { success: false, kind: 'result', error: String(error?.stderr || error?.message || error).slice(0, 300), duration: Date.now() - started };
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Public API
