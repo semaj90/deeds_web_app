@@ -1,4 +1,4 @@
-import { assertCandidateOrdinalMapIntegrityV1, candidateOrdinalMapV1Schema, type CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
+import { assertCandidateOrdinalMapIntegrityV1, buildCandidateReverseIndexV1, candidateOrdinalMapV1Schema, type CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 import { buildCandidateOrdinalBitsetSelectionV1, compileCandidateOrdinalBitsetGateV1 } from '../features/candidate-ordinal-bitset-selection-v1.js';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import { scoreCompactKnnTileWithOrdinalGateCpuV1 } from '../retrieval/compact-knn-topk.js';
@@ -166,6 +166,23 @@ export function compileOrdinalEpochGateV1(state: OrdinalEpochReplayV1, current: 
     selection: buildCandidateOrdinalBitsetSelectionV1({ ordinalMap: state.ordinalMap, selectedOrdinals: state.eligibleOrdinals }) });
 }
 
+/** Build a graph gate from a freshly read authority head for each dispatch. */
+export function createOrdinalEpochGraphEligibilityProviderV1(input: {
+  readState: (scope: { workspaceRevision: string; graphRevision: string; signal: AbortSignal }) => Promise<{
+    state: OrdinalEpochReplayV1;
+    current: Parameters<typeof compileOrdinalEpochGateV1>[1];
+    repoId: string;
+  }>;
+}) {
+  return async (scope: { workspaceRevision: string; graphRevision: string; signal: AbortSignal }) => {
+    const { state, current, repoId } = await input.readState(scope);
+    if (!repoId?.trim() || scope.signal.aborted || state.ordinalMap.workspaceRevision !== scope.workspaceRevision ||
+        state.graphWatermark !== scope.graphRevision) throw new Error('ORDINAL_GRAPH_SCOPE_MISMATCH');
+    const gate = compileOrdinalEpochGateV1(state, current);
+    return { gate, index: buildCandidateReverseIndexV1(state.ordinalMap), repoId };
+  };
+}
+
 /** Recheck the authority head at each scoring boundary. The caller supplies a
  * fresh readback from its existing authority adapter, never a cached gate.
  */
@@ -177,3 +194,4 @@ export function scoreOrdinalEpochTileCpuV1(input: {
   const gate = compileOrdinalEpochGateV1(input.state, input.readCurrent());
   return scoreCompactKnnTileWithOrdinalGateCpuV1({ ...input.tile, gate });
 }
+

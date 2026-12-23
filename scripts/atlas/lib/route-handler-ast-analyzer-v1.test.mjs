@@ -151,3 +151,21 @@ export const POST = async ({ request }) => {
   assert.equal(result.handlers[0].analysisStatus, 'partial');
   assert.equal(result.handlers[0].bodyParser, 'request.json');
 });
+
+test('comments and strings never count as executable validation', () => {
+  const src = [
+    'export const POST = async ({ request }) => {',
+    '  // const body = await request.json(); schema.safeParse(body);',
+    '  /* z.object({}) */',
+    "  return new Response('request.json() schema.parse(x)');",
+    '};',
+    '// export const PUT = async () => {};',
+  ].join('\n');
+  const r = analyzeRouteHandlers(src);
+  assert.equal(r.handlers.length, 1);
+  assert.deepEqual([r.parsesBody, r.hasZod, r.handlers[0].zodValidation], [false, false, 'not_proven']);
+});
+
+test('code inside a template interpolation still counts', () => {
+  assert.equal(classifyBodyParser('const s = `x ${await request.text()}`;'), 'request.text');
+});

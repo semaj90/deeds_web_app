@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import readline from 'node:readline';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import {
   AtlasKernelHostBridgeResponseV1Schema,
   AtlasKernelHostRequestV1Schema,
@@ -13,6 +13,8 @@ import {
 } from './atlas-kernel-session.js';
 import { ContextToolDagV1Schema, type ContextToolDagV1 } from '../workflow/context-tool-dag-contracts.js';
 import type { GpuExecutionLeaseV1 } from '../gpu/gpu-residency-budget.js';
+import { executeGraphV2TraversalWithUsageV1 } from '../integration/graph-v2-bounded-traversal-v1.js';
+import { readGraphV2TraversalSeedsV1 } from '../integration/graph-v2-retrieval-fanout-v1.js';
 import {
   validateAtlasSkillAdmissionSetV1,
   type AtlasSkillAdmissionMaterialV1,
@@ -41,6 +43,8 @@ export interface KernelExecutionBudget {
   maxOutputBytes?: number;
   maxHostMemoryBytes?: number;
   maxGraphHops?: number;
+  maxVisitedNodes?: number;
+  maxExpandedEdges?: number;
   gpuReservationRequired?: boolean;
   requiredGpuBytes?: number;
   gpuLease?: GpuExecutionLeaseV1;
@@ -53,8 +57,16 @@ export async function withRequestDeadline<T>(
   run: (signal: AbortSignal) => T | Promise<T>,
 ): Promise<T> {
   const controller = new AbortController();
-  if (parent.aborted) controller.abort(parent.reason);
-  else parent.addEventListener('abort', () => controller.abort(parent.reason), { once: true });
+  const signal = AbortSignal.any([parent, controller.signal]);
+  let rejectAbort: (reason: Error) => void = () => {};
+  const aborted = new Promise<never>((_, reject) => { rejectAbort = reject; });
+  const onAbort = () => {
+    const error = new Error('KERNEL_REQUEST_ABORTED');
+    controller.abort(parent.reason ?? error);
+    rejectAbort(error);
+  };
+  if (parent.aborted) onAbort();
+  else parent.addEventListener('abort', onAbort, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -64,9 +76,13 @@ export async function withRequestDeadline<T>(
     }, deadlineMs);
   });
   try {
-    return await Promise.race([run(controller.signal), expired]);
+    return await Promise.race([Promise.resolve().then(() => {
+      if (controller.signal.aborted) throw new Error('KERNEL_REQUEST_ABORTED');
+      return run(signal);
+    }), expired, aborted]);
   } finally {
     clearTimeout(timer);
+    parent.removeEventListener('abort', onAbort);
   }
 }
 
@@ -95,6 +111,16 @@ export type KernelGpuLeaseVerifierV1 = (input: {
   session: AtlasKernelSessionV1;
   requiredBytes: number;
 }) => boolean;
+
+/** Trusted supervisor hook. It must install an OS-enforced limit on the worker
+ * before returning; a measurement or a prediction is insufficient. */
+export type KernelHostMemoryEnforcerV1 = (input: {
+  pid: number; maxBytes: number; signal: AbortSignal;
+}) => Promise<{ release: () => void | Promise<void> }>;
+
+export type KernelGraphEligibilityProviderV1 = (input: {
+  workspaceRevision: string; graphRevision: string; signal: AbortSignal;
+}) => Promise<NonNullable<Parameters<typeof executeGraphV2TraversalWithUsageV1>[0]['eligibility']> & { repoId: string }>;
 
 export interface KernelExecutionReceiptV1 {
   schema: 'atlas.kernel-execution-receipt.v1';
@@ -215,6 +241,8 @@ export class AtlasKernelWorkerHost {
     skillAdmissions: readonly AtlasSkillAdmissionMaterialV1[];
     verifySkillHostApproval?: (receipt: AtlasSkillAdmissionReceiptV1) => boolean;
     verifyGpuLease?: KernelGpuLeaseVerifierV1;
+    enforceHostMemory?: KernelHostMemoryEnforcerV1;
+    graphEligibility?: KernelGraphEligibilityProviderV1;
     pythonCommand?: string;
     pythonArgs?: string[];
   };
@@ -227,6 +255,8 @@ export class AtlasKernelWorkerHost {
   private disposed = false;
   private activeToolCallBudget: number | null = null;
   private activeToolCallCount = 0;
+  private activeGraphBudget: { maxHops: number; nodesLeft: number; edgesLeft: number; busy: boolean } | null = null;
+  private windowsMemoryLimit: number | null = null;
   private activeExecutionAbortController: AbortController | null = null;
   private executionActive = false;
 
@@ -242,6 +272,8 @@ export class AtlasKernelWorkerHost {
       pythonCommand?: string;
       pythonArgs?: string[];
       verifyGpuLease?: KernelGpuLeaseVerifierV1;
+      enforceHostMemory?: KernelHostMemoryEnforcerV1;
+      graphEligibility?: KernelGraphEligibilityProviderV1;
       onWorkerResult?: (frame: Record<string, unknown>) => void;
     },
     ipcToken: string,
@@ -282,6 +314,8 @@ export class AtlasKernelWorkerHost {
     pythonCommand?: string;
     pythonArgs?: string[];
     verifyGpuLease?: KernelGpuLeaseVerifierV1;
+    enforceHostMemory?: KernelHostMemoryEnforcerV1;
+    graphEligibility?: KernelGraphEligibilityProviderV1;
     onWorkerResult?: (frame: Record<string, unknown>) => void;
     epoch?: number;
   }): AtlasKernelWorkerHost {
@@ -296,11 +330,17 @@ export class AtlasKernelWorkerHost {
     });
     const ipcToken = crypto.randomBytes(32).toString('hex');
     const workerScript = path.join(options.repoRoot, 'python', 'atlas_kernel_worker_ipc.py');
-    const cmd = options.pythonCommand ?? (process.platform === 'win32' ? 'py' : 'python3');
-    const baseArgs = options.pythonArgs ?? (process.platform === 'win32' ? ['-3.13'] : []);
+    // Spawn the interpreter itself on Windows. Killing the py.exe launcher alone
+    // can leave the executing Python child alive after a deadline.
+    const resolveWindowsPython = process.platform === 'win32' && !options.pythonCommand;
+    const cmd = options.pythonCommand ?? (resolveWindowsPython
+      ? execFileSync('py', ['-3.13', '-c', 'import sys; print(sys.executable)'], { encoding: 'utf8', windowsHide: true }).trim()
+      : 'python3');
+    const baseArgs = options.pythonArgs ?? [];
 
     const proc = spawn(cmd, [...baseArgs, workerScript], {
       cwd: options.repoRoot,
+      windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: buildAtlasKernelWorkerEnvironmentV1({
         session,
@@ -322,6 +362,8 @@ export class AtlasKernelWorkerHost {
         pythonCommand: options.pythonCommand,
         pythonArgs: options.pythonArgs,
         verifyGpuLease: options.verifyGpuLease,
+        enforceHostMemory: options.enforceHostMemory,
+        graphEligibility: options.graphEligibility,
       },
       ipcToken,
       proc,
@@ -427,7 +469,9 @@ export class AtlasKernelWorkerHost {
               throw new Error('KERNEL_REQUEST_CANDIDATE_BUDGET_EXCEEDED');
             }
             const rawResp = await withRequestDeadline(controller.signal, budget.deadlineMs, (signal) =>
-              this.onHostRequest(validated, { signal }),
+              validated.kind === 'GRAPH_EVIDENCE'
+                ? this.executeGraphEvidence(validated, signal)
+                : this.onHostRequest(validated, { signal }),
             );
             const parsedResp = AtlasKernelHostBridgeResponseV1Schema.parse(rawResp);
             assertResponseWithinRequestBudget(parsedResp, budget);
@@ -470,6 +514,82 @@ export class AtlasKernelWorkerHost {
         waiter.resolve(frame);
       }
     }
+  }
+
+  /** Graph work is dispatched by the host so a handler cannot invent usage counters. */
+  private async executeGraphEvidence(request: AtlasKernelHostRequestV1, signal: AbortSignal): Promise<AtlasKernelHostBridgeResponseV1> {
+    const budget = this.activeGraphBudget;
+    const node = this.dag.nodes.find(item => item.nodeId === request.dagNodeId);
+    if (!budget || budget.busy || !node || node.kind !== 'CONTEXT_FANOUT' || !node.readOnly || !request.graphRevision ||
+        !request.canonicalIds.length || request.canonicalIds.length > 100 ||
+        new Set(request.canonicalIds).size !== request.canonicalIds.length ||
+        request.canonicalIds.some(id => !node.canonicalIds.includes(id)))
+      throw new Error('KERNEL_GRAPH_SCOPE_INVALID');
+    if (!this.spawnOptions.graphEligibility) throw new Error('KERNEL_GRAPH_ELIGIBILITY_UNAVAILABLE');
+    const hops = Math.min(budget.maxHops, request.resourceBudget.maxGraphHops);
+    const nodes = budget.nodesLeft;
+    const edges = budget.edgesLeft;
+    if (!hops || nodes < request.canonicalIds.length || !edges) throw new Error('KERNEL_GRAPH_BUDGET_EXHAUSTED');
+    // Reserve before starting. Failed or interrupted work keeps its reservation.
+    budget.busy = true;
+    budget.maxHops -= hops;
+    budget.nodesLeft -= nodes;
+    budget.edgesLeft -= edges;
+    try {
+      const eligibility = await this.spawnOptions.graphEligibility({ workspaceRevision: request.workspaceRevision,
+        graphRevision: request.graphRevision, signal });
+      if (!eligibility.repoId?.trim()) throw new Error('KERNEL_GRAPH_REPOSITORY_UNRESOLVED');
+      const seeds = await readGraphV2TraversalSeedsV1({ packetKeys: request.canonicalIds, workspaceRevision: request.workspaceRevision, repoId: eligibility.repoId, signal });
+      const result = await executeGraphV2TraversalWithUsageV1({ seeds, workspaceRevision: request.workspaceRevision,
+        repoId: eligibility.repoId,
+        graphRevision: request.graphRevision, maxDepth: Math.min(2, hops), fanoutPerNode: 8,
+        limit: Math.min(512, request.resourceBudget.maxCandidates),
+        budget: { maxVisitedNodes: nodes, maxExpandedEdges: edges, signal }, eligibility });
+      budget.maxHops += hops - result.usage.graphHops;
+      budget.nodesLeft += nodes - result.usage.visitedNodes;
+      budget.edgesLeft += edges - result.usage.expandedEdges;
+      return { schema: 'atlas.kernel-host-response.v1', requestId: request.requestId, sessionId: request.sessionId,
+        status: 'COMPLETED', outputArtifactIds: [], evidenceRefs: result.candidates.map(c => c.sourceRef),
+        receiptRefs: [], childHandleId: null, errorCode: null, canonicalAuthority: false, graphHops: result.usage.graphHops,
+        payload: { candidates: result.candidates, graphUsage: result.usage } };
+    } finally { budget.busy = false; }
+  }
+
+  /** The job remains attached until this worker exits. A later request cannot
+   * increase its limit without starting a fresh worker. */
+  private async enforceWindowsMemory(maxBytes: number, signal: AbortSignal) {
+    if (this.windowsMemoryLimit !== null) {
+      if (maxBytes < this.windowsMemoryLimit) throw new Error('KERNEL_MEMORY_LIMIT_REQUIRES_FRESH_WORKER');
+      return { release: () => {} };
+    }
+    if (!this.proc.pid || signal.aborted) throw new Error('KERNEL_MEMORY_ENFORCER_UNAVAILABLE');
+    const worker = await this.ping();
+    if (!worker.ok || !Number.isSafeInteger(worker.pid) || worker.pid < 1 || signal.aborted)
+      throw new Error('KERNEL_MEMORY_ENFORCER_UNAVAILABLE');
+    const helper = spawn(this.spawnOptions.pythonCommand ?? 'py', [
+      ...(this.spawnOptions.pythonArgs ?? ['-3.13']), path.join(this.spawnOptions.repoRoot, 'python', 'atlas_kernel_windows_job_v1.py'),
+      String(worker.pid), String(maxBytes),
+    ], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const stop = () => { helper.stdin.end(); };
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => fail(), 5000);
+        const fail = () => { clearTimeout(timer); reject(new Error('KERNEL_MEMORY_ENFORCER_UNAVAILABLE')); };
+        signal.addEventListener('abort', fail, { once: true });
+        helper.once('error', fail);
+        helper.once('exit', fail);
+        helper.stdout.once('data', (data: Buffer) => {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', fail);
+          if (data.toString('utf8').trim() !== 'READY' || signal.aborted) { fail(); return; }
+          resolve();
+        });
+      });
+    } catch (error) { stop(); throw error; }
+    this.windowsMemoryLimit = maxBytes;
+    this.proc.once('exit', stop);
+    helper.once('exit', () => { if (this.proc.exitCode === null && this.proc.signalCode === null) this.proc.kill(); });
+    return { release: () => {} };
   }
 
   private sendCommand<T>(payload: Record<string, unknown>, timeoutMs = 30_000): Promise<T> {
@@ -541,6 +661,13 @@ export class AtlasKernelWorkerHost {
   }
 
   async execute(code: string, options?: KernelExecutionBudget): Promise<KernelExecResult> {
+    if (options?.maxOutputBytes !== undefined && (!Number.isSafeInteger(options.maxOutputBytes) ||
+        options.maxOutputBytes < 1 || options.maxOutputBytes > 8 * 1024 * 1024))
+      throw new Error('KERNEL_OUTPUT_BUDGET_INVALID');
+    const graphLimits = [options?.maxGraphHops ?? 4, options?.maxVisitedNodes ?? 512, options?.maxExpandedEdges ?? 4096];
+    if (graphLimits.some(n => !Number.isSafeInteger(n) || n < 0) || graphLimits[0]! > 64 ||
+        graphLimits[1]! > 1_000_000 || graphLimits[2]! > 10_000_000)
+      throw new Error('KERNEL_GRAPH_BUDGET_INVALID');
     let admittedGpuLease: GpuExecutionLeaseV1 | null = null;
     if (options?.gpuReservationRequired) {
       const lease = options.gpuLease;
@@ -573,14 +700,40 @@ export class AtlasKernelWorkerHost {
     }
     if (this.executionActive) throw new Error('KERNEL_EXECUTION_ALREADY_ACTIVE');
     this.executionActive = true;
+    this.activeGraphBudget = { maxHops: graphLimits[0]!, nodesLeft: graphLimits[1]!, edgesLeft: graphLimits[2]!, busy: false };
     this.activeExecutionAbortController = new AbortController();
     this.activeToolCallBudget = options?.maxToolCalls ?? null;
     this.activeToolCallCount = 0;
+    let memoryLease: { release: () => void | Promise<void> } | undefined;
+    let gpuWatch: ReturnType<typeof setInterval> | undefined;
     try {
+      if (admittedGpuLease && this.spawnOptions.verifyGpuLease) {
+        const lease = admittedGpuLease;
+        const verify = this.spawnOptions.verifyGpuLease;
+        gpuWatch = setInterval(() => {
+          if (!verify({ lease, session: this.session, requiredBytes: options!.requiredGpuBytes! })) {
+            void this.interrupt();
+          }
+        }, 100);
+        gpuWatch.unref();
+      }
+      if (options?.maxHostMemoryBytes !== undefined) {
+        if (!Number.isSafeInteger(options.maxHostMemoryBytes) || options.maxHostMemoryBytes < 1)
+          throw new Error('KERNEL_MEMORY_BUDGET_INVALID');
+        if (options.maxHostMemoryBytes < 64 * 1024 * 1024)
+          throw new Error('KERNEL_MEMORY_BUDGET_EXCEEDED:BELOW_WORKER_MINIMUM');
+        if ((!this.spawnOptions.enforceHostMemory && process.platform !== 'win32') || !this.proc.pid)
+          throw new Error('KERNEL_MEMORY_ENFORCER_UNAVAILABLE');
+        memoryLease = this.spawnOptions.enforceHostMemory
+          ? await this.spawnOptions.enforceHostMemory({ pid: this.proc.pid, maxBytes: options.maxHostMemoryBytes,
+              signal: this.activeExecutionAbortController.signal })
+          : await this.enforceWindowsMemory(options.maxHostMemoryBytes, this.activeExecutionAbortController.signal);
+      }
       const raw = await this.sendCommand<Omit<KernelExecResult, 'receipt'>>(
-        { op: 'exec', code },
+        { op: 'exec', code, maxOutputBytes: options?.maxOutputBytes ?? 65536 },
         options?.timeoutMs ?? 30_000,
       );
+      if (raw.exceptionType === 'KERNEL_OUTPUT_BYTE_BUDGET_EXCEEDED') throw new Error('KERNEL_OUTPUT_BYTE_BUDGET_EXCEEDED');
       if (options?.maxOutputBytes !== undefined && raw.outputBytes > options.maxOutputBytes) {
         throw new Error(`KERNEL_OUTPUT_BYTE_BUDGET_EXCEEDED:${raw.outputBytes}>${options.maxOutputBytes}`);
       }
@@ -615,11 +768,14 @@ export class AtlasKernelWorkerHost {
       };
       return { ...raw, receipt };
     } finally {
+      clearInterval(gpuWatch);
       this.activeToolCallBudget = null;
+      this.activeGraphBudget = null;
       this.activeToolCallCount = 0;
       this.activeExecutionAbortController?.abort();
       this.activeExecutionAbortController = null;
       this.executionActive = false;
+      await memoryLease?.release();
     }
   }
 
@@ -668,6 +824,8 @@ export class AtlasKernelWorkerHost {
       pythonCommand: this.spawnOptions.pythonCommand,
       pythonArgs: this.spawnOptions.pythonArgs,
       verifyGpuLease: this.spawnOptions.verifyGpuLease,
+      enforceHostMemory: this.spawnOptions.enforceHostMemory,
+      graphEligibility: this.spawnOptions.graphEligibility,
       epoch: this.epoch + 1,
     });
   }

@@ -123,7 +123,7 @@ export function admitGpuExecutionLeaseV1(input: {
     ? Math.max(0, Math.trunc(input.activeReservedBytes as number))
     : 0;
   const availableBytes = Math.max(0, budgetLeaseableBytes(input.budget) - activeReservedBytes);
-  const telemetryUnavailable = input.budget.telemetry === null || input.budget.telemetry.source === 'unavailable';
+  const telemetryUnavailable = input.budget.telemetry === null || !isAdmissionGradeGpuTelemetrySourceV1(input.budget.telemetry.source);
   let overBudget = false;
   if (!telemetryUnavailable) {
     try {

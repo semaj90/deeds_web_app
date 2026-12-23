@@ -43,6 +43,14 @@ interface SearchResult {
   summary?: string;
   score: number;
   rank: number;
+  signal_values: {
+    bm25: null;
+    qdrant_semantic: null;
+    turbovec_rerank: null;
+    page_rank: number;
+    ast_static_tags: number;
+    freshness: number;
+  };
 }
 
 interface SearchResponse {
@@ -60,7 +68,35 @@ interface SearchResponse {
     ast_static_tags: number;
     freshness: number;
   };
+  ranking_mode: 'postgres_ilike_pagerank_only';
+  signals_available: {
+    bm25: false;
+    qdrant_semantic: false;
+    turbovec_rerank: false;
+    page_rank: true;
+    ast_static_tags: true;
+    freshness: true;
+  };
+  canonical_authority: false;
 }
+
+const RANKING_WEIGHTS: SearchResponse['ranking'] = {
+  bm25: 0,
+  qdrant_semantic: 0,
+  turbovec_rerank: 0,
+  page_rank: 0.5,
+  ast_static_tags: 0.3,
+  freshness: 0.2
+};
+
+const SIGNALS_AVAILABLE: SearchResponse['signals_available'] = {
+  bm25: false,
+  qdrant_semantic: false,
+  turbovec_rerank: false,
+  page_rank: true,
+  ast_static_tags: true,
+  freshness: true
+};
 
 async function performSearch(req: SearchRequest): Promise<{ results: SearchResult[]; total: number }> {
   const limit = req.limit || 10;
@@ -121,26 +157,18 @@ async function performSearch(req: SearchRequest): Promise<{ results: SearchResul
       .limit(limit)
       .offset(offset);
 
-    // Compute scores (simplified 6-signal blend)
+    // Score ONLY over actually measured signals; unavailable lanes stay null (never fake 0.8 or 0).
     const results: SearchResult[] = rows.map((row, index) => {
-      // Simple scoring: normalize each signal to 0-1
-      const bm25Score = query.length > 0 ? 0.8 : 0; // Placeholder for actual BM25
-      const qdrantScore = 0; // Would come from Qdrant vector search
-      const turboVecScore = 0; // Would come from TurboVec rerank
       const pageRankScore = row.page_rank_score || 0;
       const astTagScore = row.static_tags?.length ? 0.5 : 0;
       const freshnessScore = row.created_at
         ? 1 - Math.min(Date.now() - row.created_at.getTime(), 30 * 24 * 60 * 60 * 1000) / (30 * 24 * 60 * 60 * 1000)
         : 0;
 
-      // Blend scores
       const blendedScore =
-        0.25 * bm25Score +
-        0.25 * qdrantScore +
-        0.20 * turboVecScore +
-        0.15 * pageRankScore +
-        0.10 * astTagScore +
-        0.05 * freshnessScore;
+        RANKING_WEIGHTS.page_rank * pageRankScore +
+        RANKING_WEIGHTS.ast_static_tags * astTagScore +
+        RANKING_WEIGHTS.freshness * freshnessScore;
 
       return {
         feature_id: row.feature_id,
@@ -152,7 +180,15 @@ async function performSearch(req: SearchRequest): Promise<{ results: SearchResul
         page_rank_score: row.page_rank_score,
         summary: row.summary,
         score: blendedScore,
-        rank: index + offset + 1
+        rank: index + offset + 1,
+        signal_values: {
+          bm25: null,
+          qdrant_semantic: null,
+          turbovec_rerank: null,
+          page_rank: pageRankScore,
+          ast_static_tags: astTagScore,
+          freshness: freshnessScore
+        }
       };
     });
 
@@ -177,14 +213,10 @@ export const GET: RequestHandler = async (event) => {
   const response: SearchResponse = {
     results,
     page: { limit, offset, total },
-    ranking: {
-      bm25: 0.25,
-      qdrant_semantic: 0.25,
-      turbovec_rerank: 0.2,
-      page_rank: 0.15,
-      ast_static_tags: 0.1,
-      freshness: 0.05
-    }
+    ranking: RANKING_WEIGHTS,
+    ranking_mode: 'postgres_ilike_pagerank_only',
+    signals_available: SIGNALS_AVAILABLE,
+    canonical_authority: false
   };
 
   return new Response(JSON.stringify(response), {
@@ -211,14 +243,10 @@ export const POST: RequestHandler = async (event) => {
     const response: SearchResponse = {
       results,
       page: { limit: parsed.data.limit, offset: parsed.data.offset, total },
-      ranking: {
-        bm25: 0.25,
-        qdrant_semantic: 0.25,
-        turbovec_rerank: 0.2,
-        page_rank: 0.15,
-        ast_static_tags: 0.1,
-        freshness: 0.05
-      }
+      ranking: RANKING_WEIGHTS,
+      ranking_mode: 'postgres_ilike_pagerank_only',
+      signals_available: SIGNALS_AVAILABLE,
+      canonical_authority: false
     };
 
     return new Response(JSON.stringify(response), {

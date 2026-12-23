@@ -15,22 +15,16 @@
  *           No persistent tensor storage to disk/DB.
  */
 
-import { createRequire } from 'node:module';
 import type { ContextHit } from '$lib/server/ace/retrieval-lanes.js';
-
-const require = createRequire(import.meta.url);
+import { loadTensorrtBridge } from './native-addon-paths.mjs';
 
 // ─────────────────────────────────────────────────────────────────
 
-let addon: any = null;
-let addonError: string | null = null;
-
-try {
-  const bridgePath = require.resolve('../../../../../../simd-bridge/cpp/build/Release/tensorrt_bridge.node');
-  addon = require(bridgePath);
-} catch (err) {
-  addonError = `tensorrt_bridge.node unavailable: ${err instanceof Error ? err.message : String(err)}`;
-}
+const loaded = loadTensorrtBridge();
+const addon: any = loaded.addon;
+const addonError: string | null = addon
+  ? null
+  : `tensorrt_bridge.node unavailable: ${loaded.failures.join('; ')}`;
 
 // ─────────────────────────────────────────────────────────────────
 
@@ -107,34 +101,21 @@ export async function reankWithGPU(
   // Boundary: Allocate matrix at GPU boundary
   const DIM = 768;
   const numCandidates = hits.length;
-  const matrix = new Float32Array(numCandidates * DIM);
 
-  // Fill matrix: each hit's embedding becomes a row
-  // (Hits MUST have embedding data; fallback to zero if missing)
-  for (let k = 0; k < numCandidates; k++) {
-    const hit = hits[k];
-    if (!hit.metadata?.embedding) {
-      // Missing embedding: zero row (won't score well, but safe)
-      for (let i = 0; i < DIM; i++) {
-        matrix[k * DIM + i] = 0;
-      }
-      continue;
-    }
-
-    const embedding = hit.metadata.embedding as number[] | Float32Array;
-    if (embedding.length !== DIM) {
-      // Dimension mismatch: zero row (safe fallback)
-      for (let i = 0; i < DIM; i++) {
-        matrix[k * DIM + i] = 0;
-      }
-      continue;
-    }
-
-    // Copy embedding into matrix row
-    for (let i = 0; i < DIM; i++) {
-      matrix[k * DIM + i] = embedding[i];
-    }
+  // A hit without a 768-d embedding has no similarity score: keep the incoming order
+  // and scores instead of ranking it as zero.
+  const embeddings = hits.map((hit) => hit.metadata?.embedding as number[] | Float32Array | undefined);
+  if (queryVector.length !== DIM || embeddings.some((e) => e?.length !== DIM)) {
+    return {
+      hits,
+      scores: Array(numCandidates).fill(0),
+      gpuAccelerated: false,
+      reason: 'Missing or non-768-dim embedding',
+    };
   }
+
+  const matrix = new Float32Array(numCandidates * DIM);
+  embeddings.forEach((e, k) => matrix.set(e!, k * DIM));
 
   // ─────────────────────────────────────────────────────────────
 
@@ -145,29 +126,12 @@ export async function reankWithGPU(
   try {
     const gpuStart = Date.now();
 
-    // Call GPU function (multiple cosine similarity implementations available)
-    // CRITICAL: This is the only place where GPU computation happens.
-    //           Input: queryVector (768), matrix ([numCandidates, 768])
-    //           Output: scores (Float32Array of length numCandidates)
-    if (typeof addon.graphSimilarity === 'function') {
-      // graphSimilarity(query, corpus, n) → Float32Array
-      scores = addon.graphSimilarity(queryVector, matrix, numCandidates);
-    } else if (typeof addon.graphSimilarityHalf === 'function') {
-      // FP16 variant (faster, lower precision)
-      scores = addon.graphSimilarityHalf(queryVector, matrix, numCandidates);
-    } else if (typeof addon.batchCosineSimilarity === 'function') {
-      // batchCosineSimilarity(query, dim, corpus, n, scores, scoresLen) → void (modifies scores buffer)
-      const scoreBuffer = new Float32Array(numCandidates);
-      addon.batchCosineSimilarity(queryVector, DIM, matrix, numCandidates, scoreBuffer, numCandidates);
-      scores = scoreBuffer;
-    } else if (typeof addon.batchCosineSimilarity_fp16 === 'function') {
-      // FP16 variant
-      const scoreBuffer = new Float32Array(numCandidates);
-      addon.batchCosineSimilarity_fp16(queryVector, DIM, matrix, numCandidates, scoreBuffer, numCandidates);
-      scores = scoreBuffer;
-    } else {
-      throw new Error('No cosine similarity function available in GPU bridge');
-    }
+    // batchCosineSimilarity(query, dim, corpus, n, scores, scoresLen) → rc (writes scores).
+    // Not graphSimilarity: that takes (embeddings, n, dim) and returns an n×n matrix.
+    const scoreBuffer = new Float32Array(numCandidates);
+    const rc = addon.batchCosineSimilarity(queryVector, DIM, matrix, numCandidates, scoreBuffer, numCandidates);
+    if (rc !== 0) throw new Error(`batchCosineSimilarity failed: rc=${rc}`);
+    scores = scoreBuffer;
 
     gpuMs = Date.now() - gpuStart;
 
@@ -226,10 +190,7 @@ export async function reankWithGPU(
  */
 export function isGPUHealthy(): boolean {
   if (!addon) return false;
-  if (typeof addon.graphSimilarity !== 'function' && typeof addon.batchCosineSimilarity !== 'function') {
-    return false;
-  }
-  return true;
+  return typeof addon.batchCosineSimilarity === 'function';
 }
 
 /**

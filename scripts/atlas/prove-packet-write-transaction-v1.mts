@@ -64,8 +64,8 @@ async function main() {
       packetKey: TEST_PACKET_KEY,
       sourceRef: 'src/lib/server/__transaction-contract-test-fixture__.ts',
       sourceRevision: 'sha256:rev-1',
-      workspaceRevision: null,
-      contentDigest: null,
+      workspaceRevision: '1',
+      contentDigest: 'fixture-content-sha256',
     });
     await insertClient.query('COMMIT');
   } catch (error) {
@@ -104,8 +104,8 @@ async function main() {
       packetKey: TEST_PACKET_KEY,
       sourceRef: 'src/lib/server/__transaction-contract-test-fixture__.ts',
       sourceRevision: 'sha256:rev-2',
-      workspaceRevision: null,
-      contentDigest: null,
+      workspaceRevision: '1',
+      contentDigest: 'fixture-content-sha256',
       expectedCurrentSourceRevision: 'sha256:rev-1',
     });
     await txClient.query('COMMIT');
@@ -143,8 +143,8 @@ async function main() {
       packetKey: TEST_PACKET_KEY,
       sourceRef: 'src/lib/server/__transaction-contract-test-fixture__.ts',
       sourceRevision: 'sha256:rev-2',
-      workspaceRevision: null,
-      contentDigest: null,
+      workspaceRevision: '1',
+      contentDigest: 'fixture-content-sha256',
       expectedCurrentSourceRevision: 'sha256:rev-1', // stale on purpose -- decidePacketWrite must ignore it since sourceRevision already matches current
     });
     await replayClient.query('COMMIT');
@@ -163,8 +163,8 @@ async function main() {
       packetKey: TEST_PACKET_KEY,
       sourceRef: 'src/lib/server/__transaction-contract-test-fixture__.ts',
       sourceRevision: 'sha256:rev-3',
-      workspaceRevision: null,
-      contentDigest: null,
+      workspaceRevision: '1',
+      contentDigest: 'fixture-content-sha256',
       expectedCurrentSourceRevision: 'sha256:rev-1', // genuinely stale now -- current is rev-2
     });
     await conflictClient.query('COMMIT');

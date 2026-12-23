@@ -271,6 +271,31 @@ static napi_value SimdJsonBackend(napi_env env, napi_callback_info info) {
 //   3. Object format: {"adjacency": [[1, 2], [2], [0]], "weights": [[0.5, 1.2], [0.8], [2.5]]}
 //   4. Edge list: {"numNodes": 3, "edges": [[0, 1], [0, 2], [1, 2], [2, 0]]}
 
+// Checked readers for SimdJsonToCSR. An unchecked simdjson `.value()` throws a
+// C++ exception that nothing catches, which terminates the Node process.
+static constexpr int64_t kCsrMaxNodes = 10000000;
+
+static bool csr_read_id(simdjson::dom::element el, int64_t limit, int32_t* out) {
+  int64_t value = 0;
+  if (el.get_int64().get(value) != simdjson::SUCCESS || value < 0 || value >= limit) return false;
+  *out = static_cast<int32_t>(value);
+  return true;
+}
+
+static bool csr_read_weight(simdjson::dom::element el, float* out) {
+  double value = 0.0;
+  if (el.get_double().get(value) != simdjson::SUCCESS) return false;
+  *out = static_cast<float>(value);
+  return true;
+}
+
+static napi_value csr_reject(napi_env env, const char* reason) {
+  std::string msg = "simdJsonToCSR: invalid graph input - ";
+  msg += reason;
+  napi_throw_error(env, nullptr, msg.c_str());
+  return nullptr;
+}
+
 static napi_value SimdJsonToCSR(napi_env env, napi_callback_info info) {
   size_t argc = 1;
   napi_value argv[1];
@@ -326,10 +351,11 @@ static napi_value SimdJsonToCSR(napi_env env, napi_callback_info info) {
       int32_t num_nodes = 0;
 
       simdjson::dom::element nodes_elem;
-      if (doc.at_key("numNodes").get(nodes_elem) == simdjson::SUCCESS && nodes_elem.is_int64()) {
-        num_nodes = static_cast<int32_t>(nodes_elem.get_int64().value());
-      } else if (doc.at_key("num_nodes").get(nodes_elem) == simdjson::SUCCESS && nodes_elem.is_int64()) {
-        num_nodes = static_cast<int32_t>(nodes_elem.get_int64().value());
+      int64_t id_limit = kCsrMaxNodes;
+      if (doc.at_key("numNodes").get(nodes_elem) == simdjson::SUCCESS ||
+          doc.at_key("num_nodes").get(nodes_elem) == simdjson::SUCCESS) {
+        if (!csr_read_id(nodes_elem, kCsrMaxNodes + 1, &num_nodes)) return csr_reject(env, "numNodes");
+        id_limit = num_nodes;
       }
 
       std::vector<int32_t> u_list;
@@ -340,28 +366,28 @@ static napi_value SimdJsonToCSR(napi_env env, napi_callback_info info) {
       bool has_weights = false;
 
       for (auto edge : edges_arr) {
-        if (edge.is_array()) {
-          auto e = edge.get_array().value();
-          if (e.size() >= 2) {
-            int64_t u = e.at(0).value().get_int64().value();
-            int64_t v = e.at(1).value().get_int64().value();
-            u_list.push_back(static_cast<int32_t>(u));
-            v_list.push_back(static_cast<int32_t>(v));
-            if (num_nodes <= u) num_nodes = static_cast<int32_t>(u) + 1;
-            if (num_nodes <= v) num_nodes = static_cast<int32_t>(v) + 1;
-            if (e.size() >= 3) {
-              has_weights = true;
-              double w = 0.0;
-              if (e.at(2).value().get_double().get(w) == simdjson::SUCCESS) {
-                w_list.push_back(static_cast<float>(w));
-              } else {
-                int64_t iw = 0;
-                e.at(2).value().get_int64().get(iw);
-                w_list.push_back(static_cast<float>(iw));
-              }
-            }
+        if (!edge.is_array()) return csr_reject(env, "edge must be [u, v] or [u, v, w]");
+        auto e = edge.get_array().value();
+        int32_t ids[2] = {0, 0};
+        float weight = 0.0f;
+        size_t index = 0;
+        for (auto part : e) {
+          if (index < 2) {
+            if (!csr_read_id(part, id_limit, &ids[index])) return csr_reject(env, "edge endpoint");
+          } else if (index == 2) {
+            if (!csr_read_weight(part, &weight)) return csr_reject(env, "edge weight");
+          } else {
+            return csr_reject(env, "edge must be [u, v] or [u, v, w]");
           }
+          ++index;
         }
+        if (index < 2) return csr_reject(env, "edge must be [u, v] or [u, v, w]");
+        if (index == 3) has_weights = true;
+        u_list.push_back(ids[0]);
+        v_list.push_back(ids[1]);
+        w_list.push_back(weight);
+        if (num_nodes <= ids[0]) num_nodes = ids[0] + 1;
+        if (num_nodes <= ids[1]) num_nodes = ids[1] + 1;
       }
 
       std::vector<int32_t> degrees(num_nodes, 0);
@@ -452,6 +478,11 @@ static napi_value SimdJsonToCSR(napi_env env, napi_callback_info info) {
   size_t total_edges = 0;
   bool has_weights = separate_weights;
 
+  if (num_nodes > static_cast<size_t>(kCsrMaxNodes)) return csr_reject(env, "too many nodes");
+  for (auto row : adj_arr) {
+    if (!row.is_array()) return csr_reject(env, "adjacency row must be an array");
+  }
+
   // Pass 1: Count total edges & check inline weights
   for (auto row : adj_arr) {
     if (row.is_array()) {
@@ -492,24 +523,24 @@ static napi_value SimdJsonToCSR(napi_env env, napi_callback_info info) {
     if (row.is_array()) {
       auto row_a = row.get_array().value();
       for (auto edge_elem : row_a) {
+        int32_t target = 0;
         if (edge_elem.is_array()) {
           auto pair = edge_elem.get_array().value();
-          int64_t target = pair.at(0).value().get_int64().value();
-          col_indices_data[cur_edge] = static_cast<int32_t>(target);
-          if (weights_data && pair.size() >= 2) {
-            double w = 0.0;
-            if (pair.at(1).value().get_double().get(w) == simdjson::SUCCESS) {
-              weights_data[cur_edge] = static_cast<float>(w);
-            } else {
-              int64_t iw = 0;
-              pair.at(1).value().get_int64().get(iw);
-              weights_data[cur_edge] = static_cast<float>(iw);
+          size_t index = 0;
+          float weight = 0.0f;
+          for (auto part : pair) {
+            if (index == 0 && !csr_read_id(part, static_cast<int64_t>(num_nodes), &target)) {
+              return csr_reject(env, "neighbor id");
             }
+            if (index == 1 && !csr_read_weight(part, &weight)) return csr_reject(env, "neighbor weight");
+            ++index;
           }
-        } else {
-          int64_t target = edge_elem.get_int64().value();
-          col_indices_data[cur_edge] = static_cast<int32_t>(target);
+          if (index == 0) return csr_reject(env, "empty neighbor entry");
+          if (weights_data) weights_data[cur_edge] = weight;
+        } else if (!csr_read_id(edge_elem, static_cast<int64_t>(num_nodes), &target)) {
+          return csr_reject(env, "neighbor id");
         }
+        col_indices_data[cur_edge] = target;
         cur_edge++;
       }
     }
@@ -524,14 +555,7 @@ static napi_value SimdJsonToCSR(napi_env env, napi_callback_info info) {
       if (row_w.is_array()) {
         for (auto w_val : row_w.get_array().value()) {
           if (w_edge < total_edges) {
-            double w = 0.0;
-            if (w_val.get_double().get(w) == simdjson::SUCCESS) {
-              weights_data[w_edge++] = static_cast<float>(w);
-            } else {
-              int64_t iw = 0;
-              w_val.get_int64().get(iw);
-              weights_data[w_edge++] = static_cast<float>(iw);
-            }
+            if (!csr_read_weight(w_val, &weights_data[w_edge++])) return csr_reject(env, "weight");
           }
         }
       }

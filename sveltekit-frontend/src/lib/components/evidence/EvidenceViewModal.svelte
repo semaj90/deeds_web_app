@@ -95,6 +95,7 @@ function parseVideoSkimPreviewClientV1(value: unknown): VideoSkimPreviewClientV1
 		onAnalyze?: (doc: any) => void;
 	} = $props();
 	const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+	const DEMO_EXHIBIT_IDS = new Set(['e-001', 'e-002', 'e-003']);
 	let hasPersistedEvidenceId = $derived(typeof evidenceId === 'string' && UUID_PATTERN.test(evidenceId));
 
 	let doc = $state<any>(null);
@@ -294,8 +295,14 @@ function parseVideoSkimPreviewClientV1(value: unknown): VideoSkimPreviewClientV1
 		videoFrameTimestampMs = null;
 		reviewMediaTimestampMs = null;
 
-		if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-			// Demo / synthetic exhibit fallback
+		if (!UUID_PATTERN.test(id)) {
+			// Only the registered demo exhibits get a placeholder; any other id must not look like real evidence.
+			if (!DEMO_EXHIBIT_IDS.has(id)) {
+				doc = null;
+				loadError = 'Evidence not found.';
+				isLoading = false;
+				return;
+			}
 			doc = {
 				id,
 				title: id === 'e-001' ? 'Trace Residue (Footprint)' : (id === 'e-002' ? 'Witness Statement' : 'Security Footage (Lobby)'),

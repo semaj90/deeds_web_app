@@ -864,10 +864,16 @@ describe('search runtime bridge', () => {
       }],
     }] });
 
-    const result = await runtime.search({ text: 'follow graph path', topK: 2, workspaceRevision });
+    const workspaceId = '11111111-1111-4111-8111-111111111111';
+    const result = await runtime.search({ text: 'follow graph path', topK: 2, workspaceId, workspaceRevision }, {
+      actorGrant: { status: 'AUTHORIZED', actorId: 'actor', workspaceId, workspaceRevision,
+        repositoryIds: ['repo'], allowedSourceRefs: ['src/client/seed.ts', 'src/server/neighbor.ts', 'src/server/deeper.ts'],
+        repositorySourceBindings: ['src/client/seed.ts', 'src/server/neighbor.ts', 'src/server/deeper.ts']
+          .map(sourceRef => ({ repositoryId: 'repo', sourceRef })), authorityRef: 'test-grant' },
+    });
 
     expect(mockExecuteGraphV2BoundedTraversalV1).toHaveBeenCalledWith(expect.objectContaining({
-      workspaceRevision, graphRevision, maxDepth: 1,
+      repoId: 'repo', workspaceRevision, graphRevision, maxDepth: 1,
       seeds: [{ packetKey: 'packet-1', sourceRef: 'src/client/seed.ts', sourceRevision }],
     }));
     expect(mockHydrateCandidatesWithProof.mock.calls[0]?.[0].map((item: { packetKey: string }) => item.packetKey))

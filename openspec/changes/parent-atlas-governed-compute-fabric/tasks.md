@@ -229,6 +229,7 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 - [ ] 4.8 Enforce resource budgets for candidates, graph hops, tool calls, output bytes,
       wall-clock deadline, host memory, and GPU reservation; kernel idleness never grants
       mutation authority. Tool-call/deadline/output checks exist. Execution is single-flight; host callbacks receive an abort signal on timeout/interruption, and the worker requires a typed `GpuExecutionLeaseV1` plus host-injected verifier with lease identity bound in its receipt. Keep open: handlers must cooperate with cancellation, host memory is checked after execution, no production lease issuer/freshness verifier is wired, and no GPU execution was performed.
+      Added 2026-12-22: the host now enforces each request's maxCandidates (input ids and returned candidates), maxOutputBytes and deadlineMs (kernel suite 83 passed, 1 skipped). maxGraphHops is still unenforced (no response field reports hops); per-request maxToolCalls is not read.
 - [x] 4.9 Add kernel crash/restart tests proving the TypeScript host remains canonical
       and incomplete Python work cannot leave partially materialized canonical state.
       Host callbacks now receive an `AbortSignal`, aborted on worker timeout,
@@ -481,10 +482,11 @@ XGBoost/cross-encoder ranking stays under P18. PPO or other model-policy weight 
 under P25 and remains eval-only unless its own promotion gate changes. These tasks refine 16.1–16.5;
 they do not close them by declaration.
 
-- [ ] P22-01 EVENT-OWNER-AND-COVERAGE: identify the existing `WorkflowActionEventV1` and
+- [x] P22-01 EVENT-OWNER-AND-COVERAGE: identify the existing `WorkflowActionEventV1` and
       `ExecutionReceiptV1` producers/readers; produce a read-only census linking workflow, action,
       packet/candidate, source/workspace revision, selected legal action, executor/policy revision,
       and verified outcome. Unattributed or contradictory events are excluded, not labeled.
+      Done 2026-12-22 (read-only): 9 action events, 0 eligible (no revisions, legal action, policy revision or linked receipt). See `docs/reports/p22-01-event-owner-coverage-census-v1.json`.
 - [ ] P22-02 OUTCOME-ATTRIBUTION: define outcome eligibility from independently verified execution,
       validation, and human review events. Do not synthesize reward labels from model confidence,
       retrieval scores, recommendation acceptance alone, or a model's own generated claims.

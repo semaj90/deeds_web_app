@@ -22,12 +22,47 @@ import hmac
 import io
 import json
 import os
+import reprlib
 import sys
 import time
 import tracemalloc
 import uuid
 import warnings
 from typing import Any, Mapping, Optional
+
+
+class BoundedOutputBuffer(io.TextIOBase):
+    """Capture at most the shared UTF-8 byte budget across stdout and stderr."""
+    def __init__(self, budget: list[int]):
+        self.budget = budget
+        self.buffer = io.StringIO()
+        self.overflow = False
+
+    def write(self, value: str) -> int:
+        remaining = self.budget[0]
+        if len(value) > remaining:
+            self.overflow = True
+            raise ValueError("KERNEL_OUTPUT_BYTE_BUDGET_EXCEEDED")
+        size = len(value.encode("utf-8"))
+        if size > remaining:
+            self.overflow = True
+            raise ValueError("KERNEL_OUTPUT_BYTE_BUDGET_EXCEEDED")
+        self.budget[0] -= size
+        return self.buffer.write(value)
+
+    def getvalue(self) -> str:
+        return self.buffer.getvalue()
+
+    def writable(self) -> bool:
+        return True
+
+
+_result_repr = reprlib.Repr()
+_result_repr.maxstring = 4096
+_result_repr.maxother = 4096
+_result_repr.maxtuple = 32
+_result_repr.maxlist = 32
+_result_repr.maxdict = 32
 
 from IPython.core.interactiveshell import InteractiveShell
 
@@ -156,6 +191,7 @@ class _HostBridgeProxy:
             "childHandleId": resp.child_handle_id,
             "errorCode": resp.error_code,
             "canonicalAuthority": False,
+            "graphHops": resp.graph_hops,
             "payload": resp.payload,
         }
 
@@ -251,8 +287,13 @@ def main() -> int:
             })
         elif op == "exec":
             code = str(cmd.get("code", ""))
-            out_buf = io.StringIO()
-            err_buf = io.StringIO()
+            output_limit = cmd.get("maxOutputBytes", 65536)
+            if type(output_limit) is not int or not 1 <= output_limit <= 8 * 1024 * 1024:
+                write_frame({"op": "result", "id": cmd_id, "ok": False, "error": "KERNEL_OUTPUT_BUDGET_INVALID"})
+                continue
+            output_budget = [min(output_limit, 65536)]
+            out_buf = BoundedOutputBuffer(output_budget)
+            err_buf = BoundedOutputBuffer(output_budget)
             wall_t0 = time.perf_counter()
             cpu_t0 = time.process_time()
             tracemalloc.start()
@@ -286,6 +327,8 @@ def main() -> int:
             stdout_str = out_buf.getvalue()[:65536]
             stderr_str = err_text[:65536]
             output_bytes = len(stdout_str.encode("utf-8")) + len(stderr_str.encode("utf-8"))
+            if out_buf.overflow or err_buf.overflow:
+                exc_type = "KERNEL_OUTPUT_BYTE_BUDGET_EXCEEDED"
             process_peak_after = _peak_process_memory_bytes()
             process_peak = max(
                 (value for value in (process_peak_before, process_peak_after) if value is not None),
@@ -294,10 +337,10 @@ def main() -> int:
             write_frame({
                 "op": "result",
                 "id": cmd_id,
-                "ok": bool(res.success),
+                "ok": bool(res.success) and not (out_buf.overflow or err_buf.overflow),
                 "stdout": stdout_str,
                 "stderr": stderr_str,
-                "resultRepr": repr(res.result)[:4096] if res.result is not None else None,
+                "resultRepr": _result_repr.repr(res.result)[:4096] if res.result is not None else None,
                 "warnings": captured_warnings,
                 "warningCount": len(wlist),
                 "exceptionType": exc_type,
@@ -307,6 +350,7 @@ def main() -> int:
                 "peakProcessMemoryBytes": process_peak,
                 "gpuMemoryDeltaBytes": gpu_delta,
                 "outputBytes": output_bytes,
+                "graphHops": 0,
                 "canonicalAuthority": False,
             })
         elif op == "shutdown":

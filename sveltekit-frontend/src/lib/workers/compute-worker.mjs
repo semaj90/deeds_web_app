@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertCsrInput } from '../server/gpu/csr-input-guard.mjs';
 
 const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -897,6 +898,7 @@ function runManifoldInterpolate4D({ coords4D, embeddings, n, dim, query4D, epsil
 function runJsonToCSR({ json }) {
 	const bridge = getNativeBridge();
 	if (!bridge?.simdJsonToCSR) throw new Error('NATIVE_BRIDGE_UNAVAILABLE: simdJsonToCSR');
+	assertCsrInput(json);
 	const res = bridge.simdJsonToCSR(json);
 	return {
 		numNodes: res.numNodes,

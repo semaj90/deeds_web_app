@@ -2182,6 +2182,11 @@ Verified starting state (read-only, 2026-12-12):
 - [ ] I4.1 Lexical: BM25 terms and byte n-grams per chunk, with presence masks. Keep missing distinct from zero (no 0.5 substitutes).
 - [ ] I4.2 Semantic: LangExtract and OAK/OBO concept tuples as proposals with exact spans. No promotion by score.
 - [ ] I4.3 Source code extraction (the repo's own files) stays on the existing code path, and the doc path joins to it only through the symbol registry.
+- [ ] I4.4 Reconcile the 12 external-doc chunks with null embeddings against source hashes and the EG2 document recipe. Keep EG1 separate; prepare a bounded dry-run and obtain write approval before backfill.
+- [ ] I4.5 Review the 856 empty symbol arrays and 674 empty API-signature arrays. Use source-bound parser observations, retain unresolved mentions, and join only to verified symbol versions.
+- [ ] I4.6 Review the 864 empty concept and domain arrays. Bind OAK/OBO proposals to exact source spans and ontology revisions; leave unsupported labels unassigned.
+- [ ] I4.7 Reconcile the external-doc candidate snapshot and retrieval replay with the source-bound proposals. Preserve missing feature masks and require independent readback before promotion.
+  - Wave 35 census and byte-verified proposals: .tmp/review/wave35-external-doc-coverage-followup-v1.json and .tmp/review/wave35-external-doc-readback-v1.json. Counts describe the audited snapshot; no canonical writes or approvals were made.
   - Wave 35 local evidence: 2,048 byte-verified frozen source rows, 5,204 TypeScript/JavaScript compiler declaration observations and 721 source-span-verified entity mentions in a 64-row canary. See `.tmp/review/wave35-symbol-entity-readback-v1.json`. Canonical symbol and entity joins remain unbound.
 
 ### I5. Training data gate

@@ -7,6 +7,9 @@
  * Code files only unless --all is given.
  */
 import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
@@ -14,6 +17,31 @@ import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 const PAGE_SIZE = 10;
 const CANDIDATE_LIMIT = 100;
 const RRF_K = 60;
+const runFile = promisify(execFile);
+
+/** Optional bounded diagnostic. The existing alignment owner checks source and registry revisions. */
+export async function alignTopResultsV1(results, query, frontend) {
+  const aligned = [];
+  for (const result of results.slice(0, PAGE_SIZE)) {
+    if (!/\.(?:ts|tsx|js|jsx|mjs|mts|svelte)$/.test(result.sourceRef)) {
+      aligned.push({ ...result, alignment: { state: 'UNSUPPORTED_LANGUAGE' } });
+      continue;
+    }
+    try {
+      const { stdout } = await runFile(process.execPath, [path.join(frontend, 'node_modules/tsx/dist/cli.mjs'),
+        'scripts/mcp/symbol-ace-align-v1.mts', JSON.stringify({ file: result.sourceRef, query, maxSymbols: 20 })],
+      { cwd: frontend, timeout: 90000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
+      const proof = JSON.parse(stdout.slice(stdout.indexOf('{')));
+      aligned.push({ ...result, alignment: { state: 'PROPOSAL_ONLY', sourceRevision: proof.sourceRevision,
+        parserRevision: proof.parserRevision, grammarRevision: proof.grammarRevision,
+        registry: proof.registry, similarity: proof.similarity,
+        symbols: (proof.ranking ?? []).map(rank => ({ ...rank, evidence: proof.symbols[rank.ordinal] })) } });
+    } catch {
+      aligned.push({ ...result, alignment: { state: 'UNAVAILABLE' } });
+    }
+  }
+  return aligned;
+}
 
 /** Reciprocal rank fusion of the lexical order and the CheiRank order. A missing score adds nothing. */
 export function fuseRankingsV1(candidates, k = RRF_K) {
@@ -131,6 +159,11 @@ async function main() {
       canonicalAuthority: false,
       writesPerformed: false,
     };
+
+    if (args.includes('--align')) {
+      const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../sveltekit-frontend');
+      result.results = await alignTopResultsV1(result.results, query, frontend);
+    }
 
     if (args.includes('--json')) return console.log(JSON.stringify(result, null, 2));
     console.log(`"${query}"  page ${page}, ${ranked.length} candidate files, CheiRank on ${ranks.size}` +

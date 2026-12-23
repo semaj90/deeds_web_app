@@ -162,6 +162,7 @@ class KernelResponse:
     error_code: Optional[str] = None
     canonical_authority: bool = False
     payload: dict[str, Any] = field(default_factory=dict)
+    graph_hops: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -175,6 +176,7 @@ class KernelResponse:
             "childHandleId": self.child_handle_id,
             "errorCode": self.error_code,
             "canonicalAuthority": False,
+            "graphHops": self.graph_hops,
             "payload": self.payload,
         }
 
@@ -437,7 +439,7 @@ class AtlasKernelWorker:
             if raw.get("schema") != "atlas.kernel-host-response.v1":
                 raise ValueError("KERNEL_HOST_RESPONSE_SCHEMA_MISMATCH")
             required_fields = {"schema", "requestId", "sessionId", "status", "outputArtifactIds", "evidenceRefs",
-                               "receiptRefs", "childHandleId", "errorCode", "canonicalAuthority", "payload"}
+                               "receiptRefs", "childHandleId", "errorCode", "canonicalAuthority", "graphHops", "payload"}
             if set(raw) != required_fields:
                 raise ValueError("KERNEL_HOST_RESPONSE_FIELD_SET_INVALID")
             req_id = raw.get("requestId")
@@ -476,6 +478,7 @@ class AtlasKernelWorker:
                 error_code=raw.get("errorCode"),
                 canonical_authority=False,
                 payload=dict(payload),
+                graph_hops=int(raw.get("graphHops", 0) or 0),
             )
         except Exception as exc:
             return KernelResponse(

@@ -8,26 +8,37 @@ const apiMode = process.argv.includes('--diagnostic-api-calls');
 const bidirectional = process.argv.includes('--diagnostic-bidirectional');
 const ontology = process.argv.includes('--diagnostic-ontology');
 const taskPpr = process.argv.includes('--diagnostic-task-ppr');
-const raw = readFileSync(dir + (taskPpr ? '/ace-task-ppr-replay-v7.json' : ontology ? '/ace-ontology-replay-v6.json' : bidirectional ? '/ace-bidirectional-replay-v5.json' : apiMode ? '/ace-api-calls-replay-v4.json' : '/ace-import-graph-replay-v3.json'));
+const bitmap = process.argv.includes('--diagnostic-bitmap');
+const raw = readFileSync(dir + (bitmap ? '/ace-bitmap-replay-v8.json' : taskPpr ? '/ace-task-ppr-replay-v7.json' : ontology ? '/ace-ontology-replay-v6.json' : bidirectional ? '/ace-bidirectional-replay-v5.json' : apiMode ? '/ace-api-calls-replay-v4.json' : '/ace-import-graph-replay-v3.json'));
 const ace = JSON.parse(raw), proposal = JSON.parse(readFileSync(dir + '/receipt.json'));
 const graph = JSON.parse(readFileSync('.tmp/review/wave35-triage-import-graph-readback-v1.json'));
 if (ace.taskKey !== proposal.taskKey || ace.tokens.tokens > 4096 || ace.executionAuthorized !== false ||
     ace.graphEvidence !== (bidirectional ? 'SOURCE_BOUND_BIDIRECTIONAL_PPR_DIAGNOSTIC_ONLY' : 'SOURCE_BOUND_STATIC_IMPORT_PPR_DIAGNOSTIC_ONLY') ||
     sha(readFileSync(dir + '/repair.patch')) !== proposal.patchSha256) throw Error('ACE_BINDING_INVALID');
 for (const e of ace.evidence) if ('sha256:' + sha(readFileSync(e.path)) !== e.sourceRevision) throw Error('EVIDENCE_STALE');
-if (apiMode) {
+if (apiMode && !bitmap) {
   const api = readFileSync('.tmp/review/wave35-triage-api-calls-v1.json');
   const readback = JSON.parse(readFileSync('.tmp/review/wave35-triage-api-calls-readback-v1.json'));
   if (readback.proposalSha256 !== sha(api) || !readback.verifiedCalls ||
       !ace.evidence.some(e => e.path === '.tmp/review/wave35-triage-api-calls-v1.json')) throw Error('API_READBACK_INVALID');
 }
-if (bidirectional && !taskPpr) {
+if (bidirectional && !taskPpr && !bitmap) {
   const ppr = readFileSync('.tmp/review/wave35-bidirectional-ppr-v1.json');
   const graphRaw = readFileSync('.tmp/review/wave35-bidirectional-source-graph-v1.json');
   const check = JSON.parse(readFileSync('.tmp/review/wave35-bidirectional-source-graph-readback-v1.json'));
   if (JSON.parse(ppr).inputSha256 !== sha(graphRaw) || check.inputSha256 !== sha(graphRaw) ||
       check.reverseSteps < 1 || !ace.evidence.some(e => e.path === '.tmp/review/wave35-bidirectional-ppr-v1.json'))
     throw Error('BIDIRECTIONAL_READBACK_INVALID');
+}
+if (bitmap) {
+  const path = '.tmp/review/wave35-bitmap-graph-ppr-v2.json';
+  const ppr = JSON.parse(readFileSync(path));
+  const graphRaw = readFileSync('.tmp/review/wave35-bitmap-source-graph-v2.json');
+  const check = JSON.parse(readFileSync('.tmp/review/wave35-bitmap-graph-readback-v2.json'));
+  if (ppr.graphSha256 !== sha(graphRaw) || check.graphSha256 !== ppr.graphSha256 ||
+      ppr.querySha256 !== JSON.parse(graphRaw).querySha256 || !check.bitmapRoundtrip ||
+      !check.exclusionNegativeControl || ppr.graphAdmission || !ace.evidence.some(e => e.path === path))
+    throw Error('BITMAP_GRAPH_READBACK_INVALID');
 }
 if (ontology) {
   const path = '.tmp/review/wave35-triage-ontology-proposal-v1.json';
@@ -62,5 +73,5 @@ const report = { schema: 'atlas.wave35.triage-import-ace-readback.v1', taskKey: 
   reviewFinding: 'Model describes the test-only patch. Independent human review and graph admission remain pending.',
   executionAuthorized: false, taskClosed: false, canonicalAuthority: false, productionAdmission: false, trainingEligible: false };
 const bytes = JSON.stringify(report, null, 2) + '\n';
-writeFileSync(taskPpr ? '.tmp/review/wave35-triage-task-ppr-ace-readback-v1.json' : ontology ? '.tmp/review/wave35-triage-ontology-ace-readback-v1.json' : bidirectional ? '.tmp/review/wave35-triage-bidirectional-ace-readback-v1.json' : apiMode ? '.tmp/review/wave35-triage-api-ace-readback-v1.json' : '.tmp/review/wave35-triage-import-ace-readback-v2.json', bytes);
+writeFileSync(bitmap ? '.tmp/review/wave35-triage-bitmap-ace-readback-v1.json' : taskPpr ? '.tmp/review/wave35-triage-task-ppr-ace-readback-v1.json' : ontology ? '.tmp/review/wave35-triage-ontology-ace-readback-v1.json' : bidirectional ? '.tmp/review/wave35-triage-bidirectional-ace-readback-v1.json' : apiMode ? '.tmp/review/wave35-triage-api-ace-readback-v1.json' : '.tmp/review/wave35-triage-import-ace-readback-v2.json', bytes);
 console.log(JSON.stringify({ tests: report.tests, tokens: report.tokens, review: report.semanticReview, sha256: sha(bytes) }));

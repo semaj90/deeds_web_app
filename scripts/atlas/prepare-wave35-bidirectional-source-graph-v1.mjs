@@ -63,8 +63,35 @@ for (const [path, members] of byPath) {
 }
 const seeds=prior.seeds, policy={seeds:100,fanout:8,depth:2,cap:512};
 if (!seeds.length || seeds.length>100 || seeds.some(id=>!nodes.has(id))) throw Error('SEEDS');
+const bitmapMode = process.argv.includes('--diagnostic-bitmap');
+let bitmapProof = null, eligible = () => true;
+if (bitmapMode) {
+  const { materializeCandidateOrdinalMap } = await import('../../sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.js');
+  const { buildCandidateOrdinalBitsetSelectionV1, compileCandidateOrdinalBitsetGateV1, encodeCandidateValkeyBitmapV1 } = await import('../../sveltekit-frontend/src/lib/server/atlas/features/candidate-ordinal-bitset-selection-v1.js');
+  const workspaces = new Set([...nodes.values()].map(n=>n.workspaceRevision));
+  if (workspaces.size !== 1) throw Error('MIXED_WORKSPACE');
+  const workspaceRevision = [...workspaces][0];
+  const ordinalMap = materializeCandidateOrdinalMap({ workspaceRevision,
+    candidateSnapshotRevision:'sha256:'+sha(raw), producerRevision:'wave35-source-graph-diagnostic-v2',
+    candidates:[...nodes.values()].map(n=>({ canonicalId:n.id, sourceRef:n.sourceRef, packetKey:null,
+      treeNodeId:null, symbolVersionId:null, workspaceRevision, sourceRevision:n.sourceRevision,
+      graphRevision:null, semanticRevision:null, degradedIdentity:true,
+      evidenceRefs:['sha256:'+n.contentSha256], representationBindings:[] })) });
+  // Membership is scoped to verified source bytes. This is not a user authorization grant.
+  const selection = buildCandidateOrdinalBitsetSelectionV1({ordinalMap,
+    selectedOrdinals:ordinalMap.candidates.map(c=>c.candidateOrdinal)});
+  const gate = compileCandidateOrdinalBitsetGateV1({ordinalMap, selection});
+  const ordinals = new Map(ordinalMap.candidates.map(c=>[c.canonicalId,c.candidateOrdinal]));
+  eligible = id => { const ordinal=ordinals.get(id); return ordinal!==undefined && gate.filterTileOrdinals([ordinal],1).length===1; };
+  bitmapProof = { universe:'SOURCE_VERIFIED_DIAGNOSTIC', workspaceRevision,
+    candidateSnapshotRevision:ordinalMap.candidateSnapshotRevision, ordinalMapChecksum:ordinalMap.ordinalMapChecksum,
+    selection:selection.manifest, valkeyBitmapSha256:sha(encodeCandidateValkeyBitmapV1({ordinalMap,selection})),
+    authorizationVerified:false };
+  if (seeds.some(id=>!eligible(id))) throw Error('INELIGIBLE_SEED');
+}
 const adjacency = new Map();
 for (const edge of edges) for (const [id,to,direction] of [[edge.from,edge.to,'FORWARD'],[edge.to,edge.from,'REVERSE']]) {
+  if (!eligible(id) || !eligible(to)) continue;
   const list=adjacency.get(id)??[]; list.push({to,direction,edge}); adjacency.set(id,list);
 }
 const selected=new Set(seeds), queue=seeds.map(id=>({id,path:[]})), paths=[], selectedEdges=new Map();
@@ -85,5 +112,6 @@ const report={schema:'atlas.wave35.bidirectional-source-graph.v1',corpusSha256:s
   taskKey:prior.taskKey,querySha256:prior.querySha256,policy,seeds,nodes:[...selected].map(id=>nodes.get(id)),
   edges:[...selectedEdges.values()],paths,globalObservedEdges:edges.length,counts,
   graphAdmission:false,canonicalAuthority:false,productionAdmission:false};
-writeFileSync('.tmp/review/wave35-bidirectional-source-graph-v1.json',JSON.stringify(report,null,2)+'\n');
+if (bitmapMode) Object.assign(report,{schema:'atlas.wave35.bidirectional-source-graph.v2',bitmapProof});
+writeFileSync(bitmapMode ? '.tmp/review/wave35-bitmap-source-graph-v2.json' : '.tmp/review/wave35-bidirectional-source-graph-v1.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({globalEdges:edges.length,nodes:selected.size,edges:report.edges.length,paths:paths.length,counts}));

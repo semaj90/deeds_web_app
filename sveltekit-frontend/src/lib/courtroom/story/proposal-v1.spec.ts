@@ -4,6 +4,7 @@ import {
 	buildGroundedProposal,
 	evaluateGrounding,
 	evaluateGroundingAsync,
+	toDspyExamplesV1,
 	createRuleBasedSupportChecker,
 	createOrnithSupportChecker,
 	type EvidenceSnapshot
@@ -49,8 +50,8 @@ describe('grounded story proposal', () => {
 	});
 
 	it('is VERIFIED only when a checker supports every line', () => {
-		expect(evaluateGrounding(build(), snap(), () => 'SUPPORTED').status).toBe('VERIFIED');
-		expect(evaluateGrounding(build(), snap(), (l) => (l.includes('door') ? 'UNSUPPORTED' : 'SUPPORTED')).status).toBe('REJECTED');
+		expect(evaluateGrounding(build(), snap(), () => ({ verdict: 'SUPPORTED', verifier: 'model' })).status).toBe('VERIFIED');
+		expect(evaluateGrounding(build(), snap(), (l) => ({ verdict: l.includes('door') ? 'UNSUPPORTED' : 'SUPPORTED', verifier: 'model' })).status).toBe('REJECTED');
 	});
 
 	it('rejects a stale snapshot, another case, or a cue citing an unknown chunk', () => {
@@ -68,19 +69,19 @@ describe('semantic support checkers (CSP-52)', () => {
 		const check = createRuleBasedSupportChecker();
 
 		// Exact match
-		expect(check('The back door was open at nine.', 'The back door was open at nine.')).toBe('SUPPORTED');
+		expect(check('The back door was open at nine.', 'The back door was open at nine.').verdict).toBe('SUPPORTED');
 
 		// High overlap
-		expect(check('The safe was locked on Friday.', 'The ledger was locked in the safe on Friday.')).toBe('SUPPORTED');
+		expect(check('The safe was locked on Friday.', 'The ledger was locked in the safe on Friday.').verdict).toBe('SUPPORTED');
 
 		// Negation contradiction
-		expect(check('The back door was not open at nine.', 'The back door was open at nine.')).toBe('UNSUPPORTED');
+		expect(check('The back door was not open at nine.', 'The back door was open at nine.').verdict).toBe('UNSUPPORTED');
 
 		// Number/amount contradiction
-		expect(check('The total transferred was $500,000.', 'The total transferred was $5,000.')).toBe('UNSUPPORTED');
+		expect(check('The total transferred was $500,000.', 'The total transferred was $5,000.').verdict).toBe('UNSUPPORTED');
 
 		// Unrelated
-		expect(check('The sky was blue.', 'The ledger was locked in the safe.')).toBe('UNKNOWN');
+		expect(check('The sky was blue.', 'The ledger was locked in the safe.').verdict).toBe('UNKNOWN');
 	});
 
 	it('createOrnithSupportChecker queries local endpoint and handles structured JSON', async () => {
@@ -94,7 +95,7 @@ describe('semantic support checkers (CSP-52)', () => {
 		const checker = createOrnithSupportChecker({ fetchFn: mockFetch as any });
 		const verdict = await checker('The safe was locked.', 'The safe was locked on Friday.');
 
-		expect(verdict).toBe('SUPPORTED');
+		expect(verdict).toEqual({ verdict: 'SUPPORTED', verifier: 'model' });
 		expect(mockFetch).toHaveBeenCalledWith(
 			'http://127.0.0.1:8090/v1/chat/completions',
 			expect.objectContaining({ method: 'POST' })
@@ -108,17 +109,45 @@ describe('semantic support checkers (CSP-52)', () => {
 		// Exact substring in passage should still be verified by fallback rule checker
 		const verdict = await checker('The back door was open at nine.', 'The back door was open at nine.');
 
-		expect(verdict).toBe('SUPPORTED');
+		expect(verdict).toEqual({ verdict: 'SUPPORTED', verifier: 'rule' });
 	});
 
 	it('evaluateGroundingAsync verifies proposal with model checker', async () => {
-		const mockChecker = vi.fn().mockResolvedValue('SUPPORTED');
+		const mockChecker = vi.fn().mockResolvedValue({ verdict: 'SUPPORTED', verifier: 'model' });
 		const result = await evaluateGroundingAsync(build(), snap(), mockChecker);
 
 		expect(result.status).toBe('VERIFIED');
 		expect(result.gates.structural.ok).toBe(true);
 		expect(result.gates.semantic.ok).toBe(true);
 		expect(result.gates.semantic.unsupported).toHaveLength(0);
+	});
+});
+
+describe('negation, verifier provenance and DSPy batch records', () => {
+	const check = createRuleBasedSupportChecker();
+
+	it('does not support a fragment that drops the negation', () => {
+		expect(check('take the money', 'He did not take the money.').verdict).toBe('UNSUPPORTED');
+		expect(check('He fled.', 'He never fled.').verdict).not.toBe('SUPPORTED'); // one shared word: UNKNOWN, never support
+	});
+
+	it('ignores a negation in a different sentence', () => {
+		expect(check('He took the money.', 'He took the money. He did not leave.').verdict).toBe('SUPPORTED');
+	});
+
+	it('reports rule-only support as RULE_SUPPORTED, not VERIFIED', async () => {
+		const offline = createOrnithSupportChecker({ fetchFn: vi.fn().mockRejectedValue(new Error('down')) as any });
+		const result = await evaluateGroundingAsync(build(), snap(), offline);
+		expect(result.status).toBe('RULE_SUPPORTED');
+		expect(result.lines.every((l) => l.verifier === 'rule')).toBe(true);
+	});
+
+	it('emits one unreviewed, non-training DSPy record per dialogue line', () => {
+		const proposal = build();
+		const records = toDspyExamplesV1(proposal, evaluateGrounding(proposal, snap(), check).lines);
+		expect(records).toHaveLength(proposal.story.cues.filter((c) => c.kind === 'dialogue').length);
+		expect(records[0]).toMatchObject({ label: null, trainingEligible: false, reviewStatus: 'UNREVIEWED', prediction: { verifier: 'rule' } });
+		expect(records[0].sourceRevision).toBeTruthy();
 	});
 });
 

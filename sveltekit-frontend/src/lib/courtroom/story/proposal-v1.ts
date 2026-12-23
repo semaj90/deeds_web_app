@@ -10,7 +10,8 @@ export interface EvidenceSnapshot {
 	chunks: ReadonlyMap<string, { revision: string; text: string }>;
 }
 
-export type GroundingStatus = 'PROPOSED' | 'VERIFIED' | 'REJECTED';
+/** `VERIFIED` needs a model verdict on every line; rule-only support is `RULE_SUPPORTED`. */
+export type GroundingStatus = 'PROPOSED' | 'RULE_SUPPORTED' | 'VERIFIED' | 'REJECTED';
 
 /** Reuses the existing `Story`; this wrapper only adds provenance and review state. A proposal never self-promotes. */
 export interface GroundedStoryProposal {
@@ -24,7 +25,25 @@ export interface GroundedStoryProposal {
 
 export type SupportVerdict = 'SUPPORTED' | 'UNSUPPORTED' | 'UNKNOWN';
 /** Decides whether a passage supports a line. Embedding similarity alone must not answer SUPPORTED. */
-export type SupportChecker = (line: string, passage: string) => SupportVerdict;
+export type SupportVerifier = 'model' | 'rule';
+export interface SupportJudgement {
+	verdict: SupportVerdict;
+	/** Which checker actually decided, so a model outage stays visible. */
+	verifier: SupportVerifier;
+}
+export type SupportChecker = (line: string, passage: string) => SupportJudgement;
+export type AsyncSupportChecker = (line: string, passage: string) => Promise<SupportJudgement>;
+
+/** One judged dialogue line of a story batch. */
+export interface LineJudgement {
+	cueId: string;
+	chunkId: string;
+	sourceRevision: string;
+	line: string;
+	passage: string;
+	verdict: SupportVerdict;
+	verifier: SupportVerifier | null;
+}
 
 const firstSentence = (text: string, max = 240): string => {
 	const clean = text.replace(/\s+/g, ' ').trim();
@@ -85,68 +104,77 @@ export interface GroundingGates {
 	semantic: { ok: boolean; unsupported: string[]; unknown: string[] };
 }
 
+function structuralLines(proposal: GroundedStoryProposal, snapshot: EvidenceSnapshot): { structural: GroundingGates['structural']; lines: LineJudgement[] } {
+	const reasons: string[] = [];
+	if (!validateStory(proposal.story)) reasons.push('STORY_INVALID');
+	if (proposal.sourceSnapshotDigest !== snapshot.digest) reasons.push('SNAPSHOT_DIGEST_MISMATCH');
+	if (proposal.caseScope !== snapshot.caseScope) reasons.push('CASE_SCOPE_MISMATCH');
+	const g = validateGrounding(proposal.story, snapshot.chunks.keys());
+	if (g.missing.length) reasons.push(`UNCITED:${g.missing.join(',')}`);
+	if (g.unknownChunk.length) reasons.push(`UNKNOWN_CHUNK:${g.unknownChunk.join(',')}`);
+	const structural = { ok: reasons.length === 0, reasons };
+	const lines: LineJudgement[] = [];
+	if (structural.ok) {
+		for (const cue of proposal.story.cues) {
+			if (cue.kind !== 'dialogue') continue;
+			const chunk = snapshot.chunks.get(cue.requiredEvidence!)!;
+			lines.push({ cueId: cue.id, chunkId: cue.requiredEvidence!, sourceRevision: chunk.revision, line: cue.value, passage: chunk.text, verdict: 'UNKNOWN', verifier: null });
+		}
+	}
+	return { structural, lines };
+}
+
+function summarize(structural: GroundingGates['structural'], lines: LineJudgement[]): { status: GroundingStatus; gates: GroundingGates; lines: LineJudgement[] } {
+	const unsupported = lines.filter((l) => l.verdict === 'UNSUPPORTED').map((l) => l.cueId);
+	const unknown = lines.filter((l) => l.verdict === 'UNKNOWN').map((l) => l.cueId);
+	const semantic = { ok: structural.ok && unsupported.length === 0 && unknown.length === 0, unsupported, unknown };
+	const status: GroundingStatus =
+		!structural.ok || unsupported.length ? 'REJECTED'
+		: !semantic.ok ? 'PROPOSED'
+		: lines.every((l) => l.verifier === 'model') ? 'VERIFIED'
+		: 'RULE_SUPPORTED';
+	return { status, gates: { structural, semantic }, lines };
+}
+
 /**
  * Two separate gates. Structural: the story validates, the proposal was built from THIS snapshot and case, and every
  * dialogue cue cites a chunk the snapshot holds. Semantic: the cited passage supports the line, judged by `check`.
  * Without a checker every line is UNKNOWN, so the status stays PROPOSED: unverified is never reported as verified.
  */
-export function evaluateGrounding(proposal: GroundedStoryProposal, snapshot: EvidenceSnapshot, check?: SupportChecker): { status: GroundingStatus; gates: GroundingGates } {
-	const reasons: string[] = [];
-	if (!validateStory(proposal.story)) reasons.push('STORY_INVALID');
-	if (proposal.sourceSnapshotDigest !== snapshot.digest) reasons.push('SNAPSHOT_DIGEST_MISMATCH');
-	if (proposal.caseScope !== snapshot.caseScope) reasons.push('CASE_SCOPE_MISMATCH');
-	const g = validateGrounding(proposal.story, snapshot.chunks.keys());
-	if (g.missing.length) reasons.push(`UNCITED:${g.missing.join(',')}`);
-	if (g.unknownChunk.length) reasons.push(`UNKNOWN_CHUNK:${g.unknownChunk.join(',')}`);
-	const structural = { ok: reasons.length === 0, reasons };
-
-	const unsupported: string[] = [];
-	const unknown: string[] = [];
-	if (structural.ok) {
-		for (const cue of proposal.story.cues) {
-			if (cue.kind !== 'dialogue') continue;
-			const passage = snapshot.chunks.get(cue.requiredEvidence!)!.text;
-			const verdict = check ? check(cue.value, passage) : 'UNKNOWN';
-			if (verdict === 'UNSUPPORTED') unsupported.push(cue.id);
-			else if (verdict !== 'SUPPORTED') unknown.push(cue.id);
-		}
-	}
-	const semantic = { ok: structural.ok && unsupported.length === 0 && unknown.length === 0, unsupported, unknown };
-	const status: GroundingStatus = !structural.ok || unsupported.length ? 'REJECTED' : semantic.ok ? 'VERIFIED' : 'PROPOSED';
-	return { status, gates: { structural, semantic } };
+export function evaluateGrounding(proposal: GroundedStoryProposal, snapshot: EvidenceSnapshot, check?: SupportChecker) {
+	const { structural, lines } = structuralLines(proposal, snapshot);
+	if (check) for (const line of lines) Object.assign(line, check(line.line, line.passage));
+	return summarize(structural, lines);
 }
 
-/**
- * Async grounding evaluation supporting async/local-model support checkers.
- */
-export async function evaluateGroundingAsync(
-	proposal: GroundedStoryProposal,
-	snapshot: EvidenceSnapshot,
-	checkAsync?: (line: string, passage: string) => Promise<SupportVerdict>
-): Promise<{ status: GroundingStatus; gates: GroundingGates }> {
-	const reasons: string[] = [];
-	if (!validateStory(proposal.story)) reasons.push('STORY_INVALID');
-	if (proposal.sourceSnapshotDigest !== snapshot.digest) reasons.push('SNAPSHOT_DIGEST_MISMATCH');
-	if (proposal.caseScope !== snapshot.caseScope) reasons.push('CASE_SCOPE_MISMATCH');
-	const g = validateGrounding(proposal.story, snapshot.chunks.keys());
-	if (g.missing.length) reasons.push(`UNCITED:${g.missing.join(',')}`);
-	if (g.unknownChunk.length) reasons.push(`UNKNOWN_CHUNK:${g.unknownChunk.join(',')}`);
-	const structural = { ok: reasons.length === 0, reasons };
+/** Batch form for async/local-model checkers. Lines are judged one at a time: the local server has a single slot. */
+export async function evaluateGroundingAsync(proposal: GroundedStoryProposal, snapshot: EvidenceSnapshot, checkAsync?: AsyncSupportChecker) {
+	const { structural, lines } = structuralLines(proposal, snapshot);
+	if (checkAsync) for (const line of lines) Object.assign(line, await checkAsync(line.line, line.passage));
+	return summarize(structural, lines);
+}
 
-	const unsupported: string[] = [];
-	const unknown: string[] = [];
-	if (structural.ok) {
-		for (const cue of proposal.story.cues) {
-			if (cue.kind !== 'dialogue') continue;
-			const passage = snapshot.chunks.get(cue.requiredEvidence!)!.text;
-			const verdict = checkAsync ? await checkAsync(cue.value, passage) : 'UNKNOWN';
-			if (verdict === 'UNSUPPORTED') unsupported.push(cue.id);
-			else if (verdict !== 'SUPPORTED') unknown.push(cue.id);
-		}
-	}
-	const semantic = { ok: structural.ok && unsupported.length === 0 && unknown.length === 0, unsupported, unknown };
-	const status: GroundingStatus = !structural.ok || unsupported.length ? 'REJECTED' : semantic.ok ? 'VERIFIED' : 'PROPOSED';
-	return { status, gates: { structural, semantic } };
+/** Bump when the checker prompt below changes, so offline DSPy runs never mix prompts. */
+export const SUPPORT_PROMPT_REVISION = 'courtroom.support-prompt.v1';
+
+/**
+ * Judged lines as offline DSPy example records. They are model/rule predictions, not gold: `label` stays null and
+ * nothing is training eligible until a reviewer labels it. They carry case evidence text, so keep them in case scope.
+ */
+export function toDspyExamplesV1(proposal: GroundedStoryProposal, lines: LineJudgement[]) {
+	return lines.map((l) => ({
+		schema: 'courtroom.support-example.v1' as const,
+		caseScope: proposal.caseScope,
+		snapshotDigest: proposal.sourceSnapshotDigest,
+		chunkId: l.chunkId,
+		sourceRevision: l.sourceRevision,
+		promptRevision: SUPPORT_PROMPT_REVISION,
+		inputs: { passage: l.passage, line: l.line },
+		prediction: { verdict: l.verdict, verifier: l.verifier },
+		label: null,
+		reviewStatus: 'UNREVIEWED' as const,
+		trainingEligible: false as const
+	}));
 }
 
 const STOP_WORDS = new Set([
@@ -179,33 +207,27 @@ function extractNumbersAndDates(text: string): string[] {
  * Embedding similarity alone must not answer SUPPORTED.
  */
 export function createRuleBasedSupportChecker(): SupportChecker {
-	return (line: string, passage: string): SupportVerdict => {
-		const cleanLine = line.trim().toLowerCase();
-		const cleanPassage = passage.trim().toLowerCase();
+	const verdictFor = (line: string, passage: string): SupportVerdict => {
+		const normalize = (text: string) => text.toLowerCase().replace(/\u2019/g, "'").replace(/\s+/g, ' ').trim();
+		const negated = (text: string) => text.split(/[^a-z']+/).some((w) => NEGATION_WORDS.has(w));
+		const cleanLine = normalize(line);
+		const cleanPassage = normalize(passage);
 
 		if (!cleanLine || !cleanPassage) return 'UNKNOWN';
 
-		// Exact substring match gives direct support
-		if (cleanPassage.includes(cleanLine)) {
-			return 'SUPPORTED';
-		}
+		const lineNegated = negated(cleanLine);
+		const sentences = cleanPassage.split(/(?<=[.!?;])\s+/);
 
-		// Check negation polarity
-		const lineWords = line.toLowerCase().split(/\s+/);
-		const passageWords = passage.toLowerCase().split(/\s+/);
+		// A verbatim match only counts if its sentence has the same polarity: a fragment can drop the "not".
+		const quoting = sentences.filter((sentence) => sentence.includes(cleanLine));
+		if (quoting.length) return quoting.some((sentence) => negated(sentence) === lineNegated) ? 'SUPPORTED' : 'UNSUPPORTED';
 
-		const lineNegated = lineWords.some((w) => NEGATION_WORDS.has(w));
-		const passageNegated = passageWords.some((w) => NEGATION_WORDS.has(w));
-
-		if (lineNegated !== passageNegated) {
-			// One is negated and the other is affirmative -> potential contradiction
-			const lineTokens = extractTokens(line);
-			const passageTokens = new Set(extractTokens(passage));
-			const shared = lineTokens.filter((t) => passageTokens.has(t));
-			if (shared.length >= 2) {
-				return 'UNSUPPORTED';
-			}
-		}
+		// The closest sentence (two or more shared content words) says the opposite
+		const lineTokens = extractTokens(line);
+		const shared = (sentence: string) => { const tokens = new Set(extractTokens(sentence)); return lineTokens.filter((t) => tokens.has(t)).length; };
+		const closest = sentences.reduce((best, sentence) => (shared(sentence) > shared(best) ? sentence : best), sentences[0]);
+		const passageNegated = negated(closest);
+		if (lineNegated !== passageNegated && shared(closest) >= 2) return 'UNSUPPORTED';
 
 		// Check numbers and numeric dates
 		const lineNumbers = extractNumbersAndDates(line);
@@ -231,6 +253,7 @@ export function createRuleBasedSupportChecker(): SupportChecker {
 
 		return 'UNKNOWN';
 	};
+	return (line, passage) => ({ verdict: verdictFor(line, passage), verifier: 'rule' });
 }
 
 export interface OrnithSupportCheckerOptions {
@@ -246,14 +269,14 @@ export interface OrnithSupportCheckerOptions {
  */
 export function createOrnithSupportChecker(
 	options: OrnithSupportCheckerOptions = {}
-): (line: string, passage: string) => Promise<SupportVerdict> {
+): AsyncSupportChecker {
 	const endpoint = options.endpoint ?? 'http://127.0.0.1:8090/v1/chat/completions';
 	const model = options.model ?? 'ornith-1.5-9b';
 	const timeoutMs = options.timeoutMs ?? 2500;
 	const fetchImpl = options.fetchFn ?? fetch;
 	const fallbackChecker = createRuleBasedSupportChecker();
 
-	return async (line: string, passage: string): Promise<SupportVerdict> => {
+	return async (line: string, passage: string): Promise<SupportJudgement> => {
 		try {
 			const prompt = `Analyze whether the following evidence passage strictly supports the spoken line.
 Evidence passage:
@@ -292,7 +315,7 @@ Respond with ONLY a JSON object: {"verdict": "SUPPORTED" | "UNSUPPORTED" | "UNKN
 			if (jsonMatch) {
 				const parsed = JSON.parse(jsonMatch[0]);
 				if (parsed.verdict === 'SUPPORTED' || parsed.verdict === 'UNSUPPORTED' || parsed.verdict === 'UNKNOWN') {
-					return parsed.verdict;
+					return { verdict: parsed.verdict, verifier: 'model' };
 				}
 			}
 			return fallbackChecker(line, passage);

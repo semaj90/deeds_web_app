@@ -28,7 +28,8 @@ export type ToolRouteProfileV1 = {
   capabilities: readonly string[];
   phases: readonly ToolRoutingPhaseV1[];
   readOnly: boolean;
-  successRate: number;
+  /** Null means no independently observed execution history is available. */
+  successRate: number | null;
   latencyScore: number;
   costScore: number;
 };
@@ -64,7 +65,7 @@ export function scoreMcpToolForRoutingV1(
     0.24 * domainMatch +
     0.24 * intentMatch +
     0.2 * capabilityMatch +
-    0.12 * clamp01(profile.successRate) +
+    0.12 * (profile.successRate === null ? 0.5 : clamp01(profile.successRate)) +
     0.08 * clamp01(profile.latencyScore) +
     0.04 * clamp01(profile.costScore) +
     0.08 * evidenceBias

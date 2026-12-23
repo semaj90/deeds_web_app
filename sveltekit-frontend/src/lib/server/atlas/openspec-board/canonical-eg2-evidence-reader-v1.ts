@@ -159,6 +159,7 @@ export async function readCanonicalEg2EvidenceV1(
 			throw new Error('EG2_CANONICAL_READBACK_FP32_DIGEST_MISMATCH');
 		}
 		if (!receiptRow || !recipe || !vector || !SHA256.test(String(expectedFp32Sha ?? ''))
+			|| receiptRow.chunkId !== chunk.canonicalChunkId
 			|| (chunk.sourceSpan != null && (receiptRow.startByte !== chunk.sourceSpan.start
 				|| receiptRow.endByte !== chunk.sourceSpan.end))
 			|| row.representation_id !== STORED_RTX_REPRESENTATION
@@ -190,6 +191,12 @@ export async function readCanonicalEg2EvidenceV1(
 			vectorBytes: vector.vectorBytes,
 			executionReceiptSha256: `sha256:${receipt.manifest_checksum}`,
 			receiptVerified: true,
+			recipeBinding: {
+				engineSha256: `sha256:${recipe.engineSha256}`,
+				contextModelSha256: `sha256:${recipe.contextModelSha256}`,
+				corpusPromptRevision: recipe.corpusPromptRevision,
+				maxTokens: recipe.maxTokens,
+			},
 		});
 	}
 	return out;

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
-import { db } from '$lib/server/db/client.js';
+import { db, pool } from '$lib/server/db/client.js';
 import { atlasPackets } from '$lib/server/db/schema/atlas-packets.js';
 import { computePacketKey as computeCanonicalPacketKey } from '$lib/server/atlas/identity/packet-key-builder.js';
 import { resolveCanonicalPacketKey } from '$lib/server/atlas/identity/packet-identity-resolver.js';
@@ -17,6 +17,8 @@ import {
 } from './semantic-packet-write-admission-v1.js';
 import type { WorkspaceSourceBindingV1 } from '$lib/server/atlas/identity/workspace-source-binding-v1.js';
 import { derivePacketRevisionV1 } from '$lib/server/atlas/identity/packet-revision-v1.js';
+import type { ProvenChunkReadbackV1 } from '../atlas/openspec-board/task-to-ace-vertical-slice-v1.js';
+import { readEg2PacketRepresentationV1 } from './read-eg2-packet-representation-v1.js';
 
 export interface PersistCanonicalSemanticPacketEmbeddingInput {
 	packetId?: string;
@@ -65,6 +67,10 @@ type AdmittedPacketLineage = {
 	workspaceRevisionKey: string;
 	lineageBindingChecksum: string;
 	lineageProducerRevision: string;
+	sourceRepresentationId?: string;
+	sourceRepresentationRevision?: string;
+	boundPacketKey?: string;
+	eg2SourceRepresentation?: Record<string, string>;
 };
 
 async function resolvePersistedPacketKey(
@@ -109,6 +115,9 @@ async function persistSemanticPacketEmbedding(
 	admittedLineage?: AdmittedPacketLineage,
 ): Promise<PersistCanonicalSemanticPacketEmbeddingResult> {
 	const packetKey = await resolvePersistedPacketKey(input);
+	if (admittedLineage?.boundPacketKey && packetKey !== admittedLineage.boundPacketKey) {
+		throw new Error('EG2_PACKET_CANONICAL_KEY_MISMATCH');
+	}
 	const packetId = input.packetId?.trim() || packetKey;
 	const sourceRef = input.sourceRef.trim() || packetKey;
 	const encoderRevision =
@@ -128,7 +137,7 @@ async function persistSemanticPacketEmbedding(
 	const now = new Date();
 	const featureId = input.featureId?.trim() || lineage.representationId;
 	const featureLabel = input.featureLabel?.trim() || lineage.representationId;
-	const sourceRepresentationId = input.sourceRepresentationId ?? lineage.representationId;
+	const sourceRepresentationId = admittedLineage?.sourceRepresentationId ?? input.sourceRepresentationId ?? lineage.representationId;
 	const sourceDimension = input.sourceDimension ?? lineage.dimension;
 	// Never synthesized: NULL when the caller has no real revision evidence.
 	const sourceRevision = input.sourceRevision?.trim() || null;
@@ -175,12 +184,14 @@ async function persistSemanticPacketEmbedding(
 			payload: input.metadata ?? {},
 			metadata: {
 				...(input.metadata ?? {}),
+				eg2_source_representation: admittedLineage?.eg2SourceRepresentation ?? null,
 				semantic_lineage: lineage,
 			},
 			topology: input.topology ?? {},
 			vectors: input.vectors ?? {},
 			representationRevision: lineage.representationRevision,
 			sourceRepresentationId,
+			sourceRepresentationRevision: admittedLineage?.sourceRepresentationRevision ?? null,
 			sourceDimension,
 			projectionRepresentationId: input.projectionRepresentationId ?? null,
 			projectionDimension: input.projectionDimension ?? null,
@@ -209,12 +220,15 @@ async function persistSemanticPacketEmbedding(
 				payload: input.metadata ?? {},
 				metadata: {
 					...(input.metadata ?? {}),
+					eg2_source_representation: admittedLineage?.eg2SourceRepresentation ?? null,
 					semantic_lineage: lineage,
 				},
 				topology: input.topology ?? {},
 				vectors: input.vectors ?? {},
 				representationRevision: lineage.representationRevision,
 				sourceRepresentationId,
+				// Clear an old digest when an unqualified writer replaces the vector.
+				sourceRepresentationRevision: admittedLineage?.sourceRepresentationRevision ?? null,
 				sourceDimension,
 				projectionRepresentationId: input.projectionRepresentationId ?? null,
 				projectionDimension: input.projectionDimension ?? null,
@@ -247,6 +261,8 @@ export async function persistAdmittedSemanticPacketEmbedding(
 		binding: WorkspaceSourceBindingV1;
 		tournamentAdmission: WorkspaceRevisionTournamentAdmissionReceiptV1;
 		executionReceipt: SemanticPacketExecutionAuthorityReceiptV1;
+		/** Candidate locator only. Evidence is independently read from PostgreSQL. */
+		eg2Chunk?: ProvenChunkReadbackV1;
 		metadata?: Record<string, unknown>;
 	},
 	database: AtlasPacketWriter = db,
@@ -264,6 +280,19 @@ export async function persistAdmittedSemanticPacketEmbedding(
 	if (input.tournamentAdmission.projectionWritesAuthorized === false) {
 		throw new Error('SEMANTIC_PACKET_PROJECTION_WRITES_NOT_AUTHORIZED');
 	}
+	const resolvedEg2 = input.eg2Chunk ? await readEg2PacketRepresentationV1(pool, {
+		chunk: input.eg2Chunk,
+		packetKey: admission.packetKey,
+		sourceRef: admission.sourceRef,
+		sourceRevision: admission.sourceRevision,
+		workspaceRevision: admission.workspaceRevision,
+		bindingChecksum: admission.bindingChecksum,
+		vector: input.vector,
+		sourceRepresentationId: input.sourceRepresentationId,
+		sourceDimension: input.sourceDimension,
+		encoderRevision: input.encoderRevision,
+	}) : undefined;
+	const representationBinding = resolvedEg2?.binding;
 	const packetRevision = derivePacketRevisionV1({
 		packetKey: admission.packetKey,
 		sourceRef: admission.sourceRef,
@@ -289,9 +318,29 @@ export async function persistAdmittedSemanticPacketEmbedding(
 		sourceRevision: admission.sourceRevision,
 		contentHash: admission.contentDigest,
 		metadata,
+		...(representationBinding ? { encoderRevision: representationBinding.encoderRevision } : {}),
 	}, database, {
 		workspaceRevisionKey: admission.workspaceRevision,
 		lineageBindingChecksum: admission.bindingChecksum,
 		lineageProducerRevision: input.binding.producerRevision,
+		...(representationBinding ? {
+			boundPacketKey: admission.packetKey,
+			sourceRepresentationId: representationBinding.sourceRepresentationId,
+			sourceRepresentationRevision: representationBinding.sourceRepresentationRevision,
+			eg2SourceRepresentation: {
+				schema: 'atlas.eg2-packet-source-representation.v1',
+				chunkRowId: resolvedEg2!.evidence.chunkRowId,
+				representationRevision: representationBinding.sourceRepresentationRevision,
+				modelRevision: representationBinding.encoderRevision,
+					inputRecipeRevision: resolvedEg2!.evidence.inputRecipeSha256,
+					inferenceRepresentationRevision: resolvedEg2!.evidence.representationRevision,
+				modelArtifactSha256: resolvedEg2!.evidence.modelArtifactSha256,
+				tokenizerSha256: resolvedEg2!.evidence.tokenizerSha256,
+				inputRecipeSha256: resolvedEg2!.evidence.inputRecipeSha256,
+				inputSha256: resolvedEg2!.evidence.inputSha256,
+				vectorSha256: resolvedEg2!.evidence.vectorSha256,
+				executionReceiptSha256: resolvedEg2!.evidence.executionReceiptSha256,
+			},
+		} : {}),
 	});
 }

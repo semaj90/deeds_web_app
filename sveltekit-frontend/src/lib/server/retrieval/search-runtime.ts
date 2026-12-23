@@ -980,6 +980,7 @@ export class SearchRuntime {
       const graphExpandedCandidates = this.lexicalOnly ? [] : await this.expandGraphCandidates(
         allowedRefs ? candidates.filter((candidate) => allowedRefs.has(candidate.sourceRef)) : candidates,
         query,
+        validatedGrant?.repositorySourceBindings,
       );
       candidates.push(...graphExpandedCandidates);
       if (allowedRefs) {
@@ -1716,7 +1717,8 @@ export class SearchRuntime {
     return res.candidates;
   }
 
-  private async expandGraphCandidates(candidates: Candidate[], query: SearchQuery): Promise<Candidate[]> {
+  private async expandGraphCandidates(candidates: Candidate[], query: SearchQuery,
+    repositoryBindings?: readonly { repositoryId: string; sourceRef: string }[]): Promise<Candidate[]> {
     if (!query.workspaceRevision || candidates.length === 0) return [];
     const graphRevisions = new Set(candidates
       .filter((candidate) => candidate.workspaceRevision === query.workspaceRevision)
@@ -1772,19 +1774,34 @@ export class SearchRuntime {
       const expanded: Candidate[] = [];
       try {
         const { executeGraphV2BoundedTraversalV1 } = await import('../atlas/integration/graph-v2-bounded-traversal-v1.js');
-        const graphV2Candidates = await executeGraphV2BoundedTraversalV1({
-          seeds: seeds.map((candidate) => ({
+        const bindingsByRepo = new Map<string, Set<string>>();
+        for (const binding of repositoryBindings ?? []) {
+          const refs = bindingsByRepo.get(binding.repositoryId) ?? new Set<string>();
+          refs.add(binding.sourceRef);
+          bindingsByRepo.set(binding.repositoryId, refs);
+        }
+        const graphV2Candidates: Awaited<ReturnType<typeof executeGraphV2BoundedTraversalV1>> = [];
+        const graphLimit = Math.min(query.topK * 4, 64);
+        for (const [repoId, refs] of bindingsByRepo) {
+          if (graphV2Candidates.length >= graphLimit) break;
+          const scopedSeeds = seeds.filter(candidate => refs.has(candidate.sourceRef));
+          if (!scopedSeeds.length) continue;
+          const hits = await executeGraphV2BoundedTraversalV1({
+          repoId,
+          seeds: scopedSeeds.map((candidate) => ({
             packetKey: candidate.packetKey,
             sourceRef: candidate.sourceRef,
             sourceRevision: candidate.sourceRevision!,
           })),
           workspaceRevision: query.workspaceRevision,
           graphRevision,
-          limit: Math.min(query.topK * 4, 64),
+          limit: graphLimit - graphV2Candidates.length,
           // Start with one admitted hop. Deeper paths remain an evaluated
           // challenger and must not silently widen the production candidate set.
           maxDepth: 1,
-        });
+          });
+          graphV2Candidates.push(...hits.filter(hit => refs.has(hit.sourceRef)));
+        }
         for (const binding of graphV2Candidates) {
           if (binding.traversalDepth !== 1 || existingPacketKeys.has(binding.packetKey)) continue;
           existingPacketKeys.add(binding.packetKey);
@@ -2601,7 +2618,7 @@ export function fuseSearchRuntimeCandidates(
     });
 
     const groups = new Map<string, LaneGroup>();
-    laneCards.forEach((candidate, index) => {
+    laneCards.forEach((candidate) => {
       const identityStatus = candidate.identityStatus ?? 'canonical';
       const canonicalKey = identityStatus === 'canonical' ? getRevisionQualifiedFusionIdentityKey(candidate) : null;
       const backendKey = getFusionBackendIdentityKey(candidate);
@@ -2619,7 +2636,7 @@ export function fuseSearchRuntimeCandidates(
           canonicalKey,
           backendKey,
           representative: candidate,
-          bestRank: index + 1,
+          bestRank: groups.size + 1,
           bestScore: candidate.score,
           supportingHitCount: 1,
           supportingBackendIds: new Set([backendKey]),

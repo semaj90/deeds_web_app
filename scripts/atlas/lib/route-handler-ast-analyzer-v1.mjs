@@ -6,6 +6,32 @@
  * and exact source spans.
  */
 
+import ts from 'typescript';
+
+const LITERALS = new Set([
+  ts.SyntaxKind.StringLiteral, ts.SyntaxKind.NoSubstitutionTemplateLiteral, ts.SyntaxKind.TemplateHead,
+  ts.SyntaxKind.TemplateMiddle, ts.SyntaxKind.TemplateTail, ts.SyntaxKind.RegularExpressionLiteral,
+]);
+
+const parse = (src) => ts.createSourceFile('route.ts', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+
+/**
+ * Blank out comments and literal text, so only executable code can count as evidence.
+ * Offsets and newlines are preserved; `${...}` expressions stay.
+ */
+export function maskNonCode(src) {
+  const sf = parse(src);
+  const out = src.replace(/[^\r\n]/g, ' ').split('');
+  (function walk(node) {
+    if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode) return;
+    const children = node.getChildren(sf);
+    if (children.length) return children.forEach(walk);
+    if (LITERALS.has(node.kind)) return;
+    for (let i = node.getStart(sf); i < node.end; i++) out[i] = src[i];
+  })(sf);
+  return out.join('');
+}
+
 /**
  * Find matching closing brace in JavaScript/TypeScript code,
  * properly ignoring strings, template literals, and comments.
@@ -92,6 +118,7 @@ export function findMatchingBrace(src, openIndex) {
  * @returns {'request.json' | 'request.formData' | 'request.text' | 'request.arrayBuffer' | 'delegated_helper' | null}
  */
 export function classifyBodyParser(bodySrc, reqName = 'request') {
+  bodySrc = maskNonCode(bodySrc);
   const reqEsc = reqName.replace(/[$]/g, '\\$');
   const jsonPattern = new RegExp(`(?:${reqEsc}|event\\.request|request|req)\\.json\\s*\\(`, 'i');
   const formDataPattern = new RegExp(`(?:${reqEsc}|event\\.request|request|req)\\.formData\\s*\\(`, 'i');
@@ -115,6 +142,7 @@ export function classifyBodyParser(bodySrc, reqName = 'request') {
  * @returns {'safeParse' | 'parse' | 'schema_wrapper' | 'not_proven'}
  */
 export function classifyZodValidation(bodySrc) {
+  bodySrc = maskNonCode(bodySrc);
   if (/\.safeParse\s*\(/.test(bodySrc)) return 'safeParse';
   if (/\.parse\s*\(/.test(bodySrc)) return 'parse';
   if (/\bz\.(?:object|string|number|record|array|union|enum)\b/.test(bodySrc) || /\bzod\s*\(/.test(bodySrc)) {
@@ -145,7 +173,10 @@ const RE_HANDLER_DECLARATION = /export\s+(?:(?:async\s+)?function\s+|const\s+)(G
  *   }>
  * }}
  */
-export function analyzeRouteHandlers(src, options = {}) {
+export function analyzeRouteHandlers(source, options = {}) {
+  const src = maskNonCode(source);
+  const importsZod = parse(source).statements.some(
+    (s) => ts.isImportDeclaration(s) && s.moduleSpecifier.text === 'zod');
   const handlers = [];
   const matches = [...src.matchAll(RE_HANDLER_DECLARATION)];
 
@@ -279,7 +310,7 @@ export function analyzeRouteHandlers(src, options = {}) {
 
   // File-level Zod
   const anyHandlerZod = handlers.some((h) => h.zodValidation !== 'not_proven');
-  const fallbackZod = /\bz\.\w+|from\s+['"]zod['"]|zodSchema|zod\(|\.safeParse\(|\.parse\(/.test(src);
+  const fallbackZod = importsZod || /\bz\.\w+|zodSchema|zod\(|\.safeParse\(|\.parse\(/.test(src);
   const hasZod = anyHandlerZod || fallbackZod;
 
   return {

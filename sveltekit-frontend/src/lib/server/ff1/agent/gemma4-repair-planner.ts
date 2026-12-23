@@ -140,7 +140,7 @@ Respond ONLY with a JSON code block matching this schema:
 }
 \`\`\``;
 
-async function callGemma4(userPrompt: string): Promise<{ text: string; pt: number; ct: number }> {
+async function callGemma4(userPrompt: string): Promise<{ text: string; pt: number; ct: number; model: string }> {
   const target = await resolveLlamaInferenceTarget();
   const res = await fetch(`${target.baseUrl}/v1/chat/completions`, {
     method: 'POST',
@@ -160,6 +160,7 @@ async function callGemma4(userPrompt: string): Promise<{ text: string; pt: numbe
     usage?: { prompt_tokens: number; completion_tokens: number };
   };
   return {
+    model: target.model,
     text: d.choices?.[0]?.message?.content ?? '',
     pt:   d.usage?.prompt_tokens    ?? 0,
     ct:   d.usage?.completion_tokens ?? 0,
@@ -168,7 +169,7 @@ async function callGemma4(userPrompt: string): Promise<{ text: string; pt: numbe
 
 // ── Plan extraction ───────────────────────────────────────────────────────
 
-function extractPlan(text: string, d: DiagnosticEntry): RepairPlan {
+function extractPlan(text: string, d: DiagnosticEntry, model: string): RepairPlan {
   const m = text.match(/```(?:json)?\s*([\s\S]+?)```/);
   if (m) {
     try {
@@ -181,7 +182,7 @@ function extractPlan(text: string, d: DiagnosticEntry): RepairPlan {
         files:        p.files        ?? [],
         validation:   p.validation   ?? ['npm run check:fast'],
         rollbackNotes: p.rollbackNotes ?? 'Revert file edits manually.',
-        model:        'gemma4',
+        model,
       };
     } catch { /* fall through */ }
   }
@@ -198,7 +199,7 @@ function extractPlan(text: string, d: DiagnosticEntry): RepairPlan {
     files:        [{ path: d.filePath, reason: d.message, edits: [] }],
     validation:   ['npm run check:fast', 'npm run check:svelte'],
     rollbackNotes: 'Manual review required — structured JSON plan not produced.',
-    model:        'gemma4',
+    model,
   };
 }
 
@@ -241,8 +242,8 @@ export async function planRepair(
     '\nProduce a minimal, safe repair plan as JSON.',
   ].filter(Boolean).join('\n');
 
-  const { text, pt, ct } = await callGemma4(userPrompt);
-  const plan = extractPlan(text, diagnostic);
+  const { text, pt, ct, model } = await callGemma4(userPrompt);
+  const plan = extractPlan(text, diagnostic, model);
   plan.promptTokens     = pt;
   plan.completionTokens = ct;
   plan.createdAt        = new Date().toISOString();

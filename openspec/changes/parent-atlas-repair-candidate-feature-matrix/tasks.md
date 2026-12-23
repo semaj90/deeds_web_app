@@ -1586,3 +1586,27 @@ Read-only finding, no writes. `atlas_feature_recommendation_index` (1,000 rows) 
   - Task 3.2 has 12 independently verified Node API call-site proposals. Live ACE replay with versioned documentation used 3,864 tokens; 13 isolated tests passed. Canonical relation admission and human review remain open. See `.tmp/review/wave35-triage-api-ace-readback-v1.json`.
   - Bounded source-link fanout from 100 BM25 seeds found one verified import in the 2,048-row corpus. CPU PPR matched NetworkX within 3.6e-9. This remains diagnostic pending graph admission. See `.tmp/review/wave35-corpus-fanout-ppr-v1.json`.
   - Task 3.2 query-bound 64-row Arrow replay independently verified 0x143f masks and dense/BM25/span values. CPU/TRT model compatibility and production admission remain unqualified. See `.tmp/review/wave35-triage-features-readback-v1.json`.
+  - Same-model CPU ONNX re-encoding independently matched 256 dense scores within 8.13e-9 and preserved 512/832 available cells. Canonical stored-vector qualification remains open. Nine admitted-snapshot source bindings verified, with zero canonical chunks or CAS-eligible repairs. See `.tmp/review/wave35-same-model-dense-readback-v1.json` and `.tmp/review/wave35-admitted-source-canaries-v1.json`.
+  - A separate 2,048-row topology diagnostic replaced 22 missing vectors with source/lineage-qualified rows. Independent readback verified all rows and zero exact source-family split conflicts. CPU E-means converged in 16 iterations; SOM latent compatibility and reviewed labels remain unproven. See `.tmp/review/wave35-topology-frozen-v2-qualified/emeans-readback.json`.
+
+### Wave 35 — source lineage and query feature follow-up
+
+Live PG18 catalog confirms the query feature columns and mask constraint already exist; 1,808 observation rows, zero query-bound rows. Do not reapply the existing migration. A read-only composite conversion verified 17 fields, including null versus valid zero. The insert proposal remains unexecuted.
+
+Nine historical packets had matching source hashes in a bounded overlap sample. A source-only reconstruction produced 59 verified proposed chunks with complete non-whitespace coverage. Canonical chunk IDs, workspace membership and binding checksums remain unadmitted; eight CAS repairs cannot yet be authorized from this evidence.
+
+Authenticated Go search returned three qualified, PostgreSQL-reconciled candidates under the existing e0a457ea workspace; unscoped search returned 503. The 64-row diagnostic mask remains 0x143f (512/832 cells), with CPU-query/TRT-document model compatibility unqualified. No persistent writes or task closures.
+
+Receipts: .tmp/review/wave35-schema-gaps-v4.json, .tmp/review/wave35-query-feature-record-readonly-v1.json, .tmp/review/wave35-source-reconstruction-readback-v1.json, .tmp/review/wave35-go-authenticated-probe-v4.json.
+
+Wave 35 retrieval follow-up remains proposal-only. The 500-query same-model neighbor tournament, CPU BM25/SearchRuntime fusion and ordinal-bitmap source-graph readback passed their diagnostic checks. Duplicate same-lane hits no longer shift downstream RRF ranks. Reviewed relevance, deployed ParadeDB qualification, canonical lineage, graph admission and authorized task closure remain pending. See the Wave 35 convergence checklist and its referenced receipts.
+
+Wave 35 follow-up verified deployed BM25 scoring for a diagnostic workspace, stable live MCP discovery, and a source-bound bitmap ACE replay at 3,670 tokens with 13 isolated tests passing. Workspace packet membership, graph admission and human execution approval remain unproven. No task closure or persistent writes were performed.
+
+### Wave 35 query feature proposal follow-up
+
+64 source-bound query feature proposals independently read back successfully.
+Six focused tests passed. Static projection bindings and canonical document
+vector qualification remain pending. No task closure or persistent writes.
+- [ ] Wave 35 query-feature evidence constraint: proposed SQL and rollback in .tmp/review/wave35-feature-evidence-proposed-{up,down}.sql; 36 read-only expression cases passed (.tmp/review/wave35-feature-evidence-ddl-test-v3.json). Live query-bound rows: 0. Constraint shape does not authenticate evidence. Schema application and independently verified producer rows require separate approval.
+- [ ] Wave 35 packet revision advance: narrow transaction guard now requires unchanged, nonempty content and workspace identity and checks the observed identity in the CAS. Mock-client tests passed (.tmp/review/wave35-packet-transaction-tests-v2.json). Live write proof remains operator-gated.

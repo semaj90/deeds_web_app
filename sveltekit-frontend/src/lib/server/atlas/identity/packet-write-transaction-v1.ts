@@ -135,13 +135,28 @@ export async function executePacketWriteTransaction(
 
 	let mutationApplied = false;
 	if (decision.decision === 'ADVANCE_SOURCE_REVISION') {
+		// This scaffold only updates source_revision. It cannot atomically replace
+		// content or move a packet between workspaces.
+		if (!current.sourceRef || !current.contentDigest || !current.workspaceRevision) {
+			throw new Error('PACKET_WRITE_CURRENT_IDENTITY_UNPROVEN');
+		}
+		if (request.contentDigest !== current.contentDigest) {
+			throw new Error('PACKET_WRITE_CONTENT_REBUILD_REQUIRED');
+		}
+		if (request.workspaceRevision !== current.workspaceRevision) {
+			throw new Error('PACKET_WRITE_WORKSPACE_ADMISSION_REQUIRED');
+		}
 		const updateResult = await client.query(
 			`UPDATE atlas_packets
 			 SET source_revision = $1, updated_at = now()
 			 WHERE packet_key = $2
 			   AND source_revision IS NOT DISTINCT FROM $3
+			   AND source_ref IS NOT DISTINCT FROM $4
+			   AND workspace_revision::text IS NOT DISTINCT FROM $5
+			   AND content_hash IS NOT DISTINCT FROM $6
 			 RETURNING packet_key`,
-			[request.sourceRevision, request.packetKey, request.expectedCurrentSourceRevision ?? null],
+			[request.sourceRevision, request.packetKey, request.expectedCurrentSourceRevision ?? null,
+				current.sourceRef, current.workspaceRevision, current.contentDigest],
 		);
 		mutationApplied = updateResult.rows.length === 1;
 		if (!mutationApplied) {

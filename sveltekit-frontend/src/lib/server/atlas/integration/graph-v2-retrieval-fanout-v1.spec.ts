@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const query = vi.fn();
-vi.mock('$lib/server/db/client.js', () => ({ pool: { query: (...args: unknown[]) => query(...args) } }));
+vi.mock('$lib/server/db/client.js', () => ({ pool: { connect: async () => ({
+  query: (sql: string, ...args: unknown[]) => sql.trimStart().startsWith('SELECT') || sql.trimStart().startsWith('WITH')
+    ? query(sql, ...args) : Promise.resolve({ rows: [] }),
+  release: () => {},
+}) } }));
 
 const workspaceRevision = `sha256:${'a'.repeat(64)}`;
 const sourceRevision = `sha256:${'b'.repeat(64)}`;
@@ -32,6 +36,7 @@ describe('readGraphV2RetrievalFanoutStrictV1', () => {
     }] });
     const { readGraphV2RetrievalFanoutStrictV1 } = await import('./graph-v2-retrieval-fanout-v1.js');
     const result = await readGraphV2RetrievalFanoutStrictV1({
+      repoId: 'test-repo',
       seeds: [{ packetKey: 'packet:seed', sourceRef: 'src/seed.ts', sourceRevision }],
       workspaceRevision,
       graphRevision,
@@ -64,7 +69,7 @@ describe('readGraphV2RetrievalFanoutStrictV1', () => {
     expect(sql).toContain('(participant_node.packet_key IS NULL OR participant_packet.packet_key = participant_node.packet_key)');
     expect(sql).toContain("n.properties->>'sourceRevision'");
     expect(sql).not.toContain('n.source_revision');
-    expect(params).toEqual([workspaceRevision, graphRevision, ['packet:seed'], ['src/seed.ts'], [sourceRevision], 64]);
+    expect(params).toEqual([workspaceRevision, graphRevision, ['packet:seed'], ['src/seed.ts'], [sourceRevision], 64, 'test-repo']);
   });
 
   it('does not query with malformed revisions and filters malformed readback rows', async () => {
@@ -88,6 +93,7 @@ describe('readGraphV2RetrievalFanoutStrictV1', () => {
       relation_confidence: 0.8,
     }] });
     const result = await readGraphV2RetrievalFanoutStrictV1({
+      repoId: 'test-repo',
       seeds: [{ packetKey: 'packet:seed', sourceRef: 'src/seed.ts', sourceRevision }],
       workspaceRevision,
       graphRevision,

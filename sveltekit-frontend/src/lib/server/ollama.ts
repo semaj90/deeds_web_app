@@ -983,8 +983,16 @@ export async function turboQuantChat(
       : message
   );
 
+  // Name the model :8090 actually has loaded, not the caller's tag.
+  let requestModel = model;
+  try {
+    requestModel = (await resolveLoadedLlamaModel(TURBOQUANT_BASE_URL, model)).resolvedModel;
+  } catch {
+    // Keep the caller's tag; the completion request reports its own failure.
+  }
+
   const requestBody = {
-    model,
+    model: requestModel,
     messages: normalizedMessages.map((message) => ({
       role: message.role,
       content: message.content,

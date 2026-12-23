@@ -15,6 +15,8 @@ const includeApiCalls = process.argv.includes('--diagnostic-api-calls');
 const includeBidirectional = process.argv.includes('--diagnostic-bidirectional');
 const includeOntology = process.argv.includes('--diagnostic-ontology');
 const includeTaskPpr = process.argv.includes('--diagnostic-task-ppr');
+const includeBitmap = process.argv.includes('--diagnostic-bitmap');
+if (includeBitmap && !includeOntology) throw Error('BITMAP_REQUIRES_ONTOLOGY');
 if (includeTaskPpr && !includeOntology) throw Error('TASK_PPR_REQUIRES_ONTOLOGY');
 if (includeOntology && !includeBidirectional) throw Error('ONTOLOGY_REQUIRES_BIDIRECTIONAL');
 if (includeApiCalls && !includeImportGraph) throw Error('API_CALLS_REQUIRE_IMPORT_GRAPH');
@@ -49,15 +51,16 @@ if (includeImportGraph) {
   for (const node of graph.nodes) if (revision(read(node.path)) !== node.revision) throw Error('IMPORT_GRAPH_SOURCE_STALE');
   files.push(pprPath);
 }
-const bidirectionalPath = '.tmp/review/wave35-bidirectional-ppr-v1.json';
+const bidirectionalPath = includeBitmap ? '.tmp/review/wave35-bitmap-graph-ppr-v2.json' : '.tmp/review/wave35-bidirectional-ppr-v1.json';
 if (includeBidirectional) {
   const ppr = JSON.parse(read(bidirectionalPath).toString());
-  const graphPath = '.tmp/review/wave35-bidirectional-source-graph-v1.json';
+  const graphPath = includeBitmap ? '.tmp/review/wave35-bitmap-source-graph-v2.json' : '.tmp/review/wave35-bidirectional-source-graph-v1.json';
   const graph = JSON.parse(read(graphPath).toString());
-  const check = JSON.parse(read('.tmp/review/wave35-bidirectional-source-graph-readback-v1.json').toString());
+  const check = JSON.parse(read(includeBitmap ? '.tmp/review/wave35-bitmap-graph-readback-v2.json' : '.tmp/review/wave35-bidirectional-source-graph-readback-v1.json').toString());
+  if (includeBitmap && (check.graphSha256 !== sha(read(graphPath)) || !check.bitmapRoundtrip || !check.exclusionNegativeControl || check.authorizationVerified)) throw Error('BITMAP_BINDING');
   if (graph.taskKey !== task.taskKey || graph.querySha256 !== sha(task.text) ||
-      ppr.inputSha256 !== sha(read(graphPath)) || check.inputSha256 !== ppr.inputSha256 ||
-      check.reverseSteps < 1 || graph.graphAdmission !== false) throw Error('BIDIRECTIONAL_BINDING');
+      (includeBitmap ? ppr.graphSha256 !== sha(read(graphPath)) || check.graphSha256 !== ppr.graphSha256 : ppr.inputSha256 !== sha(read(graphPath)) || check.inputSha256 !== ppr.inputSha256) ||
+      (!includeBitmap && check.reverseSteps < 1) || graph.graphAdmission !== false) throw Error('BIDIRECTIONAL_BINDING');
   files.push(bidirectionalPath);
 }
 const ontologyPath = '.tmp/review/wave35-triage-ontology-proposal-v1.json';
@@ -131,10 +134,10 @@ for (const e of evidence) if (e.path === dir + '/repair.patch') {
     reviewed: false });
 } else if (e.path === bidirectionalPath) {
   const ppr = JSON.parse(e.excerpt);
-  const graph = JSON.parse(read('.tmp/review/wave35-bidirectional-source-graph-v1.json').toString());
+  const graph = JSON.parse(read(includeBitmap ? '.tmp/review/wave35-bitmap-source-graph-v2.json' : '.tmp/review/wave35-bidirectional-source-graph-v1.json').toString());
   const path = graph.paths.find((p: any[]) => p.some(s => s.direction === 'REVERSE'));
   e.excerpt = JSON.stringify({ qualification: 'SOURCE_WITNESS_REVERSE_DIAGNOSTIC_ONLY',
-    inputSha256: ppr.inputSha256, networkxMaxAbsError: ppr.networkxMaxAbsError,
+    inputSha256: includeBitmap ? ppr.graphSha256 : ppr.inputSha256, networkxMaxAbsError: ppr.networkxMaxAbsError,
     witness: path?.map((s: any) => [s.from, s.to, s.direction, s.edge.predicate, s.edge.spanSha256]) });
 } else if (e.path === pprPath) {
   const ppr = JSON.parse(e.excerpt);
@@ -179,7 +182,7 @@ if (process.argv.includes('--tokenize-only')) {
     slotsIdle: slots.length > 0 && slots.every(s => s.is_processing === false), inferencePerformed: false,
   graphEvidence: includeBidirectional ? 'SOURCE_BOUND_BIDIRECTIONAL_PPR_DIAGNOSTIC_ONLY' : includeImportGraph ? 'SOURCE_BOUND_STATIC_IMPORT_PPR_DIAGNOSTIC_ONLY' : 'UNAVAILABLE_CURRENT_GRAPH_ADMISSION',
     evidence: evidence.map(({ excerpt, ...e }) => e), canonicalAuthority: false, productionAdmission: false };
-  writeFileSync(includeTaskPpr ? '.tmp/review/wave35-triage-task-ppr-prompt-preflight-v1.json' : includeOntology ? '.tmp/review/wave35-triage-ontology-prompt-preflight-v1.json' : includeBidirectional ? '.tmp/review/wave35-triage-bidirectional-prompt-preflight-v1.json' :
+  writeFileSync(includeBitmap ? '.tmp/review/wave35-triage-bitmap-prompt-preflight-v1.json' : includeTaskPpr ? '.tmp/review/wave35-triage-task-ppr-prompt-preflight-v1.json' : includeOntology ? '.tmp/review/wave35-triage-ontology-prompt-preflight-v1.json' : includeBidirectional ? '.tmp/review/wave35-triage-bidirectional-prompt-preflight-v1.json' :
     includeApiCalls ? '.tmp/review/wave35-triage-api-prompt-preflight-v1.json' : '.tmp/review/wave35-triage-prompt-preflight-v1.json', JSON.stringify(receipt, null, 2) + '\n');
   console.log(JSON.stringify({ tokens: measured.tokens, slotsIdle: receipt.slotsIdle, inferencePerformed: false }));
   process.exit(0);
@@ -213,5 +216,5 @@ const receipt = { schema: 'atlas.wave35.triage-ace.v2', taskKey: task.taskKey, t
   evidence: evidence.map(({ excerpt, ...e }) => e), output, sourceReadbackVerified: true,
   graphEvidence: includeBidirectional ? 'SOURCE_BOUND_BIDIRECTIONAL_PPR_DIAGNOSTIC_ONLY' : includeImportGraph ? 'SOURCE_BOUND_STATIC_IMPORT_PPR_DIAGNOSTIC_ONLY' : 'UNAVAILABLE_CURRENT_GRAPH_ADMISSION', retrievalEvidence: 'BOUND_DIAGNOSTIC_BM25_EG2_AND_DIRECT_SOURCE',
   executionAuthorized: false, canonicalAuthority: false, productionAdmission: false, trainingEligible: false };
-writeFileSync(dir + (includeTaskPpr ? '/ace-task-ppr-replay-v7.json' : includeOntology ? '/ace-ontology-replay-v6.json' : includeBidirectional ? '/ace-bidirectional-replay-v5.json' : includeApiCalls ? '/ace-api-calls-replay-v4.json' : includeImportGraph ? '/ace-import-graph-replay-v3.json' : '/ace-retrieval-replay.json'), JSON.stringify(receipt, null, 2) + '\n');
+writeFileSync(dir + (includeBitmap ? '/ace-bitmap-replay-v8.json' : includeTaskPpr ? '/ace-task-ppr-replay-v7.json' : includeOntology ? '/ace-ontology-replay-v6.json' : includeBidirectional ? '/ace-bidirectional-replay-v5.json' : includeApiCalls ? '/ace-api-calls-replay-v4.json' : includeImportGraph ? '/ace-import-graph-replay-v3.json' : '/ace-retrieval-replay.json'), JSON.stringify(receipt, null, 2) + '\n');
 console.log(JSON.stringify({ taskKey: task.taskKey, tokens: measured.tokens, evidence: evidence.length }));

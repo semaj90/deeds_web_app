@@ -23,11 +23,13 @@ import { loadRepoEnv, resolveDatabaseUrl } from '../atlas/connection-config.mjs'
 const env = loadRepoEnv(process.env);
 const DB_URL = resolveDatabaseUrl(env);
 const RABBITMQ_URL = process.env.RABBITMQ_URL || 'amqp://guest:guest@127.0.0.1:5672';
-const OLLAMA_URL = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, '');
+const OLLAMA_URL = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, '').replace('//0.0.0.0', '//127.0.0.1');
 const EMBED_MODEL = process.env.LEGAL_EMBED_MODEL || 'embeddinggemma:latest';
 const NEW_EMBEDDING_MODEL_TAG = 'embeddinggemma:latest:eg-task-prefix-v1';
 const QUEUE = 'codebase.chunk.embed';
 const DIM = 768;
+const MAX_CHUNK_IDS = 512;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const pool = new pg.Pool({
   connectionString: DB_URL,
@@ -65,6 +67,7 @@ async function embedBatch(texts) {
       if (!Array.isArray(v) || v.length !== DIM || !v.every(Number.isFinite)) {
         throw new Error('EMBED_DIM_INVALID');
       }
+      if (Math.abs(Math.hypot(...v) - 1) > 0.01) throw new Error('EMBED_NOT_UNIT_NORM');
     }
     return embeddings;
   } finally {
@@ -79,6 +82,9 @@ async function handle(ch, msg) {
     const chunkIds = payload.chunkIds;
     if (!Array.isArray(chunkIds) || !chunkIds.length) {
       throw new Error('BAD_PAYLOAD_MISSING_CHUNK_IDS');
+    }
+    if (chunkIds.length > MAX_CHUNK_IDS || !chunkIds.every((id) => typeof id === 'string' && UUID_RE.test(id))) {
+      throw new Error('BAD_PAYLOAD_INVALID_CHUNK_IDS');
     }
 
     const { rows } = await pool.query(
@@ -97,18 +103,23 @@ async function handle(ch, msg) {
       const updateIds = rows.map((r) => r.id);
       const updateVecs = vecs.map((v) => `[${v.join(',')}]`);
 
-      await pool.query(
+      // Skip a row whose content changed while it was being embedded.
+      const { rowCount } = await pool.query(
         `UPDATE codebase_chunk_index AS c
          SET content_embedding = u.vec::halfvec,
              embedding_model = $2,
              updated_at = now()
          FROM (
            SELECT unnest($1::uuid[]) AS id,
-                  unnest($3::text[]) AS vec
+                  unnest($3::text[]) AS vec,
+                  unnest($4::text[]) AS content
          ) AS u
-         WHERE c.id = u.id`,
-        [updateIds, NEW_EMBEDDING_MODEL_TAG, updateVecs],
+         WHERE c.id = u.id AND c.content = u.content`,
+        [updateIds, NEW_EMBEDDING_MODEL_TAG, updateVecs, rows.map((r) => r.content)],
       );
+      if (rowCount !== rows.length) {
+        console.warn(`[codebase-embed-worker] ${rows.length - rowCount} row(s) changed during embedding; not written`);
+      }
     }
 
     ch.ack(msg);
@@ -134,11 +145,19 @@ async function start() {
   console.log(`[codebase-embed-worker] Consuming ${QUEUE} (DLQ: ${QUEUE}.dlq)`);
   await ch.consume(QUEUE, (m) => handle(ch, m), { noAck: false });
 
-  process.on('SIGINT', async () => {
+  let stopping = false;
+  const stop = async () => {
+    stopping = true;
     await ch.close();
     await conn.close();
     await pool.end();
     process.exit(0);
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  conn.on('error', (err) => console.error(`[codebase-embed-worker] RabbitMQ: ${err.message}`));
+  conn.on('close', () => {
+    if (!stopping) process.exit(1); // let the supervisor restart it
   });
 }
 

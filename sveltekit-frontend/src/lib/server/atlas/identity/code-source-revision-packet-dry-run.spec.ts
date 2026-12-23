@@ -6,6 +6,14 @@ const sourceContent = 'export const foo = 1;';
 const digest = deriveCodeSourceRevisionV1(sourceContent).contentDigest;
 
 describe('code source revision packet dry-run', () => {
+  it('refuses malformed source representation digests without replacing the integer revision', () => {
+    const input = { packetKey: 'packet:dry-run', sourceRef: 'src/dry-run.ts', sourceContent,
+      workspaceRevision: 'workspace:1', representationId: 'semantic_768' as const,
+      representationRevision: 1, sourceRepresentationRevision: '1' };
+    expect(dryRunCodeSourceRevisionPacket(input).errors).toContain('INVALID_SOURCE_REPRESENTATION_DIGEST');
+    expect(dryRunCodeSourceRevisionPacket({ ...input, sourceRepresentationRevision: 'sha256:' + 'a'.repeat(64),
+      representationRevision: 0 }).errors).toContain('INVALID_REPRESENTATION_REVISION');
+  });
   it('produces a revision-qualified packet without writes', () => {
     const result = dryRunCodeSourceRevisionPacket({
       packetKey: 'packet:dry-run', sourceRef: 'src/dry-run.ts', sourceContent,

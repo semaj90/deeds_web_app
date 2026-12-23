@@ -17,7 +17,7 @@ export const GET: RequestHandler = ({ url }) => {
   return json({
     name: 'Deeds Legal AI Agent',
     description:
-      'Gemma4 legal reasoning agent with RAG (Qdrant), case search (Postgres), ' +
+      'Legal reasoning agent (local llama-server model) with RAG (Qdrant), case search (Postgres), ' +
       '4D hyperedge memory recall, and GPU-accelerated knowledge graph analysis.',
     url: `${base}/api/ai/agent`,
     version: '1.0.0',
@@ -117,6 +117,18 @@ export const GET: RequestHandler = ({ url }) => {
           'Analyze a bounded source fixture for structural evidence',
           'Inspect the available NLP sidecar capabilities',
         ],
+        inputModes: ['application/json'],
+        outputModes: ['application/json'],
+      },
+      {
+        id: 'symbol-alignment',
+        name: 'Symbol Alignment (read-only)',
+        description:
+          'Align Tree-sitter and ts-morph declarations for one repository file (TS, JS or Svelte script) '
+          + 'and compare them with the symbol registry. Same handler as the ACP tool atlas:symbol-align. '
+          + 'Select with task metadata { skill: "symbol-alignment", file, maxSymbols?, registry? }.',
+        tags: ['symbols', 'ast', 'cst', 'registry', 'read-only'],
+        examples: ['Which declarations in this file are registered at its current revision?'],
         inputModes: ['application/json'],
         outputModes: ['application/json'],
       },

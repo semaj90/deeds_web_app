@@ -2,6 +2,14 @@
   "_comment": "Manual sidecar SQL migrations applied outside drizzle-kit _journal.json. Listed here so audit-contract-map.mjs treats them as documented_sidecar (WARN) rather than unknown_unjournaled_sql (FAIL).",
   "sidecars": [
     {
+      "file": "manual/20261223_atlas_packet_source_representation_revision_DRAFT.sql",
+      "status": "planned_sidecar",
+      "reason": "Nullable source representation registry digest alongside the legacy integer. Requires operator approval, producer binding and separate validation. Rollback refuses populated values.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false
+    },
+    {
       "file": "manual/20261212_eg2_fp32_canonical_vector_DRAFT.sql",
       "status": "active_candidate",
       "reason": "Proposed additive FP32 canonical EG2 column and partial HNSW index. Not applied; existing halfvec rows are not cast or backfilled. Requires reviewed schema approval and coordinated writer deployment.",

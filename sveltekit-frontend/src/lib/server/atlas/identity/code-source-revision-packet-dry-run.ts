@@ -10,6 +10,7 @@ export type CodeSourceRevisionPacketDryRunInput = {
   workspaceRevision: string;
   representationId: 'semantic_768';
   representationRevision: number;
+  sourceRepresentationRevision?: string | null;
   existingPacketSha256?: string | null;
 };
 
@@ -33,6 +34,10 @@ export function dryRunCodeSourceRevisionPacket(
   if (input.representationId !== 'semantic_768') errors.push('NON_CANONICAL_REPRESENTATION');
   if (!Number.isInteger(input.representationRevision) || input.representationRevision <= 0) {
     errors.push('INVALID_REPRESENTATION_REVISION');
+  }
+  if (input.sourceRepresentationRevision != null &&
+      !/^sha256:[0-9a-f]{64}$/.test(input.sourceRepresentationRevision)) {
+    errors.push('INVALID_SOURCE_REPRESENTATION_DIGEST');
   }
 
   let revision: CodeSourceRevisionV1 | null = null;

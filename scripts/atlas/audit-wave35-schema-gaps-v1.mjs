@@ -15,6 +15,11 @@ try {
     ORDER BY table_name,ordinal_position`,[tables])).rows;
   const indexes = (await db.query(`SELECT tablename,indexname,indexdef FROM pg_indexes
     WHERE schemaname='public' AND tablename=ANY($1::text[]) ORDER BY tablename,indexname`,[tables])).rows;
+  const indexUsage = (await db.query(`SELECT s.relname AS table_name,s.indexrelname AS index_name,
+    s.idx_scan::text,s.idx_tup_read::text,s.idx_tup_fetch::text,i.indisvalid,i.indisready
+    FROM pg_stat_user_indexes s JOIN pg_index i ON i.indexrelid=s.indexrelid
+    WHERE s.schemaname='public' AND s.relname=ANY($1::text[])
+    ORDER BY s.relname,s.indexrelname`, [tables])).rows;
   const constraints = (await db.query(`SELECT c.relname AS table_name,k.conname,pg_get_constraintdef(k.oid) AS definition
     FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND c.relname=ANY($1::text[]) ORDER BY c.relname,k.conname`,[tables])).rows;
@@ -23,12 +28,22 @@ try {
   const wanted = ['query_sha256','query_vector_sha256','feature_abi_revision','feature_mask_u16','ordinal_epoch',
     'ordinal_map_sha256','feature_values','feature_provenance'];
   const present = new Set(cols.filter(c=>c.table_name==='atlas_observation_feature_rows').map(c=>c.column_name));
+  const featureCoverage = (await db.query(`SELECT count(*)::text AS total,
+    count(*) FILTER (WHERE query_sha256 IS NOT NULL)::text AS query_bound,
+    count(*) FILTER (WHERE feature_mask_u16 IS NOT NULL)::text AS masked
+    FROM public.atlas_observation_feature_rows`)).rows[0];
+  const migrationPath = 'sveltekit-frontend/drizzle/manual/20261222_atlas_observation_query_features_v1.sql';
+  const migration = { path: migrationPath, sha256: sha(readFileSync(migrationPath)),
+    catalogColumnsPresent: wanted.every(name => present.has(name)),
+    catalogConstraintPresent: constraints.some(c => c.table_name === 'atlas_observation_feature_rows'
+      && c.conname === 'atlas_observation_query_features_v1_check'),
+    exactMigrationExecutionProven: false };
   const paths = ['.tmp/review/wave35-feature-observations-proposed-up.sql','.tmp/review/wave35-feature-observations-proposed-down.sql'];
   console.log(JSON.stringify({schema:'atlas.wave35-schema-gaps.v1', mode:'READ_ONLY', columns:cols,indexes,constraints,
-    queryFeatureOwner:'atlas_observation_feature_rows',missingColumns:wanted.filter(x=>!present.has(x)),
+    indexUsage, featureCoverage, migration, queryFeatureOwner:'atlas_observation_feature_rows',missingColumns:wanted.filter(x=>!present.has(x)),
     explain:plan, proposals:paths.map(path=>({path,sha256:sha(readFileSync(path))})),
     limitations:['Query-scoped rows need a distinct feature_revision and verified producer contract before use.',
-      'No migration or index applied; binary registries do not establish feature availability.'],
+      'Catalog inspection does not apply migrations or establish feature availability.'],
     writesPerformed:false,productionAdmission:false},null,2));
   await db.query('ROLLBACK');
 } finally { await db.end(); }

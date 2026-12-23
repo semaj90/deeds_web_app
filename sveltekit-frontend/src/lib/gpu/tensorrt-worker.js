@@ -14,21 +14,32 @@
  * OUT: { taskId, error?, data?, duration? }
  */
 
-import { createRequire } from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
+import { loadTensorrtBridge } from '../server/gpu/native-addon-paths.mjs';
 
-const require = createRequire(import.meta.url);
+const { addon, failures } = loadTensorrtBridge();
+if (!addon) console.warn(`[Worker ${workerData?.workerId}] N-API addon not available, using CPU:`, failures.join('; '));
 
-// Try to load the N-API addon (CUDA kernels)
-let addon = null;
-try {
-	// Try different possible paths for the compiled addon
-	addon = require('../../../simd-bridge/cpp/build/Release/tensorrt_bridge.node');
-} catch (e) {
-	// Fallback: addon not available, will use CPU emulation
-	console.warn(`[Worker ${workerData?.workerId}] N-API addon not available, using CPU emulation:`, e.message);
-	addon = null;
-}
+// Only operations whose native output matches the CPU implementation below.
+// findBMU has no native export; k-means initialization has not been compared.
+const isF32 = (a, len) => a instanceof Float32Array && a.length >= len;
+const NATIVE = {
+	cosine({ queryEmbedding, corpus, dim = 768 }) {
+		const n = Math.floor((corpus?.length ?? 0) / dim);
+		if (!addon?.batchCosineSimilarity || n < 1 || !isF32(queryEmbedding, dim) || !isF32(corpus, n * dim)) return null;
+		const scores = new Float32Array(n);
+		return addon.batchCosineSimilarity(queryEmbedding, dim, corpus, n, scores, n) === 0 ? scores : null;
+	},
+	attention({ queryEmbedding, keys, dim = 768 }) {
+		const n = Math.floor((keys?.length ?? 0) / dim);
+		if (!addon?.attentionScoreGPU || n < 1 || !isF32(queryEmbedding, dim) || !isF32(keys, n * dim)) return null;
+		return new Float32Array(addon.attentionScoreGPU(queryEmbedding, dim, keys, n));
+	},
+	pagerank({ flatEmbeddings, n, damping, iters }) {
+		if (!addon?.pageRankGPU || !(n > 0) || !isF32(flatEmbeddings, n * n)) return null;
+		return new Float32Array(addon.pageRankGPU(flatEmbeddings, n, damping || 0.85, iters || 10));
+	}
+};
 
 // CPU emulation fallbacks (when CUDA unavailable)
 function emulateGpuOperation(task) {
@@ -216,33 +227,14 @@ if (parentPort) {
 		const { taskId, operation } = task;
 
 		try {
-			let data;
-
-			if (addon && addon[operation]) {
-				// GPU path: call N-API addon
-				switch (operation) {
-					case 'findBMU':
-						data = await addon.findBMU(task.embedding, task.centroids, task.gridSize || 20);
-						break;
-					case 'attention':
-						data = await addon.computeAttention(task.queryEmbedding, task.keys, task.dim || 768);
-						break;
-					case 'cosine':
-						data = await addon.batchCosineSimilarity(task.queryEmbedding, task.corpus, task.dim || 768);
-						break;
-					case 'kmeans':
-						data = await addon.kmeansWithCentroids(task.flatEmbeddings, task.n, task.dim || 768, task.k, task.maxIters || 10);
-						break;
-					case 'pagerank':
-						data = await addon.pageRankGPU(task.flatEmbeddings, task.n, task.damping || 0.85, task.iters || 20);
-						break;
-					default:
-						throw new Error(`Unknown GPU operation: ${operation}`);
-				}
-			} else {
-				// CPU emulation path
-				data = emulateGpuOperation(task);
+			// Native first; CPU when the operation or its inputs are not covered, or native throws.
+			let data = null;
+			try {
+				data = NATIVE[operation]?.(task) ?? null;
+			} catch (e) {
+				console.warn(`[Worker ${workerData?.workerId}] native ${operation} failed, using CPU:`, e.message);
 			}
+			data ??= emulateGpuOperation(task);
 
 			parentPort.postMessage({
 				taskId,
@@ -259,4 +251,4 @@ if (parentPort) {
 	});
 }
 
-console.log(`[TensorRT Worker ${workerData?.workerId}] Started (addon: ${addon ? 'CUDA' : 'CPU-emulated'})`);
+console.log(`[TensorRT Worker ${workerData?.workerId}] Started (native addon: ${addon ? 'loaded' : 'not loaded'})`);

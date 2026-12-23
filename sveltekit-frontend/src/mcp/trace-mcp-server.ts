@@ -609,17 +609,16 @@ const LANGGRAPH_ENABLED          = process.env.TRACE_LANGGRAPH_ENABLED !== 'fals
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const path = await import('node:path');
+const { loadTensorrtBridge } = await import('../lib/server/gpu/native-addon-paths.mjs');
 
-const NATIVE_PATH = path.resolve(process.cwd(), '../simd-bridge/cpp/build/Release/tensorrt_bridge.node');
 let native: any = null;
 if (process.env.SIMD_BRIDGE_DISABLE === 'true') {
   console.info('SIMD bridge load skipped by SIMD_BRIDGE_DISABLE=true');
 } else {
-  try {
-    native = require(NATIVE_PATH);
-  } catch (e) {
-    console.warn('Native addon failed to load:', e);
-  }
+  const loaded = loadTensorrtBridge();
+  native = loaded.addon;
+  if (native) console.info('SIMD bridge loaded:', loaded.path);
+  else console.warn('Native addon failed to load:', loaded.failures);
 }
 
 const pool = new Pool({

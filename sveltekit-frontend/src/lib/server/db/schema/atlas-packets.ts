@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  pgTable, text, integer, doublePrecision, bigint, jsonb,
+  pgTable, text, integer, doublePrecision, bigint, jsonb, check,
   timestamp, index, uuid, boolean, real, customType, varchar, pgEnum,
 } from 'drizzle-orm/pg-core';
 import { vector } from 'drizzle-orm/pg-core';
@@ -125,6 +125,8 @@ export const atlasPackets = pgTable('atlas_packets', {
   // projection_representation_id: lane constant for compressed projection (e.g. 'latent_64')
   // Actively read/written by feature-tracking-layer.ts and trace-reranker.ts.
   sourceRepresentationId: varchar('source_representation_id', { length: 32 }),
+  // Registry contract digest; the legacy integer representationRevision remains independent.
+  sourceRepresentationRevision: text('source_representation_revision'),
   sourceDimension: integer('source_dimension'),
   projectionRepresentationId: varchar('projection_representation_id', { length: 32 }),
   projectionDimension: integer('projection_dimension'),
@@ -259,6 +261,10 @@ export const atlasPackets = pgTable('atlas_packets', {
     .on(table.sourceRevision)
     .where(sql`${table.sourceRevision} IS NOT NULL`),
   representationRevisionIdx: index('idx_atlas_packets_representation_revision').on(table.representationRevision),
+  sourceRepresentationRevisionCheck: check('atlas_packets_source_representation_revision_v1_check',
+    sql`${table.sourceRepresentationRevision} IS NULL OR
+      (${table.sourceRepresentationId} IS NOT NULL AND btrim(${table.sourceRepresentationId}) <> '' AND
+       ${table.sourceRepresentationRevision} ~ '^sha256:[0-9a-f]{64}$')`),
   embeddingDigestIdx: index('idx_atlas_packets_embedding_digest').on(table.embeddingDigest),
   updatedAtIdx: index('idx_atlas_packets_updated_at').on(sql`${table.updatedAt} DESC`),
   createdAtIdx: index('idx_atlas_packets_created_at').on(sql`${table.createdAt} DESC`),

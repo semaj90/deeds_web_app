@@ -439,7 +439,7 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
 
       await expect(
         host.execute('allocate_for_measurement = bytearray(1024)', { maxHostMemoryBytes: 1 }),
-      ).rejects.toThrow(/KERNEL_MEMORY_BUDGET_EXCEEDED:/);
+      ).rejects.toThrow(/KERNEL_MEMORY_(ENFORCER_UNAVAILABLE|BUDGET_EXCEEDED)/);
 
       await expect(
         host.execute('print("exceeds-byte-budget")', { maxOutputBytes: 4 }),

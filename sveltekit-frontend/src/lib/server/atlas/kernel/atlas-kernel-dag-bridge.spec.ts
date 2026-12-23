@@ -171,11 +171,11 @@ describe('Section 6: Kernel ↔ ContextToolDagV1 & MCP/Validation Integration (6
         ].join('\n'),
       );
       expect(res.ok).toBe(true);
-      expect(res.resultRepr).toContain("('COMPLETED', 'COMPLETED', 'COMPLETED')");
-      expect(events).toHaveLength(3);
-      expect(events[2].transport).toBe('mcp');
+      expect(res.resultRepr).toContain("('COMPLETED', 'REJECTED', 'COMPLETED')");
+      expect(events).toHaveLength(2);
+      expect(events[1].transport).toBe('mcp');
       expect(events.every((e) => !e.mutationRequested)).toBe(true);
-      expect(manifests.map((m) => m.hostRequestKind)).toEqual(['RETRIEVE', 'GRAPH_EVIDENCE', 'VERIFY_CLAIM']);
+      expect(manifests.map((m) => m.hostRequestKind)).toEqual(['RETRIEVE', 'VERIFY_CLAIM']);
     } finally {
       await host.dispose();
     }

@@ -1,0 +1,32 @@
+{
+  "objective": "Enforce per-request graph-hop budget (maxGraphHops) in the Atlas kernel host bridge — the last of task 4.8 per-request budget gaps.",
+  "requirements": "Enforce candidate/response-byte/deadline per request (already present). Add graph-hop enforcement: host rejects when hops > budget.maxGraphHops. Do NOT enforce maxToolCalls or maxGraphHops via a non-existent response field. Plan mode: no plan files unless asked.",
+  "decisions": ["Option A: add graphHops field to host response schema + enforce host-side. graphHops optional (defaults 0). Enforcement in execute() after output-byte/memory checks: raw.graphHops > options.maxGraphHops -> throw KERNEL_REQUEST_GRAPH_HOP_BUDGET_EXCEEDED. Added graphHops to KernelExecResult. Python IPC updated.", "Test fix: 4.8 test must drive the real worker→host result frame path. Inject worker code reporting graphHops:5 (not mock onHostRequest)."],
+  "work_state": {
+    "completed": [
+      "graphHops: z.number().int().nonnegative().max(64).optional() in AtlasKernelHostBridgeResponseV1Schema",
+      "assertResponseWithinRequestBudget accepts graphHops? and enforces hops > maxGraphHops -> throws (omitted=0)",
+      "maxGraphHops?: number added to KernelExecutionBudget interface",
+      "graphHops: 0 added to all 4 response constructions in atlas-kernel-worker-host.ts",
+      "graphHops: number added to KernelExecResult interface + enforcement block in execute()",
+      "graphHops: 0 added to all 5+ mock responses in spec",
+      "Python IPC updated (atlas_kernel_session.py, atlas_kernel_worker_ipc.py); syntax verified OK",
+      "New test added: rejects host response reporting more graph hops than budget allows (4.8)"
+    ],
+    "active": [],
+    "blocked": [],
+    "next_move": [
+      "Get kernel test suite green — resolve 4.8 test by driving real worker→host result frame path (inject worker code reporting graphHops:5). NOTE: Code Mode execute tool blocks node:fs; use shell/PowerShell for file inspection.",
+      "Decide where hop count is sourced in worker (response reports actual hops used vs declared budget) — open question.",
+      "Update task 4.8 doc to reflect graph-hop gap closed (GPU/memory and cancellation remain unchecked)."
+    ]
+  },
+  "relevant_files": [
+    "sveltekit-frontend/src/lib/server/atlas/kernel/atlas-kernel-worker-host.ts",
+    "sveltekit-frontend/src/lib/server/atlas/kernel/atlas-kernel-session.ts",
+    "sveltekit-frontend/src/lib/server/atlas/kernel/atlas-kernel-worker-host.spec.ts",
+    "python/atlas_kernel_session.py",
+    "python/atlas_kernel_worker_ipc.py"
+  ],
+  "notes": "Changes uncommitted. Task 4.8 still documents 3 unchecked items; graph hops being closed. KernelExecResult.graphHops now required in host type; Python worker's exec frame must include graphHops or host sendCommand cast will fail. Test spawns real Python worker, so worker must report graphHops:5 to trigger rejection."
+}

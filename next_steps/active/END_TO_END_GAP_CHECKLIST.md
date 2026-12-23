@@ -2250,3 +2250,340 @@ Title, language, declarations, relations, domain, concepts and entities are sour
 - Wave 35 symbol reconciliation: eight distinct active historical symbol IDs across five files have independently verified source bytes, spans and registry versions. Their historical workspace differs from the frozen corpus. The proposal preserves IDs and records both revisions. Workspace admission remains false. See wave35-symbol-reconciliation-readback-v1.json and its bound proposal.
 
 - Wave 35: eight symbol canaries also have independently recomputed target source-binding checksums. The target e24bb971 workspace differs from the selected e0a457ea frame. Currentness and workspace rebinding remain unproven. No registry writes or admission. See wave35-symbol-target-bindings-v1.json.
+
+#### Wave 35 follow-up — new workspace overlap
+
+The committed binding receipt reports 10,956 inserted and read back for workspace `a79485b0`. A fresh read-only packet funnel returned zero same-workspace candidates. A bounded sample of the first 128 ordered bindings found nine matching historical packets with exact current source-file SHA-256 and no chunk rows for those source refs. These require canonical chunk reconstruction before lineage can be proposed. The sample does not establish full-corpus coverage. See `.tmp/review/wave35-historical-workspace-overlap-v1.json` (SHA-256 `4f7c74f5f144c9274ab779e79f7ca33541a6c2b1273ad2b45f6a1a118fa38284`). No database writes or admission were performed.
+
+The existing in-memory AST chunker and UTF-8 window helper produced 59 proposed chunks for those nine packets. Independent source-slice readback verified all 59 and full file-byte coverage for all nine. Supplemental windows use a diagnostic size of 1,600 characters with 160 overlap. The proposal has no canonical chunk IDs or write authorization. Canonical materialization, representation qualification and packet membership remain pending. See `.tmp/review/wave35-source-reconstruction-readback-v1.json` (SHA-256 `cb21d02c0a0f61393f893638e3d96b21dfc1da4f3b14f9d8fc1f4ef74394e60d`). The focused chunker test and ten lineage classification/reconciliation tests passed. No persistent writes were performed.
+
+The query-rank payload owner now prepares an insert-only ORF statement and checks exact readback fields. This is a local proposal helper, with persistence authorization false. The existing proposed DDL passed ten read-only expression cases. Six focused frontend tests passed and `npm run check` returned zero errors and seven existing CSS warnings. The migration and inserts remain unapplied. Query/document model compatibility and canonical packet membership still require independent qualification.
+
+The refreshed Wave 35 summary v4 binds the current HEAD and verifies 133 artifacts and 178 local file hashes. Its independent readback is `.tmp/review/wave35-evidence-summary-readback-v4.json`. The old v3 summary failed its HEAD check and remains historical. OpenSpec strict validation passed for `parent-atlas-ml-graph-retrieval-convergence`. The frozen workboard still partitions 6,327 open tasks into 1,719 packages and 816 review items without duplicate or missing assignments. The exact-lineage canary verifier required its original `e24bb971` funnel scope and passed with zero qualified proposals. No task was closed.
+
+### Wave 35 — source lineage and query feature follow-up
+
+Live PG18 catalog confirms the query feature columns and mask constraint already exist; 1,808 observation rows, zero query-bound rows. Do not reapply the existing migration. A read-only composite conversion verified 17 fields, including null versus valid zero. The insert proposal remains unexecuted.
+
+Nine historical packets had matching source hashes in a bounded overlap sample. A source-only reconstruction produced 59 verified proposed chunks with complete non-whitespace coverage. Canonical chunk IDs, workspace membership and binding checksums remain unadmitted; eight CAS repairs cannot yet be authorized from this evidence.
+
+Authenticated Go search returned three qualified, PostgreSQL-reconciled candidates under the existing e0a457ea workspace; unscoped search returned 503. The 64-row diagnostic mask remains 0x143f (512/832 cells), with CPU-query/TRT-document model compatibility unqualified. No persistent writes or task closures.
+
+Receipts: .tmp/review/wave35-schema-gaps-v4.json, .tmp/review/wave35-query-feature-record-readonly-v1.json, .tmp/review/wave35-source-reconstruction-readback-v1.json, .tmp/review/wave35-go-authenticated-probe-v4.json.
+
+### Wave 35 — same-model CPU replay and admitted snapshot follow-up
+
+The pinned CPU ONNX worker re-encoded the query and 64 source-verified documents using one model revision. Independent re-encoding matched all vector digests and checked 256 cosine scores with maximum absolute error 8.13e-9. The Arrow replay retained mask `0x143f` (512/832 available cells). These are newly computed diagnostic vectors; stored canonical TRT vectors and production ranking are unqualified.
+
+The admitted `a79485b0` snapshot verified 9/9 sampled historical source bindings and manifest memberships. All nine have zero canonical chunk rows and zero CAS-eligible repairs. Source binding alone does not authorize chunk materialization or historical restamping. The scoped CAS planner returned zero proposals. No persistent writes occurred.
+
+Receipts: `.tmp/review/wave35-same-model-features-readback-v1.json`, `.tmp/review/wave35-same-model-dense-readback-v1.json`, `.tmp/review/wave35-admitted-source-canaries-v1.json`, `.tmp/review/wave35-e0-lineage-cas-proposal-v1.json`.
+
+### Wave 35 — complete bounded topology cohort
+
+The original frozen matrix contained 2,026 usable rows and 22 missing vectors. A separate revisioned diagnostic matrix adds 22 source-, lineage- and model-qualified replacements. Independent PostgreSQL and source-byte readback verified all 2,048 vector rows, with zero exact source-family split conflicts. This does not establish near-duplicate or reviewed-label eligibility.
+
+Bounded CPU E-means converged in 16 iterations with mean cosine 0.877647 and 64 occupied clusters. Independent numerical readback matched the saved centers and labels. The existing 20×20 SOM codebook uses 64D autoencoder latents; none of the 2,048 source paths matched a usable legacy latent entry. No revision-qualified 768D-to-latent transform was established. No database or production changes occurred.
+
+Receipts: `.tmp/review/wave35-topology-frozen-v2-qualified/readback.json`, `.tmp/review/wave35-topology-frozen-v2-qualified/emeans-readback.json` and `.tmp/review/wave35-som-compatibility-v1.json`.
+
+The replacement cohort has a separate grouped split proposal. Independent readback verified 63 cosine-near pairs with zero cross-split conflicts at the diagnostic threshold. Semantic duplicate review remains pending. A separate source-verified queue contains 500 domain examples from 500 distinct source revisions across seven proposed classes plus unclassified. All reviewer labels remain empty and training eligibility is false. See `.tmp/review/wave35-domain-review-readback-v2.json` and `.tmp/review/wave35-topology-frozen-v2-qualified/split-readback.json`.
+
+### Wave 35 — bounded hybrid fusion and graph bitmap verification
+
+The same-model CPU EG2 tournament evaluated 500 source-bound queries against 64 frozen documents. Mean top-10 neighbor overlap with 768D was 0.8604 at 512D, 0.7172 at 256D and 0.5446 at 128D. These are neighbor-agreement measurements, with no reviewed relevance labels. They do not establish production quality.
+
+The existing SearchRuntime fusion owner now assigns ranks after same-lane identity deduplication. Independent hybrid readback verified RRF over 500 queries, 8,543 candidate observations and 1,447 shared observations. The sparse lane used the CPU BM25 reference, so deployed ParadeDB remains a separate gate. Thirty focused fusion tests passed.
+
+The source-graph diagnostic applied the existing ordinal bitmap before expansion, with independent exclusion and encoding readback. Nine path witnesses were ranked with CPU PPR parity. These source-derived paths remain graph-unadmitted. The workspace and canonical lineage gates remain blocked, and no persistent datastore writes or task closures were performed.
+
+Receipts include .tmp/review/wave35-same-model-tournament-readback-v2.json, .tmp/review/wave35-hybrid-fusion-readback-v1.json, .tmp/review/wave35-bitmap-graph-readback-v2.json and .tmp/review/wave35-bitmap-graph-ppr-v2.json.
+
+Frontend validation after the native bridge declaration correction passed with zero errors and seven existing CSS warnings. The declaration exposes the existing loader return contract. No native GPU execution was performed.
+
+### Wave 35 — deployed BM25, live MCP and bitmap ACE follow-up
+
+The deployed qualified BM25 endpoint returned four source-qualified hits with `PARADEDB_BM25` for the requested diagnostic workspace. The sampled rows retain a different stored workspace and have zero requested packet memberships. This proves the scorer path for that diagnostic scope and leaves workspace admission unresolved.
+
+Two live MCP discovery runs produced stable surface revisions for 14 atlas-tools and 214 TRACE tools. Discovery made no tool calls and grants no execution authority. The bitmap-filtered source graph was included in a bounded live ACE replay for task 3.2. The actual serialized prompt used 3,670 tokens, with 551 completion tokens. Independent chain readback verified ten evidence references, the manifest and prompt-plan bindings, and 13 passing isolated tests. The proposed test-only patch still requires human review and execution authorization. The graph remains unadmitted and the task remains open.
+
+Receipts: .tmp/review/wave35-live-bm25-readback-v2.json, .tmp/review/wave35-mcp-live-readback-v1.json and .tmp/review/wave35-bitmap-ace-chain-readback-v1.json.
+
+The existing query-feature persistence planner now rejects missing catalog evidence and reports CATALOG_PRESENT_NO_ADDITIONAL_DDL when the required columns and constraint are present. Migration execution remains unproven. The old proposed ALTER files are historical and must not be applied to the current catalog. The live external-document census remains 864 chunks, 12 null embeddings, 856 empty symbol arrays, 674 empty signature arrays, and 864 empty concept and domain arrays; all spans pass the null/range check. Array presence is not reviewed semantic coverage.
+
+### Wave 35 — source-bound query feature proposal
+
+The 64-row same-model Arrow replay now has a local, query-scoped proposal with
+source references, content hashes, packet membership candidates, ordinal and
+feature digests. Independent readback passed for 64/64 rows. The mask remains
+0x143f (512/832 available cells); unavailable observations are null and valid
+zero scores remain available. Six focused tests passed.
+
+The proposal is not a canonical insert. Static projection bindings remain 0/64,
+canonical document-vector qualification remains unproven, and no write is
+authorized. No database or service changes were made.
+
+Receipt: .tmp/review/wave35-query-feature-proposal-v2-source-bound.json
+
+### Wave 35 — feature producer trace
+
+The 64-row query proposal now has per-feature diagnostic producer references,
+normalization recipes and source-code hashes. Independent trace readback passed
+for 512 available and 320 missing cells. The proposal remains noncanonical.
+Focused OpenSpec source/claim tests passed 20/20. Strict validation of
+parent-atlas-eg2-mrl-symbol-reranker-pipeline still reports no spec deltas.
+
+The existing TypeScript query-payload contract built 64 diagnostic payloads
+with an explicitly remapped ordinal map. All 64 static ORF bindings refused
+as expected. Dense features were suppressed at this boundary because canonical
+document-vector identity is unverified. This is a refusal test, not admission.
+See .tmp/review/wave35-query-payload-contract-check-v1.json.
+
+The 64 diagnostic query payloads and ordinal map were independently read back.
+The existing contract suppresses the four unqualified dense features, leaving
+256 available lexical/structural cells across the cohort. All 64 static ORF
+bindings refused admission as expected. No SQL was executed.
+
+OpenSpec 3.2 follow-up: added a local replay suite covering unchanged
+identities, text and file changes, UTF-8 byte-span relocation, and unrelated
+workspace changes. Four tests passed. This is implementation evidence for
+review; the canonical task remains open and no execution grant was issued.
+
+### Wave 35 — external document structural and domain proposals
+
+Added open I4.4–I4.7 tasks to the existing versioned-document ledger for null
+embeddings, symbol/signature gaps, ontology metadata and retrieval replay.
+The frozen 864-chunk export yielded three parser-observed SQL declarations;
+465 unsupported or untagged code blocks were skipped. Existing deterministic
+rules produced 371 exact ATLASDOM mapping candidates and 1,398 ontology-label
+candidates. These are unreviewed proposals. Independent byte readback passed.
+No database changes or task closures occurred.
+
+### Wave 35 — external-document entity canary
+
+The bounded :8095 extraction covered all eight distinct products in the frozen export. Independent UTF-8 span and chunk checksum readback verified 33 proposed mentions. No canonical entity IDs were assigned. This is proposal evidence, not reviewed ontology membership or admission. See .tmp/review/wave35-doc-entities-readback-v1.json.
+
+The 12 null external-document embeddings have a source-bound, independently checked proposal. No vectors were generated or persisted. Existing EG2 document-recipe ownership was located in atlas_okf_docs_pipeline.py. Representation admission and a scoped authorized write remain pending. See .tmp/review/wave35-null-doc-embedding-readback-v1.json.
+
+A bounded CPU-only EG2 Document probe generated transient vectors for the 12 null external-document rows twice. Independent receipt comparison matched all 12 input and FP32 vector digests. The worker artifact and tokenizer identities are recorded. No database vectors were written and canonical representation admission remains pending. See .tmp/review/wave35-null-doc-cpu-readback-v1.json.
+
+### Wave 35 — authenticated Go source-bound readback
+
+A fresh authenticated repository-scoped request returned three qualified candidates. All three matched local source bytes and exactly one PostgreSQL packet/chunk lineage join with a verified requested-workspace source binding. The stored chunk workspace remained e24bb971 while the requested source binding was e0a457ea. Go uses this distinction; no historical stamps were rewritten. A stricter initial join failed and remains preserved in the v2 receipt. The v4 readback is independently checked in wave35-go-canonical-verification-v1.json. This bounded result does not authorize full-corpus admission or task execution.
+
+### Wave 35 — authenticated retrieval to ACE abstention
+
+Three authenticated source-bound results passed independent PostgreSQL and local byte readback. A live Ornith replay used the existing ContextManifestV2 and PromptPlan contracts with 1,095 serialized prompt tokens. The model abstained because the retrieved excerpts did not answer the query; independent readback verified the three source spans and abstention. This is a bounded safety proof, not a successful answer. The requested validator sources have no verified serving scope at the selected workspace. The task 3.2 owner has exact historical source chunks but no qualifying lineage joins for the current source. No authorization or canonical writes occurred.
+
+The stronger replay verified all three retrieved chunks against their exact raw source spans and PostgreSQL content. The live ACE prompt used 1,337 tokens and the model again abstained. Independent readback confirmed the spans and abstention. Validator-specific source scope remains unavailable, so this does not prove a correct answer. See wave35-go-chunk-spans-v1.json and wave35-go-ace-answer-readback-v2.json.
+
+### Wave 35 — source-bound declaration depth follow-up
+
+- The original 64 code chunks have no enclosing declaration; 31 contain 52 nested declarations. Keep their depth mask unchanged.
+- A separate proposal cohort of 32 declaration spans across 21 files was projected through the existing 13D owner. Independent source and AST readback verified 32/32 depth values.
+- These are proposal identities with historical workspace stamps. They do not replace the frozen candidates or establish canonical symbol/workspace admission. No persistent writes or training admission.
+- Receipts: wave35-declaration-proposal-v1.json, wave35-declaration-feature-projection-v1.json, wave35-declaration-readback-v1.json in .tmp/review.
+
+### Wave 35 — evidence status correction
+
+- Both MCP discovery surfaces were reachable in the recorded live readback (14 and 214 tools). The previous TRACE_MCP_UNREACHABLE blocker was stale. Mutation authorization remains unproven.
+- Structural proposal regression checks passed: 16 Python and 11 Node tests. These tests do not admit the proposed declarations.
+
+### Wave 35 — isolated task 3.2 fixture completeness
+
+- Extended the isolated proposal with explicit task-text mismatch, changed-task identity and checksum mismatch cases. All 16 tests pass; four isolated guard mutations are detected.
+- Independent readback binds the fixture to the current canonical test and owner hashes. The canonical files remain unchanged. This is a stronger test proposal, without execution authorization or task closure.
+- Receipt: .tmp/atlas/wave35-openspec-triage-repair-v3/independent-readback-v3.json.
+
+### Wave 35 — current HEAD symbol-alignment follow-up
+
+- HEAD advanced to e5598337f11. The previous summary correctly refused the changed HEAD.
+- The new MCP/ACP alignment tool passed 3 Node and 2 ACP tests. Exact source-span readback covered 111 declarations across three task implementation/test files; none were registered as applicable current symbols in the tool's lookup.
+- A separate exact declaration/version join on eight historical canaries found eight historical matches. Two also matched the reviewed target binding, with zero target-workspace chunks. No lineage CAS was eligible.
+- Source and workspace stamps remain separate. No canonical writes or task closures occurred. See wave35-symbol-align-lineage-readback-v1.json and wave35-aligned-version-join-historical-v1.json.
+
+- Follow-up: the alignment helper now excludes inactive or unrelated registry rows and refuses to infer uniqueness or absence when its 2,000-row query cap is reached. Three focused regression tests passed. Registry matches remain hints until version and workspace qualification.
+
+### Wave 35 — symbol version evidence in the alignment tool
+
+- The helper now separately resolves exact declaration spans and hashes against active symbol versions, retaining the recorded workspace and producer. In the bounded live file probe five exact historical versions matched independent readback.
+- Version evidence remains unadmitted. Truncated or unavailable reads cannot establish uniqueness. Five focused tests passed.
+
+- Independent symbol-version tool readback verified all five historical matches against the separate exact-join audit. Frontend check completed with 0 errors and 7 existing CSS warnings. The check ran with the existing telemetry bootstrap enabled.
+### Wave 35 — packet revision advance guard
+
+The packet transaction scaffold only updates the source revision. It now refuses advances with changed or missing content/workspace identity and includes the observed source, workspace and content in its compare-and-swap predicate. Mock-client regression tests passed. The caller still owns transaction rollback. No live DML or canonical repair was executed.
+### Wave 35 — packet advance identity guard follow-up
+
+Advances now also require nonempty stored source, content and workspace identity. The narrow revision-only transaction refuses a change in content or workspace, and its compare-and-swap checks the observed identity. The updated mock-client regression suite passed. Live database execution and transaction rollback remain unverified.
+### Wave 35 — ordinal mask boundary checks
+
+The existing strict ordinal-mask decoder passed round trips at 0, 1, 7, 8, 9, 15, 16, 17 and 100 rows. Dirty tails, unknown codes and reordered identities were rejected. The symbol alignment and mask suites passed 7/7. Packet transaction guard tests passed 22/22 with a mock client.
+### Wave 35 — transaction proof fixture alignment
+
+The existing live transaction proof fixture now supplies consistent workspace and content identities for the stricter revision-advance contract. It was inspected only. It commits and deletes test rows, so it was not executed under the read-only authorization. Frontend check passed with zero errors and seven existing warnings.
+### Wave 35 — feature evidence constraint proposal
+
+Prepared additive and rollback SQL for an optional query-feature provenance check. Available bits require producer and normalization revisions, evidence references and no refusal. Ten read-only PostgreSQL expression cases passed. The check validates shape, not source authenticity. No DDL was applied. Existing rows need review before any constraint is installed.
+### Wave 35 — feature evidence bit coverage
+
+Extended the read-only SQL expression test to exercise each of the 13 ABI bits with present and missing provenance. All 36 cases passed. The proposed constraint remains unapplied and does not establish evidence authenticity.
+### Wave 35 — feature constraint compatibility
+
+The proposed evidence constraint was checked against the live catalog in a read-only transaction. There are zero query-bound rows and zero rejected existing query rows. This is an empty-population compatibility check. It does not establish source authenticity or authorize migration.
+
+### Wave 35 — source authority reconciliation
+
+- Eight symbol candidates matched exact source bytes and the hash-bound source-admission manifest. Independent read-only PostgreSQL binding readback passed for both the selected and admitted frames.
+- The admitted frame has zero matching canonical chunk rows for these eight candidates. The selector's matching bindings do not establish current workspace authority. No packet CAS is eligible.
+- The source admission scope covers source binding only. Canonical chunk materialization and current snapshot reconciliation require separate authority. Preserve historical receipts.
+- Receipt: `.tmp/review/wave35-symbol-source-authority-v1.json`. No persistent writes or production admission.
+
+### Wave 35 — historical chunk reuse assessment
+
+- Independently checked 14 historical overlapping chunks covering all eight selected declarations. Coverage is byte-level only, across historical workspace rows.
+- All 14 have exact historical packet memberships. The target workspace mirror policy rejects all 14 with `CHUNK_BINDING_WORKSPACE_REVISION_CONFLICT`. No packet rebind or CAS is eligible.
+- Historical chunk producer revision is absent for all 14; target source bindings alone cannot establish the Go reader's complete lineage predicate. Preserve historical stamps and require separately authorized whole-packet reconciliation.
+- Receipts: `.tmp/review/wave35-historical-chunk-reuse-v2.json`, `.tmp/review/wave35-reusable-chunk-memberships-v2.json`, `.tmp/review/wave35-historical-reuse-policy-v1.json`. No persistent writes.
+
+### Wave 35 — whole-packet review
+
+- Five historical packets and all 33 members were independently read back with exact source and chunk hashes. The selected declarations are covered by 14 of these members.
+- All 33 members require workspace reconciliation. The existing mirror guard rejects their populated historical workspace; no CAS is eligible. Do not restamp historical rows. Current authority and a scoped whole-packet transaction remain separate gates.
+- Review receipt: `.tmp/review/wave35-whole-packet-rebind-plan-v1.json`. No persistent writes.
+
+### Wave 35 — scoped packet rebind review payload
+
+- Prepared five review-only payloads covering 33 complete historical packet members. Each records expected prior identities, target binding checksum and producer, unchanged legacy content hash, and a deterministic review checksum.
+- Independent live read-only readback passed. Four new focused tests and 14 existing mirror/rebind tests passed.
+- Execution remains disabled. A source-binding receipt does not authorize whole-packet rebind, outbox publication, or current workspace promotion. Historical stamps remain unchanged.
+- Receipt: `.tmp/review/wave35-packet-rebind-review-v1.json`.
+
+### Wave 35 — transaction rehearsal and projection preflight
+
+- In-memory CAS rehearsed five reviewed packets and 33 members. Stale membership, changed bindings, tampered reviews and simulated pre-outbox failure are refused. No database transaction was executed.
+- Existing projection contract requires graph, representation and feature revisions. Missing revisions fail validation. No producer revision or projection identity was invented for the drafts.
+- Four CAS tests and four focused projection tests passed. Initial root-level test discovery also collected archived snapshots and failed on their missing generated Svelte configuration. The scoped frontend rerun passed.
+- Receipt: `.tmp/review/wave35-packet-rebind-cas-simulation-v1.json`. Live authorization and an approved producer contract remain outstanding.
+
+### Wave 35 — CAS rehearsal and projection preflight
+
+- Rehearsed five packets / 33 members in memory, including stale membership and abort before outbox. This is not a PostgreSQL transaction proof.
+- Read-only projection preflight found 33 missing chunk producer revisions. Graph revision remains unproven. Query-scoped feature rows and legacy packet features were inspected separately after correcting a schema mismatch.
+- The existing projection contract rejects missing revisions. Four CAS tests and four scoped frontend projection tests passed. Root-level discovery initially picked up archived snapshots and failed on missing generated Svelte configs.
+- Receipts: `.tmp/review/wave35-packet-rebind-cas-simulation-v1.json` and `.tmp/review/wave35-rebind-projection-preflight-v1.json`. Execution remains disabled.
+
+### Wave 35 — representation and producer authority follow-up
+
+- Read-only registry audit matched all 33 source-bound EG2 rows to the existing representation and model revision. All input digests and FP32 vector contracts passed. The registry helper produced a proposed content digest; it does not establish the historical packet's representation revision binding.
+- The five packet candidates still lack verified target-workspace graph snapshots and query-bound feature rows. Their historical packet representation values cannot be silently replaced by the proposed digest.
+- No persistent writes or production admission. Receipts: wave35-rebind-representation-v1.json, wave35-rebind-eg2-input-v1.json, wave35-packet-revision-owner-audit-v1.json and wave35-rebind-projection-preflight-v1.json in .tmp/review.
+
+### Wave 35 — query-bound rebind observations
+
+- Recomputed bounded CPU EG2 cosine observations at 768/512/256/128 dimensions and CSR BM25 for the 33 source-byte-matched historical members using the existing open task 41 query. All 33 received scores; 25 had positive BM25. Independent receipt binding checks passed.
+- CPU query and TRT document model identities differ. These are diagnostic observations, not a production-compatible representation binding or a serving grant. Workspace, graph and packet producer authority remain unresolved.
+- Receipts: wave35-rebind-query-observations-v1.json and wave35-rebind-representation-v1.json. No persistent writes.
+
+### Wave 35 — bounded feature materialization
+
+- Replayed 33 historical source-bound chunks against the open task 41 query. The diagnostic Arrow and ATen CPU round-trip passed. All rows have mask 0x1430: BM25, byte n-grams, weighted terms and source span. Independent Arrow readback verified identities and masks.
+- Dense observations were computed but excluded from the mask because CPU query and TRT document revisions differ. No graph or symbol evidence was inferred. Target workspace is proposed and remains unadmitted.
+- Receipts: wave35-rebind-query-observations-v2.json, wave35-rebind-features-v1.json and wave35-rebind-features-v1.arrow in .tmp/review. No datastore writes.
+
+### Wave 35 — same-model diagnostic feature follow-up
+
+- Re-encoded the 33 source-bound historical documents using the CPU query worker. Same-model diagnostic features now have mask 0x143f (8/13), independently checked through Arrow and CPU ATen. This is a separate CPU representation, not canonical TRT admission.
+- Graph, ontology, exact symbol and AST depth remain masked. Workspace and producer authority remain unresolved. No persistent writes.
+
+### Wave 35 — structural feature follow-up
+
+- The same-model CPU diagnostic was extended with source-bound Tree-sitter observations from :8095. Ten of 33 chunks have an enclosing declaration and a measured AST depth; the remaining 23 stay masked for depth.
+- Independent Arrow readback verified 8/13 features on 23 rows and 9/13 on 10 rows. The CPU embedding representation remains diagnostic and the proposed workspace is unadmitted.
+- Receipts: wave35-rebind-ast-v2.json and wave35-rebind-features-v3.json / .arrow. No persistent writes.
+
+### Wave 35 — task 3.2 fixture sensitivity
+
+- Canonical test baseline passed 7/7. The isolated proposed test file passed 13/13. Two independent scratch mutations disabling workspace and task-block hash guards each caused the expected test failure.
+- The proposal remains unapplied. There is no execution grant or reviewed canonical task closure. Receipt: .tmp/review/wave35-triage-fixture-sensitivity-v1.json.
+
+### Wave 35 — symbol registry join on structural candidates
+
+- The 13 enclosing declaration observations were checked against the live registry. Ten have matching source revision and declaration bytes under the registry's span convention, which starts seven bytes earlier for the export modifier. None has the proposed workspace revision, so zero exact active joins qualify.
+- No symbol-hit feature was promoted. Source equality does not authorize changing workspace identity. Receipts: wave35-rebind-symbol-audit-v1.json and wave35-rebind-symbol-join-diagnostics-v4.json. No persistent writes.
+
+### Wave 35 — MCP registration and historical symbol reconciliation
+
+- Live MCP discovery listed 15 atlas-tools (stdio mock-mode launcher) and 214 TRACE tools (HTTP). Discovery performed no tools/call.
+- Both reviewed batch readers, db.schema_overview and db.table_inspect, appear in the live TRACE list and in the source registration with readOnlyHint=true and destructiveHint=false. Missing/destructive descriptors and recursive batch calls are refused in the local proof. Live annotations and authorization remain unproven.
+- Registration, batch-input and inspection-cancellation regression tests: 8/8 passed.
+- Of 13 enclosing declarations, 10 match historical registry source bytes after accounting for the export-prefix span convention; 0 match the proposed workspace. This does not establish workspace admission.
+- Receipts: .tmp/review/wave35-mcp-live-surface-v1.json, .tmp/review/wave35-mcp-registration-proof-v1.json, .tmp/review/wave35-rebind-symbol-join-diagnostics-v4.json.
+- No canonical writes, task closure, deployment or production promotion. Workspace admission and independently authorized task execution remain pending.
+
+### Wave 35 — exact packet span and tool observation follow-up
+
+- Read-only PG18 review of five proposed packet rebindings located all 33 member contents uniquely in their source files. Independent byte readback verified 33 exact matches with zero CRLF-only matches. This proves span location for the sampled members. Canonical producer, representation, graph and execution admission remain unresolved.
+- One bounded Deep Agents read of a pinned repair receipt was independently linked to the task and ACE receipts. Corpus-wide retrieval frequency, execution utility and process fit remain unknown. The existing tool router now supports a null execution success rate, using a neutral prior for scoring.
+- Focused routing tests passed 6/6. Full frontend check passed with 0 errors and 7 existing CSS warnings.
+- Receipts: .tmp/review/wave35-packet-span-readback-v1.json and .tmp/review/wave35-tool-observation-readback-v1.json. No persistent writes or task closure.
+
+### Wave 35 — span-bound whole-packet review
+
+- Prepared and independently checked a proposal binding 33 members across five packets to unique exact UTF-8 source spans. This is a bounded review artifact. Graph, producer, representation and feature revision authority remain unresolved, and execution is denied.
+- Proposal and readback: .tmp/review/wave35-span-bound-review-v1.json and .tmp/review/wave35-span-bound-review-readback-v1.json.
+
+### Wave 35 — representation and target graph authority
+
+- Read-only bridge audit matched embedding metadata for 33/33 members across five packets. All five packets retain legacy integer representation revision 0. The EG2 registry uses a digest identity; no authoritative integer bridge was established.
+- The existing packet revision validator refused all five proposals. No revision was inferred or written.
+- Target-workspace snapshot lookup checked both the snapshot column and source manifest. No matching snapshots were found for the five packet proposals. Graph admission remains blocked.
+- Receipts: `.tmp/review/wave35-representation-bridge-readback-v1.json`, `.tmp/review/wave35-representation-catalog-v1.json`, `.tmp/review/wave35-packet-revision-refusal-v1.json`, `.tmp/review/wave35-target-graph-manifest-v1.json`.
+- No canonical writes, graph admission, training or task closure.
+
+- Live packet revision census found 61,717 legacy zero revisions and one revision 1 packet. The latter uses `gpu:autoencoder:centroids_64`, which does not establish an EG2 digest mapping. See `.tmp/review/wave35-packet-revision-distribution-v1.json` and `.tmp/review/wave35-positive-packet-revision-v1.json`.
+- Prepared an unapplied additive source representation digest column and matching Drizzle definition. The existing integer remains unchanged. Seven read-only CHECK-expression cases passed; frontend check passed with 0 errors and 7 existing warnings. The rollback refuses populated values. DDL execution and rollback remain untested against a disposable database; operator approval is required for application. No producer binding or historical backfill is implied.
+- Draft test receipt: `.tmp/review/wave35-packet-representation-draft-test-v1.json`.
+- The existing packet dry-run now rejects malformed optional source representation digests while retaining the legacy integer check. Its focused suite passed 4/4. This is format validation only. The canonical transaction does not yet persist or independently resolve the digest.
+- No datastore mutation, task closure, training or production promotion.
+
+### Wave 35 — read-only EG2 packet producer qualification
+
+- Added a local registry-digest binding and read-only resolver that checks exact packet membership, source/workspace binding, canonical FP32 bytes and the existing inference receipt. The writer remains blocked by its existing projection-write admission gate.
+- The bounded live readback selected 8 historical members. None qualified. One lacked a matching receipt; seven failed the FP32 output digest check. These seven also differed from the half-vector expansion. The source of the FP32 mismatch remains unproven.
+- The registry digest matches the existing projection contract. This does not authorize a write or establish historical packet eligibility.
+- The additive migration remains unapplied. Deploying the Drizzle writer requires the approved schema change first. No database writes, backfills or promotion occurred.
+- The receipt and registry use different revision hashes. The local binder now checks shared model, engine, tokenizer and prompt identities and retains the input-recipe digest separately. Seven validated receipts match the stored half-vector bytes; their FP32 digests do not match. Half-vector parity cannot reconstruct the original FP32 bytes.
+- Recovery classification requires the original FP32 artifact or separately authorized recomputation for those seven. The eighth needs a unique receipt. No vectors or receipts were restamped.
+- Receipt: .tmp/review/wave35-eg2-packet-binding-readonly-v13.json.
+- The recovery proposal binds seven scoped candidates to their source, input, model, recipe and original receipt identities. The eighth requires a unique receipt. Original FP32 artifacts must be recovered or recomputation separately authorized. No inference or write was performed. See .tmp/review/wave35-eg2-fp32-recovery-plan-v1.json.
+- The 10,240-row FP32 archive passed its cohort checksum. One of eight candidate IDs is present and still lacks a unique receipt; the other seven are absent. The archive cannot establish original output identity for those seven. See .tmp/review/wave35-eg2-fp32-archive-audit-v1.json and the independently verified v63 summary. No inference or canonical writes were performed.
+- Prepared and independently checked the seven-row source-bound recomputation scope in .tmp/review/wave35-eg2-recompute-scope-v2.json (SHA-256 71758d0bf19a897af8e8fcfb3d08970954b1c821b0144dff8db11d1f355f812a). The eighth row remains excluded for missing unique receipt. The scope grants no execution or write authority. The v64 evidence summary and readback record the result.
+
+### Governed compute 4.8 — bounded graph traversal follow-up
+
+- Added optional node and examined-edge limits to the existing Graph V2 traversal owner. It limits reader page sizes before scheduling reads, counts duplicate and rejected edges, and discards results after cancellation.
+- Focused traversal and kernel budget/host tests passed (19 tests before the final cancellation fixture). Frontend check passed with 0 errors and 7 existing CSS warnings.
+- Task 4.8 remains open. The kernel host does not yet require this traversal owner for every GRAPH_EVIDENCE handler. PostgreSQL cancellation, preemptive process memory isolation, and trusted GPU lease issuance remain unproven. A signal alone cannot terminate an in-flight database query.
+- No datastore writes, GPU execution, service restarts, migrations, training, commits or pushes were performed.
+
+### Governed compute 4.8 — host dispatch and capture follow-up
+
+- Kernel GRAPH_EVIDENCE now dispatches through the existing source-scoped Graph V2 traversal. Host execution budgets reserve hops, visited nodes and expanded edges across calls. Invalid DAG scope and exhausted budgets refuse execution.
+- Graph reads use read-only transactions, a five-second statement timeout and connection destruction on cancellation. Cancellation was verified with a mocked connection; live PostgreSQL cancellation remains unverified.
+- Python stdout/stderr capture now shares a UTF-8 byte budget. Output overflow fails closed. Host-memory requests require a trusted OS enforcement hook before execution; no Windows Job Object or Linux cgroup supervisor is installed by this change.
+- Focused kernel, traversal and connection tests passed after correcting an invalid test fixture. Task 4.8 remains open pending actual OS memory enforcement, live graph authority and trusted GPU lease issuance. No canonical writes or GPU execution occurred.
+
+### Governed compute 4.8 — enforcement follow-up
+
+- Host graph dispatch now requires a fresh ordinal eligibility provider and uses the existing Graph V2 reader with a 100-seed, fanout-8, depth-2 and 512-candidate ceiling. Source binding is checked before returning neighbors. The authority reader remains an injected dependency.
+- Windows worker memory can be constrained by a Job Object before cell execution. The isolated Windows test confirmed allocation refusal. The worker starts the Python executable directly to avoid terminating only the launcher. Linux requires an injected OS enforcer.
+- Added a single-process GPU lease authority with fresh admission-grade telemetry, exclusive reservation, owner/epoch checks and expiry refusal. Expired reservations remain held until explicit cleanup. Kernel checks lease validity during execution. Cross-process coordination and GPU allocation enforcement remain unproven.
+- Focused tests passed for graph dispatch, budgets, ordinal gates, cancellation and Windows memory limits. No GPU execution or persistent writes occurred. Task 4.8 remains open for live authority and full resource-enforcement verification.
+
+### Governed compute 4.8 — repository scope and cancellation
+
+- Graph seed and neighbor reads now require a repository binding. SearchRuntime limits expansion to the actor's repository/source pairs and caps the combined result count. The kernel requires a trusted eligibility provider with a repository ID.
+- Cancelled pool waiters release late connections without issuing queries. Checked-out reads use a read-only transaction, statement timeout and connection destruction on cancellation.
+- Focused retrieval regression: 43/43 passed. Earlier kernel, graph and lease tests passed after updating the database fixture. Full frontend check is recorded in the v68 check log.
+- Live graph admission and cross-process GPU allocation enforcement remain unproven. Task 4.8 stays open. No persistent writes or GPU execution occurred.

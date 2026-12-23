@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { materializeCandidateOrdinalMap } from './canonical-candidate-v1.js';
 import { ATLAS_RANK_FEATURE_NAMES_V1, atlasRankFeatureSchemaSha256V1 } from './contextual-25-to-rank-13-v1.js';
-import { bindQueryRankObservationToOrfV1, buildQueryRankObservationPayloadsV1 } from './query-rank-observation-payload-v1.js';
+import { assertQueryRankObservationReadbackV1, bindQueryRankObservationToOrfV1, buildQueryRankObservationPayloadsV1,
+  prepareQueryRankObservationInsertV1 } from './query-rank-observation-payload-v1.js';
 import { buildObservationFeatureProjectionV1 } from '../contracts/observation-feature-projection-v1.js';
 
 const sha = (c: string) => 'sha256:' + c.repeat(64);
@@ -43,6 +44,12 @@ describe('query rank observation payload proposals', () => {
     expect(bound.values).toMatchObject({ packet_key: 'packet:1', feature_mask_u16: 1,
       feature_values: [0, ...Array(12).fill(null)] });
     expect(bound.persistenceAuthorized).toBe(false);
+    const insert = prepareQueryRankObservationInsertV1(bound);
+    expect(insert.insertSql).toContain('ON CONFLICT (packet_key, feature_revision) DO NOTHING');
+    expect(JSON.parse(insert.insertParameters[0]!)).toMatchObject({ feature_mask_u16: 1, query_sha256: sha('e') });
+    expect(() => assertQueryRankObservationReadbackV1(bound.values, { ...bound.values, extra: true })).not.toThrow();
+    expect(() => assertQueryRankObservationReadbackV1(bound.values, { ...bound.values, feature_mask_u16: 0 }))
+      .toThrow('QUERY_FEATURE_READBACK_MISMATCH:feature_mask_u16');
     expect(() => bindQueryRankObservationToOrfV1(projection, sha('b'), payload))
       .toThrow('QUERY_FEATURE_STATIC_PACKET_BINDING_MISMATCH');
     expect(() => bindQueryRankObservationToOrfV1(projection, sha('a'), { ...payload, featureMaskU16: 2 }))

@@ -20,6 +20,12 @@ const identity = { abi: receipt.featureSchemaSha256, query: receipt.querySha256,
   documentModel: receipt.documentModelRevision, ordinal: receipt.ordinalChecksum,
   arrow: receipt.arrowSha256, producer: 'atlas.wave35.task-feature-canary.v1' };
 const featureRevision = 'sha256:' + sha(JSON.stringify(identity));
+const catalogBytes = readFileSync(root + 'wave35-schema-gaps-v4.json');
+const catalog = JSON.parse(catalogBytes);
+if (catalog.mode !== 'READ_ONLY' || catalog.writesPerformed !== false ||
+    !catalog.migration.catalogColumnsPresent || !catalog.migration.catalogConstraintPresent ||
+    catalog.missingColumns.length || catalog.queryFeatureOwner !== 'atlas_observation_feature_rows')
+  throw Error('QUERY_FEATURE_CATALOG_UNVERIFIED');
 const report = { schema: 'atlas.wave35.query-feature-persistence-plan.v1',
   status: 'BLOCKED_STATIC_PROJECTION_MODEL_COMPATIBILITY_AND_AUTHORIZATION', target: 'public.atlas_observation_feature_rows',
   existingPrimaryKey: ['packet_key','feature_revision'], featureRevision, identity,
@@ -34,7 +40,8 @@ const report = { schema: 'atlas.wave35.query-feature-persistence-plan.v1',
     'use query-scoped feature_revision and compare existing input_digest on conflict',
     'write query, vector, ABI, ordinal, mask, values and provenance atomically',
     'read back exact values and reject mismatches; keep static rows unchanged'],
-  migration: 'Proposed additive columns only; review existing PK and writer before approval',
+  catalogReceiptSha256: sha(catalogBytes), catalogColumnsPresent: true, catalogConstraintPresent: true,
+  migration: 'CATALOG_PRESENT_NO_ADDITIONAL_DDL', migrationExecutionProven: false,
   writesPerformed: false, canonicalAuthority: false, productionAdmission: false };
 writeFileSync(root + 'wave35-query-feature-persistence-plan-v1.json', JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({ status: report.status, featureRevision, candidates: report.candidateCount }));

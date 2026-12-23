@@ -1,5 +1,40 @@
 import { pool } from '$lib/server/db/client.js';
 
+/** Destroy the checked-out connection on cancellation so PostgreSQL stops the query. */
+async function readGraphRowsV1<T extends import('pg').QueryResultRow>(sql: string, values: unknown[], signal?: AbortSignal) {
+  if (signal?.aborted) throw Error('GRAPH_V2_TRAVERSAL_ABORTED');
+  // A cancelled waiter must not start a query if the pool later grants a connection.
+  const pending = pool.connect();
+  const client = signal ? await new Promise<Awaited<typeof pending>>((resolve, reject) => {
+    const abort = () => reject(Error('GRAPH_V2_TRAVERSAL_ABORTED'));
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+    pending.then(connection => {
+      signal.removeEventListener('abort', abort);
+      if (signal.aborted) connection.release();
+      else resolve(connection);
+    }, error => { signal.removeEventListener('abort', abort); reject(error); });
+  }) : await pending;
+  let released = false;
+  const cancel = () => { if (!released) { released = true; client.release(true); } };
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    if (signal?.aborted) { cancel(); throw Error('GRAPH_V2_TRAVERSAL_ABORTED'); }
+    await client.query('BEGIN READ ONLY');
+    await client.query("SET LOCAL statement_timeout = '5s'");
+    const result = await client.query<T>(sql, values);
+    await client.query('ROLLBACK');
+    if (signal?.aborted) throw Error('GRAPH_V2_TRAVERSAL_ABORTED');
+    return result;
+  } catch (error) {
+    cancel();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    if (!released) client.release();
+  }
+}
+
 const SHA256_REVISION = /^sha256:[0-9a-f]{64}$/i;
 const MAX_SEEDS = 64;
 const MAX_CANDIDATES = 64;
@@ -12,6 +47,30 @@ export interface GraphV2FanoutSeedV1 {
   packetKey: string;
   sourceRef: string;
   sourceRevision: string;
+}
+
+/** Resolve physical packet keys within the already authorized workspace. The traversal
+ * reader independently checks the validated graph snapshot and source revisions. */
+export async function readGraphV2TraversalSeedsV1(input: {
+  packetKeys: readonly string[]; workspaceRevision: string; repoId: string; signal?: AbortSignal;
+}): Promise<GraphV2FanoutSeedV1[]> {
+  if (input.signal?.aborted) throw Error('GRAPH_V2_TRAVERSAL_ABORTED');
+  if (!input.repoId.trim() || !SHA256_REVISION.test(input.workspaceRevision) || input.packetKeys.length > 100)
+    throw Error('GRAPH_V2_SEED_SCOPE_INVALID');
+  if (!input.packetKeys.length) return [];
+  const result = await readGraphRowsV1<{ packet_key: string; source_ref: string; source_revision: string }>(
+    `SELECT packet_key, source_ref, source_revision FROM public.atlas_packets
+     WHERE packet_key = ANY($1::text[]) AND workspace_revision_key = $2
+       AND source_revision ~ '^sha256:[0-9a-f]{64}$' AND source_ref IS NOT NULL
+       AND EXISTS (SELECT 1 FROM public.atlas_workspace_source_bindings b
+         WHERE b.repo_id = $3 AND b.workspace_revision = $2 AND b.canonical_source_ref = atlas_packets.source_ref
+           AND b.source_revision = atlas_packets.source_revision)
+       ORDER BY array_position($1::text[], packet_key) LIMIT 101`, [input.packetKeys, input.workspaceRevision, input.repoId], input.signal);
+  if (input.signal?.aborted) throw Error('GRAPH_V2_TRAVERSAL_ABORTED');
+  if (result.rows.length !== new Set(input.packetKeys).size ||
+      new Set(result.rows.map(row => row.packet_key)).size !== result.rows.length)
+    throw Error('GRAPH_V2_SEED_IDENTITY_UNRESOLVED');
+  return result.rows.map(row => ({ packetKey: row.packet_key, sourceRef: row.source_ref, sourceRevision: row.source_revision }));
 }
 
 export interface GraphV2FanoutCandidateV1 extends GraphV2FanoutSeedV1 {
@@ -38,14 +97,18 @@ export async function readGraphV2RetrievalFanoutStrictV1(input: {
   workspaceRevision: string;
   graphRevision: string;
   limit?: number;
+  signal?: AbortSignal;
+  repoId?: string;
 }): Promise<GraphV2FanoutCandidateV1[]> {
+  if (input.signal?.aborted) throw Error('GRAPH_V2_TRAVERSAL_ABORTED');
+  if (!input.repoId?.trim()) return [];
   if (!SHA256_REVISION.test(input.workspaceRevision) || !/^[a-f0-9]{64}$/i.test(input.graphRevision)) return [];
   const seeds = input.seeds
     .filter((seed) => seed.packetKey.trim() && seed.sourceRef.trim() && SHA256_REVISION.test(seed.sourceRevision))
     .slice(0, MAX_SEEDS);
   if (seeds.length === 0) return [];
   const limit = Math.max(1, Math.min(MAX_CANDIDATES, Math.trunc(input.limit ?? MAX_CANDIDATES)));
-  const result = await pool.query<GraphV2FanoutCandidateRowV1>(
+  const result = await readGraphRowsV1<GraphV2FanoutCandidateRowV1>(
     `WITH snapshot AS MATERIALIZED (
        SELECT snapshot_id,
               source_manifest->>'workspaceRevision' AS workspace_revision,
@@ -142,6 +205,9 @@ export async function readGraphV2RetrievalFanoutStrictV1(input: {
        AND n.properties->>'workspaceRevision' = s.workspace_revision
        AND n.properties->>'sourceRevision' ~ '^sha256:[0-9a-f]{64}$'
        AND p.source_revision ~ '^sha256:[0-9a-f]{64}$'
+       AND EXISTS (SELECT 1 FROM public.atlas_workspace_source_bindings b
+         WHERE b.repo_id = $7 AND b.workspace_revision = s.workspace_revision AND b.canonical_source_ref = p.source_ref
+           AND b.source_revision = p.source_revision)
      ORDER BY related.relation_kind, p.packet_key
      LIMIT $6::int`,
     [
@@ -150,9 +216,10 @@ export async function readGraphV2RetrievalFanoutStrictV1(input: {
       seeds.map((seed) => seed.packetKey),
       seeds.map((seed) => seed.sourceRef),
       seeds.map((seed) => seed.sourceRevision),
-      limit,
-    ],
+      limit, input.repoId,
+    ], input.signal,
   );
+  if (input.signal?.aborted) throw Error('GRAPH_V2_TRAVERSAL_ABORTED');
   return result.rows.filter((row) =>
     typeof row.packet_key === 'string'
     && typeof row.source_ref === 'string'

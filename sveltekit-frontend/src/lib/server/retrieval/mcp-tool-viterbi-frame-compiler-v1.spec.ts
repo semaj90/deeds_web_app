@@ -132,6 +132,11 @@ describe('mcp-tool-viterbi-frame-compiler-v1', () => {
       preferredCapabilities: ['registry_search', 'lexical'],
     };
     expect(scoreMcpToolForRoutingV1(observation, readTool)).toBeGreaterThan(0.8);
+    const unknown = scoreMcpToolForRoutingV1(observation, { ...readTool, successRate: null });
+    const failed = scoreMcpToolForRoutingV1(observation, { ...readTool, successRate: 0 });
+    const succeeded = scoreMcpToolForRoutingV1(observation, { ...readTool, successRate: 1 });
+    expect(unknown).toBeGreaterThan(failed);
+    expect(unknown).toBeLessThan(succeeded);
     const frames = buildMcpToolViterbiFramesV1({ observations: [observation], profiles: [graphTool, readTool] });
     expect(frames[0]?.candidates[0]?.value.ref.toolName).toBe('ops.search_tools');
   });

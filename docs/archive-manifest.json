@@ -5932,5 +5932,12 @@
     "sha256": "c5c203f5b05f9510eb7a907507c1cc2c62bad614d6f191e8484009cd129cb6d5",
     "archived": "2026-12-20T00:00:00Z",
     "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "sveltekit-frontend/src/lib/server/gpu/autoencoder-session.ts",
+    "archive_path": "docs/archive/2026-12-22/autoencoder-session.ts.archived",
+    "sha256": "3a953a6c47f038eceeb0fa2d82d2cfa63834738a45988700b614753b2b72b6f3",
+    "archived": "2026-12-22T00:00:00Z",
+    "reason": "No importers found. Calls autoencoderEncode/Decode with 3 arguments; the native functions need 6 including trained weights, so every call threw. Recover by moving the file back."
   }
 ]

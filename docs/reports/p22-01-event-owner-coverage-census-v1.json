@@ -1,0 +1,60 @@
+{
+ "schema": "atlas.p22-01-event-coverage-census.v1",
+ "date": "2026-12-22",
+ "database": "legal_ai_db (read-only session)",
+ "canonicalAuthority": false,
+ "databaseWritesPerformed": false,
+ "owners": {
+  "WorkflowActionEventV1": {
+   "contract": "packages/parent-atlas/src/core/workflow-action-event.ts",
+   "dbWriters": [
+    "packages/parent-atlas/src/core/temporal-action-postgres-repository.ts",
+    "sveltekit-frontend/src/lib/server/agentic/opencode-event-logger-v1.ts"
+   ],
+   "table": "atlas_agent_action_events"
+  },
+  "ExecutionReceiptV1": {
+   "contract": "packages/parent-atlas/src/core/ace-agentic-admission-v1.ts",
+   "users": [
+    "sveltekit-frontend/src/lib/server/atlas/identity/packet-write-transaction-v1.ts"
+   ]
+  }
+ },
+ "events": {
+  "total": 9,
+  "distinctWorkflows": 9,
+  "distinctActions": 9,
+  "observed": "2026-10-31..2026-11-08",
+  "producer": "atlas.opencode-logger.v1",
+  "opcode": "OPENCODE_SKILL_EXECUTION",
+  "stateOutcome": "FINALIZED/SUCCESS (all 9)",
+  "coverage": {
+   "targetCanonicalId": 9,
+   "outcome": 9,
+   "workspaceRevision": 0,
+   "sourceRevision": 0,
+   "graphRevision": 0,
+   "selectedLegalAction": 0,
+   "executorOrPolicyRevision": 0
+  }
+ },
+ "linkage": {
+  "atlas_algorithm_execution_receipts (28335 rows, 2 workflows, on workflow_id+action_id)": 0,
+  "workflow_action_receipts (on action_key)": 0,
+  "atlas_test_execution_receipts (45 rows, text match on ids)": 0
+ },
+ "eligibility": {
+  "eligibleEvents": 0,
+  "excludedEvents": 9,
+  "reasons": [
+   "no workspace/source/graph revision",
+   "no selected legal action or policy revision",
+   "outcome is logger-reported, no independent receipt linked"
+  ],
+  "labelsAssigned": 0
+ },
+ "limits": [
+  "code search covered packages/*/src, sveltekit-frontend/src and scripts only",
+  "legal action and policy revision checked as top-level event_json keys"
+ ]
+}

@@ -1,6 +1,6 @@
 # ATLAS-2.0 Phase 2 Completion Report
 
-**Date**: 2026-06-10  
+**Date**: 2026-06-10
 **Status**: ✅ PHASE 2A & 2B COMPLETE | ⏳ PHASE 2C DEFERRED | 🔮 PHASE 2D PLANNED
 
 ---
@@ -52,7 +52,7 @@ neo4j-graph-enrich.mjs --apply
 - **PageRank**: 31,543 nodes scored (graphAuthorityScore written)
 - **Louvain**: 5,000 nodes assigned to 716 communities
 - **Qdrant patches**: 36,005 payloads updated
-- **Redis cache**: 200 top-K authority entries written
+- **Redis-valkey cache**: 200 top-K authority entries written
 - **Gate results**: 10/10 PASS
 
 ### DB State
@@ -69,8 +69,8 @@ neo4j-graph-enrich.mjs --apply
 ## Phase 2C: SOM Topology Refinement ⏳ DEFERRED
 
 ### Status
-**Blocked**: SOM metrics only cover 9,372/14,487 features (64.7%)  
-**Reason**: Full SOM retraining needed after Phase 2B topology sync  
+**Blocked**: SOM metrics only cover 9,372/14,487 features (64.7%)
+**Reason**: Full SOM retraining needed after Phase 2B topology sync
 **Impact**: som_bmu_row/col remain 0% populated
 
 ### Deliverables (When Unblocked)

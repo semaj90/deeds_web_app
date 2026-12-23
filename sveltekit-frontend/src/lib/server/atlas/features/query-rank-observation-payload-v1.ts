@@ -153,3 +153,43 @@ export function bindQueryRankObservationToOrfV1(
     persistenceAuthorized: false as const,
   };
 }
+
+/** Prepare an insert-only statement for the existing ORF owner. The caller must
+ * independently authorize the write, verify live membership and schema, and read
+ * back the row in the same transaction. This helper never executes SQL. */
+export function prepareQueryRankObservationInsertV1(
+  bound: ReturnType<typeof bindQueryRankObservationToOrfV1>,
+) {
+  const columns = [
+    'packet_key', 'feature_revision', 'source_ref', 'source_revision', 'registry_revision',
+    'source_version_receipt_id', 'workspace_revision', 'representation_id', 'representation_revision',
+    'tree_node_id', 'ontology_classes', 'ast_observation_kinds', 'langextract_classes', 'flattened_tags',
+    'ontology_mask', 'ast_pattern_mask', 'structural_flags', 'evidence_refs', 'producer_revision', 'input_digest',
+    'query_sha256', 'query_vector_sha256', 'feature_abi_revision', 'feature_mask_u16', 'ordinal_epoch',
+    'ordinal_map_sha256', 'feature_values', 'feature_provenance',
+  ] as const;
+  return {
+    insertSql: `INSERT INTO public.atlas_observation_feature_rows (${columns.join(', ')})
+      SELECT ${columns.map((column) => `r.${column}`).join(', ')}
+      FROM jsonb_populate_record(NULL::public.atlas_observation_feature_rows, $1::jsonb) AS r
+      ON CONFLICT (packet_key, feature_revision) DO NOTHING RETURNING packet_key, feature_revision`,
+    readbackSql: `SELECT to_jsonb(r) AS row FROM public.atlas_observation_feature_rows AS r
+      WHERE packet_key = $1 AND feature_revision = $2`,
+    insertParameters: [JSON.stringify(bound.values)],
+    readbackParameters: [bound.values.packet_key, bound.values.feature_revision],
+    expectedValues: bound.values,
+    persistenceAuthorized: false as const,
+  };
+}
+
+/** A conflict is acceptable only when every proposed persisted field agrees. */
+export function assertQueryRankObservationReadbackV1(
+  expected: ReturnType<typeof bindQueryRankObservationToOrfV1>['values'], actual: unknown,
+) {
+  if (!actual || typeof actual !== 'object' || Array.isArray(actual)) throw new Error('QUERY_FEATURE_READBACK_MISSING');
+  const row = actual as Record<string, unknown>;
+  for (const [key, value] of Object.entries(expected)) {
+    if (!(key in row) || canonicalSha256V1(row[key]) !== canonicalSha256V1(value))
+      throw new Error(`QUERY_FEATURE_READBACK_MISMATCH:${key}`);
+  }
+}

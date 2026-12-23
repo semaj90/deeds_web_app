@@ -15,6 +15,20 @@ if (!query.trim() || query.length > 300) throw Error('QUERY_INVALID');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const receipt = JSON.parse(readFileSync(input, 'utf8'));
 let seed = receipt.results?.[0];
+let diagnosticScope = false;
+if (receipt.schema === 'atlas.wave35.bm25-diagnostic-scope.v1') {
+  if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(receipt.auditPath ?? '') || receipt.canonicalAuthority !== false)
+    throw Error('DIAGNOSTIC_SCOPE_INVALID');
+  const auditBytes = readFileSync(receipt.auditPath);
+  if (hash(auditBytes) !== receipt.auditSha256) throw Error('DIAGNOSTIC_AUDIT_DIGEST');
+  const audit = JSON.parse(auditBytes);
+  const matches = audit.observations?.filter(row => row.source_ref === seed?.source_ref
+    && row.source_revision === seed?.source_revision && row.sourceMatches === true && row.requested_bindings === 1);
+  if (audit.schema !== 'atlas.qualified-bm25-scope-audit.v1' || audit.writesPerformed !== false
+      || audit.requestedWorkspace !== seed?.workspace_revision || matches?.length !== 1)
+    throw Error('DIAGNOSTIC_SCOPE_UNVERIFIED');
+  diagnosticScope = true;
+}
 if (receipt.schema === 'atlas.eg2-source-byte-qualification.v1') {
   if (receipt.writesPerformed !== false || typeof receipt.evidencePath !== 'string') throw Error('SOURCE_RECEIPT_INVALID');
   const evidence = readFileSync(receipt.evidencePath);
@@ -57,7 +71,7 @@ const assessment = assessQualifiedBm25ResponseV1({ httpStatus: response.status, 
   queryChecksum: `sha256:${hash(query.trim())}` });
 const report = { schema: 'atlas.deployed-qualified-bm25-probe.v1', httpStatus: response.status,
   querySha256: hash(query),
-  scopeKind: historicalAudit ? 'HISTORICAL_DIAGNOSTIC_ONLY' : 'RECEIPT_WORKSPACE', historicalAuditSha256,
+  scopeKind: diagnosticScope ? 'REQUESTED_DIAGNOSTIC_ONLY' : historicalAudit ? 'HISTORICAL_DIAGNOSTIC_ONLY' : 'RECEIPT_WORKSPACE', historicalAuditSha256,
   requestedScope: { sourceRef: seed.source_ref, sourceRevision: seed.source_revision, workspaceRevision: seed.workspace_revision },
   responseLane: data?.lane ?? null, scoreType: data?.score_type ?? null, ...assessment,
   writesPerformed: false, canonicalAuthority: false, responseDigest: data ? hash(JSON.stringify(data)) : null };

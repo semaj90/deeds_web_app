@@ -574,3 +574,12 @@ describe('RF6-SEMANTIC-VOTE-01 — one vote per revision-qualified dense candida
     ]);
   });
 });
+
+it('keeps downstream RRF ranks unchanged when a same-lane executor repeats a hit', () => {
+  const first = candidate({ id: 'a', packetKey: 'a', sourceRef: 'a.ts', score: 0.9, scoreSource: 'qdrant_768' });
+  const second = candidate({ id: 'b', packetKey: 'b', sourceRef: 'b.ts', score: 0.8, scoreSource: 'qdrant_768' });
+  const duplicate = { ...first, id: 'another-executor', retrievalExecutor: 'other' };
+  const project = (rows: Candidate[]) => rows.map(row => [row.packetKey, row.fusionScore, row.laneEvidence[0]?.bestRank]);
+  expect(project(fuseSearchRuntimeCandidates([first, second, duplicate])))
+    .toEqual(project(fuseSearchRuntimeCandidates([first, second])));
+});

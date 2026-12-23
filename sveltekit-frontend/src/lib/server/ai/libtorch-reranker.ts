@@ -1,21 +1,14 @@
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
+import { loadTensorrtBridge } from '../gpu/native-addon-paths.mjs';
 
-let bridge: {
-  attentionScoreGPU?: (query: Float32Array, dim: number, candidates: Float32Array, n: number) => Float32Array;
-} | null = null;
-
-// IMPORTANT: this file lives at src/lib/server/ai/.
-// The native bridge lives outside sveltekit-frontend at ../simd-bridge/.
-// Prefer process.cwd() when this service is launched from sveltekit-frontend.
-// Avoid fragile ../../../../ paths; four levels only reaches sveltekit-frontend.
 // Native bridge failure must fall back to CPU scoring unless this is an explicit verification command.
-try {
-  bridge = require('../../../../../simd-bridge/cpp/build/Release/tensorrt_bridge.node');
-} catch (err) {
-  if (!process.env.VITEST) {
-    console.warn('[LibTorchReranker] Native bridge unavailable, using CPU fallback:', err instanceof Error ? err.message : err);
-  }
+const loaded = loadTensorrtBridge();
+const bridge: {
+  attentionScoreGPU?: (query: Float32Array, dim: number, candidates: Float32Array, n: number) => Float32Array;
+} | null = loaded.addon;
+
+if (!process.env.VITEST) {
+  if (bridge) console.info('[LibTorchReranker] Native bridge:', loaded.path);
+  else console.warn('[LibTorchReranker] Native bridge unavailable, using CPU fallback:', loaded.failures);
 }
 
 /**
@@ -36,12 +29,6 @@ export class LibTorchReranker {
     }
 
     try {
-      const { CudaGraphManager } = await import('./cuda-graph-manager.js');
-      const graphKey = `rerank:${n}`;
-      
-      // Proactively capture graph for sub-millisecond replay on subsequent calls
-      await CudaGraphManager.captureIfMissing(graphKey, [n, dim]);
-
       // Direct call to N-API (In-process, zero-copy via TypedArrays)
       return bridge.attentionScoreGPU(query, dim, candidates, n);
     } catch (err) {

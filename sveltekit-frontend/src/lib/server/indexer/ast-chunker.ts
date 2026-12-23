@@ -16,7 +16,6 @@ import { Project, SyntaxKind, type SourceFile, type Node } from 'ts-morph';
 import { basename, relative, extname } from 'path';
 import crypto from 'node:crypto';
 import { logAstParse } from './ast-ingest-logger.js';
-import { extractMetadata, persistFileFeature } from './workspace-metadata-extractor.js';
 
 export interface CodeChunk {
 	id: string;
@@ -337,6 +336,8 @@ async function persistMetadataForFile(
   rootDir: string,
   content: string
 ): Promise<void> {
+  // Content-only chunking must not initialize the database writer.
+  const { extractMetadata, persistFileFeature } = await import('./workspace-metadata-extractor.js');
   const meta = await extractMetadata(filePath, { repoRoot: rootDir, content });
   persistFileFeature(meta).catch(() => {});
 }

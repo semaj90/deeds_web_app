@@ -146,6 +146,13 @@ export interface CanonicalEg2EvidenceV1 {
   vectorBytes: Uint8Array;
   executionReceiptSha256: string;
   receiptVerified: true;
+  /** Distinct identities from the validated inference recipe, when available. */
+  recipeBinding?: {
+    engineSha256: string;
+    contextModelSha256: string;
+    corpusPromptRevision: string;
+    maxTokens: number;
+  };
 }
 
 export interface ProvenChunkReadbackV1 {
