@@ -1,0 +1,17 @@
+{
+  "contract": "atlas.ast-json-end-offset-repair.v1",
+  "planned": 49411,
+  "held": {
+    "bytesNotInWorktree": 407,
+    "ruleNotMatched": 211
+  },
+  "drifted": 0,
+  "lineStartDiffers": 49411,
+  "lineEndDiffers": 49411,
+  "updated": 49411,
+  "mismatches": 0,
+  "committed": true,
+  "readbackRows": 49411,
+  "readbackMismatches": 0,
+  "passed": true
+}
