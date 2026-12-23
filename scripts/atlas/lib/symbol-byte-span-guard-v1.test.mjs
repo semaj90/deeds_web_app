@@ -20,7 +20,7 @@ test('accepts byte offsets and refuses character offsets after a multi-byte char
   const at = (start) => checkSymbolByteSpanV1({ ...base, startByte: start, endByte: start + declaration.length });
   assert.equal(at(bytes), 'VERIFIED');
   assert.equal(at(chars), 'SPAN_HASH_MISMATCH');
-  assert.equal(checkSymbolByteSpanV1({ ...base, sourceRevision: 'sha256:00', startByte: 0, endByte: 1 }), 'SOURCE_BYTES_UNAVAILABLE');
+  assert.equal(checkSymbolByteSpanV1({ ...base, sourceRevision: '0'.repeat(64), startByte: 0, endByte: 1 }), 'SOURCE_BYTES_UNAVAILABLE');
 });
 
 test('reads the recorded revision from git history after the file changes', () => {
@@ -45,4 +45,19 @@ test('handles surrogate pairs and CRLF line endings', () => {
   const at = (start) => checkSymbolByteSpanV1({ ...base, startByte: start, endByte: start + Buffer.byteLength(declaration) });
   assert.equal(at(bytes), 'VERIFIED');
   assert.equal(at(utf16), 'SPAN_HASH_MISMATCH');
+});
+
+test('refuses traversal, malformed hashes and missing or empty ranges', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'span-guard-bad-'));
+  const text = 'function f() {}\n';
+  fs.writeFileSync(path.join(root, 'a.ts'), text);
+  const good = { root, sourceRef: 'a.ts', sourceRevision: sha(text), declarationHash: sha(text.slice(0, 15)), startByte: 0, endByte: 15 };
+  const check = (patch) => checkSymbolByteSpanV1({ ...good, ...patch });
+  assert.equal(check({}), 'VERIFIED');
+  for (const sourceRef of ['../a.ts', '/a.ts', 'C:/a.ts', 'x\\a.ts', '']) assert.equal(check({ sourceRef }), 'SOURCE_PATH_INVALID', sourceRef);
+  assert.equal(check({ sourceRevision: null }), 'SOURCE_REVISION_INVALID');
+  assert.equal(check({ declarationHash: null }), 'DECLARATION_HASH_INVALID');
+  assert.equal(check({ startByte: null }), 'SPAN_OUT_OF_RANGE');
+  assert.equal(check({ endByte: 0 }), 'SPAN_OUT_OF_RANGE');
+  assert.equal(check({ endByte: 1e6 }), 'SPAN_OUT_OF_RANGE');
 });
