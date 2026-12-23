@@ -13,7 +13,7 @@ const safeRef = (ref) => typeof ref === 'string' && !/[\\\0:]/.test(ref)
   && ref.split('/').every((part) => part && part !== '.' && part !== '..');
 
 // Finds the exact revision in git history when the worktree file has since changed.
-function fromHistory(root, paths, revision, cache) {
+export function fromHistory(root, paths, revision, cache) {
   const git = (args, input) => execFileSync('git', ['-C', root, ...args], { input, maxBuffer: 1 << 30, stdio: ['pipe', 'pipe', 'ignore'] });
   if (!cache.has(HISTORY)) {
     const byPath = new Map();

@@ -236,7 +236,7 @@ type AstNodeInput = {
  * output into atlas_ast_nodes writer input, preserving parent_chain as parent_tree_node_id
  * linkage via index into the flat node list (same ordering the extractors already produce:
  * parent before child). */
-function toAstNodeInputs(symbols: ExtractedSymbol[], sourceContentDigest: string): AstNodeInput[] {
+export function toAstNodeInputs(symbols: ExtractedSymbol[], sourceContentDigest: string): AstNodeInput[] {
   const indexByQualifiedPath = new Map<string, number>();
   const nodes = symbols.map((symbol, i) => {
     const qualifiedPath = [...symbol.parent_chain.map((p) => p.name), symbol.name].join('.');
@@ -398,7 +398,7 @@ type ExtractionResult = {
   astParser?: { language: string; name: string; version: string; authorityRevision: string };
 };
 
-async function extractSymbolsForFile(absPath: string, sourceRef: string, kind: FileKind): Promise<ExtractionResult> {
+export async function extractSymbolsForFile(absPath: string, sourceRef: string, kind: FileKind): Promise<ExtractionResult> {
   const rawBuffer = fs.readFileSync(absPath);
   const sourceDigest = `sha256:${createHash('sha256').update(rawBuffer).digest('hex')}`;
   const envelope = decodeSourceTextEnvelope(rawBuffer, sourceRef);

@@ -1,0 +1,11 @@
+{
+  "contract": "atlas.ast-offset-repair-rehearsal.v1",
+  "planned": 41025,
+  "drifted": 0,
+  "updated": 41025,
+  "mismatches": 0,
+  "committed": true,
+  "readbackRows": 41025,
+  "readbackMismatches": 0,
+  "passed": true
+}
