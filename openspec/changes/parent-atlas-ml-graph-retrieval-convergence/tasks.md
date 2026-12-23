@@ -3139,3 +3139,38 @@ Read-only census: 864 chunks, 12 null embeddings, 856 empty symbol arrays, 674 e
 - Wave 35 symbol reconciliation: eight distinct active historical symbol IDs across five files have independently verified source bytes, spans and registry versions. Their historical workspace differs from the frozen corpus. The proposal preserves IDs and records both revisions. Workspace admission remains false. See wave35-symbol-reconciliation-readback-v1.json and its bound proposal.
 
 - Wave 35: eight symbol canaries also have independently recomputed target source-binding checksums. The target e24bb971 workspace differs from the selected e0a457ea frame. Currentness and workspace rebinding remain unproven. No registry writes or admission. See wave35-symbol-target-bindings-v1.json.
+- [ ] Wave 35 symbol alignment: strict ordinal mask round trips and rejection tests passed in scripts/mcp/symbol-ordinal-mask-v1.test.mts. Historical symbol versions are hints until current workspace membership is independently admitted.
+
+## QUERY-TOP10-WIRE (2026-12-22, operator: wire the chain; "inverse PageRank, search-results top 10")
+
+Read-only first. Diagnostic output, not a retrieval vote: SearchRuntime stays the fusion owner.
+
+- [x] TOP10-01 `scripts/atlas/query-top10-cheirank-v1.mjs`: query -> PG18 FTS candidates (`codebase_chunk_index.search_vector`) -> stored CheiRank (`graph_node_metrics`, packet grain) -> top 10 per page (`--page=N`, not a stored cursor), `source_ref` and registry symbols per result.
+- [x] TOP10-02 Add matching documentation chunks (`atlas_external_doc_chunks`, with page URL) as a separate list.
+- [x] TOP10-03 Report join coverage and the CheiRank graph revision and date in every response. A missing score stays `null`.
+- [ ] TOP10-04 Judge relevance on a small reviewed query set before any use as ranking evidence (compare FTS-only and FTS+CheiRank).
+- [ ] TOP10-05 Recompute CheiRank on a current, revision-qualified graph (depends on GAP-GDS-REVISION-01).
+- [ ] TOP10-06 Ingest the captured BeautifulSoup and Firecrawl pages into `atlas_external_doc_chunks` (database write; needs operator approval).
+- [ ] TOP10-07 Add EG2 query ranking and per-symbol alignment (`symbol-ace-align-v1.ts`) to the top results, then expose through the existing MCP tool.
+
+Evidence 2026-12-22: `node --test scripts/atlas/query-top10-cheirank-v1.test.mjs` 3/3; live read-only run `"ace context packet assembler"`: 85 code files, CheiRank on 48, computed 2026-08-09, most values tie at 0.96, so it separates few results. Relevance not judged (TOP10-04).
+
+## SYMBOL-ALIGN-CORPUS-TRAIN (2026-12-22, operator request; in dependency order)
+
+Proposal and read-only until a task says otherwise. The 13D ABI (`FourHead`, `ContextManifest`) is unchanged; 5D and other projections are separate versioned artifacts.
+
+- [x] SACT-01 Add Python and C++ functions to the candidate matching without writing the symbol registry (registry functions are TS/JS only today; baseline `scripts/atlas/build-task-function-candidates-v1.mjs`: 2,368 tuples, 564 open tasks, 340 pointing at missing files).
+- [x] SACT-02 ts-morph alignment for TS/JS candidates: exact declaration span, signature and current source revision; drop or flag stale registry rows (reuse `symbol-ace-align-v1.ts`).
+- [ ] SACT-03 Firecrawl corpus: ingest the captured pages (see TOP10-06), then acquire more from `docs/.okf/dev/manifest.json` (ingest is a database write; needs operator approval).
+- [x] SACT-04 Attach `feature_label` to each candidate tuple from canonical lineage (`source_ref` + revision); unresolved stays `null`.
+- [ ] SACT-05 Review a labelled candidate set (floor 200 rows, 30 per class) before any training use; splits grouped by source family.
+- [ ] SACT-06 13D -> 5D decomposition on a frozen, revision-pinned matrix: compare PCA, SVD (`python/pca_svd_representation_baseline_v1.py`), eigen/spectral and UMAP; report reconstruction error and held-out ranking against the 13D baseline. UMAP is for inspection unless its transform is pinned.
+- [ ] SACT-07 Token/feature remapping (YaRN-style position remapping, Titans-style memory) as challengers only. A Titans/MIRAS plan is not operator-approved; needs an explicit decision before any build.
+- [ ] SACT-08 SFT/QLoRA export of reviewed rows only, `PENDING_REVIEW`, through the existing export gates; training needs its own GPU and operator approval.
+- [ ] SACT-09 End-to-end trial: query -> top 10 (TOP10-07) -> aligned symbols -> docs -> ACE packet proposal, with revisions on every item and nothing promoted.
+
+SACT-01 evidence 2026-12-22: `node --test scripts/atlas/build-task-function-candidates-v1.test.mjs` 3/3; run parsed 10,265 Python and 707 C++ definitions (`.h` not parsed); 2,635 tuples (1,383 registry, 1,117 Python, 135 C++), 64 exact-identifier, 198 point to missing files. Relevance not reviewed.
+
+SACT-02 evidence 2026-12-22: `npx tsx --test ../scripts/atlas/align-task-function-candidates-v1.test.mts` 1/1; of 1,380 TS/JS rows: 1,040 aligned at the registered file revision, 123 aligned in a changed file, 198 file missing, 15 name not found, 3 not a function, 1 file empty or too large. ts-morph only (no tree-sitter cross-check); signature is the first declaration line. 1,255 other rows are `NOT_TSJS`.
+
+SACT-04 evidence 2026-12-22: `node --test scripts/atlas/label-task-function-candidates-v1.test.mjs` 1/1; of 2,635 rows 757 labelled (193 not a file name), 1,877 have no packet for the path, 1 packet has no label; label revision SAME 445, UNKNOWN 270, DIFFERENT 42. Output `.tmp/atlas/task-function-candidates-labelled-v1.jsonl`. `feature_label` is mostly a file name, so it is weak as a class label for SACT-05.
