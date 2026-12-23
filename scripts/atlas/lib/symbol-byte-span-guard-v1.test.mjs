@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { checkSymbolByteSpanV1 } from './symbol-byte-span-guard-v1.mjs';
 
 const sha = (v) => crypto.createHash('sha256').update(v).digest('hex');
@@ -20,4 +21,28 @@ test('accepts byte offsets and refuses character offsets after a multi-byte char
   assert.equal(at(bytes), 'VERIFIED');
   assert.equal(at(chars), 'SPAN_HASH_MISMATCH');
   assert.equal(checkSymbolByteSpanV1({ ...base, sourceRevision: 'sha256:00', startByte: 0, endByte: 1 }), 'SOURCE_BYTES_UNAVAILABLE');
+});
+
+test('reads the recorded revision from git history after the file changes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'span-guard-git-'));
+  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...args]);
+  const text = 'function f() {}\n';
+  fs.writeFileSync(path.join(root, 'a.ts'), text);
+  git('init', '-q'); git('add', 'a.ts'); git('commit', '-q', '-m', 'one');
+  fs.writeFileSync(path.join(root, 'a.ts'), 'changed\n');
+  assert.equal(checkSymbolByteSpanV1({ root, sourceRef: 'a.ts', sourceRevision: `sha256:${sha(text)}`,
+    startByte: 0, endByte: 15, declarationHash: sha(text.slice(0, 15)) }), 'VERIFIED');
+});
+
+test('handles surrogate pairs and CRLF line endings', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'span-guard-emoji-'));
+  const declaration = 'function g() {\r\n}';
+  const text = `// 😀😀\r\n${declaration}\r\n`;
+  fs.writeFileSync(path.join(root, 'a.ts'), text);
+  const base = { root, sourceRef: 'a.ts', sourceRevision: sha(text), declarationHash: sha(declaration) };
+  const utf16 = text.indexOf(declaration);
+  const bytes = Buffer.byteLength(text.slice(0, utf16));
+  const at = (start) => checkSymbolByteSpanV1({ ...base, startByte: start, endByte: start + Buffer.byteLength(declaration) });
+  assert.equal(at(bytes), 'VERIFIED');
+  assert.equal(at(utf16), 'SPAN_HASH_MISMATCH');
 });

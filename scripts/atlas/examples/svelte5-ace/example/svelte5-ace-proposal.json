@@ -1,0 +1,309 @@
+{
+  "schema": "atlas.svelte5-llms-proposal.v1",
+  "canonicalAuthority": false,
+  "writesPerformed": false,
+  "trainingEligible": false,
+  "productionAdmission": false,
+  "note": "Demo snapshot only. Rule scores indicate a matched keyword, not calibrated probabilities. Tuples require review.",
+  "source": {
+    "capturePath": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+    "sourceRevision": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54",
+    "requestedUrl": "https://svelte.dev/docs/kit/llms.txt",
+    "ontologyPath": ".okf/ontologies/atlas-domain-taxonomy-v1.obo",
+    "ontologyRevision": "sha256:f707bdebc8f33816d3adf9424e0b31636345276929690f67ce466aa3d779ccdc"
+  },
+  "manifest": {
+    "schema": "atlas.demo-capture-snapshot.v1",
+    "canonicalAuthority": false,
+    "files": [
+      {
+        "path": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+        "sha256": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54"
+      },
+      {
+        "path": ".okf/ontologies/atlas-domain-taxonomy-v1.obo",
+        "sha256": "sha256:f707bdebc8f33816d3adf9424e0b31636345276929690f67ce466aa3d779ccdc"
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "span": {
+        "sourceRef": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+        "start": 309,
+        "end": 318
+      },
+      "surface": "SvelteKit",
+      "digest": "sha256:b62200b334af24d99a21271f558db4034f59772e7ed5f8a96d80806feb46011a"
+    },
+    {
+      "span": {
+        "sourceRef": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+        "start": 34832,
+        "end": 34838
+      },
+      "surface": "$state",
+      "digest": "sha256:8fbadbea76bb270f59c59d327a5da355dce424308831ed79722d6022a3b30b06"
+    }
+  ],
+  "tuples": [
+    {
+      "tupleId": "63b9b4c08ce074946b295f125f4370670e3f052439928cb1eae4879b1b82287f",
+      "schemaVersion": "ontology-linked-tuple.v1",
+      "packetKey": "demo:svelte5:a290364baabf9660",
+      "sourceRef": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+      "surfaceText": "SvelteKit",
+      "tokenIndex": null,
+      "partOfSpeech": null,
+      "label": "ATLASDOM:frontend.sveltekit",
+      "labelKind": "ontology",
+      "labelSource": "regex",
+      "ontologyIds": [
+        "ATLASDOM:frontend.sveltekit"
+      ],
+      "conceptIds": [],
+      "participants": [
+        {
+          "entityId": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+          "entityKind": "source_ref",
+          "role": "source"
+        },
+        {
+          "entityId": "ATLASDOM:frontend.sveltekit",
+          "entityKind": "semantic_concept",
+          "role": "target"
+        }
+      ],
+      "evidenceRefs": [
+        "sha256:b62200b334af24d99a21271f558db4034f59772e7ed5f8a96d80806feb46011a"
+      ],
+      "relationRevision": "demo:sveltekit-mention:v1",
+      "evidenceSpan": {
+        "sourceRef": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+        "start": 309,
+        "end": 318
+      },
+      "confidence": 0.5,
+      "evidenceState": "GATED",
+      "lifecycle": "DERIVED",
+      "provenance": {
+        "sourceTables": [],
+        "labelerVersion": null,
+        "taggerVersion": null,
+        "ontologyVersion": "sha256:f707bdebc8f33816d3adf9424e0b31636345276929690f67ce466aa3d779ccdc",
+        "nlpVersion": null,
+        "sourceRevision": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54",
+        "workspaceRevision": "sha256:7a112e7c9122155fd2432710503f26a7bf8a34be4926395b88c7d0a413af2386",
+        "producerId": "atlas.demo-svelte5-llms",
+        "producerRevision": "atlas.demo-svelte5-llms:v1",
+        "ontologyRevision": "sha256:f707bdebc8f33816d3adf9424e0b31636345276929690f67ce466aa3d779ccdc",
+        "evidenceSpanChecksum": "sha256:b62200b334af24d99a21271f558db4034f59772e7ed5f8a96d80806feb46011a",
+        "inputDigest": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54"
+      }
+    },
+    {
+      "tupleId": "f947a9d7a7710dc0a08a7c11c4ce09550cc8f69d09d29788efc00f943e9106f9",
+      "schemaVersion": "ontology-linked-tuple.v1",
+      "packetKey": "demo:svelte5:a290364baabf9660",
+      "sourceRef": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+      "surfaceText": "$state",
+      "tokenIndex": null,
+      "partOfSpeech": null,
+      "label": "ATLASDOM:frontend.sveltekit",
+      "labelKind": "ontology",
+      "labelSource": "regex",
+      "ontologyIds": [
+        "ATLASDOM:frontend.sveltekit"
+      ],
+      "conceptIds": [],
+      "participants": [
+        {
+          "entityId": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+          "entityKind": "source_ref",
+          "role": "source"
+        },
+        {
+          "entityId": "ATLASDOM:frontend.sveltekit",
+          "entityKind": "semantic_concept",
+          "role": "target"
+        }
+      ],
+      "evidenceRefs": [
+        "sha256:8fbadbea76bb270f59c59d327a5da355dce424308831ed79722d6022a3b30b06"
+      ],
+      "relationRevision": "demo:sveltekit-mention:v1",
+      "evidenceSpan": {
+        "sourceRef": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+        "start": 34832,
+        "end": 34838
+      },
+      "confidence": 0.5,
+      "evidenceState": "GATED",
+      "lifecycle": "DERIVED",
+      "provenance": {
+        "sourceTables": [],
+        "labelerVersion": null,
+        "taggerVersion": null,
+        "ontologyVersion": "sha256:f707bdebc8f33816d3adf9424e0b31636345276929690f67ce466aa3d779ccdc",
+        "nlpVersion": null,
+        "sourceRevision": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54",
+        "workspaceRevision": "sha256:7a112e7c9122155fd2432710503f26a7bf8a34be4926395b88c7d0a413af2386",
+        "producerId": "atlas.demo-svelte5-llms",
+        "producerRevision": "atlas.demo-svelte5-llms:v1",
+        "ontologyRevision": "sha256:f707bdebc8f33816d3adf9424e0b31636345276929690f67ce466aa3d779ccdc",
+        "evidenceSpanChecksum": "sha256:8fbadbea76bb270f59c59d327a5da355dce424308831ed79722d6022a3b30b06",
+        "inputDigest": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54"
+      }
+    }
+  ],
+  "packet": {
+    "schema": "atlas.ace-packet.v3",
+    "base": {
+      "packet_revision": "sha256:6fd239f093cb42b36aa00aeb97d32d3a04d760cb31e7f3c87a7d94793ed21a68",
+      "producer_revision": "atlas.demo-svelte5-llms:v1",
+      "hypergraph": null,
+      "envelope": {
+        "packet_key": "demo:svelte5:a290364baabf9660",
+        "source_ref": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+        "canonical_source_ref": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+        "feature_id": null,
+        "source_revision": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54"
+      }
+    },
+    "identity": {
+      "packet_key": "demo:svelte5:a290364baabf9660",
+      "source_ref": "docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.md",
+      "workspace_revision": "sha256:7a112e7c9122155fd2432710503f26a7bf8a34be4926395b88c7d0a413af2386",
+      "source_revision": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54",
+      "packet_revision": "sha256:6fd239f093cb42b36aa00aeb97d32d3a04d760cb31e7f3c87a7d94793ed21a68",
+      "producer_revision": "atlas.demo-svelte5-llms:v1",
+      "representation_id": "unassigned",
+      "representation_revision": null,
+      "feature_revision": null,
+      "graph_revision": null,
+      "symbol_version_id": null,
+      "tree_node_id": null
+    },
+    "source": {
+      "status": "HINT",
+      "revision": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54",
+      "evidence_refs": [
+        "sha256:b62200b334af24d99a21271f558db4034f59772e7ed5f8a96d80806feb46011a",
+        "sha256:8fbadbea76bb270f59c59d327a5da355dce424308831ed79722d6022a3b30b06"
+      ],
+      "data": {
+        "language": "markdown",
+        "source_digest": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54",
+        "start_byte": null,
+        "end_byte": null,
+        "ast_state": "NOT_APPLICABLE"
+      }
+    },
+    "semantic": {
+      "status": "HINT",
+      "revision": "atlas.demo-svelte5-llms:v1",
+      "evidence_refs": [
+        "63b9b4c08ce074946b295f125f4370670e3f052439928cb1eae4879b1b82287f",
+        "f947a9d7a7710dc0a08a7c11c4ce09550cc8f69d09d29788efc00f943e9106f9"
+      ],
+      "data": {
+        "summary": {
+          "status": "PENDING",
+          "revision": null,
+          "evidence_refs": [],
+          "data": {
+            "text": null,
+            "input_digest": null,
+            "model_revision": null
+          }
+        },
+        "embedding": {
+          "status": "PENDING",
+          "revision": null,
+          "evidence_refs": [],
+          "data": {
+            "model": null,
+            "dimension": null,
+            "input_digest": null,
+            "embedding_digest": null,
+            "vector_ref": null
+          }
+        },
+        "keywords": [
+          "SvelteKit",
+          "$state"
+        ],
+        "entities": [],
+        "concept_ids": [
+          "ATLASDOM:frontend.sveltekit"
+        ],
+        "domain_class": "frontend"
+      }
+    },
+    "topology": {
+      "status": "PENDING",
+      "revision": null,
+      "evidence_refs": [],
+      "data": {
+        "community_id": null,
+        "pagerank": null,
+        "som": null,
+        "kmeans_cluster": null,
+        "centroid_refs": []
+      }
+    },
+    "residency": {
+      "status": "HINT",
+      "revision": "atlas.demo-svelte5-llms:v1",
+      "evidence_refs": [],
+      "data": {
+        "tier": "COLD",
+        "lod": "summary",
+        "utility": null,
+        "prefetch_reasons": [],
+        "cache_identity_checksum": null
+      }
+    },
+    "evidence": {
+      "status": "HINT",
+      "revision": "atlas.demo-svelte5-llms:v1",
+      "evidence_refs": [],
+      "data": {
+        "refs": [
+          "sha256:b62200b334af24d99a21271f558db4034f59772e7ed5f8a96d80806feb46011a",
+          "sha256:8fbadbea76bb270f59c59d327a5da355dce424308831ed79722d6022a3b30b06",
+          "63b9b4c08ce074946b295f125f4370670e3f052439928cb1eae4879b1b82287f",
+          "f947a9d7a7710dc0a08a7c11c4ce09550cc8f69d09d29788efc00f943e9106f9"
+        ],
+        "contradictions": [],
+        "stale_refs": []
+      }
+    },
+    "classification": {
+      "status": "HINT",
+      "revision": "demo:explicit-sveltekit-mention:v1",
+      "evidence_refs": [
+        "sha256:b62200b334af24d99a21271f558db4034f59772e7ed5f8a96d80806feb46011a"
+      ],
+      "data": {
+        "schema": "atlas.domain-classification.v1",
+        "canonicalId": "demo:svelte5:a290364baabf9660",
+        "sourceRevision": "sha256:a290364baabf966041b09bbd8474e3e9abcc8e3eeb7ae871424d72a3bb42fe54",
+        "classifierFamily": "RULES",
+        "classifierRevision": "demo:explicit-sveltekit-mention:v1",
+        "probabilities": {
+          "frontend": 1
+        },
+        "predictedDomain": "frontend",
+        "confidence": 1,
+        "evidenceRefs": [
+          "sha256:b62200b334af24d99a21271f558db4034f59772e7ed5f8a96d80806feb46011a"
+        ],
+        "canonicalAuthority": false
+      }
+    },
+    "integrity": {
+      "packet_checksum": "sha256:2466c293b7a8d8c91a8402bd2fd061b4136321e12b0e5a58c3fa67c11d6c864b"
+    }
+  }
+}
