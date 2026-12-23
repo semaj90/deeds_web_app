@@ -1,0 +1,24 @@
+{
+  "contract": "atlas.symbol-offset-repair-rehearsal.v1",
+  "mode": "REHEARSE_ROLLBACK",
+  "writesCommitted": 0,
+  "manifestSha256": "sha256:44ce0297baf081f0a0140144509b7b211660d64cf86aaba405b84137221ffb95",
+  "generatedAt": "2026-12-23T04:06:51.055Z",
+  "tables": {
+    "graphify_symbols": {
+      "expected": 9081,
+      "updatedInTransaction": 9081,
+      "preImageDrift": 0,
+      "readbackMismatch": 0,
+      "changedAfterRollback": 0
+    },
+    "atlas_symbol_versions": {
+      "expected": 4699,
+      "updatedInTransaction": 4699,
+      "preImageDrift": 0,
+      "readbackMismatch": 0,
+      "changedAfterRollback": 0
+    }
+  },
+  "status": "REHEARSAL_PASSED"
+}

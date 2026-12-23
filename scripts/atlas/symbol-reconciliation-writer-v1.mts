@@ -31,6 +31,7 @@ import { createSymbolRegistryRepository } from '../../packages/parent-atlas/dist
 import { deriveUpstreamSymbolNominationKey, STRUCTURAL_SYMBOL_KIND_VALUES, structuralReferenceFactSchema } from '../../packages/parent-atlas/dist/core/structural-symbol.js';
 import { createStructuralReferenceResolver } from '../../packages/parent-atlas/dist/core/structural-reference-resolver.js';
 import { buildGraphifyStructuralReferenceFactsV1 } from './lib/graphify-structural-reference-facts-v1.mjs';
+import { checkSymbolByteSpanV1 } from './lib/symbol-byte-span-guard-v1.mjs';
 import { classifyStructuralSymbolKindV1 } from './lib/structural-symbol-kind-admission-v1.mjs';
 import { loadBindingProvenanceV1, provenanceForV1, qualifyPromotionNominationV1 } from '../../sveltekit-frontend/src/lib/server/atlas/identity/symbol-revision-qualification-v1.js';
 import { resolveStructuralLanguageV1 } from '../../sveltekit-frontend/src/lib/server/atlas/indexing/structural-language-dispatch-v1.js';
@@ -247,6 +248,8 @@ async function main() {
   // Code-only registry: Markdown, JSON, YAML, CSV and text sections/keys are document artifacts, not code identities.
   const NON_CODE_SOURCE = /\.(md|mdx|txt|json|ya?ml|csv)$/i;
   const nonCodeExcluded: Array<{ symbolId: string; sourceRef: string }> = [];
+  const spanSources = new Map();
+  const spanRejected: Array<{ symbolId: string; sourceRef: string; reason: string }> = [];
   const nominations = symbolRows.rows.flatMap((row: any) => {
     if (NON_CODE_SOURCE.test(String(row.source_ref))) {
       nonCodeExcluded.push({ symbolId: String(row.symbol_id), sourceRef: String(row.source_ref) });
@@ -267,6 +270,14 @@ async function main() {
     }
     if (langResolution.source === 'FILE_EXTENSION') {
       resolvedFromExtensionCount += 1;
+    }
+    const spanStatus = checkSymbolByteSpanV1({
+      root: REPO_ROOT, sourceRef: String(row.source_ref), sourceRevision: row.source_revision,
+      startByte: row.start_byte, endByte: row.end_byte, declarationHash: row.ast_fingerprint,
+    }, spanSources);
+    if (spanStatus !== 'VERIFIED') {
+      spanRejected.push({ symbolId: String(row.symbol_id), sourceRef: String(row.source_ref), reason: spanStatus });
+      return [];
     }
     const kind = classification.kind;
     const resolvedLanguage = langResolution.language;
@@ -302,6 +313,11 @@ async function main() {
       extractor_revision: 'graphify-symbols-v1',
     };
   });
+  report.spanRejectionSummary = {
+    rejected: spanRejected.length,
+    byReason: spanRejected.reduce((acc: Record<string, number>, r) => ((acc[r.reason] = (acc[r.reason] ?? 0) + 1), acc), {}),
+    sample: spanRejected.slice(0, 10),
+  };
   report.languageResolutionSummary = {
     resolvedFromExtensionCount,
     excludedUnresolvedLanguageCount: unresolvedLanguages.length,

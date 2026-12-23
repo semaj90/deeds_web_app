@@ -1,0 +1,37 @@
+{
+  "contract": "atlas.symbol-offset-repair-dryrun.v1",
+  "mode": "DRY_RUN",
+  "canonicalAuthority": false,
+  "writesPerformed": 0,
+  "generatedAt": "2026-12-23T04:05:36.799Z",
+  "atlasSymbolVersions": {
+    "total": 32897,
+    "byStatus": {
+      "WRONG_CHARACTER_OFFSETS": 4699,
+      "CORRECT_BYTE_OFFSETS": 12819,
+      "CORRECT_BOTH_READINGS": 14814,
+      "SOURCE_BYTES_NOT_FOUND": 365,
+      "NEITHER_MATCHES": 200
+    },
+    "wrongWithPacketKey": 0,
+    "wrongWithCandidateOrdinal": 0,
+    "wrongFiles": 1225
+  },
+  "graphifySymbols": {
+    "total": 73309,
+    "byStatus": {
+      "CORRECT_BYTE_OFFSETS": 21858,
+      "CORRECT_BOTH_READINGS": 40826,
+      "WRONG_CHARACTER_OFFSETS": 9081,
+      "SOURCE_BYTES_NOT_FOUND": 1542,
+      "NEITHER_MATCHES": 2
+    },
+    "wrongWithoutVersionRow": 4322,
+    "wrongFiles": 1710
+  },
+  "wrongVersionToUpstream": {
+    "UPSTREAM_SAME_OFFSETS_ALSO_WRONG": 4699
+  },
+  "manifestRows": 13780,
+  "manifestSha256": "sha256:44ce0297baf081f0a0140144509b7b211660d64cf86aaba405b84137221ffb95"
+}
