@@ -21,6 +21,7 @@ current checked-in runtime.
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import importlib
 import json
@@ -1836,6 +1837,31 @@ def _svelte_template_chunks(text: str) -> list[Chunk]:
 
 
 def _code_chunks_tree_sitter(text: str, language: str) -> list[Chunk]:
+    """Chunk `text`, returning UTF-8 byte spans into `text` itself.
+
+    treesitter-chunker reads its input with universal newlines, so with CRLF input its offsets index
+    the LF form. Chunk the LF form and shift each offset back by the CRs removed before it.
+    """
+    if "\r\n" not in text:
+        return _code_chunks_lf(text, language)
+    source = text.encode("utf-8")
+    pieces = source.split(b"\r\n")
+    newlines: list[int] = []  # LF-form offset of every newline that had a CR
+    position = 0
+    for piece in pieces[:-1]:
+        position += len(piece)
+        newlines.append(position)
+        position += 1
+    chunks = _code_chunks_lf(text.replace("\r\n", "\n"), language)
+    for chunk in chunks:
+        chunk.start += bisect.bisect_right(newlines, chunk.start - 1) if chunk.start else 0
+        # A newline at the start of the span keeps its CR outside; the end is exclusive.
+        chunk.end += bisect.bisect_left(newlines, chunk.end)
+        chunk.text = source[chunk.start:chunk.end].decode("utf-8", "replace").strip()[:10_000]
+    return chunks
+
+
+def _code_chunks_lf(text: str, language: str) -> list[Chunk]:
     # Canonical structural chunking prefers the installed treesitter-chunker package in the
     # Python sidecar. The local tree-sitter parser remains a compatibility fallback only.
     if TREESITTER_CHUNKER_AVAILABLE and TREESITTER_CHUNKER_MODULE is not None:
@@ -1970,18 +1996,54 @@ def _code_chunks_tree_sitter(text: str, language: str) -> list[Chunk]:
     return chunks
 
 
+def _parser_degradations(language: str) -> list[str]:
+    """Warnings for parsing done without the pinned grammar. treesitter-chunker uses its own grammar either way."""
+    if (language or "").strip().lower() == "svelte" and _SVELTE_GRAMMAR_LANGUAGE is None:
+        return ["degraded_grammar: pinned Svelte grammar not loaded; syntax check and fallback parsing do not use it"]
+    return []
+
+
+def _parse_svelte_tolerant(data: bytes) -> tuple[Any, int]:
+    """Parse Svelte, working around the grammar rejecting a bare `&` or `>` in page text.
+
+    Each such byte that starts an error is swapped for `_` and the file is parsed again. Length is
+    unchanged, so every byte span still indexes the original. Returns (tree, bytes swapped).
+    """
+    parser = _get_parser_for_language("svelte")
+    buffer = bytearray(data)
+    swapped = 0
+    tree = parser.parse(bytes(buffer))
+    while tree.root_node.has_error and swapped < 200:
+        stack, offset = [tree.root_node], None
+        while stack and offset is None:
+            node = stack.pop()
+            if node.type == "ERROR" and buffer[node.start_byte:node.start_byte + 1] in (b"&", b">"):
+                offset = node.start_byte
+            elif node.has_error:
+                stack.extend(reversed(node.children))
+        if offset is None:
+            break
+        buffer[offset] = ord("_")
+        swapped += 1
+        tree = parser.parse(bytes(buffer))
+    return tree, swapped
+
+
 def _syntax_diagnostics(text: str, language: str) -> list[str]:
     """Report parser recovery evidence without becoming an extraction owner."""
     if not TREE_SITTER_AVAILABLE and _SVELTE_GRAMMAR_LANGUAGE is None:
         return []
+    swapped = 0
     try:
-        parser = _get_parser_for_language(language)
-        tree = parser.parse(text.encode("utf-8"))
+        if (language or "").strip().lower() == "svelte" and _SVELTE_GRAMMAR_LANGUAGE is not None:
+            tree, swapped = _parse_svelte_tolerant(text.encode("utf-8"))
+        else:
+            tree = _get_parser_for_language(language).parse(text.encode("utf-8"))
         root = tree.root_node
     except Exception:
         return []
 
-    diagnostics: list[str] = []
+    diagnostics: list[str] = [f"degraded_grammar:svelte_bare_char_tolerated:{swapped}"] if swapped else []
     stack = [root]
     while stack:
         node = stack.pop()
@@ -2005,7 +2067,7 @@ def _fatal_structural_diagnostics(diagnostics: list[str]) -> list[str]:
     return [
         diagnostic
         for diagnostic in diagnostics
-        if not diagnostic.startswith("CONSILIENCY_LF_BYTE_SPAN_REMAPPED")
+        if not diagnostic.startswith(("CONSILIENCY_LF_BYTE_SPAN_REMAPPED", "degraded_grammar:"))
     ]
 
 
@@ -3611,6 +3673,7 @@ def _analyze(req: AnalyzeRequest) -> AnalyzeResponse:
     relationships: list[Relationship] = []
     chunks: list[Chunk] = []
     features: list[Feature] = []
+    warnings: list[str] = []
 
     # Default path: cheap local NLP only. LangExtract is opt-in grounded evidence.
     entities.extend(_spacy_entities(text))
@@ -3619,8 +3682,11 @@ def _analyze(req: AnalyzeRequest) -> AnalyzeResponse:
 
     if code_mode:
         ts_chunks = _code_chunks_tree_sitter(text, language)
+        warnings.extend(_parser_degradations(language))
         if not ts_chunks:
             ts_chunks = _code_chunks_regex(text, language)
+            if ts_chunks:
+                warnings.append("regex_fallback: tree-sitter returned no chunks; chunks are regex-derived")
         chunks.extend(ts_chunks)
         features.extend(_code_features_ast_grep(text, language))
         relationships.extend(_code_relationships(text))
@@ -3777,6 +3843,8 @@ def _analyze(req: AnalyzeRequest) -> AnalyzeResponse:
             # must not make the structural/linguistic analysis appear canonical.
             metadata["classification_proposal_error"] = f"{type(exc).__name__}:{str(exc)[:180]}"
 
+    if warnings:
+        metadata["warnings"] = warnings
     return AnalyzeResponse(
         document_id=document_id,
         provider_revision=_provider_revision(),
@@ -3930,6 +3998,135 @@ def _resolve_ast_language(language: str, file_path: str) -> tuple[str, Optional[
     return requested, None
 
 
+def _svelte_handler_edges(source: str, file_key: str, chunks: list[AstEvidenceChunk]) -> list[AstEvidenceEdge]:
+    """Edges from markup event handlers to script chunks of the same file.
+
+    A bare name (`onclick={fn}`, `{onclick}`) is REFERENCES. A direct call inside an inline
+    expression (`() => fn()`) is CALLS. Member calls, arrow parameters and names with no matching
+    script chunk (for example a prop) get no edge.
+    """
+    if _SVELTE_GRAMMAR_LANGUAGE is None:
+        return []
+    targets = {c.name: c.upstream_chunk_id for c in chunks if c.name}
+    data = source.encode("utf-8")
+    edges: list[AstEvidenceEdge] = []
+    tree, swapped = _parse_svelte_tolerant(data)
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        stack.extend(reversed(node.children))
+        if node.type != "attribute":
+            continue
+        parts = {child.type: child for child in node.named_children}
+        name_node, value = parts.get("attribute_name"), parts.get("expression")
+        if name_node is None:
+            continue
+        if value is None:  # shorthand {onfocus}
+            value = name_node
+        elif not data[name_node.start_byte:name_node.end_byte].startswith(b"on"):
+            continue
+        raw = next((c for c in value.named_children if c.type == "svelte_raw_text"), None)
+        if raw is None:
+            continue
+        name = data[raw.start_byte:raw.end_byte].decode("utf-8", "replace").strip()
+        if value is name_node and not name.startswith("on"):
+            continue
+        if name in targets:
+            found = [(name, "REFERENCES", raw.start_byte, raw.end_byte)]
+        else:
+            found = [
+                (callee, "CALLS", raw.start_byte + start, raw.start_byte + end)
+                for callee, start, end in _direct_calls(data[raw.start_byte:raw.end_byte])
+                if callee in targets
+            ]
+        for target, edge_type, start, end in found:
+            line, column = _offset_line_column(source, start)
+            end_line, end_column = _offset_line_column(source, end)
+            edges.append(AstEvidenceEdge(
+                from_evidence_key=file_key, to_evidence_key=targets[target], type=edge_type,
+                evidence_start_line=line, evidence_start_column=column,
+                evidence_end_line=end_line, evidence_end_column=end_column,
+                resolved=True, resolution="template_handler_retry" if swapped else "template_handler",
+                occurrence_byte_spans=[[start, end]],
+            ))
+    return edges
+
+
+def _direct_calls(expression: bytes) -> list[tuple[str, int, int]]:
+    """(callee, start, end) for `name(...)` calls in a handler expression, skipping parameter names."""
+    calls: list[tuple[str, int, int]] = []
+    parameters: set[str] = set()
+    stack = [_get_parser_for_language("typescript").parse(expression).root_node]
+    while stack:
+        node = stack.pop()
+        stack.extend(reversed(node.children))
+        if node.type in {"required_parameter", "optional_parameter"}:
+            pattern = node.child_by_field_name("pattern")
+            if pattern is not None:
+                parameters.add(expression[pattern.start_byte:pattern.end_byte].decode("utf-8", "replace"))
+        elif node.type == "arrow_function" and node.child_by_field_name("parameter") is not None:
+            single = node.child_by_field_name("parameter")
+            parameters.add(expression[single.start_byte:single.end_byte].decode("utf-8", "replace"))
+        elif node.type == "call_expression":
+            function = node.child_by_field_name("function")
+            if function is not None and function.type == "identifier":
+                name = expression[function.start_byte:function.end_byte].decode("utf-8", "replace")
+                calls.append((name, function.start_byte, function.end_byte))
+    return [call for call in calls if call[0] not in parameters]
+
+
+def _exported_names(source: str, language: str) -> set[str] | None:
+    """Names that TS, JS or Svelte source really exports. None for other languages.
+
+    treesitter-chunker lists top-level names as exports with or without `export`, so its list is
+    only trusted where this agrees.
+    """
+    lang = (language or "").strip().lower()
+    if lang == "svelte":
+        view = _svelte_script_view(source)
+        if view is None:
+            return set()
+        source, lang = view
+    if lang not in {"typescript", "ts", "tsx", "javascript", "js", "jsx", "mjs", "cjs"}:
+        return None
+    data = source.encode("utf-8")
+    grammar = "tsx" if lang in {"tsx", "jsx"} else "typescript"
+    names: set[str] = set()
+
+    def add(node: Any) -> None:
+        """A declared name, or every name bound by a destructuring pattern."""
+        if node is None:
+            return
+        if node.type in {"identifier", "type_identifier", "shorthand_property_identifier_pattern"}:
+            names.add(data[node.start_byte:node.end_byte].decode("utf-8", "replace"))
+        elif node.type == "pair_pattern":
+            add(node.child_by_field_name("value"))
+        elif node.type in {"assignment_pattern", "object_assignment_pattern"}:
+            add(node.child_by_field_name("left"))
+        else:
+            for child in node.named_children:
+                add(child)
+
+    stack = [_get_parser_for_language(grammar).parse(data).root_node]
+    while stack:
+        node = stack.pop()
+        stack.extend(node.children)
+        if node.type != "export_statement":
+            continue
+        add(node.child_by_field_name("value"))  # export default name
+        declaration = node.child_by_field_name("declaration")
+        if declaration is not None:
+            add(declaration.child_by_field_name("name"))
+            for child in declaration.named_children:
+                if child.type == "variable_declarator":
+                    add(child.child_by_field_name("name"))
+        for clause in (c for c in node.named_children if c.type == "export_clause"):
+            for specifier in clause.named_children:
+                add(specifier.child_by_field_name("name"))
+                add(specifier.child_by_field_name("alias"))
+    return names
+
+
 def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
     diagnostics: list[str] = []
     language, language_error = _resolve_ast_language(req.language, req.file_path)
@@ -3975,12 +4172,21 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
     scan_failure: Optional[str] = None
     try:
         chunks = _code_chunks_tree_sitter(req.source, language)
+        script_view = _svelte_script_view(req.source) if language == "svelte" else None
+        if script_view:
+            # Masked view keeps every byte offset, so these spans index the original .svelte file.
+            known = {(chunk.start, chunk.end) for chunk in chunks}
+            chunks = chunks + [
+                chunk for chunk in _code_chunks_tree_sitter(*script_view)
+                if (chunk.start, chunk.end) not in known
+            ]
     except Exception as exc:
         diagnostics.append(f"ChunkingError: treesitter-chunker extraction failed: {exc}")
         chunks = []
         scan_completeness = "INCOMPLETE"
         scan_failure = "CHUNK_EXTRACTION_FAILED"
 
+    diagnostics.extend(_parser_degradations(language))
     diagnostics.extend(_syntax_diagnostics(req.source, language))
 
     engine_version = _package_version("treesitter-chunker", "treesitter_chunker", "tree_sitter_chunker", "chunker") or "unknown"
@@ -4015,6 +4221,7 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
     normalized_file_path = req.file_path.replace(chr(92), '/')
     file_key = f"file:{normalized_file_path}"
     seen_edges: set[tuple[str, str, str, int]] = set()
+    exported = _exported_names(req.source, language)
     for evidence_chunk, chunk in zip(evidence_chunks, chunks):
         metadata = chunk.metadata or {}
         symbol_key = evidence_chunk.upstream_chunk_id or file_key
@@ -4025,7 +4232,7 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
         ]
         occurrence_positions_by_name = find_occurrence_positions(
             _slice_utf8_bytes(req.source, evidence_chunk.start_byte, evidence_chunk.end_byte),
-            language,
+            chunk.language or language,
             list(dict.fromkeys(reference_names)),
         ) if reference_names else {}
 
@@ -4074,6 +4281,8 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
                 ))
 
         for export_value in metadata.get("exports", []):
+            if exported is not None and str(export_value) not in exported:
+                continue
             candidate = (file_key, str(export_value), "EXPORTS", evidence_chunk.start_line)
             if candidate not in seen_edges:
                 seen_edges.add(candidate)
@@ -4132,6 +4341,9 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
         diagnostics.extend(edge_diagnostics)
 
     fatal_diagnostics = _fatal_structural_diagnostics(diagnostics)
+    if language == "svelte":
+        edges.extend(_svelte_handler_edges(req.source, file_key, evidence_chunks))
+
     return AstEvidenceResponse(
         schema="atlas.ast.evidence.v1",
         engine="treesitter-chunker",
@@ -4193,6 +4405,17 @@ def health() -> dict[str, Any]:
 @app.get("/capabilities")
 def capabilities() -> dict[str, Any]:
     return _capability_report()
+
+
+from atlas_kmeans_candidates_v1 import ClusterCandidatesRequest, cluster_candidates  # noqa: E402
+
+
+@app.post("/cluster/candidates")
+def cluster_candidates_route(req: ClusterCandidatesRequest) -> dict[str, Any]:
+    try:
+        return cluster_candidates(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/ast/chunk", response_model=AstEvidenceResponse)

@@ -1,0 +1,697 @@
+{
+ "schema": "atlas.task-concept-label-proposal.v1",
+ "canonicalAuthority": false,
+ "admitted": false,
+ "databaseWrites": 0,
+ "reviewInstruction": "Set status to APPROVED or REJECTED and fill reviewedBy. Ordinals are assigned only at registry admission.",
+ "parentAssignment": "chosen by Claude Code, not by a classifier",
+ "labels": [
+  {
+   "labelId": "compute.parser_engine_parity",
+   "parentGroupId": "compute",
+   "definition": "A native parser and its reference parser give the same result on the same input, with every difference recorded.",
+   "aliases": [
+    "engine parity",
+    "parity fixture"
+   ],
+   "status": "APPROVED",
+   "reviewedBy": "operator-chat-approval-2026-12-23",
+   "ordinal": null,
+   "pastedLabel": "encoding.utf8_validation",
+   "evidence": [
+    {
+     "taskId": "SIMD-AUDIT-04",
+     "sourceRef": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+     "sourceLine": 428,
+     "sourceRevision": "sha256:f1449ccf8746c508d3aad67dd0204cd41f42877405135790a04040856d3e8944",
+     "quote": "Engine parity fixture",
+     "charSpan": [
+      732,
+      753
+     ]
+    }
+   ],
+   "priorParentGroupId": "gpu",
+   "parentGroupStatus": "PROPOSED_NOT_IN_REGISTRY",
+   "facets": {
+    "gpuSidecarProject": {
+     "retained": true,
+     "priorParentGroupId": "gpu",
+     "sourceChange": "parent-atlas-gpu-sidecar-patch-tournament",
+     "note": "Project membership kept as a facet; it is not the concept's parent domain."
+    }
+   },
+   "preferredLabel": "Parser engine parity",
+   "keywords": [
+    "parity",
+    "native",
+    "V8",
+    "simdjson",
+    "duplicate keys",
+    "BOM",
+    "fixture"
+   ],
+   "parentConcepts": [
+    "compute"
+   ],
+   "executionDevices": [
+    "cpu"
+   ],
+   "taskActions": [
+    "compare",
+    "record_differences",
+    "assert_equal"
+   ],
+   "relatedConcepts": [
+    "compute.simd_backend_parity",
+    "encoding.utf8_validation"
+   ],
+   "approvalScope": "REVIEW_LEVEL_ONLY",
+   "registryAdmission": false,
+   "role": "PRIMARY_CONCEPT",
+   "sourceProvenance": {
+    "proposedBy": "chosen by Claude Code, not by a classifier",
+    "approvalSource": "operator chat message 2026-12-23",
+    "evidence": [
+     {
+      "taskId": "SIMD-AUDIT-04",
+      "sourceRef": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+      "sourceLine": 428,
+      "sourceRevision": "sha256:f1449ccf8746c508d3aad67dd0204cd41f42877405135790a04040856d3e8944",
+      "quote": "Engine parity fixture",
+      "charSpan": [
+       732,
+       753
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "labelId": "compute.simd_backend_parity",
+   "parentGroupId": "compute",
+   "definition": "A forced vector backend and a forced scalar backend give the same result for one kernel.",
+   "aliases": [
+    "forced backend",
+    "scalar vs AVX2"
+   ],
+   "status": "APPROVED",
+   "reviewedBy": "operator-chat-approval-2026-12-23",
+   "ordinal": null,
+   "pastedLabel": "compute.simd_parity",
+   "evidence": [
+    {
+     "taskId": "TILE-04",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 161,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "forces AVX2 (`haswell`) vs scalar (`fallback`)",
+     "charSpan": [
+      756,
+      802
+     ]
+    }
+   ],
+   "priorParentGroupId": "gpu",
+   "parentGroupStatus": "PROPOSED_NOT_IN_REGISTRY",
+   "facets": {
+    "gpuSidecarProject": {
+     "retained": true,
+     "priorParentGroupId": "gpu",
+     "sourceChange": "parent-atlas-ml-graph-retrieval-convergence",
+     "note": "Project membership kept as a facet; it is not the concept's parent domain."
+    }
+   },
+   "preferredLabel": "SIMD backend parity",
+   "keywords": [
+    "AVX2",
+    "scalar",
+    "haswell",
+    "fallback",
+    "forced backend",
+    "parity"
+   ],
+   "parentConcepts": [
+    "compute"
+   ],
+   "executionDevices": [
+    "cpu"
+   ],
+   "taskActions": [
+    "force_backend",
+    "compare",
+    "assert_equal"
+   ],
+   "relatedConcepts": [
+    "compute.parser_engine_parity"
+   ],
+   "approvalScope": "REVIEW_LEVEL_ONLY",
+   "registryAdmission": false,
+   "role": "PRIMARY_CONCEPT",
+   "sourceProvenance": {
+    "proposedBy": "chosen by Claude Code, not by a classifier",
+    "approvalSource": "operator chat message 2026-12-23",
+    "evidence": [
+     {
+      "taskId": "TILE-04",
+      "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+      "sourceLine": 161,
+      "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+      "quote": "forces AVX2 (`haswell`) vs scalar (`fallback`)",
+      "charSpan": [
+       756,
+       802
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "labelId": "retrieval.zero_result_remediation",
+   "parentGroupId": "retrieval",
+   "definition": "A search that returned no rows is diagnosed and shown to return results.",
+   "aliases": [
+    "0 rows returned",
+    "retrieval miss"
+   ],
+   "status": "APPROVED",
+   "reviewedBy": "operator-chat-approval-2026-12-23",
+   "ordinal": null,
+   "pastedLabel": "retrieval.representation_binding",
+   "evidence": [
+    {
+     "taskId": "LOG-07",
+     "sourceRef": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md",
+     "sourceLine": 18,
+     "sourceRevision": "sha256:77e82c966600b9d320881eecc1e814f6c5f7e818d3208495d7e8d2e2384bb4da",
+     "quote": "Retrieval miss `0 rows returned from qdrant search`",
+     "charSpan": [
+      13,
+      64
+     ]
+    }
+   ],
+   "priorParentGroupId": "retrieval",
+   "parentGroupStatus": "REGISTRY_EXISTS_atlas_domain_ontology",
+   "facets": {
+    "sourceChange": "parent-atlas-runtime-log-remediation"
+   },
+   "preferredLabel": "Zero-result retrieval remediation",
+   "keywords": [
+    "0 rows returned",
+    "qdrant search",
+    "retrieval miss",
+    "zero results"
+   ],
+   "parentConcepts": [
+    "retrieval"
+   ],
+   "executionDevices": [
+    "unspecified"
+   ],
+   "taskActions": [
+    "diagnose",
+    "remediate",
+    "show_results_return"
+   ],
+   "relatedConcepts": [
+    "retrieval.representation_binding"
+   ],
+   "approvalScope": "REVIEW_LEVEL_ONLY",
+   "registryAdmission": false,
+   "role": "PRIMARY_CONCEPT",
+   "sourceProvenance": {
+    "proposedBy": "chosen by Claude Code, not by a classifier",
+    "approvalSource": "operator chat message 2026-12-23",
+    "evidence": [
+     {
+      "taskId": "LOG-07",
+      "sourceRef": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md",
+      "sourceLine": 18,
+      "sourceRevision": "sha256:77e82c966600b9d320881eecc1e814f6c5f7e818d3208495d7e8d2e2384bb4da",
+      "quote": "Retrieval miss `0 rows returned from qdrant search`",
+      "charSpan": [
+       13,
+       64
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "labelId": "ranking.challenger_ownership",
+   "parentGroupId": "machine-learning",
+   "definition": "One implementation is selected to own a learned ranking challenger; others are baselines.",
+   "aliases": [
+    "challenger owner",
+    "duplicate MLP authorities"
+   ],
+   "status": "APPROVED",
+   "reviewedBy": "operator-chat-approval-2026-12-23",
+   "ordinal": null,
+   "pastedLabel": "ranking.owner_enforcement",
+   "evidence": [
+    {
+     "taskId": "ML-CPU-01",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 49,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "single six-to-twelve-feature MLP challenger owner",
+     "charSpan": [
+      103,
+      152
+     ]
+    }
+   ],
+   "priorParentGroupId": "machine-learning",
+   "parentGroupStatus": "REGISTRY_EXISTS_atlas_domain_ontology",
+   "facets": {
+    "sourceChange": "parent-atlas-ml-graph-retrieval-convergence"
+   },
+   "preferredLabel": "Ranking challenger ownership",
+   "keywords": [
+    "MLP",
+    "challenger",
+    "owner",
+    "baseline",
+    "duplicate authorities"
+   ],
+   "parentConcepts": [
+    "machine-learning"
+   ],
+   "executionDevices": [
+    "cpu"
+   ],
+   "taskActions": [
+    "select_owner",
+    "demote_to_baseline"
+   ],
+   "relatedConcepts": [
+    "ranking.feature_layout_alignment"
+   ],
+   "approvalScope": "REVIEW_LEVEL_ONLY",
+   "registryAdmission": false,
+   "role": "PRIMARY_CONCEPT",
+   "sourceProvenance": {
+    "proposedBy": "chosen by Claude Code, not by a classifier",
+    "approvalSource": "operator chat message 2026-12-23",
+    "evidence": [
+     {
+      "taskId": "ML-CPU-01",
+      "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+      "sourceLine": 49,
+      "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+      "quote": "single six-to-twelve-feature MLP challenger owner",
+      "charSpan": [
+       103,
+       152
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "labelId": "graph.experiment_receipt",
+   "parentGroupId": "graph",
+   "definition": "A graph-model experiment records its inputs, sampler settings, split and model checksums.",
+   "aliases": [
+    "experiment receipt"
+   ],
+   "status": "APPROVED",
+   "reviewedBy": "operator-chat-approval-2026-12-23",
+   "ordinal": null,
+   "pastedLabel": "graph.receipt_lineage",
+   "evidence": [
+    {
+     "taskId": "GNN-05",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 63,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "Emitted full experiment receipt",
+     "charSpan": [
+      13,
+      44
+     ]
+    }
+   ],
+   "priorParentGroupId": "graph",
+   "parentGroupStatus": "REGISTRY_EXISTS_atlas_domain_ontology",
+   "facets": {
+    "sourceChange": "parent-atlas-ml-graph-retrieval-convergence"
+   },
+   "preferredLabel": "Graph experiment receipt",
+   "keywords": [
+    "experiment receipt",
+    "sampler",
+    "split",
+    "model checksum",
+    "GraphSAGE"
+   ],
+   "parentConcepts": [
+    "graph"
+   ],
+   "executionDevices": [
+    "unspecified"
+   ],
+   "taskActions": [
+    "emit_receipt",
+    "record_checksums"
+   ],
+   "relatedConcepts": [
+    "graph.producer_inventory"
+   ],
+   "approvalScope": "REVIEW_LEVEL_ONLY",
+   "registryAdmission": false,
+   "role": "PRIMARY_CONCEPT",
+   "sourceProvenance": {
+    "proposedBy": "chosen by Claude Code, not by a classifier",
+    "approvalSource": "operator chat message 2026-12-23",
+    "evidence": [
+     {
+      "taskId": "GNN-05",
+      "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+      "sourceLine": 63,
+      "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+      "quote": "Emitted full experiment receipt",
+      "charSpan": [
+       13,
+       44
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "labelId": "graph.producer_inventory",
+   "parentGroupId": "graph",
+   "definition": "Existing graph feature producers are listed and separated from names that are only declared.",
+   "aliases": [
+    "producer inventory",
+    "registry-only declarations"
+   ],
+   "status": "APPROVED",
+   "reviewedBy": "operator-chat-approval-2026-12-23",
+   "ordinal": null,
+   "pastedLabel": "graph.trainer_inventory",
+   "evidence": [
+    {
+     "taskId": "GNN-01",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 59,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "Inventory executable graph feature producers",
+     "charSpan": [
+      13,
+      57
+     ]
+    }
+   ],
+   "priorParentGroupId": "graph",
+   "parentGroupStatus": "REGISTRY_EXISTS_atlas_domain_ontology",
+   "facets": {
+    "sourceChange": "parent-atlas-ml-graph-retrieval-convergence"
+   },
+   "preferredLabel": "Graph feature producer inventory",
+   "keywords": [
+    "inventory",
+    "producer",
+    "graph feature",
+    "registry-only declaration"
+   ],
+   "parentConcepts": [
+    "graph"
+   ],
+   "executionDevices": [
+    "unspecified"
+   ],
+   "taskActions": [
+    "inventory",
+    "separate_declared_from_executable"
+   ],
+   "relatedConcepts": [
+    "graph.experiment_receipt"
+   ],
+   "approvalScope": "REVIEW_LEVEL_ONLY",
+   "registryAdmission": false,
+   "role": "PRIMARY_CONCEPT",
+   "sourceProvenance": {
+    "proposedBy": "chosen by Claude Code, not by a classifier",
+    "approvalSource": "operator chat message 2026-12-23",
+    "evidence": [
+     {
+      "taskId": "GNN-01",
+      "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+      "sourceLine": 59,
+      "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+      "quote": "Inventory executable graph feature producers",
+      "charSpan": [
+       13,
+       57
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "labelId": "ranking.feature_layout_alignment",
+   "parentGroupId": "machine-learning",
+   "definition": "A ranking feature layout is checked to line up across its executors.",
+   "aliases": [
+    "CPU/GPU alignment",
+    "feature layout"
+   ],
+   "status": "APPROVED",
+   "reviewedBy": "operator-chat-approval-2026-12-23",
+   "ordinal": null,
+   "pastedLabel": "lineage.digest_transition",
+   "evidence": [
+    {
+     "taskId": "ALIGN-04",
+     "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+     "sourceLine": 135,
+     "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+     "quote": "test_ranking_feature_layout_v2.py",
+     "charSpan": [
+      121,
+      154
+     ]
+    }
+   ],
+   "priorParentGroupId": "machine-learning",
+   "parentGroupStatus": "REGISTRY_EXISTS_atlas_domain_ontology",
+   "facets": {
+    "sourceChange": "parent-atlas-ml-graph-retrieval-convergence"
+   },
+   "preferredLabel": "Ranking feature layout alignment",
+   "keywords": [
+    "feature layout",
+    "CPU/GPU alignment",
+    "ranking_feature_layout",
+    "executor"
+   ],
+   "parentConcepts": [
+    "machine-learning"
+   ],
+   "executionDevices": [
+    "cpu",
+    "gpu"
+   ],
+   "taskActions": [
+    "align",
+    "test_layout"
+   ],
+   "relatedConcepts": [
+    "ranking.challenger_ownership"
+   ],
+   "approvalScope": "REVIEW_LEVEL_ONLY",
+   "registryAdmission": false,
+   "role": "PRIMARY_CONCEPT",
+   "sourceProvenance": {
+    "proposedBy": "chosen by Claude Code, not by a classifier",
+    "approvalSource": "operator chat message 2026-12-23",
+    "evidence": [
+     {
+      "taskId": "ALIGN-04",
+      "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+      "sourceLine": 135,
+      "sourceRevision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+      "quote": "test_ranking_feature_layout_v2.py",
+      "charSpan": [
+       121,
+       154
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "conceptDefinitions": [
+  {
+   "labelId": "retrieval.representation_binding",
+   "role": "VALIDATION_BLOCKER_CONCEPT",
+   "status": "PROPOSED",
+   "preferredLabel": "Retrieval representation binding",
+   "definition": "The representation used to embed a query is bound to the registry identity of the vectors being searched.",
+   "aliases": [
+    "representation binding"
+   ],
+   "keywords": [
+    "representation",
+    "binding",
+    "registry",
+    "projection revision"
+   ],
+   "parentConcepts": [
+    "retrieval"
+   ],
+   "executionDevices": [
+    "unspecified"
+   ],
+   "taskActions": [
+    "bind",
+    "verify_binding"
+   ],
+   "relatedConcepts": [
+    "retrieval.zero_result_remediation"
+   ],
+   "appliesToTasks": [
+    "LOG-07"
+   ],
+   "causalClaim": "NOT_ESTABLISHED",
+   "causalClaimNote": "No evidence shows that missing registry fields caused the zero-result search.",
+   "pastedLabelOf": "retrieval.zero_result_remediation",
+   "sourceProvenance": {
+    "proposedBy": "chosen by Claude Code, not by a classifier",
+    "evidence": []
+   },
+   "registryAdmission": false,
+   "ordinal": null
+  },
+  {
+   "labelId": "encoding.utf8_validation",
+   "role": "SECONDARY_CONCEPT_CANDIDATE",
+   "status": "PROPOSED",
+   "preferredLabel": "UTF-8 validation",
+   "definition": "Invalid UTF-8 byte sequences are rejected rather than decoded.",
+   "aliases": [
+    "utf8 validation",
+    "invalid UTF-8"
+   ],
+   "keywords": [
+    "UTF-8",
+    "continuation byte",
+    "U+10FFFF",
+    "fail closed"
+   ],
+   "parentConcepts": [
+    "compute"
+   ],
+   "executionDevices": [
+    "cpu"
+   ],
+   "taskActions": [
+    "reject_invalid_bytes"
+   ],
+   "relatedConcepts": [
+    "compute.parser_engine_parity"
+   ],
+   "appliesToTasks": [
+    "SIMD-AUDIT-04"
+   ],
+   "sourceProvenance": {
+    "proposedBy": "operator plan (pastedLabel)",
+    "evidence": [
+     {
+      "taskId": "SIMD-AUDIT-04",
+      "criterion": "Raw invalid UTF-8 bytes fail closed in the NDJSON stream"
+     }
+    ]
+   },
+   "registryAdmission": false,
+   "ordinal": null
+  }
+ ],
+ "parentGroups": [
+  {
+   "groupId": "compute",
+   "status": "PROPOSED_NOT_IN_REGISTRY",
+   "definition": "Execution-engine and kernel behaviour independent of which device runs it."
+  },
+  {
+   "groupId": "retrieval",
+   "status": "REGISTRY_EXISTS_atlas_domain_ontology"
+  },
+  {
+   "groupId": "graph",
+   "status": "REGISTRY_EXISTS_atlas_domain_ontology"
+  },
+  {
+   "groupId": "machine-learning",
+   "status": "REGISTRY_EXISTS_atlas_domain_ontology"
+  },
+  {
+   "groupId": "gpu",
+   "status": "REGISTRY_EXISTS_atlas_domain_ontology",
+   "note": "Kept as a project/device facet for SIMD-AUDIT-04 and TILE-04, not as their parent domain."
+  }
+ ],
+ "taskAssignments": [
+  {
+   "taskId": "SIMD-AUDIT-04",
+   "primaryConcept": "compute.parser_engine_parity",
+   "secondaryConceptCandidates": [
+    "encoding.utf8_validation"
+   ],
+   "validationBlockerConcepts": []
+  },
+  {
+   "taskId": "TILE-04",
+   "primaryConcept": "compute.simd_backend_parity",
+   "secondaryConceptCandidates": [],
+   "validationBlockerConcepts": []
+  },
+  {
+   "taskId": "LOG-07",
+   "primaryConcept": "retrieval.zero_result_remediation",
+   "secondaryConceptCandidates": [],
+   "validationBlockerConcepts": [
+    "retrieval.representation_binding"
+   ]
+  },
+  {
+   "taskId": "ML-CPU-01",
+   "primaryConcept": "ranking.challenger_ownership",
+   "secondaryConceptCandidates": [],
+   "validationBlockerConcepts": []
+  },
+  {
+   "taskId": "GNN-05",
+   "primaryConcept": "graph.experiment_receipt",
+   "secondaryConceptCandidates": [],
+   "validationBlockerConcepts": []
+  },
+  {
+   "taskId": "GNN-01",
+   "primaryConcept": "graph.producer_inventory",
+   "secondaryConceptCandidates": [],
+   "validationBlockerConcepts": []
+  },
+  {
+   "taskId": "ALIGN-04",
+   "primaryConcept": "ranking.feature_layout_alignment",
+   "secondaryConceptCandidates": [],
+   "validationBlockerConcepts": []
+  }
+ ],
+ "extensionRevision": "task-concept-labels-extension-v1",
+ "previousVersionSha256": "sha256:9c0e89b899a647b57e064e232b6dc4ef686d34440b8d55133d9a835372290a98",
+ "approval": {
+  "status": "APPROVED",
+  "approvalScope": "REVIEW_LEVEL_ONLY",
+  "reviewedBy": "operator-chat-approval-2026-12-23",
+  "registryAdmission": false,
+  "ordinal": null,
+  "labelsApproved": 7,
+  "note": "Review-level use only. Not registry admission; no ordinal allocated."
+ }
+}

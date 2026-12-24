@@ -1519,6 +1519,43 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
             })
             existing_spans.add(key)
 
+    # Svelte script blocks: the chunker returns only `script_element`. Chunk the masked script
+    # view, which keeps every byte offset, so these spans index the original .svelte file.
+    script_languages: dict[tuple[int, int], str] = {}
+    script_view = legacy._svelte_script_view(req.source) if language == "svelte" else None
+    if script_view:
+        known = set()
+        for raw in raw_chunks:
+            normalized = normalize_treesitter_chunker_chunk(raw)
+            known.add((normalized.get("byte_start"), normalized.get("byte_end")))
+        source_utf8 = req.source.encode("utf-8")
+        normalized_path = req.file_path.replace("\\", "/")
+        file_id_hex = hashlib.sha1(normalized_path.encode("utf-8")).hexdigest()
+        try:
+            script_chunks = legacy._code_chunks_tree_sitter(*script_view)
+        except Exception as exc:
+            script_chunks = []
+            diagnostics.append(f"ChunkingError: svelte script extraction failed: {exc}")
+        for script_chunk in script_chunks:
+            start, end = int(script_chunk.start), int(script_chunk.end)
+            if (start, end) in known:
+                continue
+            known.add((start, end))
+            script_languages[(start, end)] = script_view[1]
+            seed = f"{normalized_path}|{script_chunk.kind}|{script_chunk.symbol or ''}|{start}:{end}"
+            chunk_id_hex = hashlib.sha1(seed.encode("utf-8")).hexdigest()
+            metadata = script_chunk.metadata or {}
+            raw_chunks.append({
+                "chunk_id": chunk_id_hex,
+                "node_id": chunk_id_hex,
+                "file_id": file_id_hex,
+                "node_type": script_chunk.kind,
+                "name": script_chunk.symbol,
+                "byte_start": start,
+                "byte_end": end,
+                "content": source_utf8[start:end],
+                **{key: list(metadata.get(key) or []) for key in ("calls", "imports", "exports", "dependencies")},
+            })
 
     if raw_chunks and not identity_path_preserved:
         diagnostics.append(
@@ -1528,6 +1565,7 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
     source_bytes = req.source.encode("utf-8")
     line_starts = [0]
     line_starts.extend(index + 1 for index, byte in enumerate(source_bytes) if byte == 0x0A)
+    diagnostics.extend(legacy._parser_degradations(language))
     diagnostics.extend(legacy._syntax_diagnostics(req.source, language))
     syntax_root = None
     syntax_node_index: dict[str, tuple[list[int], list[Any]]] = {}
@@ -1712,6 +1750,8 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
         )
 
     source_utf8_bytes = req.source.encode("utf-8")
+    # treesitter-chunker lists top-level names as exports with or without `export`.
+    exported = legacy._exported_names(req.source, language)
     for index, chunk in enumerate(evidence_chunks):
         structural_key = chunk.upstream_symbol_id or chunk.upstream_node_id or chunk.upstream_chunk_id
         if structural_key and chunk.kind not in {"import", "export"} and chunk.name:
@@ -1728,14 +1768,17 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
         if chunk_names:
             try:
                 chunk_text = source_utf8_bytes[chunk.start_byte:chunk.end_byte].decode("utf-8")
-                occurrence_map = find_occurrence_positions(chunk_text, language, chunk_names)
-                call_span_map = find_call_expression_byte_spans(chunk_text, language, chunk.calls)
+                chunk_language = script_languages.get((chunk.start_byte, chunk.end_byte), language)
+                occurrence_map = find_occurrence_positions(chunk_text, chunk_language, chunk_names)
+                call_span_map = find_call_expression_byte_spans(chunk_text, chunk_language, chunk.calls)
             except Exception:
                 occurrence_map = {}
                 call_span_map = {}
         for value in chunk.imports:
             add_edge(file_key, value, "IMPORTS", chunk, resolved=False, resolution="syntax_only", occurrence_map=occurrence_map)
         for value in chunk.exports:
+            if exported is not None and value not in exported:
+                continue
             add_edge(file_key, value, "EXPORTS", chunk, resolved=False, resolution="syntax_only", occurrence_map=occurrence_map)
         for value in chunk.calls:
             add_edge(
@@ -1752,6 +1795,9 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
         fallback_edges, edge_diagnostics = legacy._symbol_graph_evidence(req.source, language, req.file_path)
         edges.extend(fallback_edges)
         diagnostics.extend(edge_diagnostics)
+
+    if language == "svelte":
+        edges.extend(legacy._svelte_handler_edges(req.source, file_key, evidence_chunks))
 
     span_issues = validate_ast_evidence_byte_spans(evidence_chunks, req.source.encode("utf-8"))
     if span_issues:
@@ -2050,6 +2096,12 @@ def analyze(req: legacy.AnalyzeRequest) -> legacy.AnalyzeResponse:
 def classify(req: legacy.ClassificationRequestV1) -> dict[str, Any]:
     """Expose the existing read-only classification proposal through the v2 facade."""
     return legacy.classify(req)
+
+
+@app.post("/cluster/candidates")
+def cluster_candidates(req: legacy.ClusterCandidatesRequest) -> dict[str, Any]:
+    """Expose the read-only KMeans candidate helper through the v2 facade."""
+    return legacy.cluster_candidates_route(req)
 
 
 @app.post("/extract", response_model=legacy.ExtractResponse)

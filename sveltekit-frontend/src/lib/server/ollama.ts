@@ -1453,7 +1453,7 @@ export async function bifrostChat(
 // Strips training-trace markers (e.g., <end_of_turn>, <start_of_turn>) that some models
 // emit as part of their generated content. This is a workaround for models like HForF
 // that have these markers embedded in their training data.
-function sanitizeModelOutput(text: string): string {
+export function sanitizeModelOutput(text: string): string {
   if (!text) return text;
 
   // PRESERVE reasoning blocks — they're part of the model's valid output
@@ -1464,6 +1464,11 @@ function sanitizeModelOutput(text: string): string {
   // Remove training/control markers from HForF and other models
   // HForF embeds these as tokens mid-response, not just at boundaries
   let cleaned = text
+    // Whole private-reasoning blocks go first. Stripping the markers below first would
+    // leave the reasoning itself in the reply. An unclosed block only loses its marker.
+    .replace(/<(think|thinking)>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<\|think\|>[\s\S]*?<\|\/think\|>/g, '')
+    .replace(/<\|channel>\s*(thought|analysis|reasoning)\b[\s\S]*?(<\/channel>|<channel\|>)/gi, '')
     // Turn markers
     .replace(/<end_of_turn>/g, '')
     .replace(/<start_of_turn>/g, '')
@@ -1478,9 +1483,8 @@ function sanitizeModelOutput(text: string): string {
     .replace(/<\|think\|>/g, '')
     .replace(/<\|\/think\|>/g, '')
     // Channel/mode markers (both closed and open forms)
-    .replace(/<\|channel>/g, '')
-    .replace(/<\|channel>[\s\S]*?<\/channel>/g, '') // Remove full <|channel>...content...</channel>
-    .replace(/<\|channel>\w+/g, '') // Remove opening <|channel>thought, <|channel>search, etc.
+    .replace(/<\|channel>\w*/g, '') // Leftover openers: <|channel>thought, <|channel>search, etc.
+    .replace(/<\/channel>|<channel\|>/g, '')
     // HForF-specific contamination patterns
     .replace(/<\|mask_end\|>/g, '')
     .replace(/Understood\.<\|mask_end\|>/g, '')

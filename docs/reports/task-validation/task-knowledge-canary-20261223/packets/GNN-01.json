@@ -1,0 +1,196 @@
+{
+ "schema": "atlas.task-knowledge-packet.v1",
+ "qualification": "PROPOSAL_ONLY",
+ "dependency_verified": false,
+ "canonical_authority": false,
+ "dispatch_authorized": false,
+ "training_eligible": false,
+ "task_id": "GNN-01",
+ "task_hash": "sha256:b164d500146d6c0c78851e9d1f18eeee675fbe28b744365eea17971f0b26907a",
+ "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+ "source_line": 59,
+ "source_revision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+ "workspace_revision": null,
+ "intent_source": "GIT_OPEN_LINE:4e02672a65924fc09a9a6db88ada73beedde32ed",
+ "facets": {
+  "original_intent": "- [ ] GNN-01 Inventory executable graph feature producers versus registry-only declarations (`graphsage128`, PageRank, neighborhood stats, typed edges, N-ary facts).",
+  "implementation_context": "Existing executors are `python/atlas_graph_runtime/networkx_executor.py` (PageRank/PPR and bounded BFS) and `python/atlas_compute/typed_graph_runtime.py`; source callers found include the advisory candidate-sequence helper, dependency lookup CLI, GraphRAG compiler, and RAPIDS runtime wrapper. Typed edge and n-ary incidence contracts live under `atlas_graph_runtime/contracts.py`, `atlas_compute/nary_networkx_alignment_v1.py`, and `compact_ontology_csr_bridge_v1.py`. Implementation file: python/atlas_graph_runtime/networkx_executor.py Implementation file: python/atlas_compute/typed_graph_runtime.py",
+  "validation_findings": "`graphsage128` remains only a feature-family declaration; no GraphSAGE producer/trainer or production SearchRuntime caller was found in the searched app/runtime roots. Criterion PROVEN: The named graph executor exists Criterion BLOCKED: No GraphSAGE producer or trainer exists, as the inventory states",
+  "next_action": "Inventory only; these helper/script call sites do not prove a live admitted graph projection. correct the task's inventory statement"
+ },
+ "concepts": {
+  "primary": "graph.producer_inventory",
+  "secondary_candidates": [],
+  "validation_blockers": [],
+  "eg2_similarity": {
+   "original_intent": {
+    "top": [
+     {
+      "concept": "graph.producer_inventory",
+      "cosine": 0.815
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.707
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.6584
+     }
+    ],
+    "margin_top1_top2": 0.108
+   },
+   "implementation_context": {
+    "top": [
+     {
+      "concept": "graph.producer_inventory",
+      "cosine": 0.6803
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.6317
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6299
+     }
+    ],
+    "margin_top1_top2": 0.0486
+   },
+   "validation_findings": {
+    "top": [
+     {
+      "concept": "graph.producer_inventory",
+      "cosine": 0.7314
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6901
+     },
+     {
+      "concept": "retrieval.zero_result_remediation",
+      "cosine": 0.6413
+     }
+    ],
+    "margin_top1_top2": 0.0413
+   },
+   "next_action": {
+    "top": [
+     {
+      "concept": "graph.producer_inventory",
+      "cosine": 0.723
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.7147
+     },
+     {
+      "concept": "retrieval.zero_result_remediation",
+      "cosine": 0.6424
+     }
+    ],
+    "margin_top1_top2": 0.0083
+   }
+  },
+  "alias_hits": [
+   {
+    "concept": "graph.producer_inventory",
+    "alias": "registry-only declarations"
+   }
+  ]
+ },
+ "keywords": [
+  {
+   "charSpan": [
+    697,
+    706
+   ],
+   "keyword": "graphsage",
+   "surface": "GraphSAGE"
+  },
+  {
+   "charSpan": [
+    716,
+    723
+   ],
+   "keyword": "trainer",
+   "surface": "trainer"
+  },
+  {
+   "charSpan": [
+    65,
+    73
+   ],
+   "keyword": "registry",
+   "surface": "registry"
+  }
+ ],
+ "lexical_bm25": [
+  {
+   "chunk_id": "68b59b40-5f7e-43c5-b661-71dddf5531ba",
+   "relative_path": "sveltekit-frontend/drizzle/manual/feature_records_and_recommendation_events.sql",
+   "score": 21.476
+  },
+  {
+   "chunk_id": "feaa454a-c657-4409-8954-ce4346783f91",
+   "relative_path": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+   "score": 20.203
+  },
+  {
+   "chunk_id": "1ed477d5-a393-4018-ade4-78cb57568f9f",
+   "relative_path": "sveltekit-frontend/src/lib/agent/tools/learning-trainer.tool.ts",
+   "score": 17.049
+  },
+  {
+   "chunk_id": "4e99b7a9-781c-4431-b232-ffa0839fe1b0",
+   "relative_path": "python/test_session121_autoencoder_activation_contract.py",
+   "score": 15.153
+  },
+  {
+   "chunk_id": "b64ba4f5-275a-4b0e-adae-f55950397ba9",
+   "relative_path": "sveltekit-frontend/src/lib/agent/tools/embedding-trainer.spec.ts",
+   "score": 14.904
+  }
+ ],
+ "symbols": [
+  {
+   "name": "graphsage128",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  }
+ ],
+ "sources": [
+  {
+   "sourceRef": "python/atlas_graph_runtime/networkx_executor.py",
+   "sourceRevision": "sha256:f4e2883b31b01080cf3731e40826ecdeef3122696f74302c11c5e53ed1e3cf8a",
+   "receiptRevision": "sha256:f4e2883b31b01080cf3731e40826ecdeef3122696f74302c11c5e53ed1e3cf8a"
+  },
+  {
+   "sourceRef": "python/atlas_compute/typed_graph_runtime.py",
+   "sourceRevision": "sha256:7fbf0f533e44efda5f2ec8196a7f567939e7b24793d04d20f4c834317dc51b99",
+   "receiptRevision": "sha256:7fbf0f533e44efda5f2ec8196a7f567939e7b24793d04d20f4c834317dc51b99"
+  }
+ ],
+ "evidence": [
+  {
+   "criterion": "The named graph executor exists",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "No GraphSAGE producer or trainer exists, as the inventory states",
+   "status": "BLOCKED"
+  }
+ ],
+ "validation_status": "BLOCKED",
+ "validation_receipt": "docs/reports/task-validation/batch-1798065969873/GNN-01.json",
+ "extracted_facts": [],
+ "observed": {
+  "eg2": true,
+  "bm25": true,
+  "ast": false,
+  "registry": false,
+  "langextract": false,
+  "obo": false
+ }
+}

@@ -3251,9 +3251,45 @@ Offline top-ten-per-lane RRF reached 0.7619 nDCG@10 and 0.2298 Recall@10 on the 
 State: the validation receipt table held 19 rows over 18 tasks, and the task-NLP canary wrote no database rows. Each item below that writes to a database or registry needs its own approval.
 
 - [ ] TASKNLP-01 Operator reviews `docs/reports/task-validation/task-concept-labels-proposal-v1.json` (seven labels, all `PROPOSED`): approve, reject or rename.
-- [ ] TASKNLP-02 Draft concept labels for a bounded sample of pending tasks in the same style (read-only, proposal file only), and measure how many tasks share a label.
-- [ ] TASKNLP-03 Find out why backticked identifiers in the seven task texts have no exact-name match in `atlas_symbol_registry` (read-only).
-- [ ] TASKNLP-04 Reconcile LOG-07: its task line is about a Qdrant zero-row search, its validation receipt about representation binding fields.
+- [ ] TASKNLP-02 Draft concept labels for a bounded sample of pending tasks in the same style (read-only, proposal file only), and measure how many tasks share a label. Result (2026-12-23): `docs/reports/task-validation/task-concept-labels-sample-v1.json`. 60 of 7,704 open checkboxes sampled: 45 work, 2 decisions, 5 hold rules, 7 status notes, 1 fragment. 52 labelled with 22 concepts; 11 concepts are shared by two or more tasks and cover 41. All `PROPOSED`, one labeller, first 330 characters of each task read.
+- [ ] TASKNLP-03 Find out why backticked identifiers in the seven task texts have no exact-name match in `atlas_symbol_registry` (read-only). Finding (2026-12-23, read-only): most of the identifiers are not declarations (environment variables, string constants, field names); `atlas_symbol_registry` holds no `.py` files; `simdjson-bridge.ts` entries date from 2026-08-24, before `FastJsonParseOptions` was added. Not fixed: registry writes need approval.
+- [ ] TASKNLP-04 Reconcile LOG-07: its task line is about a Qdrant zero-row search, its validation receipt about representation binding fields. Finding (2026-12-23, read-only): not a conflict. The receipt `docs/reports/task-validation/batch-1798065503570/LOG-07.json` is `PARTIAL`: collection reachable and green is proven; the retrieval check is `NOT_CHECKED` because `agentic-validation-runtime-smoke-v1.mjs` requires `ATLAS_SEMANTIC_REPRESENTATION_REVISION`, which the LOG-07 line does not record. Follow-up (2026-12-23, read-only) corrects two points: `eg2_768` is a mode name, not a registry id, and `semanticRepresentationRevision` is used as the representation id (`new_tools.ts` gate and Qdrant filter), value `semantic_768_eg2_trt_rtx_v1`. The smoke was re-run with that and `ATLAS_ADMITTED_WORKSPACE_REVISION` from today's admission receipt: `FAIL MCP_TOOL_REPORTED_ERROR`; the raw `atlas.query` answer is `EG2_MRL_PROJECTION_BINDING_MISSING`. Blockers: (1) `atlas_qdrant_collection_mappings` holds this collection only for workspace `sha256:4c0a2ce6…`, not the admitted `sha256:b62ebf93…`, and Qdrant has 0 points under the admitted one (93,160 under `e0a457ea…`, 42,127 under `4c0a2ce6…`); (2) a diagnostic call with `4c0a2ce6…` then returns `EG2_QUERY_ENCODER_NOT_ADMITTED`. So the LOG-07 retrieval check currently fails.
+  LOG-07 retrieval, split into stages (2026-12-23). Read-only check: the admitted revision `sha256:b62ebf93…` has 0 rows in `atlas_workspace_source_bindings` and 0 Qdrant points.
+  - [ ] LOG07-A Bind source files to the admitted workspace revision (database write; needs approval).
+  - [ ] LOG07-B Supply EG2 vectors for those bindings, reusing unchanged ones and embedding the rest (database write, GPU; needs approval). Depends on A.
+  - [ ] LOG07-C Project to `atlas_codebase_eg2_mrl_v1` and register the mapping with `project-eg2-mrl-batch-v1.mjs --apply` (Qdrant and database write; needs approval). Depends on B.
+  - [ ] LOG07-D Admit the query encoder on `:18094` (not answering today; needs a GPU lease and compile receipt). Independent of A to C; testable against the mapped revision `sha256:4c0a2ce6…`.
+  - [ ] LOG07-E Re-run `agentic-validation-runtime-smoke-v1.mjs` (read-only). Depends on C and D.
 - [ ] TASKNLP-05 Resolve the unproven criteria: ML-CPU-01 (no other ranking-policy authority), GNN-01 (inventory text is out of date), ALIGN-04 (needs a real revision-bound ranking dataset).
 - [ ] TASKNLP-06 Draft the LangGraph evidence-gated routing proposal (proposal only, no new orchestration owner).
 - [ ] TASKNLP-07 OAK read-only audit (Phase 0 of the pasted architecture plan).
+
+## HANDOFF 2026-12-23 (operator break)
+
+### Where batch agentic task completion stands (ranked, strongest first)
+
+| Rank | Stage | State |
+|---|---|---|
+| 1 | Task inventory | Works. 7,722 open and 9,194 checked checkbox lines in the three `openspec` roots (`git grep`, archive excluded, nested lines counted). |
+| 2 | Task summaries | Mostly in place in `openspec_task_summary_v1`. Search hints only, never instructions. Coverage was not re-measured today. |
+| 3 | Context packets | Proposal only. 290 of 290 `convergence-run3` packets pass `check-task-proposal-packets-v1.mjs`. Relevance labels are all empty. |
+| 4 | Dependencies | Proposal only (pasted `dependency-waves-v1.json`, reviewed as text). No per-edge evidence. Ledger not reconciled. |
+| 5 | Validation receipts | 19 receipt rows in `openspec_task_validation_receipt_v1`, against thousands of open lines. |
+| 6 | Concept, symbol and ontology tags | Weak. Seven-task canary: AST matches in 3 of 7, registry and OBO matches 0. Sample of 100: matcher agreed with non-human labels on 0 concept assignments. |
+| 7 | Unattended batch execution and closing | Not built. No agent closes tasks on its own; closing needs a receipt and a person. |
+
+Rank 1 is the most complete. The next bottleneck is reviewed labels, then dependency evidence.
+
+### Added today (proposal only, no database or registry writes)
+
+- Seven-task canary: `scripts/atlas/task-validation/build-task-knowledge-canary-v2.py`, outputs in `docs/reports/task-validation/task-knowledge-canary-20261223/`.
+- Seven concept labels marked `APPROVED` at `PROPOSAL_ONLY` (no registry ids or ordinals).
+- Packet checker and feature log: `scripts/atlas/check-task-proposal-packets-v1.mjs`.
+- 100-task label sheets in `docs/reports/task-validation/sample100-20261223/`. The CSV files are gitignored and exist only on this machine. `label-sheet.csv` is blank and waits for the operator.
+
+### Next, in order
+
+- [ ] HANDOFF-1223-01 Operator labels at least 20 rows of `label-sheet.csv`; compare with the matcher and the non-human labels.
+- [ ] HANDOFF-1223-02 Verify the first two proposed dependency edges against their `tasks.md` files (read-only).
+- [ ] HANDOFF-1223-03 Define concepts for lineage, retrieval, governance, agent and verification tasks (proposal file only).
+- [ ] HANDOFF-1223-04 Decide where the large regenerated reports belong. Versions over 10 MB were left uncommitted: `graphify-source-selection-plan-v1.json`, `canonical-source-inventory-hygiene-v1.json`, their dated archive copies, and `workboard-feature-derivation-2026-12-23.json`.

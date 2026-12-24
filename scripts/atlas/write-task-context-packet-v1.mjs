@@ -7,12 +7,15 @@
  *
  * Default is a dry run: builds packets, writes nothing. --rehearse upserts twice, then ROLLBACK.
  * --apply commits and saves a receipt with the pre-image. --declared = every open task whose wfu comment
- * declares params, reads or writes. --from=<report.json> stores recommendations already reviewed in an earlier run
- * (only if the request is unchanged; --withhold=<id,..> stores those packets without one). --recommend asks the DSPy recommendation signature (llama-server :8090).
+ * declares params, reads or writes. --change=<change> with --proposal=<.tmp/out.ndjson> --related= --tasks=<all-tasks.json>
+ * --vectors=<task-vectors.ndjson> [--workboard=<report.json>] writes one proposal-only packet per open task of that change and never writes the database.
+ * --from=<report.json> stores recommendations already reviewed in an earlier run
+ * (only if the request is unchanged; --withhold=<id,..> stores those packets without one).
+ * --related=<task-related.ndjson> adds sequenceId, summary, stated dependencies and related tasks to the row. --recommend asks the DSPy recommendation signature (llama-server :8090).
  * Packets and recommendations are proposals: not an admitted ContextManifest, tuples unreviewed.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -181,6 +184,168 @@ export function recommend(request) {
   return { output: JSON.parse(run.stdout.trim().split('\n').pop()) };
 }
 
+/**
+ * Optional fields from a related-task file, used only when file, line and task hash all match the workboard.
+ * They are stored beside the packet and never sent to the model. Related and nearby tasks are not dependencies.
+ */
+export function relatedFields(index, task) {
+  const row = index.get(`${task.source}:${task.line}`);
+  if (!row || row.taskHash !== task.blockHash) return null;
+  return {
+    sequenceId: row.sequenceId, taskSummary: row.summary, statedDependencies: row.statedDependencies,
+    relatedTasks: row.related, nearbyTasks: row.nearby ?? [], relatedAreDependencies: false,
+  };
+}
+
+export const readRelated = (file) => new Map(readFileSync(file, 'utf8').trim().split('\n')
+  .map((l) => JSON.parse(l)).map((r) => [`${r.file}:${r.line}`, r]));
+
+const WORD = /[A-Za-z][A-Za-z0-9_]{2,}/g;
+const TOKEN_SOFT_CAP = 4096;
+const SUMMARY_CAP_CHARS = 700;
+
+/** Full 768-d cosine over the open tasks. Similar tasks are candidates, never dependencies. */
+export function denseTopK(vectors, taskHash, k = 10) {
+  const query = vectors.get(taskHash);
+  if (!query) return null;
+  const scored = [];
+  for (const [hash, other] of vectors) {
+    if (hash === taskHash) continue;
+    let dot = 0;
+    for (let i = 0; i < query.length; i += 1) dot += query[i] * other[i];
+    scored.push({ taskHash: hash, cosine: Math.round(dot * 1e6) / 1e6 });
+  }
+  return scored.sort((a, b) => b.cosine - a.cosine || a.taskHash.localeCompare(b.taskHash)).slice(0, k);
+}
+
+export function unitVector(values) {
+  if (values.length !== 768) throw new Error(`VECTOR_DIM_${values.length}`);
+  const norm = Math.hypot(...values);
+  if (!(norm > 0)) throw new Error('VECTOR_ZERO_NORM');
+  return Float32Array.from(values, (x) => x / norm);
+}
+
+/** Highest BM25-weighted terms of one task against the task corpus. */
+export function bm25Ranker(texts) {
+  const terms = (t) => (t.match(WORD) ?? []).map((w) => w.toLowerCase());
+  const df = new Map();
+  let total = 0;
+  for (const text of texts) {
+    const all = terms(text);
+    total += all.length;
+    for (const term of new Set(all)) df.set(term, (df.get(term) ?? 0) + 1);
+  }
+  const n = texts.length;
+  const average = total / Math.max(1, n);
+  return (text, limit = 12) => {
+    const all = terms(text);
+    const tf = new Map();
+    for (const term of all) tf.set(term, (tf.get(term) ?? 0) + 1);
+    const norm = 1.2 * (0.25 + (0.75 * all.length) / Math.max(1, average));
+    return [...tf].filter(([term]) => (df.get(term) ?? 0) >= 2 && df.get(term) < n / 10)
+      .map(([term, f]) => [term, Math.log(1 + (n - df.get(term) + 0.5) / (df.get(term) + 0.5)) * ((f * 2.2) / (f + norm))])
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([term]) => term);
+  };
+}
+
+export const symbolNames = (text) => [...new Set([...text.matchAll(/`([A-Za-z_$][A-Za-z0-9_$]{3,})(?:\(\))?`/g)].map((m) => m[1]))];
+
+/** A name is a reference only when the registry holds exactly one symbol for it. */
+export async function uniqueSymbols(client, names) {
+  if (!names.length) return [];
+  const { rows } = await client.query(
+    `SELECT canonical_name AS name, min(stable_symbol_id::text) AS "stableSymbolId", min(created_from_source_ref) AS "sourceRef",
+            min(created_from_source_revision) AS "sourceRevision"
+       FROM atlas_symbol_registry WHERE canonical_name = ANY($1) AND lower(status) = 'active'
+      GROUP BY canonical_name HAVING count(*) = 1 ORDER BY canonical_name`, [names]);
+  return rows;
+}
+
+/** Stated task ids become proposed dependencies only when the same file holds exactly one task with that id. */
+export function statedDependencyHashes(allTasks, file, ids) {
+  return ids.flatMap((id) => {
+    const hits = allTasks.filter((t) => t.file === file && t.id === id);
+    return hits.length === 1 ? [{ taskHash: hits[0].taskHash, statedId: id, evidence: 'TASK_TEXT' }] : [];
+  });
+}
+
+export function proposalPacket({ packet, task, related, sourceRevision, candidates, dependencies, bm25Terms, files, symbols }) {
+  const summary = related?.taskSummary ?? null;
+  const obo = packet.tuples.filter((t) => t.basis === 'feature_ontology_tuples');
+  return {
+    schema: 'atlas.task-proposal-packet.v1',
+    task_hash: packet.taskRevision,
+    source_ref: task.source,
+    source_line: task.line,
+    source_revision: sourceRevision,
+    workspace_revision: null,
+    sequence_id: related?.sequenceId ?? null,
+    task_intent: { action: task.text, summary, summary_reviewed: false, summary_possibly_truncated: (summary?.length ?? 0) >= SUMMARY_CAP_CHARS },
+    evidence: { blockers: null, validation_status: 'NOT_VALIDATED', receipt_path: null },
+    candidate_ids: candidates ?? [],
+    proposed_dependency_ids: dependencies,
+    signals: { keywords: packet.keywords, bm25_terms: bm25Terms, ast_cst_refs: { files, symbols }, obo_relations: obo },
+    observed: {
+      summary: Boolean(summary), eg2: candidates !== null, bm25: bm25Terms.length > 0,
+      ast: files.length + symbols.length > 0, obo: obo.length > 0, dep: dependencies.length > 0,
+    },
+    dependency_verified: false, canonical_authority: false, dispatch_authorized: false, training_eligible: false,
+  };
+}
+
+/** Read only. Nothing here writes to the database; output goes under .tmp/. */
+async function writeProposals(client, { workboard, change, out, related, tasksFile, vectorsFile }) {
+  const target = path.resolve(ROOT, out);
+  if (!target.startsWith(path.join(ROOT, '.tmp') + path.sep)) throw new Error('PROPOSAL_OUTPUT_MUST_BE_UNDER_TMP');
+  const allTasks = JSON.parse(readFileSync(path.resolve(ROOT, tasksFile)));
+  const open = new Set(allTasks.filter((t) => t.open).map((t) => t.taskHash));
+  const vectorBytes = readFileSync(path.resolve(ROOT, vectorsFile));
+  const vectors = new Map(vectorBytes.toString('utf8').trim().split('\n').map((l) => JSON.parse(l))
+    .filter((r) => open.has(r.taskHash)).map((r) => [r.taskHash, unitVector(r.v)]));
+  const rank = bm25Ranker(allTasks.filter((t) => t.open).map((t) => t.text));
+  const tasks = workboard.taskInventory.filter((t) => t.state === 'OPEN' && t.stableKey && t.source.endsWith(`changes/${change}/tasks.md`));
+  if (!tasks.length) throw new Error(`NO_OPEN_TASKS_FOR_CHANGE:${change}`);
+  const lines = [];
+  const skipped = [];
+  const observed = { summary: 0, eg2: 0, bm25: 0, ast: 0, obo: 0, dep: 0 };
+  const tokens = [];
+  const bytes = [];
+  for (const item of tasks) {
+    try {
+      const loaded = loadTask(ROOT, workboard, item.stableKey);
+      const declared = loaded.task.declared ?? {};
+      const paths = [...(declared.reads ?? []), ...(declared.writes ?? [])];
+      const packet = buildTaskContextPacket({ ...loaded, extraTuples: await extractorTuples(client, paths) });
+      const row = related ? relatedFields(related, loaded.task) : null;
+      const files = paths.filter((p) => existsSync(path.resolve(ROOT, p)) && statSync(path.resolve(ROOT, p)).isFile())
+        .map((p) => ({ path: p, sha256: sha256(readFileSync(path.resolve(ROOT, p))) }));
+      const proposal = proposalPacket({
+        packet, task: loaded.task, related: row,
+        sourceRevision: sha256(readFileSync(path.resolve(ROOT, loaded.task.source))),
+        candidates: denseTopK(vectors, packet.taskRevision),
+        dependencies: statedDependencyHashes(allTasks, loaded.task.source, row?.statedDependencies ?? []),
+        bm25Terms: rank(loaded.task.text), files, symbols: await uniqueSymbols(client, symbolNames(loaded.task.text)),
+      });
+      const line = JSON.stringify(proposal);
+      for (const key of Object.keys(observed)) if (proposal.observed[key]) observed[key] += 1;
+      bytes.push(Buffer.byteLength(line));
+      try { tokens.push(await countTokens(line)); } catch { /* serving model not reachable: tokens stay unmeasured */ }
+      lines.push(line);
+    } catch (error) {
+      skipped.push({ taskId: item.stableKey, reason: String(error.message).slice(0, 200) });
+    }
+  }
+  mkdirSync(path.dirname(target), { recursive: true });
+  const body = `${lines.join('\n')}\n`;
+  writeFileSync(target, body, { flag: 'wx' });
+  return {
+    mode: 'proposal', change, out, openTasks: tasks.length, packets: lines.length, skipped, observed,
+    bytes: { max: Math.max(0, ...bytes), total: bytes.reduce((a, b) => a + b, 0) },
+    tokens: { measured: tokens.length, max: tokens.length ? Math.max(...tokens) : null, overSoftCap: tokens.filter((t) => t > TOKEN_SOFT_CAP).length },
+    outputSha256: sha256(body), vectorsSha256: sha256(vectorBytes), databaseWrites: 0,
+  };
+}
+
 export function toRow(packet, recommendation) {
   const context = {
     schema: packet.schema, canonicalAuthority: false, sourceRef: packet.sourceRef,
@@ -191,6 +356,7 @@ export function toRow(packet, recommendation) {
     recommendRequestChecksum: packet.recommendRequest?.contextManifestChecksum ?? null,
   };
   if (recommendation) context.recommendation = recommendation;
+  if (packet.related) Object.assign(context, packet.related);
   return [packet.taskId, packet.taskRevision, packet.contextChecksum, packet.dspyRequest?.query ?? packet.recommendRequest?.query ?? '',
     JSON.stringify(context), JSON.stringify(packet.params), packet.keywords, JSON.stringify(packet.tuples)];
 }
@@ -217,11 +383,31 @@ async function main(args) {
   const rehearse = args.includes('--rehearse');
   const apply = args.includes('--apply') && !rehearse;
   const taskArg = args.find((a) => !a.startsWith('--'));
+  const proposalOut = args.find((a) => a.startsWith('--proposal='))?.slice('--proposal='.length);
+  if (proposalOut) {
+    if (apply || rehearse) throw new Error('PROPOSAL_MODE_NEVER_WRITES_THE_DATABASE');
+    const flag = (name) => {
+      const found = args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+      if (!found) throw new Error(`MISSING_--${name}`);
+      return found;
+    };
+    const options = {
+      workboard: JSON.parse(readFileSync(path.resolve(ROOT, args.find((a) => a.startsWith('--workboard='))?.slice('--workboard='.length) ?? 'docs/reports/openspec-workboard-v1.json'))),
+      change: flag('change'), out: proposalOut, related: readRelated(path.resolve(ROOT, flag('related'))),
+      tasksFile: flag('tasks'), vectorsFile: flag('vectors'),
+    };
+    const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)), max: 1, options: '-c default_transaction_read_only=on' });
+    const client = await pool.connect();
+    try { console.log(JSON.stringify(await writeProposals(client, options), null, 2)); }
+    finally { client.release(); await pool.end(); }
+    return;
+  }
   if (!taskArg && !args.includes('--declared')) throw new Error('usage: <task_id>|--declared [--recommend] [--rehearse|--apply]');
   const value = (flag) => args.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1);
   const reviewed = value('--from') ? JSON.parse(readFileSync(path.resolve(ROOT, value('--from')))) : null;
   // --substitute=<declared path>=<newer path>: read the newer report in place of the declared one.
   const substitutes = Object.fromEntries(args.filter((a) => a.startsWith('--substitute=')).map((a) => a.slice('--substitute='.length).split('=')));
+  const related = value('--related') ? readRelated(path.resolve(ROOT, value('--related'))) : null;
   const withheld = new Set((value('--withhold') ?? '').split(',').filter(Boolean));
   if (reviewed && args.includes('--recommend')) throw new Error('USE_EITHER_FROM_OR_RECOMMEND');
   const workboard = JSON.parse(readFileSync(path.join(ROOT, 'docs/reports/openspec-workboard-v1.json')));
@@ -283,6 +469,12 @@ async function main(args) {
             recommendation = reviewedRecommendation(reviewed, id, packet.recommendRequest?.contextManifestChecksum);
             summary.recommendation = { reusedFromReview: true };
           }
+        }
+        if (related) {
+          packet.related = relatedFields(related, loaded.task);
+          summary.related = packet.related
+            ? { sequenceId: packet.related.sequenceId, related: packet.related.relatedTasks.length, nearby: packet.related.nearbyTasks.length, summary: Boolean(packet.related.taskSummary) }
+            : { omitted: 'NO_MATCHING_TASK_HASH' };
         }
         report.packets.push(summary);
         rows.push(toRow(packet, recommendation));

@@ -1,0 +1,205 @@
+{
+ "schema": "atlas.task-knowledge-packet.v1",
+ "qualification": "PROPOSAL_ONLY",
+ "dependency_verified": false,
+ "canonical_authority": false,
+ "dispatch_authorized": false,
+ "training_eligible": false,
+ "task_id": "LOG-07",
+ "task_hash": "sha256:aac83ab47c60b16c010aaf04842e50d958c2060d100bbc3dbf31351f8607b93e",
+ "source_ref": "openspec/changes/parent-atlas-runtime-log-remediation/tasks.md",
+ "source_line": 18,
+ "source_revision": "sha256:77e82c966600b9d320881eecc1e814f6c5f7e818d3208495d7e8d2e2384bb4da",
+ "workspace_revision": null,
+ "intent_source": "GIT_OPEN_LINE:9f5257eeafe88e738568ad7666439a2cf3a7d924",
+ "facets": {
+  "original_intent": "- [ ] LOG-07 Retrieval miss `0 rows returned from qdrant search` (`task-002`). Unverified. Needs a live Qdrant read through TRACE, against the current collection and revision.",
+  "implementation_context": "Implementation file: scripts/atlas/agentic-validation-runtime-smoke-v1.mjs",
+  "validation_findings": "Live-verified via `agentic-validation-runtime-smoke-v1.mjs` against TRACE `:8788` + `atlas_codebase_eg2_mrl_v1` (`15,404` points, `sha256:732fda532e0a612b92490c1b72b7d36672a01ed3a3a68daac2e2c8bd3b0ec35a`) returning `TRACE_RETRIEVAL_HITS=3`, `TRACE_COMMITTED_WRITES=0` (2026-12-03). Criterion PROVEN: The collection named in the task is reachable and green now Criterion NOT_CHECKED: Retrieval through TRACE returns hits with 0 committed writes",
+  "next_action": "eight EG2/Turbo8 representation binding fields a qualified representation mapping"
+ },
+ "concepts": {
+  "primary": "retrieval.zero_result_remediation",
+  "secondary_candidates": [],
+  "validation_blockers": [
+   "retrieval.representation_binding"
+  ],
+  "eg2_similarity": {
+   "original_intent": {
+    "top": [
+     {
+      "concept": "retrieval.zero_result_remediation",
+      "cosine": 0.8111
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6584
+     },
+     {
+      "concept": "retrieval.representation_binding",
+      "cosine": 0.6366
+     }
+    ],
+    "margin_top1_top2": 0.1527
+   },
+   "implementation_context": {
+    "top": [
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6542
+     },
+     {
+      "concept": "ranking.challenger_ownership",
+      "cosine": 0.6416
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.6323
+     }
+    ],
+    "margin_top1_top2": 0.0126
+   },
+   "validation_findings": {
+    "top": [
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6617
+     },
+     {
+      "concept": "retrieval.zero_result_remediation",
+      "cosine": 0.6501
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.6119
+     }
+    ],
+    "margin_top1_top2": 0.0116
+   },
+   "next_action": {
+    "top": [
+     {
+      "concept": "retrieval.representation_binding",
+      "cosine": 0.7371
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6684
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.668
+     }
+    ],
+    "margin_top1_top2": 0.0687
+   }
+  },
+  "alias_hits": [
+   {
+    "concept": "retrieval.zero_result_remediation",
+    "alias": "0 rows returned"
+   },
+   {
+    "concept": "retrieval.zero_result_remediation",
+    "alias": "retrieval miss"
+   }
+  ]
+ },
+ "keywords": [
+  {
+   "charSpan": [
+    210,
+    216
+   ],
+   "keyword": "sha256",
+   "surface": "sha256"
+  },
+  {
+   "charSpan": [
+    179,
+    182
+   ],
+   "keyword": "embeddinggemma2",
+   "surface": "eg2"
+  },
+  {
+   "charSpan": [
+    183,
+    186
+   ],
+   "keyword": "matryoshka_representation",
+   "surface": "mrl"
+  },
+  {
+   "charSpan": [
+    50,
+    56
+   ],
+   "keyword": "qdrant",
+   "surface": "qdrant"
+  }
+ ],
+ "lexical_bm25": [
+  {
+   "chunk_id": "67cd4683-0ee3-4b1d-a071-8116a722cab8",
+   "relative_path": "scripts/atlas/project-eg2-mrl-canary-v1.mjs",
+   "score": 35.843
+  },
+  {
+   "chunk_id": "c9a84127-6002-43c8-812d-42b76b0a23a6",
+   "relative_path": "scripts/atlas/audit-gan-eg2-mrl-obo-readiness-v1.mjs",
+   "score": 33.359
+  },
+  {
+   "chunk_id": "0977fbdd-bdde-424e-837e-04a5cc9cde34",
+   "relative_path": "sveltekit-frontend/src/lib/server/representations/representation-registry-service.ts",
+   "score": 31.401
+  },
+  {
+   "chunk_id": "71b88e75-2e07-40e2-9dd5-453b2c12d129",
+   "relative_path": "services/go-retrieval-service/eg2_mrl_query.go",
+   "score": 30.585
+  },
+  {
+   "chunk_id": "905fde46-b522-4f5e-b9be-f463ba8d427d",
+   "relative_path": "sveltekit-frontend/src/lib/server/atlas/qdrant-collection-contracts.spec.ts",
+   "score": 30.322
+  }
+ ],
+ "symbols": [
+  {
+   "name": "atlas_codebase_eg2_mrl_v1",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  }
+ ],
+ "sources": [
+  {
+   "sourceRef": "scripts/atlas/agentic-validation-runtime-smoke-v1.mjs",
+   "sourceRevision": "sha256:99b2e323fb3a4f3c91b96296e81aa430671bb9d50093ec4d3a2c394681e5687a",
+   "receiptRevision": "sha256:99b2e323fb3a4f3c91b96296e81aa430671bb9d50093ec4d3a2c394681e5687a"
+  }
+ ],
+ "evidence": [
+  {
+   "criterion": "The collection named in the task is reachable and green now",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Retrieval through TRACE returns hits with 0 committed writes",
+   "status": "NOT_CHECKED"
+  }
+ ],
+ "validation_status": "PARTIAL",
+ "validation_receipt": "docs/reports/task-validation/batch-1798065503570/LOG-07.json",
+ "extracted_facts": [],
+ "observed": {
+  "eg2": true,
+  "bm25": true,
+  "ast": false,
+  "registry": false,
+  "langextract": false,
+  "obo": false
+ }
+}

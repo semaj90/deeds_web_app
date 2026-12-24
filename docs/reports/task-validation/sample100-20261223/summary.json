@@ -1,0 +1,43 @@
+{
+ "schema": "atlas.task-label-review-sample.v1",
+ "canonicalAuthority": false,
+ "databaseWrites": 0,
+ "tasks": 100,
+ "strata": {
+  "retrieval": {
+   "eligible": 1371,
+   "taken": 15
+  },
+  "postgres": {
+   "eligible": 853,
+   "taken": 15
+  },
+  "ast_graphify": {
+   "eligible": 974,
+   "taken": 15
+  },
+  "ontology": {
+   "eligible": 457,
+   "taken": 15
+  },
+  "compute": {
+   "eligible": 707,
+   "taken": 10
+  },
+  "dspy_ace": {
+   "eligible": 548,
+   "taken": 10
+  },
+  "ranking": {
+   "eligible": 369,
+   "taken": 10
+  },
+  "frontend_api": {
+   "eligible": 564,
+   "taken": 10
+  }
+ },
+ "stratumMeaning": "keyword sampling bucket, not a label",
+ "evaluation": "PENDING_REVIEW",
+ "sampleSha256": "sha256:9968873248b321cb30167ca2dafce94bdfe800180d14bded5b92c5f06dfef0f4"
+}

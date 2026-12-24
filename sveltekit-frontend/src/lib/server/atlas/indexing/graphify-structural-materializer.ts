@@ -74,7 +74,8 @@ export function create8095AstProvider(baseUrl?: string): AstProvider {
         }
         const diagnostics = evidence.diagnostics ?? [];
         const fatalDiagnostics = diagnostics.filter(
-          (diagnostic) => !diagnostic.startsWith('CONSILIENCY_LF_BYTE_SPAN_REMAPPED'),
+          // Notices, not parse failures: remapped spans, and a missing pinned grammar (chunks come from treesitter-chunker).
+          (diagnostic) => !diagnostic.startsWith('CONSILIENCY_LF_BYTE_SPAN_REMAPPED') && !diagnostic.startsWith('degraded_grammar:'),
         );
         return {
           provider: 'treesitter-chunker-8095',

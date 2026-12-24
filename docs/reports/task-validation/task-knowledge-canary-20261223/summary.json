@@ -1,0 +1,121 @@
+{
+ "schema": "atlas.task-knowledge-canary.v2",
+ "databaseWrites": 0,
+ "dependency_verified": false,
+ "canonical_authority": false,
+ "dispatch_authorized": false,
+ "training_eligible": false,
+ "tasks": 7,
+ "tuples": 68,
+ "eg2ArtifactManifestSha256": "ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996",
+ "conceptTruncatedInputs": 0,
+ "concepts": 9,
+ "top1MatchesAssignedPrimary": {
+  "original_intent": "7/7",
+  "implementation_context": "6/7",
+  "validation_findings": "5/7",
+  "next_action": "2/4"
+ },
+ "agreementMeaning": "agreement with labels proposed by Claude Code, not accuracy",
+ "intentSources": {
+  "SIMD-AUDIT-04": "GIT_OPEN_LINE",
+  "LOG-07": "GIT_OPEN_LINE",
+  "ML-CPU-01": "GIT_OPEN_LINE",
+  "GNN-05": "GIT_OPEN_LINE",
+  "TILE-04": "GIT_OPEN_LINE",
+  "GNN-01": "GIT_OPEN_LINE",
+  "ALIGN-04": "GIT_OPEN_LINE"
+ },
+ "symbolOutcomes": {
+  "DECLARING_FILE_NOT_REGISTERED": 3,
+  "DECLARED_IN_PYTHON_WHICH_THE_REGISTRY_DOES_NOT_HOLD": 2,
+  "FILE_REGISTERED_UNDER_ANOTHER_PATH_OR_REVISION_NAME_ABSENT": 1,
+  "NOT_A_DECLARED_CODE_SYMBOL": 13
+ },
+ "langExtract": {
+  "facts": 0,
+  "errors": 0
+ },
+ "observed": {
+  "eg2": 7,
+  "bm25": 7,
+  "ast": 3,
+  "registry": 0,
+  "langextract": 0,
+  "obo": 0
+ },
+ "packetBytes": {
+  "SIMD-AUDIT-04": 6754,
+  "LOG-07": 5543,
+  "ML-CPU-01": 7357,
+  "GNN-05": 8072,
+  "TILE-04": 8976,
+  "GNN-01": 5939,
+  "ALIGN-04": 5308
+ },
+ "sample100": {
+  "tasks": 100,
+  "thresholds": {
+   "cosineFloor": 0.6,
+   "marginFloor": 0.02,
+   "calibrated": false
+  },
+  "abstained": 60,
+  "accepted": 40,
+  "conceptReuse": {
+   "retrieval.zero_result_remediation": 2,
+   "graph.experiment_receipt": 26,
+   "ranking.challenger_ownership": 2,
+   "encoding.utf8_validation": 1,
+   "retrieval.representation_binding": 3,
+   "ranking.feature_layout_alignment": 6
+  },
+  "sourceLineBindingCoverage": 1.0,
+  "truncatedInputs": 1,
+  "top1Cosine": {
+   "min": 0.5413,
+   "median": 0.6444,
+   "max": 0.7192
+  },
+  "marginTop1Top2": {
+   "min": 0.0001,
+   "median": 0.0156,
+   "max": 0.0796
+  },
+  "precision": "PENDING_REVIEW",
+  "recall": "PENDING_REVIEW"
+ },
+ "latencyMs": {
+  "conceptEmbedMs": 1316.9,
+  "symbolInvestigationMs": 9789.9,
+  "ontologyReconciliationMs": 10757.5,
+  "facetMs": 6991.6,
+  "langExtractMs": 11570.9,
+  "facetEmbedMs": 12607.2,
+  "bm25Ms": 2367.2,
+  "sampleEmbedMs": 45857.5,
+  "sampleRankMs": 74.4
+ },
+ "files": {
+  "dspy-and-mcp-contracts.json": "sha256:2cb822ec618e2eb84acac92bf072ba544e822080898951c7fdb5a8ef6613af80",
+  "langextract.jsonl": "sha256:008cd34a657f996ab43c826c0cd338c2404ce4036c0858603131b3526f449dab",
+  "ontology-tuple-reconciliation.json": "sha256:7019d9315d8020a9d764a2da4ab32b68cc74eb11cbaa2874c04ffbf982018b54",
+  "packets/ALIGN-04.json": "sha256:a6046a363668344305c336b8c49de6ae1a031031ab26f364d433c3ef0d91c33d",
+  "packets/GNN-01.json": "sha256:3d36c04d7bac2a278ae184d9023d2ddb36854e79c514e4a4707a01e2aea959fa",
+  "packets/GNN-05.json": "sha256:4d362f584e6e805c01121914646b0bbfda34cd7c3d6f955f9150a81588fce28d",
+  "packets/LOG-07.json": "sha256:f1aa584e206226c8832152a4109247bd45f3e3550630ac36c411492b763a6df2",
+  "packets/ML-CPU-01.json": "sha256:c2d1d106fcaf9a796940c4799e782c83d102a2c1aa0785bb4e70510cae265713",
+  "packets/SIMD-AUDIT-04.json": "sha256:29afd44274cf6fd37c165b1b1455fd06376a9144c851dbdd23845fe91e629da8",
+  "packets/TILE-04.json": "sha256:c889b9655f115bc6463f22dc7638875ae636eaab3894e0bd7a8660682506c892",
+  "sample100-concept-proposals.jsonl": "sha256:29af9bc124d536834844745da735d1f54154e719f877b0e3a5ea38c907a7a4a8",
+  "symbol-lookup-investigation.json": "sha256:9957ea6e54ef3d83929588d4dcf70f4b2d2da9b02d31b6e6c8cf1b2248897f9a",
+  "task-concept-labels-proposal-v1.before.json": "sha256:ad277af7692a202a3a83e2a406dac0bb45efd155302f0000e4ea0b858abf28ee",
+  "task-feature-incidence.json": "sha256:02a5df620045960b6e75a681c26536c66558e777804658fe83f6785a83a0c130",
+  "task-tuples.arrow": "sha256:f36ac4217df78da3b91ef884fb04600f0d0485db4de9fbf8837ab2c037da6eb7",
+  "task-tuples.jsonl": "sha256:fcc8ede6ac875b0c370559561e12a73e6f70842f77e07c377d3b6fb3fb974737",
+  "task-tuples.parquet": "sha256:1794886c01ee0a581bf0057936529aab49121440c76979fe76ae30d5acb46060"
+ },
+ "corrections": [
+  "sourceLineBindingCoverage recomputed against whole task blocks; the first run compared only the first line"
+ ]
+}

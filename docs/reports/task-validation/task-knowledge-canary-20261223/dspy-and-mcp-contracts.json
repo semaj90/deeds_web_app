@@ -1,0 +1,90 @@
+{
+ "schema": "atlas.task-knowledge-contracts.v1",
+ "status": "PROPOSAL_ONLY",
+ "implemented": false,
+ "dspySignatures": [
+  {
+   "name": "SummarizeTask",
+   "inputs": [
+    "task_block",
+    "source_ref",
+    "source_revision"
+   ],
+   "outputs": [
+    "summary",
+    "evidence_spans"
+   ],
+   "existingOwner": "python/parent_atlas_dspy_repair.py",
+   "status": "PROPOSAL_ONLY"
+  },
+  {
+   "name": "ExtractKeywords",
+   "inputs": [
+    "task_block",
+    "alias_table"
+   ],
+   "outputs": [
+    "keywords_with_char_spans"
+   ],
+   "existingOwner": "python/parent_atlas_dspy_repair.py",
+   "status": "PROPOSAL_ONLY"
+  },
+  {
+   "name": "ClassifyEvidence",
+   "inputs": [
+    "criterion",
+    "receipt_excerpt"
+   ],
+   "outputs": [
+    "status: PROVEN|NOT_PROVEN|INSUFFICIENT",
+    "quoted_span"
+   ],
+   "existingOwner": "python/parent_atlas_dspy_repair.py",
+   "status": "PROPOSAL_ONLY"
+  }
+ ],
+ "mcpTools": [
+  {
+   "name": "concept_lookup",
+   "inputs": [
+    "query",
+    "k<=10"
+   ],
+   "outputs": [
+    "concept_id",
+    "cosine",
+    "alias_hit"
+   ],
+   "existingOwner": "atlas-tools-mcp",
+   "status": "PROPOSAL_ONLY"
+  },
+  {
+   "name": "symbol_resolve",
+   "inputs": [
+    "name",
+    "source_ref",
+    "source_revision"
+   ],
+   "outputs": [
+    "stable_symbol_id|null",
+    "outcome",
+    "byte_span"
+   ],
+   "existingOwner": "atlas-tools-mcp align_symbols_ace_packet",
+   "status": "PROPOSAL_ONLY"
+  },
+  {
+   "name": "task_evidence_classify",
+   "inputs": [
+    "task_hash"
+   ],
+   "outputs": [
+    "criteria_with_status",
+    "receipt_path"
+   ],
+   "existingOwner": "atlas-tools-mcp lookup_task_packets",
+   "status": "PROPOSAL_ONLY"
+  }
+ ],
+ "limits": "Read-only tools; bounded result counts; no tool writes a registry, ontology or task state."
+}

@@ -1,0 +1,366 @@
+{
+ "schema": "atlas.task-symbol-lookup-investigation.v1",
+ "databaseWrites": 0,
+ "identifiers": {
+  "AlignedCandidate": {
+   "outcome": "DECLARED_IN_PYTHON_WHICH_THE_REGISTRY_DOES_NOT_HOLD",
+   "declaredAt": [
+    {
+     "sourceRef": "python/atlas_compute/ranking_alignment_v1.py",
+     "line": 20
+    }
+   ],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "FastJsonParseOptions": {
+   "outcome": "FILE_REGISTERED_UNDER_ANOTHER_PATH_OR_REVISION_NAME_ABSENT",
+   "declaredAt": [
+    {
+     "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+     "line": 233
+    }
+   ],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "NDJSON_UTF8_DECODE_FAILED": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "SIMDJSON_FORCE_IMPLEMENTATION": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "SIMDJSON_NAPI": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "V8_JSON_PARSE": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "atlas_codebase_eg2_mrl_v1": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "edgeEvidenceChecksums": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "fallback": {
+   "outcome": "DECLARING_FILE_NOT_REGISTERED",
+   "declaredAt": [
+    {
+     "sourceRef": "scripts/atlas/audit-openspec-execution-controller-v1.mjs",
+     "line": 43
+    },
+    {
+     "sourceRef": "scripts/atlas/backfill-atlas-packet-summaries-from-files.mjs",
+     "line": 387
+    },
+    {
+     "sourceRef": "scripts/atlas/backfill-packet-lineage.mjs",
+     "line": 111
+    },
+    {
+     "sourceRef": "scripts/atlas/benchmark-retrieval-e2e.mjs",
+     "line": 559
+    },
+    {
+     "sourceRef": "scripts/atlas/eval-messy-query-routing.mjs",
+     "line": 579
+    },
+    {
+     "sourceRef": "scripts/atlas/gate-1-pagerank-split.mts",
+     "line": 53
+    },
+    {
+     "sourceRef": "scripts/atlas/generate-phase7-topk-hydration-receipt.mjs",
+     "line": 31
+    },
+    {
+     "sourceRef": "scripts/atlas/lib/eg2-cpu-worker-smoke-v1.test.mjs",
+     "line": 113
+    }
+   ],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "graphRevision": {
+   "outcome": "DECLARING_FILE_NOT_REGISTERED",
+   "declaredAt": [
+    {
+     "sourceRef": "scripts/atlas/atlas-embedding-ranking-diagnostic-v1.mjs",
+     "line": 109
+    },
+    {
+     "sourceRef": "scripts/atlas/audit-candidate-corpus-lineage-v1.mjs",
+     "line": 88
+    },
+    {
+     "sourceRef": "scripts/atlas/build-summary-hint-graph-v1.mjs",
+     "line": 73
+    },
+    {
+     "sourceRef": "scripts/atlas/build-summary-hint-knn-csr-v1.mjs",
+     "line": 41
+    },
+    {
+     "sourceRef": "scripts/atlas/graph-prod-01-build-production-structural-snapshot-v1.mts",
+     "line": 87
+    },
+    {
+     "sourceRef": "scripts/atlas/lib/qualified-karpathy-evidence-v1.mjs",
+     "line": 16
+    },
+    {
+     "sourceRef": "scripts/atlas/lib/qualified-karpathy-evidence-v1.mjs",
+     "line": 32
+    },
+    {
+     "sourceRef": "scripts/atlas/materialize-ace-golden-feature-snapshot-v1.mts",
+     "line": 156
+    }
+   ],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "graphsage128": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "haswell": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "inputGraphChecksum": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "modelChecksum": {
+   "outcome": "DECLARING_FILE_NOT_REGISTERED",
+   "declaredAt": [
+    {
+     "sourceRef": "scripts/atlas/latent-phase16-fanout-step.mjs",
+     "line": 83
+    },
+    {
+     "sourceRef": "scripts/atlas/latent256-revision-qualified-wrapper.mts",
+     "line": 192
+    },
+    {
+     "sourceRef": "scripts/atlas/ort-cpu-semantic-parity-01.mjs",
+     "line": 86
+    },
+    {
+     "sourceRef": "scripts/atlas/prove-embeddinggemma-onnx-failure-isolation-v1.mjs",
+     "line": 268
+    },
+    {
+     "sourceRef": "sveltekit-frontend/src/lib/server/ai/onnx-server.ts",
+     "line": 197
+    }
+   ],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "neighborhoodBudget": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "perQueryReadback": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "run_gnn04_graphsage_challenger_v1": {
+   "outcome": "DECLARED_IN_PYTHON_WHICH_THE_REGISTRY_DOES_NOT_HOLD",
+   "declaredAt": [
+    {
+     "sourceRef": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+     "line": 51
+    }
+   ],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "samplerSeed": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  },
+  "trainSplit": {
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "registryRows": [],
+   "aliasRows": []
+  }
+ },
+ "implementationFiles": {
+  "python/atlas_compute/ranking_baselines_v1.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:bd534fd7d0377be24e8677f74fa0129533a87f2cf443acb79637fc627356af20",
+   "registryAtCurrentRevision": false
+  },
+  "python/atlas_compute/ranking_feature_layout_v2.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:d97e84c59dc379ffbad2236fdb061f8248afe2a798147367213d398ceef228fd",
+   "registryAtCurrentRevision": false
+  },
+  "python/atlas_compute/typed_graph_runtime.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:7fbf0f533e44efda5f2ec8196a7f567939e7b24793d04d20f4c834317dc51b99",
+   "registryAtCurrentRevision": false
+  },
+  "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:24245cf18d7d3fee060711744a5b825d847e963fbe2dc3a4b774c5a2ba54a6cf",
+   "registryAtCurrentRevision": false
+  },
+  "python/atlas_graph_runtime/networkx_executor.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:f4e2883b31b01080cf3731e40826ecdeef3122696f74302c11c5e53ed1e3cf8a",
+   "registryAtCurrentRevision": false
+  },
+  "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:30ad500b72e604e5f5f168ab3e3188405742898ce1103fd8ddc5f52d9bc19158",
+   "registryAtCurrentRevision": false
+  },
+  "python/prove_ranking_cpu_gpu_alignment_v2.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:a5f4de9e57b55f7d1bd648676008859e3161a8033041e218bc1fb197dfcb75bd",
+   "registryAtCurrentRevision": false
+  },
+  "python/tests/test_gnn04_graphsage_challenger_v1.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:542dce11fb7a4a4c6ed9f3d284e730dac1c3aa15e47e59933ed032f36da9b1f3",
+   "registryAtCurrentRevision": false
+  },
+  "python/tests/test_gnn05_receipt_fields_v1.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:291ec2079bfd64df380e0639624dbcdd31ced51dc440e962c90994f020867f24",
+   "registryAtCurrentRevision": false
+  },
+  "python/tests/test_ml_cpu_01_ranker_ownership_v1.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:8e4fb17a5aae08e338328ec21828828a647bffe43fac5ed63d9fd43d2fce668e",
+   "registryAtCurrentRevision": false
+  },
+  "python/tests/test_ranking_feature_layout_v2.py": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:143b82893948e704b822427ac76598393a1afe74230445071af6c53a28b72e7a",
+   "registryAtCurrentRevision": false
+  },
+  "scripts/atlas/agentic-validation-runtime-smoke-v1.mjs": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:99b2e323fb3a4f3c91b96296e81aa430671bb9d50093ec4d3a2c394681e5687a",
+   "registryAtCurrentRevision": false
+  },
+  "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f",
+   "registryAtCurrentRevision": false
+  },
+  "sveltekit-frontend/src/lib/server/gpu/native-simdjson-parity.test.mjs": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:3b07954d9c579ae03cae966e1b9905816c05bb277813dca3b3a7e1f43ec71f8a",
+   "registryAtCurrentRevision": false
+  },
+  "sveltekit-frontend/src/lib/server/gpu/nes-lut-mask-fallback.spec.ts": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:367a707982b03abf3245c003655d626f5b419cb33dbebec5a23e129760acb40c",
+   "registryAtCurrentRevision": false
+  },
+  "sveltekit-frontend/src/lib/server/gpu/simdjson-avx2-parity.test.mjs": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:045addfea15720c57f6939a90c5e074593e202605c40ac00f3df740acfb3c106",
+   "registryAtCurrentRevision": false
+  },
+  "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts": {
+   "registryRows": [
+    {
+     "ref": "src/lib/server/gpu/simdjson-bridge.ts",
+     "n": 20,
+     "revisions": [
+      "sha256:ce9e0f007316181e5d789926d6be806365eac7bde648e0c3a83a6644567b3516"
+     ]
+    }
+   ],
+   "versionRows": [],
+   "currentRevision": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565",
+   "registryAtCurrentRevision": false
+  },
+  "sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts": {
+   "registryRows": [],
+   "versionRows": [],
+   "currentRevision": "sha256:ea45b7c344e540c912a18995935c012773171f389e7809476bdff9b4018cf645",
+   "registryAtCurrentRevision": false
+  }
+ },
+ "registryRowsByExtension": [
+  {
+   "ext": "ts",
+   "n": 27991
+  },
+  {
+   "ext": "mjs",
+   "n": 12422
+  },
+  {
+   "ext": "mts",
+   "n": 1784
+  },
+  {
+   "ext": "js",
+   "n": 653
+  },
+  {
+   "ext": "cjs",
+   "n": 67
+  },
+  {
+   "ext": "md",
+   "n": 5
+  }
+ ]
+}

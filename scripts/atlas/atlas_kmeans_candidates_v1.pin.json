@@ -1,0 +1,10 @@
+{
+ "schema": "atlas.file-pin.v1",
+ "source": "python/atlas_kmeans_candidates_v1.py",
+ "mirror": "scripts/atlas/atlas_kmeans_candidates_v1.py",
+ "sha256": {
+  "python/atlas_kmeans_candidates_v1.py": "sha256:85bb25bb6e431e0c5df89429bad8dbdc7aa883b8fb5292d51b75c1abd98fd389",
+  "scripts/atlas/atlas_kmeans_candidates_v1.py": "sha256:85bb25bb6e431e0c5df89429bad8dbdc7aa883b8fb5292d51b75c1abd98fd389",
+  "python/miniforge_nlp_sidecar.py": "sha256:6c92d51552e48933b477ffd8ce4a8443a0fd9b2e62c63be6d6882e011350b114"
+ }
+}

@@ -1,0 +1,286 @@
+{
+ "schema": "atlas.task-knowledge-packet.v1",
+ "qualification": "PROPOSAL_ONLY",
+ "dependency_verified": false,
+ "canonical_authority": false,
+ "dispatch_authorized": false,
+ "training_eligible": false,
+ "task_id": "TILE-04",
+ "task_hash": "sha256:f528b9d9d5f196f7c835c0289c0585c28be273886ad9b5831245f6c05f650912",
+ "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+ "source_line": 161,
+ "source_revision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+ "workspace_revision": null,
+ "intent_source": "GIT_OPEN_LINE:acb2070e5b682ca26d0b991c0f06f1ecbb7eac42",
+ "facets": {
+  "original_intent": "- [ ] TILE-04 Locate SIMD JSON bridge runtime dispatch, add scalar vs AVX2 equivalence on schema-qualified JSONL tuples and UTF-8 malformed inputs.",
+  "implementation_context": "Current Windows addon reports `icelake (Intel/AMD AVX512)`; `simdjson-avx2-parity.test.mjs` passes on both builds for parse/validate and the NES LUT mask (bytes 1..10), and the JS mask fallback range was fixed from 1..15 to 1..10. Receipt: `docs/reports/task-validation/batch-1798066929316/`. Implementation file: sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts Implementation file: sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts Implementation file: sveltekit-frontend/src/lib/server/gpu/simdjson-avx2-parity.test.mjs Implementation file: sveltekit-frontend/src/lib/server/gpu/nes-lut-mask-fallback.spec.ts",
+  "validation_findings": "- [x] TILE-04 Added `FastJsonParseOptions` (`forceBackend?: 'auto' | 'v8' | 'native'`, `skipCache?: boolean`) to `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts`, fixed the flaky `-0` UUID in `simdjson-typed-evidence-bridge.spec.ts`, and verified scalar (`V8_JSON_PARSE`) vs AVX2 (`SIMDJSON_NAPI`) parity on schema-qualified tuples plus fail-closed `NDJSON_UTF8_DECODE_FAILED` on malformed UTF-8 (`12/12` passed, `npm run check:native` `0` errors). **AVX2 correction (2026-12-23):** `SIMDJSON_FORCE_IMPLEMENTATION` forces AVX2 (`haswell`) vs scalar (`fallback`) per process; Recorded differences: native minify turns `-0` into `0` (the bridge routes such input to V8), and the native parse path measured slower than plain `JSON.parse`. Criterion PROVEN: Scalar and native parity on schema tuples; malformed UTF-8 fails closed Criterion PROVEN: Forced AVX2 and forced scalar agree, parse and mask kernels Criterion PROVEN: Without the addon the JS mask path matches the native byte range",
+  "next_action": ""
+ },
+ "concepts": {
+  "primary": "compute.simd_backend_parity",
+  "secondary_candidates": [],
+  "validation_blockers": [],
+  "eg2_similarity": {
+   "original_intent": {
+    "top": [
+     {
+      "concept": "compute.simd_backend_parity",
+      "cosine": 0.6616
+     },
+     {
+      "concept": "compute.parser_engine_parity",
+      "cosine": 0.6448
+     },
+     {
+      "concept": "encoding.utf8_validation",
+      "cosine": 0.6208
+     }
+    ],
+    "margin_top1_top2": 0.0168
+   },
+   "implementation_context": {
+    "top": [
+     {
+      "concept": "compute.simd_backend_parity",
+      "cosine": 0.6251
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.5943
+     },
+     {
+      "concept": "compute.parser_engine_parity",
+      "cosine": 0.5816
+     }
+    ],
+    "margin_top1_top2": 0.0308
+   },
+   "validation_findings": {
+    "top": [
+     {
+      "concept": "compute.simd_backend_parity",
+      "cosine": 0.6645
+     },
+     {
+      "concept": "compute.parser_engine_parity",
+      "cosine": 0.6468
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.5878
+     }
+    ],
+    "margin_top1_top2": 0.0177
+   }
+  },
+  "alias_hits": []
+ },
+ "keywords": [
+  {
+   "charSpan": [
+    285,
+    289
+   ],
+   "keyword": "avx2",
+   "surface": "AVX2"
+  },
+  {
+   "charSpan": [
+    509,
+    515
+   ],
+   "keyword": "avx512",
+   "surface": "AVX512"
+  },
+  {
+   "charSpan": [
+    152,
+    160
+   ],
+   "keyword": "simd",
+   "surface": "simdjson"
+  },
+  {
+   "charSpan": [
+    257,
+    263
+   ],
+   "keyword": "scalar",
+   "surface": "scalar"
+  },
+  {
+   "charSpan": [
+    308,
+    314
+   ],
+   "keyword": "parity",
+   "surface": "parity"
+  },
+  {
+   "charSpan": [
+    367,
+    371
+   ],
+   "keyword": "utf8",
+   "surface": "UTF8"
+  }
+ ],
+ "lexical_bm25": [
+  {
+   "chunk_id": "870ea22d-4da6-41e6-ac98-3c9688791ed5",
+   "relative_path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+   "score": 47.989
+  },
+  {
+   "chunk_id": "97625462-e205-44af-a4ec-b4fc4f990174",
+   "relative_path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.ts",
+   "score": 42.12
+  },
+  {
+   "chunk_id": "5930e434-5afd-46c0-b6fd-10db2d0dac8d",
+   "relative_path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+   "score": 38.759
+  },
+  {
+   "chunk_id": "bd64fc90-2556-447a-93a0-48510cbca513",
+   "relative_path": "sveltekit-frontend/src/lib/server/atlas/kernel/atlas-native-c-abi-wrapper.spec.ts",
+   "score": 36.922
+  },
+  {
+   "chunk_id": "07af1c82-126c-4cc2-af8f-daa231460410",
+   "relative_path": "sveltekit-frontend/src/lib/server/atlas/retrieval/hamming128-proposal-v1.ts",
+   "score": 36.202
+  }
+ ],
+ "symbols": [
+  {
+   "name": "FastJsonParseOptions",
+   "outcome": "FILE_REGISTERED_UNDER_ANOTHER_PATH_OR_REVISION_NAME_ABSENT",
+   "declaredAt": [
+    {
+     "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+     "line": 233
+    }
+   ],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "NDJSON_UTF8_DECODE_FAILED",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "SIMDJSON_FORCE_IMPLEMENTATION",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "SIMDJSON_NAPI",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "V8_JSON_PARSE",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "fallback",
+   "outcome": "DECLARING_FILE_NOT_REGISTERED",
+   "declaredAt": [
+    {
+     "sourceRef": "scripts/atlas/audit-openspec-execution-controller-v1.mjs",
+     "line": 43
+    },
+    {
+     "sourceRef": "scripts/atlas/backfill-atlas-packet-summaries-from-files.mjs",
+     "line": 387
+    },
+    {
+     "sourceRef": "scripts/atlas/backfill-packet-lineage.mjs",
+     "line": 111
+    },
+    {
+     "sourceRef": "scripts/atlas/benchmark-retrieval-e2e.mjs",
+     "line": 559
+    },
+    {
+     "sourceRef": "scripts/atlas/eval-messy-query-routing.mjs",
+     "line": 579
+    },
+    {
+     "sourceRef": "scripts/atlas/gate-1-pagerank-split.mts",
+     "line": 53
+    },
+    {
+     "sourceRef": "scripts/atlas/generate-phase7-topk-hydration-receipt.mjs",
+     "line": 31
+    },
+    {
+     "sourceRef": "scripts/atlas/lib/eg2-cpu-worker-smoke-v1.test.mjs",
+     "line": 113
+    }
+   ],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "haswell",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  }
+ ],
+ "sources": [
+  {
+   "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+   "sourceRevision": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565",
+   "receiptRevision": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565"
+  },
+  {
+   "sourceRef": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+   "sourceRevision": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f",
+   "receiptRevision": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f"
+  },
+  {
+   "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-avx2-parity.test.mjs",
+   "sourceRevision": "sha256:045addfea15720c57f6939a90c5e074593e202605c40ac00f3df740acfb3c106",
+   "receiptRevision": "sha256:045addfea15720c57f6939a90c5e074593e202605c40ac00f3df740acfb3c106"
+  },
+  {
+   "sourceRef": "sveltekit-frontend/src/lib/server/gpu/nes-lut-mask-fallback.spec.ts",
+   "sourceRevision": "sha256:367a707982b03abf3245c003655d626f5b419cb33dbebec5a23e129760acb40c",
+   "receiptRevision": "sha256:367a707982b03abf3245c003655d626f5b419cb33dbebec5a23e129760acb40c"
+  }
+ ],
+ "evidence": [
+  {
+   "criterion": "Scalar and native parity on schema tuples; malformed UTF-8 fails closed",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Forced AVX2 and forced scalar agree, parse and mask kernels",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Without the addon the JS mask path matches the native byte range",
+   "status": "PROVEN"
+  }
+ ],
+ "validation_status": "PROVEN",
+ "validation_receipt": "docs/reports/task-validation/batch-1798067449615/TILE-04.json",
+ "extracted_facts": [],
+ "observed": {
+  "eg2": true,
+  "bm25": true,
+  "ast": true,
+  "registry": false,
+  "langextract": false,
+  "obo": false
+ }
+}

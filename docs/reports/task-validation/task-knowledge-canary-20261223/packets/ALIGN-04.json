@@ -1,0 +1,172 @@
+{
+ "schema": "atlas.task-knowledge-packet.v1",
+ "qualification": "PROPOSAL_ONLY",
+ "dependency_verified": false,
+ "canonical_authority": false,
+ "dispatch_authorized": false,
+ "training_eligible": false,
+ "task_id": "ALIGN-04",
+ "task_hash": "sha256:bb76191e293394fab877997cfce647122a9b35a9a00b57f586e7374d5676ea48",
+ "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+ "source_line": 135,
+ "source_revision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+ "workspace_revision": null,
+ "intent_source": "GIT_OPEN_LINE:50fae7e40536bd8488c1d3afa5c6ef06230625f2",
+ "facets": {
+  "original_intent": "- [ ] ALIGN-04 Execute CPU fixture tests and `PYTHONPATH=python python python/prove_ranking_cpu_gpu_alignment_v2.py --device cpu`; record output.",
+  "implementation_context": "Implementation file: python/prove_ranking_cpu_gpu_alignment_v2.py Implementation file: python/tests/test_ranking_feature_layout_v2.py",
+  "validation_findings": "- [x] ALIGN-04 Execute CPU fixture tests and `$env:PYTHONPATH='python'; py -3.13 -m unittest discover -s python/tests -p test_ranking_feature_layout_v2.py -v` (**2 passed**) plus `py -3.13 python/prove_ranking_cpu_gpu_alignment_v2.py --device cpu` (**PASS**, fixture-only, CPU layout, GPU not requested, writes false; dataset checksum `8fc60a76fc983c48761365a7d94cd4a5a197d2a010d9710911dd1a2822d58e44`). Criterion PROVEN: CPU layout fixture tests pass Criterion PROVEN: CPU proof passes, fixture only, no writes, no GPU Criterion BLOCKED: Dataset checksum recorded in the task reproduces",
+  "next_action": "a real revision-bound ranking dataset a follow-up line recording the new checksum"
+ },
+ "concepts": {
+  "primary": "ranking.feature_layout_alignment",
+  "secondary_candidates": [],
+  "validation_blockers": [],
+  "eg2_similarity": {
+   "original_intent": {
+    "top": [
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.7245
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6444
+     },
+     {
+      "concept": "ranking.challenger_ownership",
+      "cosine": 0.5761
+     }
+    ],
+    "margin_top1_top2": 0.0801
+   },
+   "implementation_context": {
+    "top": [
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.7861
+     },
+     {
+      "concept": "ranking.challenger_ownership",
+      "cosine": 0.6543
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.615
+     }
+    ],
+    "margin_top1_top2": 0.1318
+   },
+   "validation_findings": {
+    "top": [
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.7268
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6165
+     },
+     {
+      "concept": "compute.parser_engine_parity",
+      "cosine": 0.5803
+     }
+    ],
+    "margin_top1_top2": 0.1103
+   },
+   "next_action": {
+    "top": [
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.7208
+     },
+     {
+      "concept": "retrieval.representation_binding",
+      "cosine": 0.7133
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.7116
+     }
+    ],
+    "margin_top1_top2": 0.0075
+   }
+  },
+  "alias_hits": []
+ },
+ "keywords": [
+  {
+   "charSpan": [
+    326,
+    334
+   ],
+   "keyword": "checksum",
+   "surface": "checksum"
+  }
+ ],
+ "lexical_bm25": [
+  {
+   "chunk_id": "1cc4da26-8079-4efb-b011-ecd4fe5e7790",
+   "relative_path": "packages/parent-atlas/src/core/contextual-prefill-fabric.ts",
+   "score": 8.781
+  },
+  {
+   "chunk_id": "575980d9-0518-4118-a74a-4a8ce8a3fa7a",
+   "relative_path": "scripts/atlas/lib/contextual-prefill-fabric.ts",
+   "score": 8.781
+  },
+  {
+   "chunk_id": "8afd69e7-90c7-45d6-940a-3ecec4fa8d30",
+   "relative_path": "packages/parent-atlas/src/core/contextual-prefill-fabric.ts",
+   "score": 8.781
+  },
+  {
+   "chunk_id": "3fa15df8-d809-4bf9-8df2-f7481af0994e",
+   "relative_path": "scripts/atlas/lib/prefill-cache-runtime.ts",
+   "score": 8.726
+  },
+  {
+   "chunk_id": "a3d44241-4069-4cee-8917-19fc352ae5cb",
+   "relative_path": "packages/parent-atlas/src/core/prefill-cache-runtime.ts",
+   "score": 8.726
+  }
+ ],
+ "symbols": [],
+ "sources": [
+  {
+   "sourceRef": "python/prove_ranking_cpu_gpu_alignment_v2.py",
+   "sourceRevision": "sha256:a5f4de9e57b55f7d1bd648676008859e3161a8033041e218bc1fb197dfcb75bd",
+   "receiptRevision": "sha256:a5f4de9e57b55f7d1bd648676008859e3161a8033041e218bc1fb197dfcb75bd"
+  },
+  {
+   "sourceRef": "python/tests/test_ranking_feature_layout_v2.py",
+   "sourceRevision": "sha256:143b82893948e704b822427ac76598393a1afe74230445071af6c53a28b72e7a",
+   "receiptRevision": "sha256:143b82893948e704b822427ac76598393a1afe74230445071af6c53a28b72e7a"
+  }
+ ],
+ "evidence": [
+  {
+   "criterion": "CPU layout fixture tests pass",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "CPU proof passes, fixture only, no writes, no GPU",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Dataset checksum recorded in the task reproduces",
+   "status": "BLOCKED"
+  }
+ ],
+ "validation_status": "BLOCKED",
+ "validation_receipt": "docs/reports/task-validation/batch-1798065503570/ALIGN-04.json",
+ "extracted_facts": [],
+ "observed": {
+  "eg2": true,
+  "bm25": true,
+  "ast": false,
+  "registry": false,
+  "langextract": false,
+  "obo": false
+ }
+}

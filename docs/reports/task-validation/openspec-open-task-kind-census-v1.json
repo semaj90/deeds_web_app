@@ -1,0 +1,93 @@
+{
+ "schema": "atlas.openspec-open-task-kind-census.v1",
+ "canonicalAuthority": false,
+ "databaseWrites": 0,
+ "modelCalls": 0,
+ "classifier": {
+  "path": "scripts/atlas/triage-openspec-ready-tasks-v2.py",
+  "function": "classify_v2",
+  "sha256": "a52d75025fa1525c51096cfa78c11e0c224debd6d1a73ced4561a9d70036d030",
+  "modified": false
+ },
+ "poolNote": "every unchecked box in three OpenSpec roots, archive excluded; the classifier was written for DAG-ready tasks only",
+ "openCheckboxes": 7704,
+ "byClass": {
+  "UNCLASSIFIED": 3262,
+  "WORK_ITEM": 3173,
+  "DECISION_INVARIANT": 594,
+  "STATUS_NOTE": 508,
+  "DEFERRED": 149,
+  "HUMAN_GATE": 17,
+  "SUPERSEDED": 1
+ },
+ "sample60": {
+  "reference": "one labeller, not independently reviewed",
+  "confusion": [
+   {
+    "mine": "DECISION",
+    "rule": "WORK_ITEM",
+    "n": 2
+   },
+   {
+    "mine": "FRAGMENT",
+    "rule": "UNCLASSIFIED",
+    "n": 1
+   },
+   {
+    "mine": "HOLD",
+    "rule": "DECISION_INVARIANT",
+    "n": 2
+   },
+   {
+    "mine": "HOLD",
+    "rule": "DEFERRED",
+    "n": 1
+   },
+   {
+    "mine": "HOLD",
+    "rule": "UNCLASSIFIED",
+    "n": 2
+   },
+   {
+    "mine": "STATUS_NOTE",
+    "rule": "STATUS_NOTE",
+    "n": 4
+   },
+   {
+    "mine": "STATUS_NOTE",
+    "rule": "UNCLASSIFIED",
+    "n": 3
+   },
+   {
+    "mine": "WORK",
+    "rule": "DECISION_INVARIANT",
+    "n": 3
+   },
+   {
+    "mine": "WORK",
+    "rule": "STATUS_NOTE",
+    "n": 1
+   },
+   {
+    "mine": "WORK",
+    "rule": "UNCLASSIFIED",
+    "n": 20
+   },
+   {
+    "mine": "WORK",
+    "rule": "WORK_ITEM",
+    "n": 21
+   }
+  ],
+  "workIsWorkItem": {
+   "predicted": 23,
+   "correct": 21,
+   "ofMyWork": 45
+  },
+  "workIsWorkItemOrUnclassified": {
+   "predicted": 49,
+   "correct": 41,
+   "ofMyWork": 45
+  }
+ }
+}

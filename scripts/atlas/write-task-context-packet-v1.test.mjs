@@ -150,3 +150,37 @@ test('mentioned files are labelled and never counted as declared', () => {
   assert.deepEqual(JSON.parse(toRow(packet)[4]).mentionedReads, ['scripts/b.py']);
   assert.equal(buildTaskContextPacket({ task, lines, mentioned: ['scripts/b.py'] }).contextChecksum, buildTaskContextPacket({ task, lines }).contextChecksum);
 });
+
+test('related fields need matching file, line and task hash, and stay marked as not dependencies', async () => {
+  const { relatedFields } = await import('./write-task-context-packet-v1.mjs');
+  const index = new Map([['a/tasks.md:3', { taskHash: 'sha256:x', sequenceId: 2, summary: null, statedDependencies: [], related: [] }]]);
+  assert.equal(relatedFields(index, { source: 'a/tasks.md', line: 3, blockHash: 'sha256:y' }), null);
+  assert.equal(relatedFields(index, { source: 'a/tasks.md', line: 4, blockHash: 'sha256:x' }), null);
+  const fields = relatedFields(index, { source: 'a/tasks.md', line: 3, blockHash: 'sha256:x' });
+  assert.equal(fields.sequenceId, 2);
+  assert.equal(fields.relatedAreDependencies, false);
+});
+
+test('proposal packet abstains on missing signals and never claims authority', async () => {
+  const m = await import('./write-task-context-packet-v1.mjs');
+  const packet = m.proposalPacket({
+    packet: { taskRevision: 'sha256:a', keywords: [], tuples: [] }, task: { source: 'x/tasks.md', line: 3, text: 'do it' },
+    related: null, sourceRevision: 'sha256:b', candidates: null, dependencies: [], bm25Terms: [], files: [], symbols: [],
+  });
+  assert.deepEqual(Object.values(packet.observed), [false, false, false, false, false, false]);
+  assert.equal(packet.workspace_revision, null);
+  assert.equal(packet.sequence_id, null);
+  for (const key of ['dependency_verified', 'canonical_authority', 'dispatch_authorized', 'training_eligible']) assert.equal(packet[key], false);
+});
+
+test('stated dependencies need one matching task in the same file; similar tasks stay candidates', async () => {
+  const m = await import('./write-task-context-packet-v1.mjs');
+  const all = [{ file: 'f', id: 'A-1', taskHash: 'h1' }, { file: 'f', id: 'A-2', taskHash: 'h2' }, { file: 'f', id: 'A-2', taskHash: 'h3' }, { file: 'g', id: 'A-9', taskHash: 'h4' }];
+  assert.deepEqual(m.statedDependencyHashes(all, 'f', ['A-1', 'A-2', 'A-9']).map((d) => d.taskHash), ['h1']);
+  const axis = (i) => m.unitVector(Array.from({ length: 768 }, (_, j) => (j === i ? 2 : 0.001)));
+  const vectors = new Map([['q', axis(0)], ['near', axis(0)], ['far', axis(1)]]);
+  assert.equal(m.denseTopK(vectors, 'q', 1)[0].taskHash, 'near');
+  assert.equal(m.denseTopK(vectors, 'absent'), null);
+  assert.throws(() => m.unitVector([1, 2]), /VECTOR_DIM_2/);
+  assert.deepEqual(m.symbolNames('call `loadTask()` and `x` and `buildPacket`'), ['loadTask', 'buildPacket']);
+});

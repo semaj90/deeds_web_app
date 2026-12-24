@@ -1,0 +1,198 @@
+{
+ "schema": "atlas.task-knowledge-packet.v1",
+ "qualification": "PROPOSAL_ONLY",
+ "dependency_verified": false,
+ "canonical_authority": false,
+ "dispatch_authorized": false,
+ "training_eligible": false,
+ "task_id": "SIMD-AUDIT-04",
+ "task_hash": "sha256:01713d478b9099df8542edc05c85674f5584e2fcd655536f9c14e6aabe187c8e",
+ "source_ref": "openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md",
+ "source_line": 428,
+ "source_revision": "sha256:f1449ccf8746c508d3aad67dd0204cd41f42877405135790a04040856d3e8944",
+ "workspace_revision": null,
+ "intent_source": "GIT_OPEN_LINE:4be230b12baf75b4048947e4a52d867b322d668d",
+ "facets": {
+  "original_intent": "- [ ] SIMD-AUDIT-04 Engine parity fixture (simdjson bridge vs V8 oracle): duplicate keys, large integers beyond 2^53, float round-trip, invalid UTF-8, BOM, deeply nested input, empty document; document every difference; the V8 result is the reference. The V8 fallback must remain semantically identical to the native path or the difference must be recorded as a contract.",
+  "implementation_context": "Implementation file: sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts Implementation file: sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts Implementation file: sveltekit-frontend/src/lib/server/gpu/native-simdjson-parity.test.mjs",
+  "validation_findings": "- [x] SIMD-AUDIT-04 (2026-12-12, FIXTURE_PROVEN, read-only) `sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts`, 13/13 pass with the native CPU-fallback addon: forced-native equals the V8 oracle on duplicate keys, integers beyond 2^53 and 64 bits, float round trip, 1e400, -0, 200-deep nesting, surrogate pairs and a lone surrogate escape, empty object, empty document and trailing garbage. One recorded difference: forced-native ACCEPTS a BOM-prefixed document that V8 rejects; the default auto path rejects it like V8 (asserted). Not covered: raw invalid UTF-8 bytes (the bridge takes JS strings, so the byte case belongs to the stream bridge, already tested for `NDJSON_UTF8_DECODE_FAILED`). Criterion PROVEN: Native and V8 agree on duplicate keys, large integers, floats, deep nesting, empty document; differences recorded (BOM) Criterion PROVEN: Raw invalid UTF-8 bytes fail closed in the NDJSON stream Criterion PROVEN: Raw invalid UTF-8 bytes are rejected by the native byte entry point",
+  "next_action": ""
+ },
+ "concepts": {
+  "primary": "compute.parser_engine_parity",
+  "secondary_candidates": [
+   "encoding.utf8_validation"
+  ],
+  "validation_blockers": [],
+  "eg2_similarity": {
+   "original_intent": {
+    "top": [
+     {
+      "concept": "compute.parser_engine_parity",
+      "cosine": 0.7787
+     },
+     {
+      "concept": "encoding.utf8_validation",
+      "cosine": 0.6527
+     },
+     {
+      "concept": "compute.simd_backend_parity",
+      "cosine": 0.6505
+     }
+    ],
+    "margin_top1_top2": 0.126
+   },
+   "implementation_context": {
+    "top": [
+     {
+      "concept": "compute.parser_engine_parity",
+      "cosine": 0.6939
+     },
+     {
+      "concept": "compute.simd_backend_parity",
+      "cosine": 0.6678
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.6391
+     }
+    ],
+    "margin_top1_top2": 0.0261
+   },
+   "validation_findings": {
+    "top": [
+     {
+      "concept": "compute.parser_engine_parity",
+      "cosine": 0.7284
+     },
+     {
+      "concept": "encoding.utf8_validation",
+      "cosine": 0.7071
+     },
+     {
+      "concept": "compute.simd_backend_parity",
+      "cosine": 0.6291
+     }
+    ],
+    "margin_top1_top2": 0.0213
+   }
+  },
+  "alias_hits": [
+   {
+    "concept": "compute.parser_engine_parity",
+    "alias": "engine parity"
+   },
+   {
+    "concept": "compute.parser_engine_parity",
+    "alias": "parity fixture"
+   },
+   {
+    "concept": "encoding.utf8_validation",
+    "alias": "invalid UTF-8"
+   }
+  ]
+ },
+ "keywords": [
+  {
+   "charSpan": [
+    6,
+    10
+   ],
+   "keyword": "simd",
+   "surface": "SIMD"
+  },
+  {
+   "charSpan": [
+    115,
+    121
+   ],
+   "keyword": "parity",
+   "surface": "parity"
+  },
+  {
+   "charSpan": [
+    579,
+    584
+   ],
+   "keyword": "utf8",
+   "surface": "UTF-8"
+  }
+ ],
+ "lexical_bm25": [
+  {
+   "chunk_id": "d98a7a8e-6f1c-4529-830f-05f42d309b2c",
+   "relative_path": "scripts/atlas/train-eg2-onnx-pytorch-mlp-v1.py",
+   "score": 17.69
+  },
+  {
+   "chunk_id": "f2c37308-f90d-4652-8d6a-35dc1a22f210",
+   "relative_path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+   "score": 17.497
+  },
+  {
+   "chunk_id": "b984f958-334d-41f2-aef1-e1d86db899d1",
+   "relative_path": "python/atlas_graph_runtime/graph_algorithm_parity_v1.py",
+   "score": 17.379
+  },
+  {
+   "chunk_id": "80046099-d6e9-4602-9a66-0af85a05d058",
+   "relative_path": "scripts/retrieval/embeddinggemma2_shadow_parity_gate.py",
+   "score": 16.892
+  },
+  {
+   "chunk_id": "472ff37d-606a-4419-a7a4-bb5258bc2f60",
+   "relative_path": "python/test_atlas_summary_claim_validation_v1.py",
+   "score": 16.799
+  }
+ ],
+ "symbols": [
+  {
+   "name": "NDJSON_UTF8_DECODE_FAILED",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  }
+ ],
+ "sources": [
+  {
+   "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-engine-parity-v1.spec.ts",
+   "sourceRevision": "sha256:ea45b7c344e540c912a18995935c012773171f389e7809476bdff9b4018cf645",
+   "receiptRevision": "sha256:ea45b7c344e540c912a18995935c012773171f389e7809476bdff9b4018cf645"
+  },
+  {
+   "sourceRef": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+   "sourceRevision": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565",
+   "receiptRevision": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565"
+  },
+  {
+   "sourceRef": "sveltekit-frontend/src/lib/server/gpu/native-simdjson-parity.test.mjs",
+   "sourceRevision": "sha256:3b07954d9c579ae03cae966e1b9905816c05bb277813dca3b3a7e1f43ec71f8a",
+   "receiptRevision": "sha256:3b07954d9c579ae03cae966e1b9905816c05bb277813dca3b3a7e1f43ec71f8a"
+  }
+ ],
+ "evidence": [
+  {
+   "criterion": "Native and V8 agree on duplicate keys, large integers, floats, deep nesting, empty document; differences recorded (BOM)",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Raw invalid UTF-8 bytes fail closed in the NDJSON stream",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Raw invalid UTF-8 bytes are rejected by the native byte entry point",
+   "status": "PROVEN"
+  }
+ ],
+ "validation_status": "PROVEN",
+ "validation_receipt": "docs/reports/task-validation/batch-1798066929316/SIMD-AUDIT-04.json",
+ "extracted_facts": [],
+ "observed": {
+  "eg2": true,
+  "bm25": true,
+  "ast": false,
+  "registry": false,
+  "langextract": false,
+  "obo": false
+ }
+}

@@ -1,0 +1,119 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "TILE-04",
+  "taskId": "parent-atlas-ml-graph-retrieval-convergence#5b840ac0bc8c81f0",
+  "taskHash": "sha256:f528b9d9d5f196f7c835c0289c0585c28be273886ad9b5831245f6c05f650912",
+  "fingerprint": "sha256:df312541e3564907278388f8d3061c045b6e8c5e256387b9db0838cf25745dd4",
+  "sourceRef": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L161",
+  "validatedAt": "2026-12-24T02:40:18.684Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "d31c819a6c54a90b04a6c05280c12a2ce63e2180",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts",
+      "sha256": "sha256:241a76ca00768edcb71c962c60318e4780facd205da4b26b5ac2390c9335d565",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+      "sha256": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-avx2-parity.test.mjs",
+      "sha256": "sha256:045addfea15720c57f6939a90c5e074593e202605c40ac00f3df740acfb3c106",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/nes-lut-mask-fallback.spec.ts",
+      "sha256": "sha256:367a707982b03abf3245c003655d626f5b419cb33dbebec5a23e129760acb40c",
+      "uncommitted": false
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts",
+      "sha256": "sha256:595635491ea602a584d71ef02ceab8b5eee6b8ecd788a248213a75560401315f"
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/simdjson-avx2-parity.test.mjs",
+      "sha256": "sha256:045addfea15720c57f6939a90c5e074593e202605c40ac00f3df740acfb3c106"
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/server/gpu/nes-lut-mask-fallback.spec.ts",
+      "sha256": "sha256:367a707982b03abf3245c003655d626f5b419cb33dbebec5a23e129760acb40c"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Scalar and native parity on schema tuples; malformed UTF-8 fails closed",
+      "command": "stream",
+      "tests": [
+        "TILE-04: verifies scalar"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Forced AVX2 and forced scalar agree, parse and mask kernels",
+      "command": "avx2",
+      "tests": [
+        "forced AVX2 and forced scalar",
+        "NES LUT mask AVX2 and scalar"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    },
+    {
+      "text": "Without the addon the JS mask path matches the native byte range",
+      "command": "noAddon",
+      "tests": [
+        "matches only domain bytes"
+      ],
+      "wholeSuite": true,
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "stream",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/atlas/indexing/simdjson-typed-evidence-bridge.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 20905,
+      "outputSha256": "sha256:1b6d2bd81ca0eb1dc2d261c9fde7f56c105b1e324577bf46973ee038068b9c4c",
+      "passed": 14,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "avx2",
+      "command": "node.exe --test --test-reporter=tap src/lib/server/gpu/simdjson-avx2-parity.test.mjs",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 2691,
+      "outputSha256": "sha256:9595de14c23e9fd41c30517d53562ef7545a365c1808025d0430af716959b743",
+      "passed": 5,
+      "failed": 0,
+      "notRun": 0
+    },
+    {
+      "name": "noAddon",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/server/gpu/nes-lut-mask-fallback.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 9059,
+      "outputSha256": "sha256:bce37a741fe14f47ca06a8c02bf77ece8d0a533c13159f46340ada81d4ca7f31",
+      "passed": 3,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

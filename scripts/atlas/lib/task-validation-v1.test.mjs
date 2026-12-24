@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { latestPassReceipts, parseUnittestOutput, passFreshness } from './task-validation-v1.mjs';
+import { latestPassReceipts, parseUnittestOutput, passFreshness, reusablePass } from './task-validation-v1.mjs';
 
 const line = (name, tail) => `${name} (m.C.${name}) ... ${tail}`;
 
@@ -33,4 +33,20 @@ test('a PASS goes stale when a tested file or the receipt changes', () => {
   for (const files of [{ 'r.json': receipt, 'code.py': 'v2' }, { 'r.json': receipt }, { 'r.json': `${receipt} `, 'code.py': 'v1' }, {}]) {
     assert.deepEqual([...run(files).stale], ['a']);
   }
+});
+
+test('a PASS is reused only while the task, commands and files are the same', () => {
+  const sha = (text) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
+  const make = (extra) => JSON.stringify({ fingerprint: 'f', implementation: [{ path: 'code', sha256: sha('v1') }], testInputs: [{ path: 'spec', sha256: sha('t1') }], ...extra });
+  const row = (receipt, extra) => ({ task_hash: 'a', result: 'PASS', validated_at: '2026-12-01T00:00:00Z', receipt_path: 'r', receipt_sha256: sha(receipt), ...extra });
+  const good = { r: make(), code: 'v1', spec: 't1' };
+  const run = (files, key = {}, rows = [row(files.r)]) => reusablePass(rows, { taskHash: 'a', fingerprint: 'f', ...key }, (p) => files[p] ?? null);
+  assert.equal(run(good)?.receipt_path, 'r');
+  assert.equal(run({ ...good, spec: 't2' }), null);
+  assert.equal(run({ ...good, code: 'v2' }), null);
+  assert.equal(run(good, { taskHash: 'b' }), null);
+  assert.equal(run(good, { fingerprint: 'g' }), null);
+  assert.equal(run({ ...good, r: make({ testInputs: undefined }) }), null);
+  assert.equal(run({ ...good, r: make({ testInputs: [{ path: 'gone', sha256: null }] }) }), null);
+  assert.equal(run(good, {}, [row(good.r), row(good.r, { result: 'BLOCKED', validated_at: '2026-12-02T00:00:00Z' })]), null);
 });

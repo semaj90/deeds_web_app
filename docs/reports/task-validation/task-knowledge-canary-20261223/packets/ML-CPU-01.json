@@ -1,0 +1,219 @@
+{
+ "schema": "atlas.task-knowledge-packet.v1",
+ "qualification": "PROPOSAL_ONLY",
+ "dependency_verified": false,
+ "canonical_authority": false,
+ "dispatch_authorized": false,
+ "training_eligible": false,
+ "task_id": "ML-CPU-01",
+ "task_hash": "sha256:bcbd4c4dfc2fff8a66ddc54c40b52d11161abca2abf630482f370ba676f61eb9",
+ "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+ "source_line": 49,
+ "source_revision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+ "workspace_revision": null,
+ "intent_source": "GIT_OPEN_LINE:4e02672a65924fc09a9a6db88ada73beedde32ed",
+ "facets": {
+  "original_intent": "- [ ] ML-CPU-01 Decide whether to extend `scripts/atlas/train-policy-reranker.py` or the existing grouped XGBoost owner for a six-to-twelve-feature MLP challenger; prohibit another independent ranking-policy authority.",
+  "implementation_context": "- [x] ML-CPU-01 Select the existing `python/atlas_compute/ranking_baselines_v1.py::fit_mlp_cpu` as the single six-to-twelve-feature MLP challenger owner. It consumes `AlignedCandidate` rows through `ranking_feature_layout_v2.encode_cpu()` and pins the eight named features plus missing-mask columns; retain `scripts/atlas/train-policy-reranker.py` (16 scalar + 64D SOM/ListMLE) and grouped XGBoost as comparison baselines, not duplicate MLP authorities. Implementation file: python/atlas_compute/ranking_baselines_v1.py Implementation file: python/atlas_compute/ranking_feature_layout_v2.py Implementation file: python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py Implementation file: python/tests/test_ml_cpu_01_ranker_ownership_v1.py",
+  "validation_findings": "The layout integration/checksum fixture suite passed 3/3 and the alignment/layout suites passed 15/15. No model training or promotion was run; Criterion PROVEN: The selected MLP owner takes its columns from the V2 layout encoder Criterion PROVEN: Eight named features plus missing-mask columns in fixed order Criterion PROVEN: Baseline suite for the selected owner passes on CPU Criterion PROVEN: The FourHead scoring entry point rejects substitute and subclass models Criterion NOT_CHECKED: No other independent ranking-policy authority",
+  "next_action": "ML-CPU-02 through 05 remain open pending admitted data and held-out proof. governance decision on the single ranking-policy authority"
+ },
+ "concepts": {
+  "primary": "ranking.challenger_ownership",
+  "secondary_candidates": [],
+  "validation_blockers": [],
+  "eg2_similarity": {
+   "original_intent": {
+    "top": [
+     {
+      "concept": "ranking.challenger_ownership",
+      "cosine": 0.7613
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.6707
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.5879
+     }
+    ],
+    "margin_top1_top2": 0.0906
+   },
+   "implementation_context": {
+    "top": [
+     {
+      "concept": "ranking.challenger_ownership",
+      "cosine": 0.7491
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.7005
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6111
+     }
+    ],
+    "margin_top1_top2": 0.0486
+   },
+   "validation_findings": {
+    "top": [
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.716
+     },
+     {
+      "concept": "ranking.challenger_ownership",
+      "cosine": 0.6653
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.6031
+     }
+    ],
+    "margin_top1_top2": 0.0507
+   },
+   "next_action": {
+    "top": [
+     {
+      "concept": "ranking.challenger_ownership",
+      "cosine": 0.6826
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.679
+     },
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.5892
+     }
+    ],
+    "margin_top1_top2": 0.0036
+   }
+  },
+  "alias_hits": [
+   {
+    "concept": "ranking.challenger_ownership",
+    "alias": "challenger owner"
+   },
+   {
+    "concept": "ranking.challenger_ownership",
+    "alias": "duplicate MLP authorities"
+   }
+  ]
+ },
+ "keywords": [
+  {
+   "charSpan": [
+    352,
+    358
+   ],
+   "keyword": "scalar",
+   "surface": "scalar"
+  },
+  {
+   "charSpan": [
+    477,
+    485
+   ],
+   "keyword": "checksum",
+   "surface": "checksum"
+  }
+ ],
+ "lexical_bm25": [
+  {
+   "chunk_id": "3e79d41b-730c-4ad1-9381-87cf00734a25",
+   "relative_path": "python/atlas_compute/ranking_alignment_v1.py",
+   "score": 22.819
+  },
+  {
+   "chunk_id": "bc6fb954-1290-46e1-9e6c-a9cc688eaed6",
+   "relative_path": "python/atlas_compute/ranking_alignment_v1.py",
+   "score": 16.961
+  },
+  {
+   "chunk_id": "e0b16024-e941-47f8-920c-50299844512b",
+   "relative_path": "python/atlas_compute/ranking_alignment_v1.py",
+   "score": 16.591
+  },
+  {
+   "chunk_id": "3c1b32db-a885-4dda-92fc-59cb045d427e",
+   "relative_path": "python/atlas_gemma_rank_onnx_export_feasibility_v1.py",
+   "score": 12.684
+  },
+  {
+   "chunk_id": "751873da-c405-412c-8b6c-8441904bbf03",
+   "relative_path": "scripts/atlas/audit-ontology-population-decision-v1.mjs",
+   "score": 12.159
+  }
+ ],
+ "symbols": [
+  {
+   "name": "AlignedCandidate",
+   "outcome": "DECLARED_IN_PYTHON_WHICH_THE_REGISTRY_DOES_NOT_HOLD",
+   "declaredAt": [
+    {
+     "sourceRef": "python/atlas_compute/ranking_alignment_v1.py",
+     "line": 20
+    }
+   ],
+   "stable_symbol_id": null
+  }
+ ],
+ "sources": [
+  {
+   "sourceRef": "python/atlas_compute/ranking_baselines_v1.py",
+   "sourceRevision": "sha256:bd534fd7d0377be24e8677f74fa0129533a87f2cf443acb79637fc627356af20",
+   "receiptRevision": "sha256:bd534fd7d0377be24e8677f74fa0129533a87f2cf443acb79637fc627356af20"
+  },
+  {
+   "sourceRef": "python/atlas_compute/ranking_feature_layout_v2.py",
+   "sourceRevision": "sha256:d97e84c59dc379ffbad2236fdb061f8248afe2a798147367213d398ceef228fd",
+   "receiptRevision": "sha256:d97e84c59dc379ffbad2236fdb061f8248afe2a798147367213d398ceef228fd"
+  },
+  {
+   "sourceRef": "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py",
+   "sourceRevision": "sha256:30ad500b72e604e5f5f168ab3e3188405742898ce1103fd8ddc5f52d9bc19158",
+   "receiptRevision": "sha256:30ad500b72e604e5f5f168ab3e3188405742898ce1103fd8ddc5f52d9bc19158"
+  },
+  {
+   "sourceRef": "python/tests/test_ml_cpu_01_ranker_ownership_v1.py",
+   "sourceRevision": "sha256:8e4fb17a5aae08e338328ec21828828a647bffe43fac5ed63d9fd43d2fce668e",
+   "receiptRevision": "sha256:8e4fb17a5aae08e338328ec21828828a647bffe43fac5ed63d9fd43d2fce668e"
+  }
+ ],
+ "evidence": [
+  {
+   "criterion": "The selected MLP owner takes its columns from the V2 layout encoder",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Eight named features plus missing-mask columns in fixed order",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Baseline suite for the selected owner passes on CPU",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "The FourHead scoring entry point rejects substitute and subclass models",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "No other independent ranking-policy authority",
+   "status": "NOT_CHECKED"
+  }
+ ],
+ "validation_status": "PARTIAL",
+ "validation_receipt": "docs/reports/task-validation/batch-1798067016401/ML-CPU-01.json",
+ "extracted_facts": [],
+ "observed": {
+  "eg2": true,
+  "bm25": true,
+  "ast": true,
+  "registry": false,
+  "langextract": false,
+  "obo": false
+ }
+}

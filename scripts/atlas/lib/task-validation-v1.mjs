@@ -18,9 +18,25 @@ export function latestPassReceipts(rows) {
   return [...latest.values()].filter((r) => r.result === 'PASS');
 }
 
+const recordedFiles = (receipt) => [...receipt.implementation, ...(receipt.testInputs ?? [])];
+
+/**
+ * The earlier PASS that makes re-running a task pointless, or null. Stricter than passFreshness: the receipt must
+ * carry the same fingerprint (criteria and command specs), list at least one test file, and every listed file must
+ * have existed. Files that the listed files import are NOT covered. `rows` must include non-PASS results, so a
+ * later failure withdraws an earlier PASS.
+ */
+export function reusablePass(rows, { taskHash, fingerprint }, read) {
+  const row = latestPassReceipts(rows.filter((r) => r.task_hash === taskHash))[0];
+  if (!row || !passFreshness([row], read).current.has(taskHash)) return null;
+  const receipt = JSON.parse(read(row.receipt_path));
+  if (receipt.fingerprint !== fingerprint || !receipt.testInputs?.length) return null;
+  return recordedFiles(receipt).every((file) => file.sha256) ? row : null;
+}
+
 /**
  * Splits newest PASS receipts into current and stale task hashes. Current means the receipt file still has the
- * stored digest and every file it tested is unchanged. `read(path)` returns the file bytes, or null.
+ * stored digest and every implementation and test file it recorded is unchanged. `read(path)` returns the file bytes, or null.
  * A receipt that lists no implementation files (an absence check) has nothing to go stale.
  */
 export function passFreshness(rows, read) {
@@ -29,7 +45,7 @@ export function passFreshness(rows, read) {
   for (const row of latestPassReceipts(rows)) {
     const bytes = read(row.receipt_path);
     const intact = bytes !== null && digest(bytes) === row.receipt_sha256
-      && JSON.parse(bytes).implementation.every((file) => digest(read(file.path)) === file.sha256);
+      && recordedFiles(JSON.parse(bytes)).every((file) => digest(read(file.path)) === file.sha256);
     (intact ? current : stale).add(row.task_hash);
   }
   return { current, stale };

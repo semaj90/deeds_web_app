@@ -1,0 +1,275 @@
+{
+ "schema": "atlas.task-knowledge-packet.v1",
+ "qualification": "PROPOSAL_ONLY",
+ "dependency_verified": false,
+ "canonical_authority": false,
+ "dispatch_authorized": false,
+ "training_eligible": false,
+ "task_id": "GNN-05",
+ "task_hash": "sha256:ca43e407d82b38597c5dff283af805ea450e83798b470aaaaf9ae8056476fac6",
+ "source_ref": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+ "source_line": 63,
+ "source_revision": "sha256:154d6bb785a6ecc01f398ad50bc77beb060c1a333c2fd2466b118ee1c7fcddaa",
+ "workspace_revision": null,
+ "intent_source": "GIT_OPEN_LINE:4e02672a65924fc09a9a6db88ada73beedde32ed",
+ "facets": {
+  "original_intent": "- [ ] GNN-05 Record graph revision, input graph checksum, edge-evidence checksums, sampler seed, neighborhood budget, train split, model checksum and per-query readback in experiment receipts.",
+  "implementation_context": "Implementation file: python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py Implementation file: python/tests/test_gnn04_graphsage_challenger_v1.py Implementation file: python/tests/test_gnn05_receipt_fields_v1.py",
+  "validation_findings": "- [x] GNN-05 Emitted full experiment receipt (`graphRevision`, `inputGraphChecksum`, `edgeEvidenceChecksums`, `samplerSeed`, `neighborhoodBudget`, `trainSplit` with `overlapCount: 0`, `modelChecksum`, and `perQueryReadback`) in `run_gnn04_graphsage_challenger_v1` (`python/tests/test_gnn04_graphsage_challenger_v1.py`: `2/2` passed). Criterion PROVEN: Receipt carries input graph and model checksums, zero split overlap and per-query readback Criterion PROVEN: Receipt carries graph revision, edge evidence checksums, sampler seed and neighborhood budget",
+  "next_action": ""
+ },
+ "concepts": {
+  "primary": "graph.experiment_receipt",
+  "secondary_candidates": [],
+  "validation_blockers": [],
+  "eg2_similarity": {
+   "original_intent": {
+    "top": [
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.8117
+     },
+     {
+      "concept": "retrieval.representation_binding",
+      "cosine": 0.6542
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.6391
+     }
+    ],
+    "margin_top1_top2": 0.1575
+   },
+   "implementation_context": {
+    "top": [
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.705
+     },
+     {
+      "concept": "ranking.challenger_ownership",
+      "cosine": 0.6396
+     },
+     {
+      "concept": "graph.producer_inventory",
+      "cosine": 0.6073
+     }
+    ],
+    "margin_top1_top2": 0.0654
+   },
+   "validation_findings": {
+    "top": [
+     {
+      "concept": "graph.experiment_receipt",
+      "cosine": 0.7639
+     },
+     {
+      "concept": "ranking.feature_layout_alignment",
+      "cosine": 0.6331
+     },
+     {
+      "concept": "retrieval.zero_result_remediation",
+      "cosine": 0.6047
+     }
+    ],
+    "margin_top1_top2": 0.1308
+   }
+  },
+  "alias_hits": [
+   {
+    "concept": "graph.experiment_receipt",
+    "alias": "experiment receipt"
+   }
+  ]
+ },
+ "keywords": [
+  {
+   "charSpan": [
+    239,
+    248
+   ],
+   "keyword": "graphsage",
+   "surface": "graphsage"
+  }
+ ],
+ "lexical_bm25": [
+  {
+   "chunk_id": "5da1de76-29eb-49dc-a4ac-50e6c373657a",
+   "relative_path": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+   "score": 91.77
+  },
+  {
+   "chunk_id": "df16c8d8-f004-4ddf-ba16-32a7b9ac68b1",
+   "relative_path": "python/tests/test_gnn04_graphsage_challenger_v1.py",
+   "score": 66.199
+  },
+  {
+   "chunk_id": "5c7a0201-10a7-4179-bc50-206e627196d1",
+   "relative_path": "python/tests/test_gnn04_graphsage_challenger_v1.py",
+   "score": 17.201
+  },
+  {
+   "chunk_id": "1a791796-0127-4443-8714-df5d49b1454e",
+   "relative_path": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+   "score": 17.021
+  },
+  {
+   "chunk_id": "957457c6-d276-40cf-9526-0a343f3b18c8",
+   "relative_path": "scripts/atlas/latent-phase16-fanout-step.mjs",
+   "score": 15.641
+  }
+ ],
+ "symbols": [
+  {
+   "name": "edgeEvidenceChecksums",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "graphRevision",
+   "outcome": "DECLARING_FILE_NOT_REGISTERED",
+   "declaredAt": [
+    {
+     "sourceRef": "scripts/atlas/atlas-embedding-ranking-diagnostic-v1.mjs",
+     "line": 109
+    },
+    {
+     "sourceRef": "scripts/atlas/audit-candidate-corpus-lineage-v1.mjs",
+     "line": 88
+    },
+    {
+     "sourceRef": "scripts/atlas/build-summary-hint-graph-v1.mjs",
+     "line": 73
+    },
+    {
+     "sourceRef": "scripts/atlas/build-summary-hint-knn-csr-v1.mjs",
+     "line": 41
+    },
+    {
+     "sourceRef": "scripts/atlas/graph-prod-01-build-production-structural-snapshot-v1.mts",
+     "line": 87
+    },
+    {
+     "sourceRef": "scripts/atlas/lib/qualified-karpathy-evidence-v1.mjs",
+     "line": 16
+    },
+    {
+     "sourceRef": "scripts/atlas/lib/qualified-karpathy-evidence-v1.mjs",
+     "line": 32
+    },
+    {
+     "sourceRef": "scripts/atlas/materialize-ace-golden-feature-snapshot-v1.mts",
+     "line": 156
+    }
+   ],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "inputGraphChecksum",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "modelChecksum",
+   "outcome": "DECLARING_FILE_NOT_REGISTERED",
+   "declaredAt": [
+    {
+     "sourceRef": "scripts/atlas/latent-phase16-fanout-step.mjs",
+     "line": 83
+    },
+    {
+     "sourceRef": "scripts/atlas/latent256-revision-qualified-wrapper.mts",
+     "line": 192
+    },
+    {
+     "sourceRef": "scripts/atlas/ort-cpu-semantic-parity-01.mjs",
+     "line": 86
+    },
+    {
+     "sourceRef": "scripts/atlas/prove-embeddinggemma-onnx-failure-isolation-v1.mjs",
+     "line": 268
+    },
+    {
+     "sourceRef": "sveltekit-frontend/src/lib/server/ai/onnx-server.ts",
+     "line": 197
+    }
+   ],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "neighborhoodBudget",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "perQueryReadback",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "run_gnn04_graphsage_challenger_v1",
+   "outcome": "DECLARED_IN_PYTHON_WHICH_THE_REGISTRY_DOES_NOT_HOLD",
+   "declaredAt": [
+    {
+     "sourceRef": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+     "line": 51
+    }
+   ],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "samplerSeed",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  },
+  {
+   "name": "trainSplit",
+   "outcome": "NOT_A_DECLARED_CODE_SYMBOL",
+   "declaredAt": [],
+   "stable_symbol_id": null
+  }
+ ],
+ "sources": [
+  {
+   "sourceRef": "python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py",
+   "sourceRevision": "sha256:24245cf18d7d3fee060711744a5b825d847e963fbe2dc3a4b774c5a2ba54a6cf",
+   "receiptRevision": "sha256:24245cf18d7d3fee060711744a5b825d847e963fbe2dc3a4b774c5a2ba54a6cf"
+  },
+  {
+   "sourceRef": "python/tests/test_gnn04_graphsage_challenger_v1.py",
+   "sourceRevision": "sha256:542dce11fb7a4a4c6ed9f3d284e730dac1c3aa15e47e59933ed032f36da9b1f3",
+   "receiptRevision": "sha256:542dce11fb7a4a4c6ed9f3d284e730dac1c3aa15e47e59933ed032f36da9b1f3"
+  },
+  {
+   "sourceRef": "python/tests/test_gnn05_receipt_fields_v1.py",
+   "sourceRevision": "sha256:291ec2079bfd64df380e0639624dbcdd31ced51dc440e962c90994f020867f24",
+   "receiptRevision": "sha256:291ec2079bfd64df380e0639624dbcdd31ced51dc440e962c90994f020867f24"
+  }
+ ],
+ "evidence": [
+  {
+   "criterion": "Receipt carries input graph and model checksums, zero split overlap and per-query readback",
+   "status": "PROVEN"
+  },
+  {
+   "criterion": "Receipt carries graph revision, edge evidence checksums, sampler seed and neighborhood budget",
+   "status": "PROVEN"
+  }
+ ],
+ "validation_status": "PROVEN",
+ "validation_receipt": "docs/reports/task-validation/batch-1798066929316/GNN-05.json",
+ "extracted_facts": [],
+ "observed": {
+  "eg2": true,
+  "bm25": true,
+  "ast": true,
+  "registry": false,
+  "langextract": false,
+  "obo": false
+ }
+}
