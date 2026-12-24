@@ -2,7 +2,7 @@
 /**
  * Writes task context packets into ace_context_packets (upsert on task_id + context_hash).
  *
- *   node scripts/atlas/write-task-context-packet-v1.mjs <task_id>|--declared [--recommend] [--rehearse|--apply]
+ *   node scripts/atlas/write-task-context-packet-v1.mjs <task_id>|--declared [--recommend] [--openspec] [--rehearse|--apply]
  *     [--mentioned=<proposals.jsonl>]  for tasks that declare no files; with --declared it also adds those tasks.
  *
  * Default is a dry run: builds packets, writes nothing. --rehearse upserts twice, then ROLLBACK.
@@ -21,7 +21,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
-import { buildTaskContextPacket, loadTask, mentionedReads, readExcerpts, readProposals, taskKeywords, verifyExcerpts, EXCERPT_RECIPE_REVISION } from './build-task-context-packet-v1.mjs';
+import { buildTaskContextPacket, loadTask, mentionedReads, openSpecContext, readExcerpts, readProposals, taskKeywords, verifyExcerpts, EXCERPT_RECIPE_REVISION } from './build-task-context-packet-v1.mjs';
 import { sha256 } from './lib/wfu-metadata.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -346,16 +346,20 @@ async function writeProposals(client, { workboard, change, out, related, tasksFi
   };
 }
 
+/** Change-level proposal and spec text is background; only the task's own files count as evidence. */
+export const taskEvidence = (excerpts) => excerpts.filter((e) => e.section !== 'openspec');
+
 export function toRow(packet, recommendation) {
   const context = {
     schema: packet.schema, canonicalAuthority: false, sourceRef: packet.sourceRef,
     reads: packet.reads, writes: packet.writes, excerpts: packet.excerpts,
     ...(packet.mentionedReads ? { readsBasis: packet.readsBasis, mentionedReads: packet.mentionedReads } : {}),
-    evidenceStatus: packet.excerpts.length ? 'EXCERPTS_VERIFIED_UNADMITTED_WORKSPACE' : 'ABSTAIN_NO_EVIDENCE',
+    evidenceStatus: taskEvidence(packet.excerpts).length ? 'EXCERPTS_VERIFIED_UNADMITTED_WORKSPACE' : 'ABSTAIN_NO_EVIDENCE',
     promptTokens: packet.promptTokens ?? null,
     recommendRequestChecksum: packet.recommendRequest?.contextManifestChecksum ?? null,
   };
   if (recommendation) context.recommendation = recommendation;
+  if (packet.openspec) context.openspec = packet.openspec;
   if (packet.related) Object.assign(context, packet.related);
   return [packet.taskId, packet.taskRevision, packet.contextChecksum, packet.dspyRequest?.query ?? packet.recommendRequest?.query ?? '',
     JSON.stringify(context), JSON.stringify(packet.params), packet.keywords, JSON.stringify(packet.tuples)];
@@ -433,10 +437,15 @@ async function main(args) {
           .filter((o) => o.reason === 'NOT_FOUND').map((o) => o.path));
         const reserved = tables.reduce((sum, t) => sum + t.text.length, 0);
         const { packet, excerpts, omitted, promptTokens: measured, tokenStatus } = await fitPacket((total) => {
-          const read = readExcerpts(ROOT, files, keywords, { total: Math.max(0, total - reserved), recordKey, substitutes, taskKey: id });
-          const all = [...(total ? tables : []), ...read.excerpts].slice(0, 8);
-          return { packet: buildTaskContextPacket({ ...loaded, extraTuples, excerpts: all, mentioned }), excerpts: all,
-            omitted: read.omitted.filter((o) => !tables.some((t) => t.declaredPath === o.path)) };
+          // --openspec takes a quarter of the excerpt budget at most, so the task's own files keep the rest.
+          const spec = args.includes('--openspec')
+            ? openSpecContext(ROOT, loaded.task, loaded.lines, keywords, { total: Math.min(3000, Math.floor(total / 4)) }) : null;
+          const specs = spec?.excerpts ?? [];
+          const used = specs.reduce((sum, e) => sum + e.text.length, 0);
+          const read = readExcerpts(ROOT, files, keywords, { total: Math.max(0, total - reserved - used), recordKey, substitutes, taskKey: id });
+          const all = [...[...(total ? tables : []), ...read.excerpts].slice(0, 8 - specs.length), ...specs];
+          return { packet: buildTaskContextPacket({ ...loaded, extraTuples, excerpts: all, mentioned, openspec: spec }), excerpts: all,
+            omitted: [...read.omitted.filter((o) => !tables.some((t) => t.declaredPath === o.path)), ...(spec?.omitted ?? [])] };
         }, promptTokens);
         const stale = verifyExcerpts(ROOT, excerpts);
         if (stale.length) throw new Error(`EXCERPT_CHANGED_DURING_BUILD:${stale[0].path}`);
@@ -454,7 +463,7 @@ async function main(args) {
         let recommendation;
         if (args.includes('--recommend')) {
           if (!packet.recommendRequest) summary.recommendation = { omitted: packet.recommendRequestOmitted };
-          else if (!excerpts.length) summary.recommendation = { omitted: 'ABSTAIN_NO_EVIDENCE' };
+          else if (!taskEvidence(excerpts).length) summary.recommendation = { omitted: 'ABSTAIN_NO_EVIDENCE' };
           else if (tokenStatus !== 'WITHIN_BUDGET') summary.recommendation = { omitted: tokenStatus };
           else {
             const result = recommend(packet.recommendRequest);

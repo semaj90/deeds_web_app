@@ -15,7 +15,7 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sha256, stripWfuComment, taskBlock } from './lib/wfu-metadata.mjs';
+import { parseWfu, sha256, stripWfuComment, taskBlock, WFU_ID } from './lib/wfu-metadata.mjs';
 
 const STOPWORDS = new Set(('a an and any are as at be been but by can do done for from has have if in into is it its ' +
   'must no not of on only or per run should so task than that the their them then there these this to ' +
@@ -243,7 +243,44 @@ export function mentionedReads(proposals, task, lines) {
 
 export const readProposals = (file) => readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
-export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts = [], mentioned = [] }) {
+/**
+ * The task's own declared dependencies with their checkbox state, plus excerpts of the owning change's proposal and
+ * specs. A dependency is met only when its box is checked; a task that declares none is UNKNOWN, not independent.
+ */
+export function openSpecContext(root, task, lines, keywords, { total = 3000 } = {}) {
+  const declared = parseWfu(taskBlock(lines, task.line - 1).join('\n'))?.dependsOn ?? null;
+  const boxes = lines.flatMap((line) => {
+    const m = line.match(/^\s*[-*] \[(.)\]\s+(.*)$/);
+    const id = m && WFU_ID.exec(m[2])?.[1];
+    return id ? [{ id, mark: m[1] }] : [];
+  });
+  const dependencies = (declared ?? []).map((id) => {
+    const hits = boxes.filter((b) => b.id === id);
+    const state = !hits.length ? 'NOT_FOUND' : hits.length > 1 ? 'AMBIGUOUS' : /x/i.test(hits[0].mark) ? 'CHECKED' : 'NOT_CHECKED';
+    return { id, state };
+  });
+  const change = path.posix.dirname(task.source);
+  let specs = [];
+  try {
+    specs = readdirSync(path.resolve(root, change, 'specs'), { withFileTypes: true }).filter((e) => e.isDirectory())
+      .map((e) => `${change}/specs/${e.name}/spec.md`).sort();
+  } catch { /* a change may have no specs */ }
+  const docs = [`${change}/proposal.md`, ...specs];
+  const read = readExcerpts(root, docs, keywords, { perFile: Math.floor(total / 2), total });
+  const excerpts = read.excerpts.slice(0, 2).map((e) => ({ ...e, section: 'openspec', qualification: 'OPENSPEC_CHANGE_CONTEXT' }));
+  return {
+    dependencies: declared === null ? null : dependencies,
+    unmetGates: dependencies.filter((d) => d.state !== 'CHECKED').map((d) => d.id),
+    excerpts,
+    omitted: [...read.omitted, ...docs.filter((d) => !excerpts.some((e) => e.path === d) && !read.omitted.some((o) => o.path === d))
+      .map((d) => ({ path: d, reason: 'BUDGET' }))],
+  };
+}
+
+const dependencyLines = ({ dependencies }) => (dependencies === null ? ['depends UNKNOWN (not declared)']
+  : dependencies.length ? dependencies.map((d) => `depends ${d.id} state=${d.state}`) : ['depends none (declared)']);
+
+export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts = [], mentioned = [], openspec = null }) {
   const sourceRef = `${task.source}#L${task.line}`;
   const params = task.declared?.params ?? {};
   const reads = task.declared?.reads ?? [];
@@ -257,6 +294,7 @@ export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts
     ...reads.map((p) => `reads ${p}`),
     ...writes.map((p) => `writes ${p}`),
     ...mentions.map((p) => `mentions ${p} (unreviewed, from task text)`),
+    ...(openspec ? dependencyLines(openspec) : []),
   ].join('\n');
   if (mentions.length) excerpts = excerpts.map((e) => (e.qualification === 'CURRENT_BYTES_DECLARED_SCOPE'
     ? { ...e, qualification: 'CURRENT_BYTES_MENTIONED_SCOPE' } : e));
@@ -278,6 +316,7 @@ export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts
       ...extraTuples,
     ].slice(0, 128),
     excerpts: excerpts.map(({ text, ...ref }) => ref),
+    ...(openspec ? { openspec: { dependencies: openspec.dependencies, unmetGates: openspec.unmetGates, omitted: openspec.omitted } } : {}),
     recommendRequest: null,
     recommendRequestOmitted: null,
     dspyRequest: null,
@@ -343,9 +382,11 @@ function main(args) {
   const { params = {}, reads = [], writes = [] } = loaded.task.declared ?? {};
   const mentioned = proposalsFile ? mentionedReads(readProposals(path.resolve(root, proposalsFile)), loaded.task, loaded.lines) : [];
   const files = [...reads, ...writes, ...mentioned];
-  const { excerpts } = readExcerpts(root, files, taskKeywords({ text: loaded.task.text, params, paths: files }),
-    { recordKey: `${taskId.split('#')[0]}:${loaded.task.line}` });
-  process.stdout.write(`${JSON.stringify(buildTaskContextPacket({ ...loaded, excerpts, mentioned }), null, 2)}\n`);
+  const keywords = taskKeywords({ text: loaded.task.text, params, paths: files });
+  const { excerpts } = readExcerpts(root, files, keywords, { recordKey: `${taskId.split('#')[0]}:${loaded.task.line}` });
+  const openspec = args.includes('--openspec') ? openSpecContext(root, loaded.task, loaded.lines, keywords) : null;
+  const all = openspec ? [...excerpts.slice(0, 8 - openspec.excerpts.length), ...openspec.excerpts] : excerpts;
+  process.stdout.write(`${JSON.stringify(buildTaskContextPacket({ ...loaded, excerpts: all, mentioned, openspec }), null, 2)}\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

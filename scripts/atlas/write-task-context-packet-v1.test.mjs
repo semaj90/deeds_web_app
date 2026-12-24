@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildTaskContextPacket, mentionedReads, readExcerpts, redactSecrets, verifyExcerpts } from './build-task-context-packet-v1.mjs';
-import { declaredTaskIds, fitPacket, reviewedRecommendation, tableEvidence, toRow, unsupportedClaims } from './write-task-context-packet-v1.mjs';
+import { declaredTaskIds, fitPacket, reviewedRecommendation, tableEvidence, toRow, unsupportedClaims, taskEvidence } from './write-task-context-packet-v1.mjs';
 import { sha256 } from './lib/wfu-metadata.mjs';
 
 const task = {
@@ -183,4 +183,26 @@ test('stated dependencies need one matching task in the same file; similar tasks
   assert.equal(m.denseTopK(vectors, 'absent'), null);
   assert.throws(() => m.unitVector([1, 2]), /VECTOR_DIM_2/);
   assert.deepEqual(m.symbolNames('call `loadTask()` and `x` and `buildPacket`'), ['loadTask', 'buildPacket']);
+});
+
+test('openspec context reports dependency states and does not count as task evidence', async () => {
+  const { openSpecContext, buildTaskContextPacket } = await import('./build-task-context-packet-v1.mjs');
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'acerec-'));
+  mkdirSync(path.join(root, 'c/specs/x'), { recursive: true });
+  writeFileSync(path.join(root, 'c/proposal.md'), '# Proposal\nalpha packet work\n');
+  writeFileSync(path.join(root, 'c/specs/x/spec.md'), '# Spec\nalpha requirement\n');
+  const lines = ['- [x] **AB-01 Done.** a', '- [ ] **AB-02 Open.** b',
+    '- [ ] **AB-03 Task.** alpha <!-- wfu: depends=AB-01,AB-02,AB-09; writes=c/proposal.md -->', '- [ ] **AB-04 Bare.** alpha'];
+  const task = { source: 'c/tasks.md', line: 3, text: 'AB-03 Task. alpha', stableKey: 'c#1', declared: { writes: ['c/proposal.md'] } };
+  const spec = openSpecContext(root, task, lines, ['alpha']);
+  assert.deepEqual(spec.dependencies.map((d) => d.state), ['CHECKED', 'NOT_CHECKED', 'NOT_FOUND']);
+  assert.deepEqual(spec.unmetGates, ['AB-02', 'AB-09']);
+  assert.equal(spec.excerpts.length, 2);
+  assert.equal(taskEvidence(spec.excerpts).length, 0);
+  const packet = buildTaskContextPacket({ task, lines, excerpts: spec.excerpts, openspec: spec });
+  assert.match(packet.recommendRequest.taskContext, /depends AB-02 state=NOT_CHECKED/);
+  assert.equal(openSpecContext(root, { ...task, line: 4 }, lines, ['alpha']).dependencies, null);
 });

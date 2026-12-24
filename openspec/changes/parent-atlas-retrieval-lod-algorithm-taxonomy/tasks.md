@@ -1351,3 +1351,16 @@ Phase D exit: a single revision-bound live request has independent authorization
 - [ ] Keep Airflow uninstalled for this vertical slice; use the existing PG18/outbox/RabbitMQ/scheduler owners unless a measured orchestration gap is documented.
 
 Exit state: this plan does not authorize source-revision writes, actor-grant writes, canonical lineage materialization, Qdrant collection migration, graph import, model training, or production cutover. Those actions require their separate gates and receipts.
+
+## Contextual ACE packet LOD view (added 2026-12-23, operator request)
+
+Reference screenshot: [NES CHROM 97 strategy guide](assets/demos_nes_strategy_guide.desktop.png), a 2026-11-17 capture of the `demos/nes_strategy_guide` page. It shows 8,170 registry cards, 30 mapped primary cards and 8,140 background tiles labelled as unresolved legacy projections. It records the page as it looked then, not current counts.
+
+Proposal only. Baked textures, bitmaps, window rotation and Mode 7 are display and residency choices: they do not rank, admit evidence or create identity. Renderer files are precedents, not retrieval authorities. Extend the existing ACE packet and BF-LOD owners; add no second packet table or cache.
+
+- [ ] **LODPKT-01** Census the existing tile, LOD and packet code (strategy guide route, `N64TextureLODSystem.ts`, NES memory architecture, ACE packet owner, BF-LOD tasks) and record callers. No new code.
+- [ ] **LODPKT-02** Define a contextual ACE JSON descriptor per LOD level: task id, revisions, checksum, level, byte budget and references to excerpts. No vectors, source bodies or hidden state inline.
+- [ ] **LODPKT-03** Bake an 8x8 tile bitmap deterministically from the descriptor, so the same descriptor gives the same bytes.
+- [ ] **LODPKT-04** Stream cards through a bounded sliding window and rotate the resident set; cancel stale requests and release buffers.
+- [ ] **LODPKT-05** Mode 7 style perspective view of the tile plane, rendering only, with a plain table fallback.
+- [ ] **LODPKT-06** Measure memory, frame time and readback checksums before any promotion.
