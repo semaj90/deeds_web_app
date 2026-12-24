@@ -1,0 +1,22 @@
+{
+  "schema": "atlas.graphify-daily-snapshot-native-open.v1",
+  "gate": "GRAPHIFY-SNAPSHOT-NATIVE-OPEN-01",
+  "status": "SNAPSHOT_NATIVE_EXECUTION_COMPLETED",
+  "executionId": "01a2805d-b53c-7746-9f7c-42ab7c90354c",
+  "workspaceRevision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316",
+  "snapshotRevision": "sha256:251e51419e7b7391bddc94b62131e47d0b753935c5b104495d7c1e8983eefda1",
+  "snapshotSourceCount": 33593,
+  "selectedSourceCount": 33332,
+  "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-05.v4",
+  "sourceInventoryChecksum": "sha256:24d8005de54b895ed8880ba99e9f1c557c2a0b8123ddb86a2b433d98e609a003",
+  "admittedSourceSelectionChecksum": "sha256:60d578f9b600aec4b2989237a6a97d44a7a2fbf98ca3f279d91cb568dd1cb9bf",
+  "membershipV2Count": 33332,
+  "selectionChecksum": "sha256:b4049e65bce7c55d8f9f579761c2d289e1c42fabb5d67522bc5c767779791ac6",
+  "inventoryOutputChecksum": "sha256:a39e1acbcd82b61bb07f58b196df4fde7c41713426ebec844692dcde95757c7c",
+  "terminalStatus": "COMPLETED",
+  "canonicalAuthority": false,
+  "writesPerformed": true,
+  "legacyExecutionEvidenceMutated": false,
+  "projectionsWritten": false,
+  "completedAt": "2026-12-16T19:41:25.965Z"
+}

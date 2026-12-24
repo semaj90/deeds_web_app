@@ -1,0 +1,984 @@
+{
+ "schema": "atlas.acerec03-batch.v1",
+ "authority": "PROPOSAL_ONLY",
+ "model": "ornith-1.5-9b",
+ "mode": "rehearse",
+ "committed": false,
+ "counts": {
+  "tasks": 19,
+  "withRecommendation": 19,
+  "abstentions": 0,
+  "claimCheckFlagged": 0,
+  "evidenceRefs": {
+   "inExcerpts": 34,
+   "sameFileNoSpan": 3,
+   "directoryOfExcerpt": 3,
+   "taskLine": 9,
+   "unrelated": 0
+  },
+  "promptTokens": 61624,
+  "elapsedMs": 230404
+ },
+ "packets": [
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#014db13bac58e638",
+   "contextHash": "sha256:5bf9da4f7f369d815e44bf0637bea4add4a80d9927961bcca45f6c20683513a3",
+   "fields": 0,
+   "keywords": 17,
+   "tuples": 2,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "postgres:public.ace_context_packets#L1-L15 LIVE_CATALOG_SNAPSHOT",
+    "docs/reports/archive/2026-11-09-error-fix-dag/sidecar-migrations.before.json#L61-L97 CURRENT_BYTES_DECLARED_SCOPE",
+    "docs/reports/archive/2026-12-12-package-grouping-preimage/OPENSPEC-WORKBOARD.md#L121-L131 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L13 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L21 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "docs/reports",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 400,
+     "read": 3,
+     "truncated": true
+    },
+    {
+     "path": "docs/reports/agentic-error-fixing-commands-helpers-acp-a2a-kanban-v1.md",
+     "reason": "BUDGET"
+    }
+   ],
+   "promptTokens": 3548,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:3a06f0d4e1a4f9ab86db42a552f96314ef99724947fbbb697c7c32969c2633ee",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#014db13bac58e638",
+    "recommendation": "Advance ACEPKT-06 by producing the CPU-reference retrieval evaluation report under docs/reports: run Recall@k and abstention over the reviewed query set using the live postgres:public.ace_context_packets rows (390), before any ranking path consumes packet hits. First confirm the reviewed query set is actually defined (the task text does not name it), then compute metrics against the CPU baseline described in the atlas-directory-first-analysis frozen fixtures, and write the report with the validation command that proves the tables and index exist.",
+    "nextValidationStep": "Verify the reviewed query set exists and that Recall@k/abstention were computed on it against the CPU reference, and that no ranking code reads ace_context_packets hits in that run; then confirm the report is written to docs/reports and cites the ace_context_packets readback (row count 390).",
+    "targetCandidates": [
+     "docs/reports"
+    ],
+    "evidenceRefs": [
+     "postgres:public.ace_context_packets#L1-L15",
+     "docs/reports/archive/2026-11-09-error-fix-dag/sidecar-migrations.before.json#L61-L97",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L741",
+     "docs/reports/archive/2026-12-12-package-grouping-preimage/OPENSPEC-WORKBOARD.md#L121-L131"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 15226,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#13106ad5586974c9",
+   "contextHash": "sha256:bd7481d9c8dac82b4f106b6206745cd91017a2a51af1a1d12cc365cf7bfc3fce",
+   "fields": 0,
+   "keywords": 20,
+   "tuples": 2,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "docs/reports/workboard-feature-derivation-v1.json#L1-L168 NO_EXACT_RECORD_REPORT_HEADER_ONLY",
+    "scripts/atlas/adapt-openspec-controller-to-ranker-v3.mjs#L1-L23 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L13 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L21 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [],
+   "promptTokens": 3975,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:31ca0f06568be07fae6e670c7e8c01168b4942937a06b73eb4b389948752b40f",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#13106ad5586974c9",
+    "recommendation": "Gate the NS-6 adapter integration behind a feature flag and merge the derived features into featureVector with basis TEXT_DERIVED / HEURISTIC only after NS-3, leaving the canonical workboard unchanged today. First confirm the adapter script (scripts/atlas/adapt-openspec-controller-to-ranker-v3.mjs) is the correct write target and that the derivation report (docs/reports/workboard-feature-derivation-v1.json) is advisory-only (canonicalAuthority=false, writesPerformed=false), then implement the flag so the merge is inert until NS-3 state is checked.",
+    "nextValidationStep": "Verify the adapter script's argv/output wiring and that the derivation report asserts advisoryOnly=true and canonicalAuthority=false, and confirm the proposal's strict split and the feature-vector spec's 'observations, not defaults' requirement are both satisfied before enabling the flag.",
+    "targetCandidates": [
+     "scripts/atlas/adapt-openspec-controller-to-ranker-v3.mjs"
+    ],
+    "evidenceRefs": [
+     "docs/reports/workboard-feature-derivation-v1.json#L1-L168",
+     "scripts/atlas/adapt-openspec-controller-to-ranker-v3.mjs#L1-L23",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L21"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 12070,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#1df84d638b8270a5",
+   "contextHash": "sha256:46d4cd910b227df6747def9ee05bf8bdd5f96f63fd0af6bbcb8f48c3a22593f6",
+   "fields": 0,
+   "keywords": 32,
+   "tuples": 9,
+   "extractorTuples": 6,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "simd-bridge/cpp/binding.cc#L3361-L3414 CURRENT_BYTES_DECLARED_SCOPE",
+    "packages/atlas-native-core/src/atlas_backend_cpu_topk_v1.c#L151-L180 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L11 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L15 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "packages/atlas-native-core/src",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 10,
+     "read": 3,
+     "truncated": false
+    },
+    {
+     "path": "packages/atlas-native-core/src/atlas_native_addon.cc",
+     "reason": "BUDGET"
+    },
+    {
+     "path": "packages/atlas-native-core/src/hamming128_avx2_msvc.cc",
+     "reason": "BUDGET"
+    }
+   ],
+   "promptTokens": 3769,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:b7e37d7ca1c53a5f209b5f455d3c6820b93f12df8ef3c8022350646ed0a85932",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#1df84d638b8270a5",
+    "recommendation": "Begin ACEPKT-14 by reading the existing `hammingRangeFilter`/`hilbert4dEncode` exports and `hamming128_avx2_msvc.cc` in `packages/atlas-native-core/src`, then implement a scalar oracle first. Build AVX2 and AVX-512 paths that return identical indices and distances, using 64-byte aligned rows in 4096-byte blocks (256 rows of 128-bit or 32 rows of 768-bit sign codes padded to 128 bytes) with the header kept separately. Ensure the Hilbert key only orders rows and names blocks without dropping candidates until recall is measured, and that the Hamming step only prefilters while exact cosine rescores; measure recall@k and latency against exact search before use. Confirm the `hammingRangeFilter` export already reports `avx2Capable`/`avx512fCapable` flags (visible in the binding.cc excerpt) so the new paths can be gated on runtime SIMD support.",
+    "nextValidationStep": "Verify that the scalar oracle and both AVX2/AVX-512 paths produce identical index and distance outputs on the same aligned 4096-byte block, and confirm the `hammingRangeFilter` export exposes `avx2Capable`/`avx512fCapable` booleans in `simd-bridge/cpp/binding.cc` (excerpt lines 3361-3414) so SIMD paths can be gated on runtime capability.",
+    "targetCandidates": [
+     "packages/atlas-native-core/src"
+    ],
+    "evidenceRefs": [
+     "simd-bridge/cpp/binding.cc#L3361-L3414",
+     "packages/atlas-native-core/src"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 14928,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#23017b239a113d77",
+   "contextHash": "sha256:a72f6601e42ffd29f0ae7f083770baf2724705f599d4293509a083229c586e88",
+   "fields": 0,
+   "keywords": 27,
+   "tuples": 2,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "sveltekit-frontend/src/lib/server/ace/context-assembler.ts#L31-L90 CURRENT_BYTES_DECLARED_SCOPE",
+    "sveltekit-frontend/src/lib/server/ace/ace-ask-grounded-v1.ts#L1-L58 CURRENT_BYTES_DECLARED_SCOPE",
+    "sveltekit-frontend/src/lib/server/ace/context-assembler.ts#L31-L44 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L13 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L61-L79 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "sveltekit-frontend/src/lib/server/ace",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 189,
+     "read": 3,
+     "truncated": false
+    },
+    {
+     "path": "sveltekit-frontend/src/lib/server/ace/ace-packet-store.ts",
+     "reason": "BUDGET"
+    }
+   ],
+   "promptTokens": 3589,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:49a502209acde0b61a2545314128a2ed46cf3bd02f1cef165625f48d5f4455b8",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#23017b239a113d77",
+    "recommendation": "Open sveltekit-frontend/src/lib/server/ace/context-assembler.ts and locate the reader and writer schema definitions. Compare the reader's expected ACEPacket shape against the writer's produced shape to find the reported mismatch, since the task says to check that first before adding MMR and the serving-tokenizer cap. Confirm the file sha256 matches sha256:813a35af6edbe6e244d570929db5f0b8c0ab2d5b9e2315c365056d63bc1e097d before trusting the excerpt.",
+    "nextValidationStep": "Verify the reader/writer schemas agree on the ACEPacket fields (id, query_text, query_embedding, retrieved_at, candidates, total_tokens, compressed_tokens, compression_ratio, lanes_used, total_candidates_considered, cache_key, cache_ttl_seconds, cached_at, workspace_revision, source_revision) and that no field is missing or mistyped between the reader and writer.",
+    "targetCandidates": [
+     "sveltekit-frontend/src/lib/server/ace"
+    ],
+    "evidenceRefs": [
+     "sveltekit-frontend/src/lib/server/ace/context-assembler.ts#L31-L90",
+     "sveltekit-frontend/src/lib/server/ace/context-assembler.ts"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 12611,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#2abf0a11198278be",
+   "contextHash": "sha256:44427a5551eca1095a057ffa7a93c1a2a67845b1d1b89b5f54637d420eaf4701",
+   "fields": 0,
+   "keywords": 18,
+   "tuples": 2,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "scripts/atlas/build-task-context-packet-v1.mjs#L1-L54 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [],
+   "promptTokens": 2924,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:3f02104ce32315ed92468743953ff0a0088d18458bcb9af7150c539b1f343ed3",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#2abf0a11198278be",
+    "recommendation": "Implement the metadata enrichment in scripts/atlas/build-task-context-packet-v1.mjs by adding feature, domain and topology fields to the packet, pulling each value from its existing owner and keeping missing values null with a presence mask (no constant default). First read the authoritative task list and the workboard-feature-vector spec to confirm which owner supplies each field and how the mask must be recorded, then wire the enrichment into the packet builder and verify against the tournament feature-row requirements.",
+    "nextValidationStep": "Confirm that every added field (feature, domain, topology) is sourced from an existing owner, that missing values are null, and that a presence mask is emitted per the spec's 'Tournament features are observations, not defaults' requirement; verify the packet builder now emits these fields and that no constant default is substituted.",
+    "targetCandidates": [
+     "scripts/atlas/build-task-context-packet-v1.mjs"
+    ],
+    "evidenceRefs": [
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L746",
+     "scripts/atlas/build-task-context-packet-v1.mjs#L1-L54"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 11217,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#3a2747a0f7c404f7",
+   "contextHash": "sha256:2b0b5428ff87235a632cf244b399c6412ef899477c9f2e567a72db3e42b639b6",
+   "fields": 0,
+   "keywords": 25,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "sveltekit-frontend/src/lib/server/ace/ace-ask-grounded-v1.ts#L1-L58 CURRENT_BYTES_DECLARED_SCOPE",
+    "sveltekit-frontend/src/lib/server/ace/context-compiler.parent-atlas.ts#L61-L120 CURRENT_BYTES_DECLARED_SCOPE",
+    "sveltekit-frontend/src/lib/server/ace/query-router.ts#L1-L15 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L13 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L21 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "sveltekit-frontend/src/lib/server",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 400,
+     "read": 3,
+     "truncated": true
+    }
+   ],
+   "promptTokens": 3500,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:d89d9c71ccef8752f1adfe901d22eac80a5242df8a0d29bf2d86247578772bda",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#3a2747a0f7c404f7",
+    "recommendation": "Advance ACEPKT-17 by routing the multi-lane candidate fusion through SearchRuntime as the single RRF owner, feeding lexical, EG2, structural and ontology lanes with one vote per logical lane and weights evaluated against reviewed labels. First confirm the SearchRuntime surface (fuseSearchRuntimeCandidates / createProductionSearchRuntime) and the ContextSelectionPolicy weights exist in sveltekit-frontend/src/lib/server, then wire each lane to emit exactly one vote and rank via RRF rather than letting query-router short-circuit on the Redis hot packet. Mark the task in progress and keep ACEPKT-05 (NOT_CHECKED) as the blocker to resolve before claiming completion.",
+    "nextValidationStep": "Open sveltekit-frontend/src/lib/server/ace/query-router.ts and sveltekit-frontend/src/lib/server/ace/ace-ask-grounded-v1.ts to verify that every lane (lexical, EG2 dense, structural, ontology) funnels through SearchRuntime's fuseSearchRuntimeCandidates, that each lane contributes exactly one vote, and that ContextSelectionPolicy weights are evaluated against reviewed labels; then confirm no lane substitutes an alternate embedding space when the EG2 lane fails.",
+    "targetCandidates": [
+     "sveltekit-frontend/src/lib/server"
+    ],
+    "evidenceRefs": [
+     "sveltekit-frontend/src/lib/server/ace/ace-ask-grounded-v1.ts#L1-L58",
+     "sveltekit-frontend/src/lib/server/ace/query-router.ts#L1-L15",
+     "sveltekit-frontend/src/lib/server/ace/context-compiler.parent-atlas.ts#L61-L120"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 13164,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#5c9da98f9a1fc036",
+   "contextHash": "sha256:f441ce2df0627917e3c19546f149679c5b4093424659d6af1d4ce64f3216f2fb",
+   "fields": 0,
+   "keywords": 19,
+   "tuples": 2,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "docs/reports/workboard-feature-derivation-v1.json#L1-L168 NO_EXACT_RECORD_REPORT_HEADER_ONLY",
+    "packages/atlas-core/src/langgraph/worker.ts#L241-L300 CURRENT_BYTES_DECLARED_SCOPE",
+    "packages/atlas-core/src/langgraph/types.ts#L1-L13 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L13 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L21 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "packages/atlas-core/src/langgraph",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 13,
+     "read": 3,
+     "truncated": false
+    },
+    {
+     "path": "packages/atlas-core/src/langgraph/kanban-error-fixing-agent.ts",
+     "reason": "BUDGET"
+    }
+   ],
+   "promptTokens": 4074,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:83be053f7ca89ee47791b6be898cedfc98bd60246a86d489be6b381d188b95ca",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#5c9da98f9a1fc036",
+    "recommendation": "Implement NS-4 in the LangGraph traversal so that the checked flags from docs/reports/workboard-feature-derivation-v1.json are consumed as BLOCKED/APPROVAL routing inputs in WORKBOARD-TRAVERSAL-02, while they are excluded from the ranking computation until NS-3 and NS-5 pass. First locate the traversal node(s) in packages/atlas-core/src/langgraph that currently read the derivation report and add a guard that routes tasks carrying BLOCKED or requiresHumanApproval/schemaRisk flags to the BLOCKED or APPROVAL branches, and only feeds non-blocked, non-approval features into the tournament ranker. Keep the ranking path unchanged so that the degenerate-feature-matrix guard (DEGENERATE_INSUFFICIENT_FEATURE_VARIANCE) and the presence-mask requirement from the workboard-feature-vector spec remain intact.",
+    "nextValidationStep": "Verify that the traversal node reads the checked flags and routes BLOCKED/requiresHumanApproval tasks to the BLOCKED/APPROVAL branches, that no BLOCKED/APPROVAL flag leaks into the ranker input, and that NS-3 (state=NOT_CHECKED) is still pending before ranking is enabled.",
+    "targetCandidates": [
+     "packages/atlas-core/src/langgraph"
+    ],
+    "evidenceRefs": [
+     "docs/reports/workboard-feature-derivation-v1.json#L1-L168",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L21",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L13"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 12848,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#61eac8220e1360ec",
+   "contextHash": "sha256:53c532a608a7ae0806eddf5c46537c34fabcea58450f6ec8807af13c5a9a645d",
+   "fields": 0,
+   "keywords": 17,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "python/parent_atlas_ontology/obo_register_tuple_driver_v1.py#L241-L300 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "python/parent_atlas_ontology",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 134,
+     "read": 3,
+     "truncated": false
+    },
+    {
+     "path": "python/parent_atlas_ontology/__pycache__/obo_register_tuple_driver_v1.cpython-311.pyc",
+     "reason": "BINARY"
+    },
+    {
+     "path": "python/parent_atlas_ontology/__pycache__/obo_register_tuple_driver_v1.cpython-313.pyc",
+     "reason": "BINARY"
+    }
+   ],
+   "promptTokens": 2704,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:ee43a80f36568966aebbae478d4882a1d441cca10455c1e094415b54a0d3540f",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#61eac8220e1360ec",
+    "recommendation": "Advance ACEPKT-18 by connecting the reviewed concept source to the obo_register_tuple_driver_v1 driver: read python/parent_atlas_ontology to confirm the obo-files:atlas-v1 bundle now yields concepts (currently 0), then wire a reviewed concept source so the driver can register PROPOSED ontology concepts and emit OntologyLinkedTupleV1 tuples using :8095 without inventing OBO IDs. Keep the change PROPOSAL_ONLY and do not enable canonical writes.",
+    "nextValidationStep": "Verify that the obo-files:atlas-v1 bundle returns at least one concept with a valid externalId and that the driver's register loop produces status 'PROPOSED' (not 'UNDEFINED_TERM') for it, confirming the concept source is reviewed and no invented OBO IDs are introduced.",
+    "targetCandidates": [
+     "python/parent_atlas_ontology"
+    ],
+    "evidenceRefs": [
+     "python/parent_atlas_ontology/obo_register_tuple_driver_v1.py#L241-L300",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L769"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 13275,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#6d8c3cb32f5df5f9",
+   "contextHash": "sha256:3e8844f93ff1add73c632a4e659f4e2a81de5cf9017e74a8357231481ef3beab",
+   "fields": 0,
+   "keywords": 23,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "docs/.okf/dev/manifest.json#L661-L720 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [],
+   "promptTokens": 2712,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:244883b90fded07dbd739f5b8614652c08adecd8c0964984691999f720990a99",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#6d8c3cb32f5df5f9",
+    "recommendation": "Re-read docs/.okf/dev/manifest.json in full to recover the manifest structure and enumerate the capture recipes it defines, then locate the recipe that maps source documents to chunk byte spans so those spans can be verified against the actual source bytes before proposing PROPOSAL_ONLY symbol annotations for unannotated chunks.",
+    "nextValidationStep": "Confirm the manifest lists a recipe whose byte-span fields match the source files' actual byte ranges, and that any chunk lacking a symbol annotation is eligible for a PROPOSAL_ONLY annotation.",
+    "targetCandidates": [
+     "docs/.okf/dev/manifest.json"
+    ],
+    "evidenceRefs": [
+     "docs/.okf/dev/manifest.json",
+     "docs/.okf/dev/manifest.json#L661-L720"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 8815,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#6e2a7de0d2b38b05",
+   "contextHash": "sha256:c9720bebe66bb77589bae838007ecf11b0ad4995e891a1747fe995434bc0e3f2",
+   "fields": 0,
+   "keywords": 19,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "postgres:public.ace_context_packets#L1-L15 LIVE_CATALOG_SNAPSHOT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [],
+   "promptTokens": 1999,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:33bb4fdba8ef3934f706a1ba416d64601351b3e4bbc3a736835196cfdeb74603",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#6e2a7de0d2b38b05",
+    "recommendation": "Confirm that ace_context_packets is the storage owner for EG2 packet embeddings by verifying the table already carries the required stamped columns (model, task_id, task_revision, keywords, tuples) and that no separate second packet table is introduced. Then implement ACEPKT-05 so the embedding step prefixes packet text with the EG2 task prefixes and stamps representation and model revision into ace_context_packets, keeping it advisory/shadow per the proposal. First decide storage owner = ace_context_packets (not a second table), then build the embed path against it.",
+    "nextValidationStep": "Re-read postgres:public.ace_context_packets#L1-L15 to confirm the columns model, task_id, task_revision, keywords, and tuples exist and that row count 390 is the single packet table, and check tasks.md#L740 for the ACEPKT-05 storage-owner decision; only proceed once ace_context_packets is confirmed as the sole owner and no second packet table is referenced.",
+    "targetCandidates": [
+     "ace_context_packets"
+    ],
+    "evidenceRefs": [
+     "postgres:public.ace_context_packets#L1-L15",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L740"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 10388,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#7132ec2c7de3c741",
+   "contextHash": "sha256:ecdd294104eeb855c14c048c7c0cfb4be5ba3ce036e16a931426407eec65ed27",
+   "fields": 0,
+   "keywords": 25,
+   "tuples": 2,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "sveltekit-frontend/src/lib/server/atlas/indexing/symbol-ace-align-v1.ts#L1-L45 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "scripts/atlas",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 400,
+     "read": 3,
+     "truncated": true
+    },
+    {
+     "path": "scripts/atlas/__pycache__/build-wave16-ast-symbol-pagerank-qlora-prep-v1.cpython-313.pyc",
+     "reason": "BINARY"
+    },
+    {
+     "path": "scripts/atlas/__pycache__/prove_oaklib_ontology_tuple_to_pytorch_loading_v1.cpython-313.pyc",
+     "reason": "BINARY"
+    },
+    {
+     "path": "scripts/atlas/__pycache__/prove_oaklib_ontology_tuple_to_pytorch_loading_v1.cpython-314.pyc",
+     "reason": "BINARY"
+    }
+   ],
+   "promptTokens": 2953,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:caaea7519ed8f2f5632a1b57f76b41b98b0d305ecf710e309d1196a9bcf318f6",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#7132ec2c7de3c741",
+    "recommendation": "Begin ACEPKT-09 by reusing the existing :8095 CST/ast-grep readers and the `symbol-ace-align-v1.ts` module already present in `sveltekit-frontend/src/lib/server/atlas/indexing/`, which already parses tree-sitter (CST) and ts-morph (AST) declarations, masks Svelte `<script>` blocks, and builds an UNADMITTED, HINT-only (`PROPOSAL_ONLY`) ACE v3 packet via `buildAcePacketV3`. Wire that module to emit `PROPOSAL_ONLY` tuples carrying `source_ref`, source revision, grammar version, and UTF-8 byte span, writing results to `scripts/atlas`, and ensure no second parser owner is introduced.",
+    "nextValidationStep": "Confirm the implementation reuses `parseNodeTreeSitterSourceV1` and `buildAcePacketV3`/`verifyAcePacketV3` from the cited module, that emitted tuples are `PROPOSAL_ONLY` with the required fields, that output lands in `scripts/atlas`, and that no additional parser owner is added.",
+    "targetCandidates": [
+     "scripts/atlas"
+    ],
+    "evidenceRefs": [
+     "sveltekit-frontend/src/lib/server/atlas/indexing/symbol-ace-align-v1.ts",
+     "sveltekit-frontend/src/lib/server/atlas/indexing/symbol-ace-align-v1.ts#L1-L45"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 12327,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#8251528ef2bb7f22",
+   "contextHash": "sha256:d52f1f1f387c226110a33b3dd5df59f4616820010f21dc69fb44b1482f48c90f",
+   "fields": 0,
+   "keywords": 25,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "packages/atlas-core/src/retrieval/feature-registry-search.ts#L391-L450 CURRENT_BYTES_DECLARED_SCOPE",
+    "packages/atlas-core/src/retrieval/gan-retrieval-analysis.ts#L241-L300 CURRENT_BYTES_DECLARED_SCOPE",
+    "packages/atlas-core/src/validation/hybrid-semantic-classification.ts#L1-L60 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "packages/atlas-core/src",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 80,
+     "read": 3,
+     "truncated": false
+    }
+   ],
+   "promptTokens": 4022,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:09e74444fcdcd140e17714bf1aae96e868301aec1ecc85ddd765744e645b32a7",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#8251528ef2bb7f22",
+    "recommendation": "Begin ACEPKT-19 by locating the CPU-first cosine implementation in packages/atlas-core/src and confirming it operates over eligible rows only (select rows, do not zero them), applies finite and zero-norm checks, and masks missing values. Verify that the 13D ABI remains unchanged and that no centroid, cache, or policy flags were added to it. Since the task depends on ACEPKT-05 (state=NOT_CHECKED), first confirm ACEPKT-05's completion status before proceeding.",
+    "nextValidationStep": "Open packages/atlas-core/src and inspect the cosine/numerical-observations code path for row selection semantics, finite/zero-norm guards, and missing-value masking; then diff the 13D ABI against its baseline to ensure no centroid/cache/policy flags were introduced.",
+    "targetCandidates": [
+     "packages/atlas-core/src"
+    ],
+    "evidenceRefs": [
+     "packages/atlas-core/src",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L770"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 11026,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#879986618d1fef5e",
+   "contextHash": "sha256:45245c100a1aac051a6168f8ace853dd0389529d00033ed42136eb16d63dc3f9",
+   "fields": 0,
+   "keywords": 22,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "sveltekit-frontend/src/lib/server/atlas/indexing/symbol-ace-align-v1.ts#L1-L45 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [],
+   "promptTokens": 2881,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:d105d314f0abdf1034552249cd71aebc19679e2c7b780e5308432b6355b66032",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#879986618d1fef5e",
+    "recommendation": "Confirm the read claim by citing the file excerpt that shows symbol-ace-align-v1.ts defines SYMBOL_REGISTRY_SQL and SYMBOL_VERSIONS_SQL (which read from atlas_symbol_registry/atlas_symbol_versions) and states it opens no connection, then record that the task's 'reads ... at a matching source revision' assertion is supported by the excerpt rather than by live measurement.",
+    "nextValidationStep": "Re-open the same file excerpt (sha256:4cf42559b5f4d54c07f5147766f85d8275f963e137a2d1d1c2b660d7f726fb69) and verify the SQL constants and the 'this module opens no connection' comment are still present, so the claim is anchored to a specific revision.",
+    "targetCandidates": [
+     "sveltekit-frontend/src/lib/server/atlas/indexing/symbol-ace-align-v1.ts"
+    ],
+    "evidenceRefs": [
+     "sveltekit-frontend/src/lib/server/atlas/indexing/symbol-ace-align-v1.ts#L1-L45"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 10326,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#ad19be12f20b822c",
+   "contextHash": "sha256:46a293d0650edca6687c260d5bec6925ebb9e11a0c914fc3d0fdc4795f4f2bde",
+   "fields": 0,
+   "keywords": 24,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "packages/parent-atlas/src/core/temporal-action-ledger.ts#L361-L420 CURRENT_BYTES_DECLARED_SCOPE",
+    "packages/parent-atlas/src/core/ace-packet-v3.ts#L1-L58 CURRENT_BYTES_DECLARED_SCOPE",
+    "packages/parent-atlas/src/core/atlas-kernel-session.ts#L241-L256 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L19 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L27 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "packages/parent-atlas/src/core",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 314,
+     "read": 3,
+     "truncated": false
+    }
+   ],
+   "promptTokens": 3898,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:a68123db209fd0f55a3193fff32ee550d1f48d64a233020ed778930a32042a3e",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#ad19be12f20b822c",
+    "recommendation": "Advance ACEPKT-12 by confirming the operator's 4096-bytes-per-descriptor measurement against the ace-packet-v3 schema, which explicitly stores embeddings as referenced digests (input digest + embedding digest) rather than inlined vectors, and keeps request-local material (retrieval scores, ContextManifest, PromptPlan, tool proposals, repair plans) out of the durable packet. Since no KV cache, token state, or raw vectors are persisted in Valkey and cache writes require authorization with readback, the next concrete action is to (1) measure the actual serialized size of a descriptor and its checksummed body, (2) verify that Valkey only holds the sealed, normalized event/packet JSON (not raw vectors), and (3) confirm the authorization gate on cache writes and the readback path. This resolves the 4096-token-vs-4096-byte ambiguity by grounding it in the schema's reference-not-inline rule and the checksum+identity freshness model.",
+    "nextValidationStep": "Re-read ace-packet-v3.ts (L1-L58) to confirm the 'vectors are referenced (ordinal/point id), never inlined; centroids are references, not copies' and 'request-local material is NOT part of the durable packet' rules, then measure the serialized descriptor size and inspect the Valkey payload to prove it contains only sealed JSON (checksum + identity), no raw vectors, KV cache, or token state, and that cache writes are gated by authorization with readback.",
+    "targetCandidates": [
+     "packages/parent-atlas/src/core"
+    ],
+    "evidenceRefs": [
+     "packages/parent-atlas/src/core/ace-packet-v3.ts#L1-L58",
+     "packages/parent-atlas/src/core/temporal-action-ledger.ts#L361-L420"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 13925,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#bcb31f00f82187a1",
+   "contextHash": "sha256:a09b0eaea07f5c58c64a5ff1c8f66f3a64870d099a99f2c224ca683680f239a3",
+   "fields": 0,
+   "keywords": 19,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "postgres:public.kanban_task_events#L1-L18 LIVE_CATALOG_SNAPSHOT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [],
+   "promptTokens": 2127,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:02d314c0626c83fa1cc2d5f991bb41bdb4e5f95bf6f8c9ff688d8f0ce736ba82",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#bcb31f00f82187a1",
+    "recommendation": "Do not implement the NS-5 recommendation/decision/outcome logging against kanban_task_events as originally planned. The live table already records outcomes via completed/failed events (6,145 rows), and the spec explicitly forbids fabricating observations and forbids challengers from writing execution state. Instead, redirect the work to real feature production and the topic/domain/index helpers that feed the tournament, per the proposal's stated direction. If a recommendation/decision/outcome payload is still required, add a new dedicated payload key rather than reusing existing event types, and confirm the exact key names with the authoritative tasks.md before coding.",
+    "nextValidationStep": "Open openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L194 to read the 'Review outcomes' correction and confirm whether a recommendation/decision/outcome payload key is defined; then verify against postgres:public.kanban_task_events#L1-L18 that completed/failed events already carry outcomes and that no recommendation/decision key exists.",
+    "targetCandidates": [
+     "kanban_task_events"
+    ],
+    "evidenceRefs": [
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L194",
+     "postgres:public.kanban_task_events#L1-L18",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 10941,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#be4cd5a6cca13dc5",
+   "contextHash": "sha256:225da5a997d6cd5dccb2abe4354cb3369cb3a4f8c1512a5fa6c45e54150a9d51",
+   "fields": 0,
+   "keywords": 14,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "scripts/atlas/atlas-embedding-ranking-diagnostic-v1.mjs#L331-L383 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "scripts/atlas",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 400,
+     "read": 3,
+     "truncated": true
+    },
+    {
+     "path": "scripts/atlas/__pycache__/run-openspec-concurrent-nlp-oaklib-pipeline-v1.cpython-311.pyc",
+     "reason": "BINARY"
+    },
+    {
+     "path": "scripts/atlas/__pycache__/run-openspec-concurrent-nlp-oaklib-pipeline-v1.cpython-313.pyc",
+     "reason": "BINARY"
+    }
+   ],
+   "promptTokens": 2743,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:73bb7f645d74a340e36fb625f93f15aa40e8b34857756b0f275414659a7c99a9",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#be4cd5a6cca13dc5",
+    "recommendation": "Verify that scripts/atlas derives the ACEPKT-10 symbol summary (bounded, source-revision/model/prompt-revision stamped, derived-not-identity) rather than asserting it as stored identity. Inspect the atlas implementation for a per-symbol bounded summary function that stamps provenance from the parse and never persists the summary as canonical state, and confirm it is gated on the reviewed=false row for scripts/atlas. If the summary is absent or implemented as identity, flag the gap against the requirement and defer to the tasks.md review-outcomes section for the authoritative correction.",
+    "nextValidationStep": "Locate the symbol-summary code path in scripts/atlas and confirm it computes a bounded summary per parsed symbol, stamps source revision/model/prompt revision, and is derived-only (no identity write); then cross-check tasks.md#L745 review-outcomes for the ACEPKT-10 correction and the spec.md requirement that tournament features are observations not defaults.",
+    "targetCandidates": [
+     "scripts/atlas"
+    ],
+    "evidenceRefs": [
+     "scripts/atlas",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L745",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 11064,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#c190aaeed7aaad15",
+   "contextHash": "sha256:9788e75a4ce0b1fb6797746f55de91db6a3d824fa050b78ef37f8e69037e4358",
+   "fields": 0,
+   "keywords": 17,
+   "tuples": 3,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "sveltekit-frontend/src/lib/server/ace/context-assembler.ts#L61-L120 CURRENT_BYTES_DECLARED_SCOPE",
+    "sveltekit-frontend/src/lib/server/agent/context-loader.ts#L91-L150 CURRENT_BYTES_DECLARED_SCOPE",
+    "sveltekit-frontend/src/lib/server/ace/ace-context-manifest.spec.ts#L31-L55 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L13 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L21 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "sveltekit-frontend/src/lib/server/ace",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 189,
+     "read": 3,
+     "truncated": false
+    },
+    {
+     "path": "sveltekit-frontend/src/lib/server/ace/ace-context-manifest.ts",
+     "reason": "BUDGET"
+    },
+    {
+     "path": "sveltekit-frontend/src/lib/server/ace/context-assembler.ts",
+     "reason": "BUDGET"
+    }
+   ],
+   "promptTokens": 3632,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:ca189c133f8097a0a21de7bff6f5f868b70bf6bf64c10bd1b1ae8759bb3b244d",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#c190aaeed7aaad15",
+    "recommendation": "Wire a real caller into the existing ContextManifest path by having context-assembler.ts and context-loader.ts produce a ContextManifest (via buildContextManifestFromACE) that is consumed by the live retrieval flow, rather than leaving them as library-only modules. First confirm the exact exported shape of buildContextManifestFromACE and the ContextManifest type from ace-context-manifest.spec.ts, then identify the single live caller (phase110-end-to-end-retrieval-flow.ts) referenced in context-assembler.ts and add a call site that assembles ACE context, builds the manifest, and feeds it downstream. Keep the change scoped to the ace directory and preserve the selectTopCandidatesV1 sort fix so truncation no longer drops low-scoring candidates.",
+    "nextValidationStep": "Verify that the new caller path constructs a ContextManifest with retrieved_candidates and selected_packet_keys populated end-to-end, and that a unit test asserting buildContextManifestFromACE produces zero candidates on empty ACE context still passes while a populated-ACE test shows non-empty retrieved_candidates and prompt_packets.",
+    "targetCandidates": [
+     "sveltekit-frontend/src/lib/server/ace"
+    ],
+    "evidenceRefs": [
+     "sveltekit-frontend/src/lib/server/ace/context-assembler.ts#L61-L120",
+     "sveltekit-frontend/src/lib/server/agent/context-loader.ts#L91-L150",
+     "sveltekit-frontend/src/lib/server/ace/ace-context-manifest.spec.ts#L31-L55"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 12480,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#ce28a3f61ea163af",
+   "contextHash": "sha256:235ca4d9967627d44342d29f804de47d23c758b922e177f841985b814b5787a8",
+   "fields": 0,
+   "keywords": 14,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "docs/reports/workboard-feature-derivation-v1.json#L89886-L89963 RECORD_MATCHED_BY_LINE_UNVERIFIED",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L20 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [],
+   "promptTokens": 2553,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:5b409e46138622e87b67f23aa598f220b6f83657d211c8df7938c09caeb1b777",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#ce28a3f61ea163af",
+    "recommendation": "Begin NS-3 by hand-labeling ~50 tasks for the four risk features (requiresHumanApproval, schemaRisk, productionRisk, externalDependencyRisk) and record precision/recall before any use, as required for TOURNAMENT-04. Anchor the labeling rubric on the authoritative tasks.md 'Review outcomes' section (which corrected the plan against the repo) and on the spec.md requirement that tournament features are observations, not fabricated defaults. Use the current derivation report excerpt as the baseline: note that all four risk features are marked present with value 0 and basis 'HEURISTIC', which is exactly the unverified state NS-3 must validate. Cross-check each heuristic-derived value against ground truth from tasks.md before trusting the report.",
+    "nextValidationStep": "Re-open docs/reports/workboard-feature-derivation-v1.json#L89886-L89963 after labeling and confirm that the four risk features for parent-atlas-workboard-feature-utility-fabric:192 are no longer basis 'HEURISTIC' with value 0, but instead reflect hand-verified observations; also verify the report's precision/recall figures for the 50-task sample match the recorded labels.",
+    "targetCandidates": [
+     "docs/reports/workboard-feature-derivation-v1.json"
+    ],
+    "evidenceRefs": [
+     "docs/reports/workboard-feature-derivation-v1.json#L89886-L89963",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L192",
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L38"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 11647,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  },
+  {
+   "taskId": "parent-atlas-workboard-feature-utility-fabric#ea6951ed8d8d93cf",
+   "contextHash": "sha256:a2b9f2e2f55d260ed350895d8343124cb7790deac723d8313b39b48d6e2b4d45",
+   "fields": 0,
+   "keywords": 18,
+   "tuples": 1,
+   "extractorTuples": 0,
+   "readsBasis": "DECLARED_WFU",
+   "excerpts": [
+    "docs/reports/agentic-error-fixing-commands-helpers-acp-a2a-kanban-v1.md#L1-L23 CURRENT_BYTES_DECLARED_SCOPE",
+    "docs/reports/archive/2026-11-08-next-steps-categorization/next-steps-14domain-categorization-v1.20261108T183022Z.json#L61-L120 CURRENT_BYTES_DECLARED_SCOPE",
+    "docs/reports/archive/2026-11-08-next-steps-categorization/next-steps-14domain-categorization-v1.20261108T183105Z.json#L31-L57 CURRENT_BYTES_DECLARED_SCOPE",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/proposal.md#L1-L13 OPENSPEC_CHANGE_CONTEXT",
+    "openspec/changes/parent-atlas-workboard-feature-utility-fabric/specs/workboard-feature-vector/spec.md#L1-L21 OPENSPEC_CHANGE_CONTEXT"
+   ],
+   "excerptsOmitted": [
+    {
+     "path": "docs/reports",
+     "reason": "DIRECTORY_EXPANDED",
+     "files": 400,
+     "read": 3,
+     "truncated": true
+    }
+   ],
+   "promptTokens": 4021,
+   "tokenStatus": "WITHIN_BUDGET",
+   "recommendation": {
+    "schema": "atlas.dspy-recommend-output.v1",
+    "authority": "PROPOSAL_ONLY",
+    "contextManifestChecksum": "sha256:88ddd5d06ee30a9a8e083a121072faf7f89c550255c1158a8212652c642a6cb9",
+    "taskId": "parent-atlas-workboard-feature-utility-fabric#ea6951ed8d8d93cf",
+    "recommendation": "Do not unblock or start RTX acceleration for ACEPKT-08 yet. The report explicitly states RTX/TensorRT-RTX remains NOT_INSTALLED_OR_PROVEN and that the CPU ONNX reference must be preserved, and the task itself is deferred pending ACEPKT-06's CPU baseline plus a GPU lease and CPU/GPU parity. Next, read the authoritative OpenSpec tasks file to confirm ACEPKT-06's current state (it is NOT_CHECKED) and any gating on ACEPKT-08, and verify there is no GPU lease or parity evidence before any GPU work is authorized.",
+    "nextValidationStep": "Open openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L743 and confirm ACEPKT-06's state and whether ACEPKT-08 is gated on it; also confirm no GPU lease or CPU/GPU parity evidence exists, which would still block RTX work.",
+    "targetCandidates": [
+     "docs/reports"
+    ],
+    "evidenceRefs": [
+     "openspec/changes/parent-atlas-workboard-feature-utility-fabric/tasks.md#L743",
+     "docs/reports/agentic-error-fixing-commands-helpers-acp-a2a-kanban-v1.md#L1-L23"
+    ]
+   },
+   "unsupportedClaims": [],
+   "elapsedMs": 12126,
+   "write": {
+    "before": 390,
+    "afterFirst": 391,
+    "inserted": 1,
+    "idempotent": true,
+    "committed": false
+   }
+  }
+ ]
+}

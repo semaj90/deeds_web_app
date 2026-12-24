@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   CANONICAL_PROJECTION_PREDICATES_V1,
+  PROJECTION_GATE_PREDICATES_V1,
+  PROMOTION_GATE_PREDICATES_V1,
+  evaluateProjectionGatesV1,
   summarizeCanonicalProjectionAuditPredicatesV1,
   summarizeCanonicalProjectionAdmissionV1,
 } from './canonical-projection-admission-summary-v1.mjs';
@@ -82,4 +85,57 @@ test('missing or malformed predicate collections fail closed', () => {
     assert.equal(summary.admitted, false);
     assert.ok(summary.blockingPredicates.length > 0);
   }
+});
+
+const EG2 = 'semantic_768_eg2_trt_rtx_v1';
+const passing = (overrides = {}) => ({
+  ...Object.fromEntries(CANONICAL_PROJECTION_PREDICATES_V1.map((gateId) => [gateId, { verdict: 'PASS' }])),
+  SEMANTIC_OWNER_PROVEN: { verdict: 'PARTIAL_PROVEN', by_representation: { [EG2]: { verdict: 'PASS' }, semantic_768: { verdict: 'PARTIAL_PROVEN' } } },
+  ...overrides,
+});
+const eg2 = { representationId: EG2, lanes: [EG2] };
+
+test('the two gates cover every check exactly once', () => {
+  assert.deepEqual([...PROJECTION_GATE_PREDICATES_V1, ...PROMOTION_GATE_PREDICATES_V1].sort(), [...CANONICAL_PROJECTION_PREDICATES_V1].sort());
+});
+
+test('promotion checks block promotion but not unpromoted projection', () => {
+  for (const gateId of PROMOTION_GATE_PREDICATES_V1) {
+    const result = evaluateProjectionGatesV1(passing({ [gateId]: { verdict: 'NOT_PROVEN' } }), eg2);
+    assert.equal(result.mayProjectUnpromoted, true);
+    assert.equal(result.mayPromote, false);
+  }
+  assert.equal(evaluateProjectionGatesV1(passing(), eg2).mayPromote, true);
+});
+
+test('a failed or missing projection check closes both gates', () => {
+  for (const gateId of PROJECTION_GATE_PREDICATES_V1.filter((id) => id !== 'LATENT_FAMILY_PROVEN')) {
+    for (const value of [undefined, {}, { verdict: 'PARTIAL_PROVEN' }]) {
+      const result = evaluateProjectionGatesV1(passing({ [gateId]: value }), eg2);
+      assert.equal(result.mayProjectUnpromoted, false, gateId);
+      assert.equal(result.mayPromote, false, gateId);
+    }
+  }
+  assert.equal(evaluateProjectionGatesV1(null, eg2).mayProjectUnpromoted, false);
+});
+
+test('latents are required when projected or when lanes are not declared', () => {
+  const predicates = passing({ LATENT_FAMILY_PROVEN: { verdict: 'PARTIAL_PROVEN' } });
+  assert.equal(evaluateProjectionGatesV1(predicates, eg2).mayProjectUnpromoted, true);
+  for (const lanes of [undefined, [], [EG2, 'latent_256']]) {
+    assert.equal(evaluateProjectionGatesV1(predicates, { representationId: EG2, lanes }).mayProjectUnpromoted, false);
+  }
+});
+
+test('one representation never borrows proof from another', () => {
+  for (const representationId of [null, 'semantic_768', 'unknown', 'toString']) {
+    assert.equal(evaluateProjectionGatesV1(passing(), { representationId, lanes: [EG2] }).mayProjectUnpromoted, false);
+  }
+});
+
+test('live-write admission still requires all 11 checks', () => {
+  const predicates = passing({ ACE_EVIDENCE_GROUNDED: { verdict: 'NOT_PROVEN' } });
+  assert.equal(evaluateProjectionGatesV1(predicates, eg2).mayProjectUnpromoted, true);
+  assert.equal(summarizeCanonicalProjectionAuditPredicatesV1(predicates).verdict, 'NOT_SAFE_TO_PROJECT');
+  assert.equal(summarizeCanonicalProjectionAdmissionV1({ overall_verdict: 'SAFE_TO_PROJECT', predicates }).admitted, false);
 });

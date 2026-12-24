@@ -1,0 +1,92 @@
+{
+  "schema": "atlas.feature-ontology-source-span-revision.v1",
+  "generatedAt": "2026-12-24T22:02:30.010Z",
+  "mode": "READ_ONLY_INDEPENDENT_VALIDATION",
+  "postgresWrites": false,
+  "qdrantWrites": false,
+  "neo4jWrites": false,
+  "valkeyWrites": false,
+  "relationshipWrites": false,
+  "gate": "REL_01A8_INDEPENDENT_SOURCE_SPAN_REVISION_VALIDATION",
+  "inputReceipt": "docs/reports/feature-ontology-fresh-extraction-multilane-v1.json",
+  "inputWorkspaceRevision": "sha256:cc11863abedab66c0bedae960039c5df23457020cb80d9419607704d288f582e",
+  "repositoryHeadRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
+  "candidateCount": 289,
+  "sourceCount": 6,
+  "sourceRevisionResults": [
+    {
+      "sourceRef": "sveltekit-frontend/src/lib/server/ai/langgraph-research.ts",
+      "claimedSourceRevision": "sha256:73299f8bc02d95075697fb9df5f4faf56eac2ce97c4adb38de993e2c621f4b1a",
+      "claimedRevisionConsistentAcrossCandidates": true,
+      "fileExistsLive": true,
+      "liveSourceRevision": "sha256:73299f8bc02d95075697fb9df5f4faf56eac2ce97c4adb38de993e2c621f4b1a",
+      "revisionMatch": true,
+      "candidateCount": 54,
+      "verdict": "SOURCE_REVISION_CURRENT"
+    },
+    {
+      "sourceRef": "sveltekit-frontend/src/lib/server/retrieval/cross-encoder-reranker.ts",
+      "claimedSourceRevision": "sha256:642aefad40d76229964af139845601ed72e88ff26682d5cbbb97c0dfee44b404",
+      "claimedRevisionConsistentAcrossCandidates": true,
+      "fileExistsLive": true,
+      "liveSourceRevision": "sha256:642aefad40d76229964af139845601ed72e88ff26682d5cbbb97c0dfee44b404",
+      "revisionMatch": true,
+      "candidateCount": 52,
+      "verdict": "SOURCE_REVISION_CURRENT"
+    },
+    {
+      "sourceRef": "sveltekit-frontend/src/lib/server/ai/langgraph-dag.ts",
+      "claimedSourceRevision": "sha256:1840825b32ee43669794fb4f8647ca6468e2033304d39a3019a224b7dc49f215",
+      "claimedRevisionConsistentAcrossCandidates": true,
+      "fileExistsLive": true,
+      "liveSourceRevision": "sha256:1840825b32ee43669794fb4f8647ca6468e2033304d39a3019a224b7dc49f215",
+      "revisionMatch": true,
+      "candidateCount": 43,
+      "verdict": "SOURCE_REVISION_CURRENT"
+    },
+    {
+      "sourceRef": "sveltekit-frontend/src/lib/server/retrieval/langextract-reranker.ts",
+      "claimedSourceRevision": "sha256:e2421bd70077b7b52c75d3a7ff706eec5227c3a2cd0719a34cd386ca2e4e6ada",
+      "claimedRevisionConsistentAcrossCandidates": true,
+      "fileExistsLive": true,
+      "liveSourceRevision": "sha256:e2421bd70077b7b52c75d3a7ff706eec5227c3a2cd0719a34cd386ca2e4e6ada",
+      "revisionMatch": true,
+      "candidateCount": 51,
+      "verdict": "SOURCE_REVISION_CURRENT"
+    },
+    {
+      "sourceRef": "sveltekit-frontend/src/lib/server/ai/langgraph-client.ts",
+      "claimedSourceRevision": "sha256:3688b09229e0d996127e0f1a99ac58001c43ff1a2adcacbd5332911eab46b449",
+      "claimedRevisionConsistentAcrossCandidates": true,
+      "fileExistsLive": true,
+      "liveSourceRevision": "sha256:3688b09229e0d996127e0f1a99ac58001c43ff1a2adcacbd5332911eab46b449",
+      "revisionMatch": true,
+      "candidateCount": 53,
+      "verdict": "SOURCE_REVISION_CURRENT"
+    },
+    {
+      "sourceRef": "sveltekit-frontend/src/lib/server/ai/trace-reranker.ts",
+      "claimedSourceRevision": "sha256:7b66d055795759d206838ab1ba320296099edf0ee09b354cf365f550a90964f3",
+      "claimedRevisionConsistentAcrossCandidates": true,
+      "fileExistsLive": true,
+      "liveSourceRevision": "sha256:7b66d055795759d206838ab1ba320296099edf0ee09b354cf365f550a90964f3",
+      "revisionMatch": true,
+      "candidateCount": 36,
+      "verdict": "SOURCE_REVISION_CURRENT"
+    }
+  ],
+  "sourceRevisionVerdictCounts": {
+    "SOURCE_REVISION_CURRENT": 6
+  },
+  "spanVerdictCounts": {
+    "NO_SPAN_CLAIMED": 268,
+    "SPAN_IN_BOUNDS": 21
+  },
+  "extractionIncomplete": false,
+  "extractionFailureCount": 0,
+  "spanMismatchCount": 0,
+  "allSourcesCurrent": true,
+  "status": "ALL_SOURCE_REVISIONS_CURRENT",
+  "nextGate": "HUMAN_REVIEW_AND_GROUNDED_SEMANTIC_VALIDATION_BEFORE_REL_01B",
+  "checksum": "sha256:5e00b02f8569223aca18ffec050b794997885c402008b8bcad2f2a11cad76a9c"
+}

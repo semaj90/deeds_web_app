@@ -55,6 +55,25 @@ export function verifyFreshOntologyCandidateSourceReadback(candidate, sourceByte
   return { ...verified, sourceRevision, sourceByteLength: bytes.length };
 }
 
+/**
+ * Structural evidence is exact only for the same source bytes, the same workspace revision and a
+ * candidate span re-verified against those bytes. It says nothing about semantic correctness.
+ */
+export function qualifyStructuralEvidenceV1({ structural, structuralWorkspaceRevision, candidate, sourceBytes }) {
+  if (!structural) return 'NO_STRUCTURAL_EVIDENCE';
+  const digest = clean(structural.sourceDigest);
+  if (!digest || !clean(structural.observationChecksum) || !clean(candidate?.sourceRevision)
+    || !clean(structuralWorkspaceRevision) || !clean(candidate?.workspaceRevision)) return 'INSUFFICIENT_EVIDENCE';
+  // sourceDigest hashes the text that was parsed; structural.sourceRevision can be an older binding revision.
+  if (`sha256:${digest}` !== candidate.sourceRevision) return 'STALE_SOURCE';
+  if (structuralWorkspaceRevision !== candidate.workspaceRevision) return 'WORKSPACE_MISMATCH';
+  if (candidate.sourceSpanGrounded !== true) return 'SPAN_UNGROUNDED';
+  const readback = verifyFreshOntologyCandidateSourceReadback(candidate, sourceBytes);
+  if (readback.valid) return 'STRUCTURAL_EXACT';
+  if (readback.reason === 'SOURCE_BYTES_REVISION_MISMATCH') return 'STALE_SOURCE';
+  return readback.reason === 'SOURCE_BYTES_REQUIRED' ? 'INSUFFICIENT_EVIDENCE' : 'SPAN_MISMATCH';
+}
+
 export function validateFreshOntologyCandidate(candidate) {
   const errors = [];
   const row = candidate ?? {};

@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { loadAtlasEnv } from './load-atlas-env.mjs';
 import { readSubmodulePaths, classifyRepositoryId } from './lib/gitmodules-registry.mjs';
 import { GRAPHIFY_SYMBOL_EXCLUDED_ARTIFACT_REGEX_V2 } from './lib/graphify-symbol-candidate-selection-v1.mjs';
-import { summarizeCanonicalProjectionAuditPredicatesV1 } from './canonical-projection-admission-summary-v1.mjs';
+import { evaluateProjectionGatesV1, summarizeCanonicalProjectionAuditPredicatesV1 } from './canonical-projection-admission-summary-v1.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 loadAtlasEnv(REPO_ROOT);
@@ -443,6 +443,12 @@ async function main() {
         ? 'The declared semantic_768 contract target codebase_chunk_index.content_embedding_768 is present. Column presence does not prove a unique writer, revision-qualified reads, per-row representation provenance, or projection readback; content_embedding and atlas_packets.embedding remain historical/unresolved surfaces.'
         : 'The declared semantic_768 contract target codebase_chunk_index.content_embedding_768 is absent from the live vector-column census; writer ownership remains unproven. See vector_store_inventory for the full column list.',
     };
+
+    // Same evidence level per representation: column presence only, so PARTIAL_PROVEN at most.
+    semanticOwnerProven.by_representation = Object.fromEntries([
+      ['semantic_768', CANONICAL_768_CONTRACT_TARGET],
+      ['semantic_768_eg2_trt_rtx_v1', 'codebase_chunk_eg2_embeddings.embedding_fp32'],
+    ].map(([id, owner]) => [id, { owner, verdict: vectorSurfaceNames.includes(owner) ? 'PARTIAL_PROVEN' : 'NOT_PROVEN' }]));
 
     // ── Predicate 5: LATENT_FAMILY_PROVEN ──
     console.log('[fabric-audit] 7/11 LATENT_FAMILY_PROVEN');
@@ -1059,6 +1065,9 @@ async function main() {
     const predicateSummary = summarizeCanonicalProjectionAuditPredicatesV1(report.predicates);
     report.overall_verdict = predicateSummary.verdict;
     report.overall_verdict_reason = predicateSummary.reason;
+    // Informational: overall_verdict still covers all 11 checks and still guards live writes.
+    report.gates = Object.keys(semanticOwnerProven.by_representation)
+      .map((representationId) => evaluateProjectionGatesV1(report.predicates, { representationId, lanes: [representationId] }));
 
     // ── Write reports ──
     const reportsDir = REPORT_DIR;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
   normalizeFreshOntologyCandidate,
+  qualifyStructuralEvidenceV1,
   verifyFreshOntologyCandidateSourceReadback,
   verifyFreshOntologySourceSpan,
 } from './feature-ontology-fresh-candidate-v1.mjs';
@@ -69,4 +70,29 @@ test('independent source readback checks revision and character-to-byte coordina
   assert.equal(verifyFreshOntologyCandidateSourceReadback(candidate, sourceBytes).valid, true);
   assert.equal(verifyFreshOntologyCandidateSourceReadback(candidate, Buffer.from('different')).reason, 'SOURCE_BYTES_REVISION_MISMATCH');
   assert.equal(verifyFreshOntologyCandidateSourceReadback({ ...candidate, sourceSpan: { ...candidate.sourceSpan, startByte: startByte + 1 } }, sourceBytes).reason, 'SOURCE_SPAN_BYTE_OFFSETS_MISMATCH');
+});
+
+test('structural evidence is exact only for matching source, workspace and verified span', () => {
+  const sourceBytes = Buffer.from('// 🧭 uses Valkey here\n', 'utf8');
+  const hash = crypto.createHash('sha256').update(sourceBytes).digest('hex');
+  const startChar = sourceBytes.toString('utf8').indexOf('Valkey');
+  const span = verifyFreshOntologySourceSpan(sourceBytes.toString('utf8'), startChar, startChar + 6, 'Valkey');
+  const workspace = `sha256:${'a'.repeat(64)}`;
+  const base = {
+    structural: { sourceDigest: hash, sourceRevision: `sha256:${'0'.repeat(64)}`, observationChecksum: 'sha256:x' },
+    structuralWorkspaceRevision: workspace,
+    candidate: { sourceRevision: `sha256:${hash}`, workspaceRevision: workspace, sourceSpanGrounded: true, sourceSpan: span },
+    sourceBytes,
+  };
+  const status = (change = {}) => qualifyStructuralEvidenceV1({ ...base, ...change });
+  assert.equal(status(), 'STRUCTURAL_EXACT');
+  assert.equal(status({ structural: undefined }), 'NO_STRUCTURAL_EVIDENCE');
+  assert.equal(status({ structural: { ...base.structural, sourceDigest: 'b'.repeat(64) } }), 'STALE_SOURCE');
+  assert.equal(status({ structural: { ...base.structural, sourceDigest: null } }), 'INSUFFICIENT_EVIDENCE');
+  assert.equal(status({ candidate: { ...base.candidate, sourceRevision: '' } }), 'INSUFFICIENT_EVIDENCE');
+  assert.equal(status({ structuralWorkspaceRevision: `sha256:${'c'.repeat(64)}` }), 'WORKSPACE_MISMATCH');
+  assert.equal(status({ structuralWorkspaceRevision: null }), 'INSUFFICIENT_EVIDENCE');
+  assert.equal(status({ candidate: { ...base.candidate, sourceSpanGrounded: false } }), 'SPAN_UNGROUNDED');
+  assert.equal(status({ candidate: { ...base.candidate, sourceSpan: { ...span, startByte: span.startByte + 1 } } }), 'SPAN_MISMATCH');
+  assert.equal(status({ sourceBytes: Buffer.from('changed') }), 'STALE_SOURCE');
 });

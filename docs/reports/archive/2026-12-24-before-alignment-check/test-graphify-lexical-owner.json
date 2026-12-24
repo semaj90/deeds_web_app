@@ -1,0 +1,262 @@
+{
+  "schema": "atlas.graphify-lexical-owner.v1",
+  "generatedAt": "2026-12-24T22:33:09.760Z",
+  "readOnly": true,
+  "table": "codebase_chunk_index",
+  "extensions": [
+    {
+      "extname": "pg_search",
+      "extversion": "0.25.1"
+    },
+    {
+      "extname": "pg_trgm",
+      "extversion": "1.6"
+    },
+    {
+      "extname": "vector",
+      "extversion": "0.8.3"
+    }
+  ],
+  "columns": [
+    {
+      "column_name": "ast_symbols",
+      "data_type": "jsonb",
+      "udt_name": "jsonb"
+    },
+    {
+      "column_name": "content_embedding",
+      "data_type": "USER-DEFINED",
+      "udt_name": "halfvec"
+    },
+    {
+      "column_name": "content_embedding_768",
+      "data_type": "USER-DEFINED",
+      "udt_name": "vector"
+    },
+    {
+      "column_name": "search_vector",
+      "data_type": "tsvector",
+      "udt_name": "tsvector"
+    }
+  ],
+  "indexes": [
+    {
+      "indexname": "codebase_chunk_index_centroid_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_centroid_idx ON public.codebase_chunk_index USING btree (centroid_id)"
+    },
+    {
+      "indexname": "codebase_chunk_index_chunk_id_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_chunk_id_idx ON public.codebase_chunk_index USING btree (chunk_id)"
+    },
+    {
+      "indexname": "codebase_chunk_index_cluster_summary_gin",
+      "indexdef": "CREATE INDEX codebase_chunk_index_cluster_summary_gin ON public.codebase_chunk_index USING gin (cluster_summary jsonb_path_ops)"
+    },
+    {
+      "indexname": "codebase_chunk_index_domain_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_domain_idx ON public.codebase_chunk_index USING btree (domain)"
+    },
+    {
+      "indexname": "codebase_chunk_index_extension_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_extension_idx ON public.codebase_chunk_index USING btree (extension)"
+    },
+    {
+      "indexname": "codebase_chunk_index_gpu_cluster_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_gpu_cluster_idx ON public.codebase_chunk_index USING btree (gpu_cluster)"
+    },
+    {
+      "indexname": "codebase_chunk_index_language_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_language_idx ON public.codebase_chunk_index USING btree (language)"
+    },
+    {
+      "indexname": "codebase_chunk_index_path_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_path_idx ON public.codebase_chunk_index USING btree (relative_path)"
+    },
+    {
+      "indexname": "codebase_chunk_index_pkey",
+      "indexdef": "CREATE UNIQUE INDEX codebase_chunk_index_pkey ON public.codebase_chunk_index USING btree (id)"
+    },
+    {
+      "indexname": "codebase_chunk_index_qdrant_id_unique",
+      "indexdef": "CREATE UNIQUE INDEX codebase_chunk_index_qdrant_id_unique ON public.codebase_chunk_index USING btree (qdrant_id)"
+    },
+    {
+      "indexname": "codebase_chunk_index_routing_tier_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_routing_tier_idx ON public.codebase_chunk_index USING btree (routing_tier)"
+    },
+    {
+      "indexname": "codebase_chunk_index_som_bmu_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_som_bmu_idx ON public.codebase_chunk_index USING btree (som_bmu_row, som_bmu_col)"
+    },
+    {
+      "indexname": "codebase_chunk_index_som_cluster_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_som_cluster_idx ON public.codebase_chunk_index USING btree (som_cluster)"
+    },
+    {
+      "indexname": "codebase_chunk_index_tags_idx",
+      "indexdef": "CREATE INDEX codebase_chunk_index_tags_idx ON public.codebase_chunk_index USING gin (tags)"
+    },
+    {
+      "indexname": "idx_cci_kmeans_cluster",
+      "indexdef": "CREATE INDEX idx_cci_kmeans_cluster ON public.codebase_chunk_index USING btree (kmeans_cluster) WHERE (kmeans_cluster IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_bm25_search",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_bm25_search ON public.codebase_chunk_index USING gin (search_vector)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_content_embedding_768_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_content_embedding_768_hnsw ON public.codebase_chunk_index USING hnsw (content_embedding_768 vector_cosine_ops) WITH (m='16', ef_construction='64')"
+    },
+    {
+      "indexname": "idx_codebase_chunk_embedding_model_normalized",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_embedding_model_normalized ON public.codebase_chunk_index USING btree (embedding_model, embedding_normalized) WHERE ((embedding_model IS NOT NULL) AND (embedding_normalized = true))"
+    },
+    {
+      "indexname": "idx_codebase_chunk_encoder_id",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_encoder_id ON public.codebase_chunk_index USING btree (encoder_id)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_error_embedding_768_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_error_embedding_768_hnsw ON public.codebase_chunk_index USING hnsw (error_embedding halfvec_cosine_ops) WITH (m='16', ef_construction='64') WHERE (error_embedding IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_error_embedding_latent64_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_error_embedding_latent64_hnsw ON public.codebase_chunk_index USING hnsw (error_embedding_latent_64 vector_cosine_ops) WHERE (error_embedding_latent_64 IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_error_embedding_latent_128_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_error_embedding_latent_128_hnsw ON public.codebase_chunk_index USING hnsw (error_embedding_latent_128 halfvec_cosine_ops) WHERE (error_embedding_latent_128 IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_error_embedding_latent_256_checkpoint_revisi",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_error_embedding_latent_256_checkpoint_revisi ON public.codebase_chunk_index USING btree (error_embedding_latent_256_checkpoint_revision) WHERE (error_embedding_latent_256_checkpoint_revision IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_error_embedding_latent_256_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_error_embedding_latent_256_hnsw ON public.codebase_chunk_index USING hnsw (error_embedding_latent_256 halfvec_cosine_ops) WHERE (error_embedding_latent_256 IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_error_embedding_latent_valid",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_error_embedding_latent_valid ON public.codebase_chunk_index USING btree (error_embedding_latent_valid)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_domain_class_rev",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_domain_class_rev ON public.codebase_chunk_index USING btree (((metadata ->> 'domain_class'::text)), source_revision, id) WHERE (metadata ? 'domain_class'::text)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_file_content_hash",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_file_content_hash ON public.codebase_chunk_index USING btree (source_ref, file_content_hash) WHERE (file_content_hash IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_lang_path_hash",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_lang_path_hash ON public.codebase_chunk_index USING btree (language, relative_path, file_content_hash)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_lineage_checksum",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_lineage_checksum ON public.codebase_chunk_index USING btree (lineage_binding_checksum) WHERE (lineage_binding_checksum IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_metadata_packet_key",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_metadata_packet_key ON public.codebase_chunk_index USING btree (((metadata ->> 'packet_key'::text)))"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_metadata_tree_node_id",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_metadata_tree_node_id ON public.codebase_chunk_index USING btree (((metadata ->> 'tree_node_id'::text)))"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_output_meta_tree_node_id",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_output_meta_tree_node_id ON public.codebase_chunk_index USING btree (((output_meta ->> 'tree_node_id'::text)))"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_representation_revision",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_representation_revision ON public.codebase_chunk_index USING btree (representation_revision) WHERE (representation_revision IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_source_revision",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_source_revision ON public.codebase_chunk_index USING btree (source_revision) WHERE (source_revision IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_index_workspace_source_lineage",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_index_workspace_source_lineage ON public.codebase_chunk_index USING btree (workspace_revision, source_ref) WHERE ((workspace_revision IS NOT NULL) AND (source_ref IS NOT NULL))"
+    },
+    {
+      "indexname": "idx_codebase_chunk_latent64_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_latent64_hnsw ON public.codebase_chunk_index USING hnsw (latent_64 vector_cosine_ops) WHERE (latent_64 IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_latent_128_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_latent_128_hnsw ON public.codebase_chunk_index USING hnsw (latent_128 halfvec_cosine_ops) WHERE (latent_128 IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_latent_256_checkpoint_revision",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_latent_256_checkpoint_revision ON public.codebase_chunk_index USING btree (latent_256_checkpoint_revision) WHERE (latent_256_checkpoint_revision IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_latent_256_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_latent_256_hnsw ON public.codebase_chunk_index USING hnsw (latent_256 halfvec_cosine_ops) WHERE (latent_256 IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_latent_valid",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_latent_valid ON public.codebase_chunk_index USING btree (latent_embedding_valid)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_metadata_gin",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_metadata_gin ON public.codebase_chunk_index USING gin (metadata jsonb_path_ops)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_pgsearch_bm25",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_pgsearch_bm25 ON public.codebase_chunk_index USING bm25 (id, content, relative_path, symbol) WITH (key_field=id)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_semantic_tags_gin",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_semantic_tags_gin ON public.codebase_chunk_index USING gin (semantic_tags)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_source_ref",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_source_ref ON public.codebase_chunk_index USING btree (source_ref)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_summary_embedding_768_hnsw",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_summary_embedding_768_hnsw ON public.codebase_chunk_index USING hnsw (summary_embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200') WHERE (summary_embedding IS NOT NULL)"
+    },
+    {
+      "indexname": "idx_codebase_chunk_summary_null",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_summary_null ON public.codebase_chunk_index USING btree (summary) WHERE ((summary IS NOT NULL) AND (btrim(summary) <> ''::text))"
+    },
+    {
+      "indexname": "idx_codebase_chunk_tags_gin",
+      "indexdef": "CREATE INDEX idx_codebase_chunk_tags_gin ON public.codebase_chunk_index USING gin (tags jsonb_path_ops)"
+    }
+  ],
+  "triggers": [
+    {
+      "tgname": "trig_update_codebase_chunk_search_vector",
+      "definition": "CREATE TRIGGER trig_update_codebase_chunk_search_vector BEFORE INSERT OR UPDATE OF relative_path, symbol, ast_symbols, ast_imports, ast_exports, summary, content, semantic_tags ON public.codebase_chunk_index FOR EACH ROW EXECUTE FUNCTION compute_codebase_chunk_search_vector()"
+    }
+  ],
+  "documentSearchVectorProducer": {
+    "function": "public.compute_codebase_chunk_search_vector",
+    "configurations": [
+      "english",
+      "simple"
+    ],
+    "definitionAvailable": true
+  },
+  "queryConfiguration": "english",
+  "configurationAligned": false,
+  "counts": {
+    "total": 399533,
+    "search_vector": 399533,
+    "ast_symbols": 47125,
+    "content_embedding_768": 274428,
+    "content_embedding": 57243
+  },
+  "owner": "POSTGRES_FTS_TSVECTOR_TS_RANK_CD",
+  "findings": [
+    "pg_search extension is installed; query ownership still requires a live pg_search scorer/index proof.",
+    "pg_search is available but is not promoted as the owner by this receipt.",
+    "Document search_vector uses english, simple while queries use english; benchmark or define a shared configuration before claiming alignment."
+  ],
+  "status": "PASS"
+}

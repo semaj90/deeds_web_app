@@ -19,10 +19,12 @@ const root = path.resolve(here, '../..');
 const reportPath = path.join(root, 'docs/reports/feature-ontology-fresh-extraction-v1.json');
 const approvalPath = path.join(root, 'docs/reports/feature-ontology-explicit-alias-approval-v1.json');
 const observationPath = path.join(root, 'docs/reports/workspace-source-binding-observation.json');
+const regenerationPath = path.join(root, 'docs/reports/feature-ontology-regeneration-plan-v1.json');
 const batchPath = path.join(root, '.tmp/atlas/graphify-source-inventory-batch-v1.json');
 const sidecarUrl = process.env.ATLAS_NLP_SIDECAR_URL || 'http://127.0.0.1:8095';
 const perSourceLimit = Number(process.env.ATLAS_FRESH_ONTOLOGY_CONCEPT_LIMIT || 128);
-const groundedWindowChars = Number(process.env.ATLAS_FRESH_ONTOLOGY_WINDOW_CHARS || 4000);
+// The sidecar grounds only when source_revision hashes the exact text it analyzes, so send whole files (its limit is 1,000,000).
+const groundedWindowChars = Number(process.env.ATLAS_FRESH_ONTOLOGY_WINDOW_CHARS || 1_000_000);
 const requestTimeoutMs = Number(process.env.ATLAS_FRESH_ONTOLOGY_TIMEOUT_MS || 90000);
 const groundedRequired = process.env.ATLAS_FRESH_ONTOLOGY_GROUNDED_REQUIRED !== '0';
 const extractionConcurrency = Math.max(1, Math.min(4, Number(process.env.ATLAS_FRESH_ONTOLOGY_CONCURRENCY || (groundedRequired ? 2 : 4))));
@@ -37,7 +39,7 @@ const singleSource = text(process.env.ATLAS_FRESH_ONTOLOGY_SOURCE);
 const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const slug = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 120);
 
-async function extract(sourceRef, sourceRevision) {
+async function extract(sourceRef, sourceRevision, packetKey) {
   const file = path.join(root, sourceRef.replaceAll('/', path.sep));
   const source = fs.readFileSync(file, 'utf8');
   const liveSourceRevision = `sha256:${digest(source)}`;
@@ -58,6 +60,9 @@ async function extract(sourceRef, sourceRevision) {
         source_type: 'codebase',
         extraction_mode: 'concepts',
         source_ref: sourceRef,
+        source_revision: sourceRevision,
+        workspace_revision: observationWorkspaceRevision,
+        packet_key: packetKey, // request binding only; candidates stay SOURCE_ONLY_UNBOUND
         document_id: sourceRef,
         language: 'typescript',
         max_chars: groundedWindowChars,
@@ -130,6 +135,8 @@ async function extract(sourceRef, sourceRevision) {
     providerRevision,
     groundedExtractionUsed: payload.metadata?.grounded_extraction_used === true,
     groundedExtractionCount: groundedExtractions.length,
+    groundedExecutionState: text(payload.metadata?.grounded_execution?.state),
+    groundedFailureClass: text(payload.metadata?.grounded_execution?.failureClass),
     syntaxStatus: text(payload.structure?.syntax_status ?? payload.syntax_status) || null,
     conceptsReturned: Array.isArray(payload.structure?.concepts) ? payload.structure.concepts.length : 0,
     candidates,
@@ -149,6 +156,11 @@ async function main() {
     .filter((ref) => ref && batchRefs.has(ref) && (!singleSource || ref === singleSource))
     .sort();
   const sourceRevisions = new Map((observation.bindings ?? []).map((row) => [text(row.sourceRef), text(row.sourceRevision)]));
+  const packetKeys = new Map();
+  for (const row of readJson(regenerationPath).rows ?? []) {
+    const keys = packetKeys.get(text(row.canonicalSourceRef)) ?? new Set();
+    packetKeys.set(text(row.canonicalSourceRef), keys.add(text(row.packetKey)));
+  }
   const groups = [];
   const failures = [];
   let nextIndex = 0;
@@ -158,11 +170,13 @@ async function main() {
       try {
         const sourceRevision = sourceRevisions.get(sourceRef);
         if (!sourceRevision) throw new Error('SOURCE_REVISION_MISSING');
+        const [packetKey, ...otherKeys] = packetKeys.get(sourceRef) ?? [];
+        if (!packetKey || otherKeys.length) throw new Error('PACKET_KEY_NOT_UNIQUE');
         const attempts = [];
         const maxAttempts = groundedRequired ? groundingRetries : 1;
         for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
           try {
-            const candidate = await extract(sourceRef, sourceRevision);
+            const candidate = await extract(sourceRef, sourceRevision, packetKey);
             attempts.push({ attempt, candidate });
           } catch (error) {
             attempts.push({ attempt, error: String(error?.message ?? error) });

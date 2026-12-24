@@ -1,46 +1,46 @@
 {
   "schemaVersion": "atlas.graphify-daily-workflow-receipt.v1",
   "workflowId": "graphify:daily:v1",
-  "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-  "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
-  "generatedAt": "2026-12-23T17:07:32.639Z",
+  "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+  "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
+  "generatedAt": "2026-12-24T22:24:56.149Z",
   "readOnly": true,
   "canonicalWriteAttempted": false,
   "stages": {
     "snapshot": {
       "status": "PROVEN",
-      "totalFiles": 34743,
-      "totalBytes": 585800625,
-      "currentRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
-      "priorRevision": "2ac62dafe35d143525c785056793e0f29a0223b8"
+      "totalFiles": 35162,
+      "totalBytes": 589886697,
+      "currentRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
+      "priorRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210"
     },
     "inventory": {
       "status": "PROVEN",
-      "totalFiles": 34743,
-      "codeFiles": 22279,
-      "documentationFiles": 9392,
-      "configFiles": 2453,
+      "totalFiles": 35162,
+      "codeFiles": 22480,
+      "documentationFiles": 9599,
+      "configFiles": 2464,
       "otherFiles": 619,
       "topExtensions": [
         {
           "extension": ".ts",
-          "count": 10843
+          "count": 10852
         },
         {
           "extension": ".md",
-          "count": 9392
+          "count": 9599
         },
         {
           "extension": ".mjs",
-          "count": 6324
+          "count": 6416
         },
         {
           "extension": ".json",
-          "count": 2248
+          "count": 2259
         },
         {
           "extension": ".py",
-          "count": 1846
+          "count": 1925
         },
         {
           "extension": ".svelte",
@@ -48,11 +48,11 @@
         },
         {
           "extension": ".mts",
-          "count": 886
+          "count": 902
         },
         {
           "extension": ".sql",
-          "count": 864
+          "count": 869
         },
         {
           "extension": ".ps1",
@@ -74,16 +74,16 @@
     },
     "structural": {
       "status": "PROVEN",
-      "filesProcessed": 34743,
-      "filesWithStructure": 17756,
-      "factCount": 184693,
-      "functionCount": 61131,
-      "classCount": 2152,
+      "filesProcessed": 35162,
+      "filesWithStructure": 17872,
+      "factCount": 186221,
+      "functionCount": 61400,
+      "classCount": 2153,
       "interfaceCount": 1680,
-      "methodCount": 7156,
-      "importCount": 57371,
-      "constCount": 10148,
-      "arrowCount": 45055,
+      "methodCount": 7164,
+      "importCount": 57886,
+      "constCount": 10150,
+      "arrowCount": 45788,
       "samples": [
         {
           "filePath": "__tests__/data-hashing.spec.ts",
@@ -289,53 +289,53 @@
     },
     "identity": {
       "status": "PROVEN",
-      "uniqueIds": 184693,
+      "uniqueIds": 186221,
       "duplicateIds": 0,
-      "reusedIds": 158704,
+      "reusedIds": 184756,
       "supersededIds": 0
     },
     "lexical": {
       "status": "PROVEN",
-      "filesProcessed": 34743,
-      "entries": 34743,
-      "totalTokens": 53440055,
-      "totalUniqueTokens": 11843471,
+      "filesProcessed": 35162,
+      "entries": 35162,
+      "totalTokens": 53913441,
+      "totalUniqueTokens": 11981295,
       "topGlobalTerms": [
         {
           "term": "count",
-          "weight": 688017
+          "weight": 688594
         },
         {
           "term": "tag",
-          "weight": 625847
+          "weight": 625888
         },
         {
           "term": "routes",
-          "weight": 625150
+          "weight": 625169
         },
         {
           "term": "api",
-          "weight": 550193
+          "weight": 550366
         },
         {
           "term": "id",
-          "weight": 501488
+          "weight": 503247
         },
         {
           "term": "filepath",
-          "weight": 489437
+          "weight": 489449
         },
         {
           "term": "topoclass",
-          "weight": 478547
+          "weight": 478548
         },
         {
           "term": "unclassified",
-          "weight": 435660
+          "weight": 435669
         },
         {
           "term": "pagerank",
-          "weight": 396078
+          "weight": 396104
         },
         {
           "term": "graphauthorityscore",
@@ -343,43 +343,43 @@
         },
         {
           "term": "gpu",
-          "weight": 377821
+          "weight": 378063
         },
         {
           "term": "communityid",
-          "weight": 376562
+          "weight": 376563
         },
         {
           "term": "community",
-          "weight": 338977
+          "weight": 338991
         },
         {
           "term": "cluster",
-          "weight": 318786
+          "weight": 318854
         },
         {
           "term": "app",
-          "weight": 318702
+          "weight": 318760
         },
         {
           "term": "sveltekit",
-          "weight": 270726
+          "weight": 270966
         },
         {
           "term": "frontend",
-          "weight": 269251
+          "weight": 269489
         },
         {
           "term": "components",
-          "weight": 262110
+          "weight": 262125
         },
         {
           "term": "atlas",
-          "weight": 256933
+          "weight": 258282
         },
         {
           "term": "kind",
-          "weight": 235830
+          "weight": 236021
         }
       ],
       "samples": [
@@ -2092,63 +2092,51 @@
           "status": "EMBEDDED"
         },
         {
-          "filePath": ".archive/duplicates-2026-10-13/python_atlas_cuda_cutile_vecadd_smoke_v1.py",
-          "sourceRef": ".archive/duplicates-2026-10-13/python_atlas_cuda_cutile_vecadd_smoke_v1.py",
-          "contentHash": "38d892e4c24f9966063f9f53f3ca2817ab23a3328f293207e4d394bbed5de7e8",
+          "filePath": ".archive/2026-12-23-wave57/20261223_openspec_task_source_index_legal_root.NOT_APPLIED.sql",
+          "sourceRef": ".archive/2026-12-23-wave57/20261223_openspec_task_source_index_legal_root.NOT_APPLIED.sql",
+          "contentHash": "be00e8d1d1e9e9815cc350552b1f8c229cff6435f7777bdd6c201063a9b1410f",
           "representationName": "semantic_768",
           "dimension": 768,
           "model": "deterministic-hash-embedder",
           "source": "deterministic",
-          "embeddingHash": "e2083433a1811b31d5d454a3725a7a68cd2a1cd53a52c4cca59df07b9ecbce32",
-          "labels": [
-            "gpu"
-          ],
-          "domain": "gpu",
-          "ontology": "utility",
-          "tier": "feature",
-          "status": "EMBEDDED"
-        },
-        {
-          "filePath": ".archive/duplicates-2026-10-13/python_atlas_rff_features_v1.py",
-          "sourceRef": ".archive/duplicates-2026-10-13/python_atlas_rff_features_v1.py",
-          "contentHash": "2df6c70a9ea94f2f040882c9f07e6a9cd5c2509731332d7db690fa0108916986",
-          "representationName": "semantic_768",
-          "dimension": 768,
-          "model": "deterministic-hash-embedder",
-          "source": "deterministic",
-          "embeddingHash": "da90f316060477d8bb538cbf062d9d928e07270a707a0ffbc34e83508fc17c1f",
-          "labels": [],
-          "domain": "feature",
-          "ontology": "utility",
-          "tier": "feature",
-          "status": "EMBEDDED"
-        },
-        {
-          "filePath": ".archive/duplicates-2026-10-13/python_test_atlas_rff_features_v1.py",
-          "sourceRef": ".archive/duplicates-2026-10-13/python_test_atlas_rff_features_v1.py",
-          "contentHash": "4c117ff1171e3a51b1d9e39379e256340d4e40e3c57bde5241c3d74d80a1a12c",
-          "representationName": "semantic_768",
-          "dimension": 768,
-          "model": "deterministic-hash-embedder",
-          "source": "deterministic",
-          "embeddingHash": "f62d9ad24eed86ff24f670d77c55f5eafc05b4ed0c9a162712dfebaa1d0efcaf",
+          "embeddingHash": "29cf92a7fe1dc9b5fd0d7300df874d232dceec98c9294602aeb8d664453f805c",
           "labels": [
             "testing"
           ],
-          "domain": "test",
+          "domain": "indexer",
           "ontology": "utility",
           "tier": "feature",
           "status": "EMBEDDED"
         },
         {
-          "filePath": ".archive/duplicates-2026-10-13/scripts_atlas_graph_stream_batch_v1.py",
-          "sourceRef": ".archive/duplicates-2026-10-13/scripts_atlas_graph_stream_batch_v1.py",
-          "contentHash": "4c9a0de1f664c07467b265ca28a5790c35bade57f3d495b5cb8492aa9ebfbb8e",
+          "filePath": ".archive/2026-12-23-wave57/atlas-tools-mcp.before-packet-lookup.mjs",
+          "sourceRef": ".archive/2026-12-23-wave57/atlas-tools-mcp.before-packet-lookup.mjs",
+          "contentHash": "0d2f55ac0043d191365ce1103cab4f9313338c1ca826d0fb9d73fdabb8ae8698",
           "representationName": "semantic_768",
           "dimension": 768,
           "model": "deterministic-hash-embedder",
           "source": "deterministic",
-          "embeddingHash": "01a4ba9a0e3f1d866df3603708114d79922309e6e3961b7f1b89694f5f9b2489",
+          "embeddingHash": "6701f7770b882c8611d6b90f854d3bc23617b590662f9f87ac704251f56d4c92",
+          "labels": [
+            "database",
+            "gpu",
+            "testing",
+            "public-api"
+          ],
+          "domain": "retrieval",
+          "ontology": "utility",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/2026-12-23-wave57/build-task-context-packet-v1.before-mentioned.mjs",
+          "sourceRef": ".archive/2026-12-23-wave57/build-task-context-packet-v1.before-mentioned.mjs",
+          "contentHash": "b92ff4259f7a6d66a4b93c8ebac7a1f041c33f97177ff3d833cf765b8f2dfb17",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "f4f672fb226ce7aaec8ccafc20a4f484557878c4b2c28977e822baa2a53db3be",
           "labels": [],
           "domain": "graph",
           "ontology": "utility",
@@ -2156,34 +2144,52 @@
           "status": "EMBEDDED"
         },
         {
-          "filePath": ".archive/duplicates-2026-10-13/tests_test_graph_stream_batch_v1.py",
-          "sourceRef": ".archive/duplicates-2026-10-13/tests_test_graph_stream_batch_v1.py",
-          "contentHash": "cdc08eb115a40ef3b3cad3e125de4289769b5fcb7426cecb65f70076c6c751d1",
+          "filePath": ".archive/2026-12-23-wave57/build-task-context-packet-v1.mjs",
+          "sourceRef": ".archive/2026-12-23-wave57/build-task-context-packet-v1.mjs",
+          "contentHash": "d6a549c3f48971e877e69afee04e2d6eb249b5cbd292958fb2c93a82762b4a30",
           "representationName": "semantic_768",
           "dimension": 768,
           "model": "deterministic-hash-embedder",
           "source": "deterministic",
-          "embeddingHash": "d9ce9aa91a8167367ceef3df677fcf30160f78db37f5f359c597d2237d5e1dd8",
-          "labels": [
-            "testing"
-          ],
-          "domain": "test",
+          "embeddingHash": "3089d32a3f79014369f99ea86a63d843008f68ffad33c560eea75c02502ee787",
+          "labels": [],
+          "domain": "graph",
           "ontology": "utility",
           "tier": "feature",
           "status": "EMBEDDED"
         },
         {
-          "filePath": ".archive/knn-contract-move-2026-10-12/knn_contract.py",
-          "sourceRef": ".archive/knn-contract-move-2026-10-12/knn_contract.py",
-          "contentHash": "75f220eb409163b685d660e5ca0d11b400ebfb939fcd52993cb5b77266293892",
+          "filePath": ".archive/2026-12-23-wave57/context-assembler.ts",
+          "sourceRef": ".archive/2026-12-23-wave57/context-assembler.ts",
+          "contentHash": "63586fa7887e05d74f3a7ece3ff1ddea59b0c46f78d2c006430f32124548ed34",
           "representationName": "semantic_768",
           "dimension": 768,
           "model": "deterministic-hash-embedder",
           "source": "deterministic",
-          "embeddingHash": "c387443e883217c5d2a374ea48b75bce59a2f9b4f34a8a98996b1be11be6912b",
-          "labels": [],
-          "domain": "feature",
-          "ontology": "utility",
+          "embeddingHash": "ca8cd08a263b88a6ad979246ae3b3d0aca7d440f58a54ed06d01b2527f84e892",
+          "labels": [
+            "caching"
+          ],
+          "domain": "auth",
+          "ontology": "adapter",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/2026-12-23-wave57/context-loader.ts",
+          "sourceRef": ".archive/2026-12-23-wave57/context-loader.ts",
+          "contentHash": "5afeac6ed5e2c3bd55470d1ffea71b7ecc0b435d07cc37c762d9d67500f81ddd",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "1145c5631f3b9c797d9ad32472843d1af5e1998c1708abf81a6dfb99d257a298",
+          "labels": [
+            "database",
+            "caching"
+          ],
+          "domain": "auth",
+          "ontology": "adapter",
           "tier": "feature",
           "status": "EMBEDDED"
         }
@@ -2191,10 +2197,10 @@
     },
     "relationships": {
       "status": "PROVEN",
-      "entries": 426757,
-      "containsEdges": 184693,
-      "importEdges": 57371,
-      "declaresEdges": 184693,
+      "entries": 430328,
+      "containsEdges": 186221,
+      "importEdges": 57886,
+      "declaresEdges": 186221,
       "samples": [
         {
           "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
@@ -2400,36 +2406,36 @@
     },
     "labeling": {
       "status": "PROVEN",
-      "filesProcessed": 34743,
+      "filesProcessed": 35162,
       "domainCounts": {
-        "test": 2223,
-        "feature": 4186,
-        "config": 1274,
-        "ai": 206,
-        "indexer": 2239,
-        "gpu": 1486,
-        "graph": 1384,
+        "test": 2241,
+        "feature": 4350,
+        "config": 1290,
+        "ai": 239,
+        "indexer": 2319,
+        "retrieval": 5020,
+        "graph": 1433,
+        "auth": 1829,
+        "gpu": 1488,
         "api": 3989,
-        "ui": 9200,
-        "auth": 1807,
-        "retrieval": 5002,
+        "ui": 9217,
         "vector": 92,
         "cache": 1655
       },
       "ontologyCounts": {
-        "utility": 24807,
-        "adapter": 1472,
-        "model": 4920,
-        "service": 1518,
+        "utility": 25126,
+        "adapter": 1478,
+        "model": 5008,
+        "manager": 1345,
+        "service": 1519,
         "handler": 561,
         "bridge": 89,
-        "manager": 1340,
         "client": 36
       },
       "tierCounts": {
-        "test": 4614,
-        "feature": 26469,
-        "middleware": 3357,
+        "test": 4625,
+        "feature": 26875,
+        "middleware": 3359,
         "core": 303
       },
       "sampleLabels": [
@@ -2547,10 +2553,10 @@
       "neo4jProjectionRecords": 0,
       "redisProjectionRecords": 0,
       "candidateCounts": {
-        "sources": 34743,
+        "sources": 35162,
         "semanticVectors": 24,
-        "relationships": 426757,
-        "lexicalEntries": 34743
+        "relationships": 430328,
+        "lexicalEntries": 35162
       },
       "reason": "PROJECTION_WRITERS_NOT_INVOKED",
       "representationName": "semantic_768",
@@ -2561,7 +2567,7 @@
       "status": "PROVEN",
       "missingHashes": 0,
       "malformedHashes": 0,
-      "duplicateFileHashes": 840,
+      "duplicateFileHashes": 845,
       "missingStructuralIds": 0,
       "semanticDimensionMismatches": 0,
       "pass": true
@@ -2588,167 +2594,167 @@
     "incremental": {
       "status": "PROVEN",
       "priorReportFound": true,
-      "reusedFiles": 28022,
-      "invalidatedFiles": 6721,
-      "reusedRatio": 0.8065509599055924
+      "reusedFiles": 34689,
+      "invalidatedFiles": 473,
+      "reusedRatio": 0.9865479779307207
     }
   },
   "stageReceipts": [
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "evaluation",
       "producerStatus": "PARTIAL",
       "observationChecksum": "sha256:e0003298edc3eb9245725edfd56b0332c838c9128e307eed5d5171e9fdf92347",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:b77fe58f3799092beae38975f47d643f1e27321c373b82f07a67239d34e61f17"
+      "receiptChecksum": "sha256:983a5e42216c693f76a449ce4e5cc765ebcecfb45386aa711d3d2f8b17205e30"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "gpu",
       "producerStatus": "SKIPPED",
       "observationChecksum": "sha256:00866011a53fabd56957623420cb6085cb6c9a04524832a07025686e0c251573",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:bb575de827ac54edc69ec2e8585566ccbd25bb10f9005b0e7b2d99fe11d39565"
+      "receiptChecksum": "sha256:d9dbb58fd5133de362b7bbc45f7cc6532638bae09d2708b045b7b74fe5fbeab3"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "identity",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:22aaad9fef567f04dead46ac4c3b35e7180549defcdec5710d56bae071ff5e6f",
+      "observationChecksum": "sha256:214d86e7ea758369562fc00991c85f0289600614dfd94a96d6fbd3d4e1e23501",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:cfb55c94d3493337554ddbbacd805beb8669a325c5aafde27ab9abb49e871f7b"
+      "receiptChecksum": "sha256:50cc9ac305c1c244a676b18b32ff056779b9cd0c343de4e1f0afdb930c8db9c7"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "incremental",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:7e6ed1fb55b60fb7af4da15a17d5cccd7b75c6227b33428b3500f475b60cba2f",
+      "observationChecksum": "sha256:e84bc1e9e8a845940e2008474b9efd3de4081bc21835eb22c47b64e537bdc114",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:b3cf46931fe4d9cfc586f188f6280a072ee235849bdc05ac2847e9df4f917c31"
+      "receiptChecksum": "sha256:212d19470edbb4b3dad96c1475517a686ace12e2fdece324de219766addbe21b"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "inventory",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:a5467ba50efd38ddffc07893b3b2ab99b33eb1ed7e64384406cb90a2a2e00d85",
+      "observationChecksum": "sha256:24610d310a4a28efba574128ca9a6daec206f954fdaa8214c6c50a0089ecad87",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:fb7c15b1479df26200abc4adf6619eab7a7b373dfe2a196b5fee1ab818276a5e"
+      "receiptChecksum": "sha256:481c0a953da46795174d6de5990d4ed4703930848b06c331158a35c1e63fac84"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "labeling",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:c8a0fe778842013ff5826f6ebee7deb6877def9b8dde1f7127597f74e356fd22",
+      "observationChecksum": "sha256:e58156c3f36df86fbf2d962d5273b8d37eb02020806e067d8ab2b4ab5635d241",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:8047892c20172daca71a66463fc9bc3bc6536fd4320e4d50e1fcf6ea2ddccccf"
+      "receiptChecksum": "sha256:f50777dbe2e19ebb10368553d0e19f354bae200781857eee44ee446dfe9d1e5c"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "lexical",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:9d76642cfb417d092c081aa24e15cc4bb885b1412cf13559d0900cf031e516db",
+      "observationChecksum": "sha256:3c912591dac3ea887b1764f797b66bf030b1f7021c336e7824c9f259398d57ac",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:ec572d8e75fd4ec860a7cce9c6b12dd31aca900f0982f1c90115f438a642d871"
+      "receiptChecksum": "sha256:cf45ebb9fcebd72c7be2c33de3fd819defd51e8d118e1e71c9e49beb5ec3cad3"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "projection",
       "producerStatus": "SKIPPED",
-      "observationChecksum": "sha256:26fd46d29ad7f2b5469778f9899ad6477c6db1097890838a9fc8e22790dbfec6",
+      "observationChecksum": "sha256:04c653db4c56543beb7267d60d0938e355cef85d4a8467020e3d4e37d5877f7e",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:91316abffaa0fa3cc5b02a63603f559bb1c15a747406de422519891f082afa3a"
+      "receiptChecksum": "sha256:bd78242bb83c57e571f2ef7a84c27647ca21794706a9731405545656dcb71af3"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "relationships",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:f4015374efa949dd158f620f1c51be1dba296bbbcc1fed8d23816477f5600ba5",
+      "observationChecksum": "sha256:7846986c474d4323d4914e5dead827d3e2c136bcc44ca6909b3dd63e0d3a0536",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:0db8bcb8038c436f9c52eea17624e06be1a90e92fcce6919899b790547bab04e"
+      "receiptChecksum": "sha256:b51707b35c4e8fd3ae7b9d8283dbb310ca68ad3ae13537416b9964f5c079fa9b"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "semantic",
       "producerStatus": "PARTIAL",
-      "observationChecksum": "sha256:a34e6ed2b0bb02ca939094aa1fd6dfe7b88fbc6c1859185fedffa921dd9c35d7",
+      "observationChecksum": "sha256:5e3996ce346d92cbb7fe04f9abd0b792608148eb5f353cdb33fca0fded028a41",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:a584bb875655764fbded96176999cfa6f65b66c517c14319ae4466d91537142d"
+      "receiptChecksum": "sha256:9c82c8ca07f745f2d1b1a904ed7f8261b4234b4848b9c2d7842e266d2fba9e39"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "snapshot",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:781fd83ac80f5e98522c9ab72f84409426cb2bf9635848e9ab64a4020acf2d91",
+      "observationChecksum": "sha256:59c082c5f12c7edcbcca6f510d3d0371beb0bbad1a90316e913e09c7d19a56f8",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:033326e15c6a93087b1473154231fde57bed000cdd8b6330e86f0894338e3167"
+      "receiptChecksum": "sha256:5c63e1de031c88bc119957678e295e41214657c3889a92186d57c6300bd0d4dd"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "structural",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:124a2bd4ec9d56a0c01430a6cba26b04060f151049c5eadde15fbed03e735622",
+      "observationChecksum": "sha256:d8c677e351d7b667e8bc7d260c7cc9fe6236759b4de0fe7773b09acf05ab3caf",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:1945865ad3d6926e5f0c04de9b42e5174d2822e49b3b3a287b715527d5a4962a"
+      "receiptChecksum": "sha256:e533ae5748b806e057c29fc2749484b69b9e6110d9e7a36664d16bd58cb46a8c"
     },
     {
       "schema": "atlas.graphify-daily-stage-observation.v1",
-      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
-      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "runId": "54f8b4ff-a163-43f1-a4f3-8d65cc00dd26",
+      "repositoryRevision": "f6a72624bba34cfe2d9da36bd889b535b32406fc",
       "stage": "validation",
       "producerStatus": "PROVEN",
-      "observationChecksum": "sha256:bb2a93e500e2af6278678bc822f5f07eecaf43f3effd729006232a05f7b539d7",
+      "observationChecksum": "sha256:68e5b1062a54aed2a326fada8f77cd19fdf2d254d4b2600f6d7a852ca6be3d7a",
       "canonicalAuthority": false,
       "cacheReuseAuthorized": false,
       "writesPerformed": false,
-      "receiptChecksum": "sha256:6e57d2f7067bd70646c1e650f06539e36534b06459da3fda5eb13aa8f82ed5ea"
+      "receiptChecksum": "sha256:4e684b962fdbe01f9b5ad99d9fb88cc0a454ffacbbc84fdbb6d0733d364dd35b"
     }
   ],
   "outputs": {
@@ -2775,7 +2781,7 @@
     "path": "docs/reports/workspace-source-binding-observation.json",
     "workspaceRevision": "sha256:cc11863abedab66c0bedae960039c5df23457020cb80d9419607704d288f582e",
     "sourceManifestDigest": "cc11863abedab66c0bedae960039c5df23457020cb80d9419607704d288f582e",
-    "sourceCount": 34743,
+    "sourceCount": 35162,
     "boundSources": 37765,
     "skippedSources": 233
   },

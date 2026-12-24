@@ -6,7 +6,10 @@ import { resolve, relative, isAbsolute } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
-const output = process.argv[2];
+// `--daily` picks a new timestamped name, because the receipt is never overwritten.
+const output = process.argv[2] === '--daily'
+  ? `.tmp/review/eg2-population-daily-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+  : process.argv[2];
 if (!output) throw new Error('OUTPUT_REQUIRED');
 const rel = relative(resolve('.tmp/review'), resolve(output));
 if (rel.startsWith('..') || isAbsolute(rel)) throw new Error('OUTPUT_OUTSIDE_REVIEW');

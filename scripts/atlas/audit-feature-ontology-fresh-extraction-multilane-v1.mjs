@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { qualifyStructuralEvidenceV1 } from './lib/feature-ontology-fresh-candidate-v1.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reportPath = path.join(ROOT, 'docs', 'reports', 'feature-ontology-fresh-extraction-multilane-v1.json');
@@ -19,6 +20,13 @@ const extraction = readJson(extractionPath);
 const structural = readJson(structuralPath);
 const producer = readJson(producerPath);
 const structuralBySource = new Map((structural.results ?? []).map((row) => [text(row.sourceRef), row]));
+// Same parsed bytes and workspace; a verified span is still required before the evidence counts as exact.
+const SAME_REVISION_STATES = new Set(['STRUCTURAL_EXACT', 'SPAN_UNGROUNDED', 'SPAN_MISMATCH']);
+const sourceBytesByRef = new Map();
+function sourceBytes(sourceRef) {
+  if (!sourceBytesByRef.has(sourceRef)) sourceBytesByRef.set(sourceRef, fs.readFileSync(path.join(ROOT, sourceRef)));
+  return sourceBytesByRef.get(sourceRef);
+}
 const groups = new Map();
 
 for (const row of extraction.candidates ?? []) {
@@ -33,7 +41,7 @@ for (const row of extraction.candidates ?? []) {
   };
   for (const ref of row.evidenceRefs ?? []) current.evidenceRefs.add(text(ref));
   current.lanes.add('python-enrichment-v1');
-  current.evidenceModes.add(...(row.evidenceModes ?? ['SEMANTIC_INFERRED']));
+  for (const mode of row.evidenceModes ?? ['SEMANTIC_INFERRED']) current.evidenceModes.add(mode);
   if (row.sourceSpanGrounded === true) {
     current.sourceSpanGrounded = true;
     current.sourceSpan = row.sourceSpan;
@@ -44,10 +52,14 @@ for (const row of extraction.candidates ?? []) {
 
 const candidates = [...groups.values()].map((row) => {
   const ast = structuralBySource.get(row.sourceRef);
-  if (ast) {
+  const structuralState = qualifyStructuralEvidenceV1({
+    structural: ast, structuralWorkspaceRevision: structural.workspaceRevision, candidate: row, sourceBytes: sourceBytes(row.sourceRef),
+  });
+  const structuralCurrent = SAME_REVISION_STATES.has(structuralState);
+  if (structuralCurrent) {
     row.lanes.add('treesitter-chunker-structural-v1');
     row.evidenceRefs.add(`structural-observation:${row.sourceRef}:${ast.observationChecksum}`);
-    row.evidenceModes.add('STRUCTURAL_EXACT');
+    if (structuralState === 'STRUCTURAL_EXACT') row.evidenceModes.add('STRUCTURAL_EXACT');
   }
   const evidenceRefs = [...row.evidenceRefs].sort();
   const lanes = [...row.lanes].sort();
@@ -62,7 +74,8 @@ const candidates = [...groups.values()].map((row) => {
     // A shared source file is not semantic agreement. Agreement requires a
     // reviewed deterministic AST-to-concept mapping, which does not exist yet.
     crossLaneAgreement: 0,
-    structuralEvidenceCoLocated: Boolean(ast),
+    structuralEvidenceCoLocated: structuralCurrent,
+    structuralEvidenceState: structuralState,
     sourceSpanGrounded: row.sourceSpanGrounded === true,
     sourceSpan: row.sourceSpan ?? null,
     groundedExtractionCount: Number((extraction.groups ?? []).find((group) => text(group.sourceRef) === row.sourceRef)?.groundedExtractionCount ?? 0),
@@ -72,6 +85,11 @@ const candidates = [...groups.values()].map((row) => {
 });
 
 const sources = [...new Set(candidates.map((row) => row.sourceRef))].sort();
+const structuralEvidenceStates = Object.fromEntries(sources.map((ref) => {
+  const counts = {};
+  for (const row of candidates) if (row.sourceRef === ref) counts[row.structuralEvidenceState] = (counts[row.structuralEvidenceState] ?? 0) + 1;
+  return [ref, counts];
+}));
 const report = {
   schema: 'atlas.feature-ontology-fresh-extraction-multilane.v1', generatedAt: new Date().toISOString(), mode: 'READ_ONLY_REVIEW_CANDIDATES',
   postgresWrites: false, qdrantWrites: false, neo4jWrites: false, valkeyWrites: false, relationshipWrites: false,
@@ -79,11 +97,11 @@ const report = {
   workspaceRevision: extraction.workspaceRevision ?? null, selectionChecksum: extraction.selectionChecksum ?? null,
   selectedSources: sources, sourceCount: sources.length,
   lanes: {
-    structural: { adapter: 'treesitter-chunker-structural-v1', sources: structural.extractedCount ?? 0, chunks: (structural.results ?? []).reduce((n, row) => n + Number(row.chunkCount ?? 0), 0), edges: (structural.results ?? []).reduce((n, row) => n + Number(row.edgeCount ?? 0), 0), unresolvedEdges: (structural.results ?? []).reduce((n, row) => n + Number(row.unresolvedEdgeCount ?? 0), 0), ontologyMappingAutomatic: false },
+    structural: { adapter: 'treesitter-chunker-structural-v1', sources: structural.extractedCount ?? 0, chunks: (structural.results ?? []).reduce((n, row) => n + Number(row.chunkCount ?? 0), 0), edges: (structural.results ?? []).reduce((n, row) => n + Number(row.edgeCount ?? 0), 0), unresolvedEdges: (structural.results ?? []).reduce((n, row) => n + Number(row.unresolvedEdgeCount ?? 0), 0), sourceStates: structuralEvidenceStates, ontologyMappingAutomatic: false },
     pythonEnrichment: { adapter: 'python-enrichment-v1', sources: extraction.counts?.extractedSources ?? 0, candidates: extraction.candidates?.length ?? 0, groundedSources: extraction.counts?.groundedSources ?? 0, evidenceMode: 'SEMANTIC_INFERRED' },
     langextract: { adapter: 'langextract-grounded-v1', sources: 0, groundedCandidates: 0, status: 'NOT_PROVEN' },
   },
-  merge: { rawCandidates: extraction.candidates?.length ?? 0, uniqueCandidates: candidates.length, structuralEvidenceCoLocated: candidates.filter((row) => row.structuralEvidenceCoLocated).length, crossLaneAgreement: 0, crossLaneDisagreement: 0, identityConflicts: 0 },
+  merge: { rawCandidates: extraction.candidates?.length ?? 0, uniqueCandidates: candidates.length, structuralEvidenceCoLocated: candidates.filter((row) => row.structuralEvidenceCoLocated).length, structuralExact: candidates.filter((row) => row.structuralEvidenceState === 'STRUCTURAL_EXACT').length, crossLaneAgreement: 0, crossLaneDisagreement: 0, identityConflicts: 0 },
   extractionStatus: extraction.status ?? null,
   extractionCounts: extraction.counts ?? null,
   extractionFailures: extraction.failures ?? [],

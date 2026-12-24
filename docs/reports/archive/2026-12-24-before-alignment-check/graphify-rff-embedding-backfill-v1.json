@@ -1,0 +1,23 @@
+{
+  "schema": "atlas.graphify-rff-embedding-backfill.v1",
+  "generatedAt": "2026-12-24T22:33:07.983Z",
+  "apply": false,
+  "signatureOnly": true,
+  "model": "embeddinggemma:latest",
+  "scope": {
+    "sinceHours": 24,
+    "limit": 4,
+    "batchSize": 8
+  },
+  "status": "DRY_RUN",
+  "selected": 0,
+  "errorEmbedded": 0,
+  "signatureEmbedded": 0,
+  "written": 0,
+  "errors": [],
+  "schemaColumns": {
+    "error_embedding": "halfvec(768)",
+    "signature_embedding": "halfvec(768)"
+  },
+  "sample": []
+}

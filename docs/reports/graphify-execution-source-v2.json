@@ -1,14 +1,14 @@
 {
   "schema": "atlas.graphify-execution-source.v2",
   "sourceKind": "ADMITTED_WORKSPACE_SNAPSHOT",
-  "workspaceRevision": "sha256:b62ebf93e799a9ea88e369c27834b62dcdac732e264dfc6b10f3a0f9cff538e7",
-  "snapshotRevision": "sha256:9bc71d17240836db9a98a161613f400ae3e2c4826432ed225f5a19db7235eb4b",
-  "materializedRoot": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\workspace-source-snapshots\\9bc71d17240836db9a98a161613f400ae3e2c4826432ed225f5a19db7235eb4b",
-  "snapshotSourceCount": 34743,
-  "sourceCount": 34517,
+  "workspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+  "snapshotRevision": "sha256:fcb851c1720bc8966a095c27390085f33aa756cd8eb041d68d7a5b6899740bb5",
+  "materializedRoot": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\workspace-source-snapshots\\fcb851c1720bc8966a095c27390085f33aa756cd8eb041d68d7a5b6899740bb5",
+  "snapshotSourceCount": 35162,
+  "sourceCount": 34918,
   "repositoryCount": 5,
-  "sourceCohortChecksum": "sha256:483a9a739f7b9e8604a5fc8151a88b9eefb3cc548055eef2cc9337db69f64b69",
-  "selectionChecksum": "sha256:98304edb1161f7418679c79ddcf204fd2a51f913990aeede1678e6a6e3be2a26",
+  "sourceCohortChecksum": "sha256:8377adc559e085e4ce71276fa3b0a5e194227dfefca5da64245c7fd560a5f2c3",
+  "selectionChecksum": "sha256:f60e6fbddc7c50461d627e90a8e7b15b25cef881c3bd7636d6dc4187a11b289e",
   "selectionReportRef": ".tmp/atlas/graphify-daily-selection-hygiene-v1.json",
   "repositories": [
     {
@@ -28,8 +28,8 @@
     },
     {
       "repositoryId": "repo:root",
-      "sourceCount": 33465,
-      "membershipChecksum": "sha256:1133b424cb8f756a4ceb502ffcb202892db2f3ad61a388a33b99b2ed1a8a2f62"
+      "sourceCount": 33866,
+      "membershipChecksum": "sha256:62db81ae76598507a73b7039ca6a0b0c74ba5b535b120a4f88c0b7474ea6b867"
     },
     {
       "repositoryId": "repo:turbovec",

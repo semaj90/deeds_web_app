@@ -2,10 +2,36 @@
   "schemaVersion": "atlas.graphify-bm25-index-plan.v1",
   "readOnly": true,
   "canonicalWriteAttempted": false,
-  "generatedAt": "2026-10-25T00:38:39.491Z",
+  "generatedAt": "2026-12-24T22:33:07.475Z",
   "limit": 10,
   "status": "BM25_INDEX_PLAN_READY",
   "candidates": [
+    {
+      "graphifyRunId": "239312e5-2fe3-4b84-b12d-dd68c379e4d8",
+      "workflowId": "graphify-default",
+      "workspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "sourceManifestDigest": "f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "sourceManifestSourceCount": 38628,
+      "repositoryRevision": "0ed0713fafc0ad381626ff93181cfb472a4f6e83",
+      "parameters": {
+        "dirty": true,
+        "batchCount": 39,
+        "batchIndex": 38,
+        "fullCorpus": true,
+        "gitHeadRef": "refs/heads/session/2026-11-08-verified-context-live-shadow",
+        "baseTreeOid": "f115bc4ed8f48087a7b4afe3e808c0cd936182d6",
+        "sourceCount": 38628,
+        "repositoryId": "semaj90/deeds_web_app",
+        "writerRevision": "atlas.graphify-source-inventory-writer.v2",
+        "totalSourceCount": 38628,
+        "workspaceRevisionRecordChecksum": "4e4d023c4608c82e01a9148fa2ccf77fefde62d303a8db3c5147a01198b15db7"
+      },
+      "graphifyCompletedAt": "2026-12-08T18:54:06.447Z",
+      "idempotencyKey": "graphify-default:postgres_tsvector_english:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "eligibility": "CURRENT_ADMISSION_REVIEW_REQUIRED",
+      "leaseClaimAuthorized": false,
+      "nextAction": "VERIFY_CURRENT_WORKSPACE_ADMISSION_AND_SOURCE_REVISION"
+    },
     {
       "graphifyRunId": "01a8d8fc-2507-4f39-868e-039039237b98",
       "workflowId": "graphify-default",
@@ -174,23 +200,6 @@
       },
       "graphifyCompletedAt": "2026-09-03T21:21:58.573Z",
       "idempotencyKey": "graphify-default:postgres_tsvector_english:b39bca3b48f64f945e842b607e56f689ae5f4b85f31f6dc61e30aca98f7c80cd",
-      "eligibility": "CURRENT_ADMISSION_REVIEW_REQUIRED",
-      "leaseClaimAuthorized": false,
-      "nextAction": "VERIFY_CURRENT_WORKSPACE_ADMISSION_AND_SOURCE_REVISION"
-    },
-    {
-      "graphifyRunId": "9716c798-bb17-45c7-afb0-1c58955889bf",
-      "workflowId": "graphify-default",
-      "workspaceRevision": "sha256:46e4830a6f5c510c02b7dd0b7a1d8ea2c97916f0b7dcf8c6d2b62d0fb800ca8e",
-      "sourceManifestDigest": "46e4830a6f5c510c02b7dd0b7a1d8ea2c97916f0b7dcf8c6d2b62d0fb800ca8e",
-      "sourceManifestSourceCount": 25360,
-      "repositoryRevision": "d4fee9458c12cf603f5795717840f8a051de9057",
-      "parameters": {
-        "wrapper": "scripts/startup/run-graphify-daily-startup.mjs",
-        "writerRevision": "atlas.graphify-run-open.v1"
-      },
-      "graphifyCompletedAt": "2026-09-03T20:32:47.150Z",
-      "idempotencyKey": "graphify-default:postgres_tsvector_english:46e4830a6f5c510c02b7dd0b7a1d8ea2c97916f0b7dcf8c6d2b62d0fb800ca8e",
       "eligibility": "CURRENT_ADMISSION_REVIEW_REQUIRED",
       "leaseClaimAuthorized": false,
       "nextAction": "VERIFY_CURRENT_WORKSPACE_ADMISSION_AND_SOURCE_REVISION"

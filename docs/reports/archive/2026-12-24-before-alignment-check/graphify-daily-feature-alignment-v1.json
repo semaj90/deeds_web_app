@@ -1,0 +1,84 @@
+{
+  "schema": "atlas.graphify-daily-feature-alignment.v1",
+  "generatedAt": "2026-12-24T22:33:09.303Z",
+  "readOnly": true,
+  "scope": {
+    "table": "codebase_chunk_index",
+    "sinceHours": 24,
+    "limit": 16
+  },
+  "qdrant": {
+    "url": "http://127.0.0.1:6333",
+    "collection": "codebase_chunks_768",
+    "transport": "HOST_HTTP"
+  },
+  "status": "EMPTY",
+  "rows": [],
+  "coverage": {
+    "semantic_768": {
+      "count": 0,
+      "total": 0
+    },
+    "bm25": {
+      "count": 0,
+      "total": 0
+    },
+    "ast": {
+      "count": 0,
+      "total": 0
+    },
+    "error_embedding": {
+      "count": 0,
+      "total": 0
+    },
+    "signature_embedding": {
+      "count": 0,
+      "total": 0
+    },
+    "pagerank": {
+      "count": 0,
+      "total": 0
+    },
+    "centroid": {
+      "count": 0,
+      "total": 0
+    },
+    "latent_64": {
+      "count": 0,
+      "total": 0
+    },
+    "som": {
+      "count": 0,
+      "total": 0
+    },
+    "kmeans": {
+      "count": 0,
+      "total": 0
+    },
+    "qdrant": {
+      "count": 0,
+      "total": 0
+    },
+    "feature_pagerank": {
+      "table": "code_features",
+      "scoreColumn": "page_rank_score",
+      "total": 1477,
+      "scored": 1477
+    }
+  },
+  "featureAuthority": {
+    "table": "code_features",
+    "scoreColumn": "page_rank_score",
+    "total": 1477,
+    "scored": 1477
+  },
+  "valkey": {
+    "reachable": true,
+    "counts": {
+      "centroid:*": 0,
+      "som:*": 0,
+      "ace:*": 1,
+      "gpu:karpathy:*": 0
+    }
+  }
+}

@@ -19,26 +19,26 @@ type CliOptions = {
   liveEmbedder: boolean;
 };
 
-// Opt-in: real EmbeddingGemma through Ollama /api/embed. Throws on any failure so the
+// Representation label for vectors from the EG2 CPU worker. Never `semantic_768`, which names EG1 vectors.
+export const EG2_CPU_REPRESENTATION_ID = 'semantic_768_eg2_cpu_q8';
+const EG2_CPU_MODEL_ID = 'onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx';
+
+// Opt-in: real EmbeddingGemma 2 through the CPU worker on :8094. Throws on any failure so the
 // workflow counts failedEmbeddings instead of silently substituting the hash embedder.
-export function createOllamaEmbedder(env: NodeJS.ProcessEnv = process.env) {
-  // 0.0.0.0 is a bind address, not connectable; a bare host needs the default Ollama port.
-  const raw = (env.OLLAMA_HOST ?? 'http://127.0.0.1:11434').replace('0.0.0.0', '127.0.0.1');
-  const withScheme = /^https?:\/\//.test(raw) ? raw : `http://${raw}`;
-  const base = /:\d+\/?$/.test(withScheme) ? withScheme : `${withScheme.replace(/\/$/, '')}:11434`;
-  const model = env.ATLAS_PROVENANCE_EMBED_MODEL ?? 'embeddinggemma:latest';
+export function createEg2CpuEmbedder(fetchImpl: typeof fetch = fetch) {
   return async (input: { filePath: string; text: string }) => {
-    const res = await fetch(`${base.replace(/\/$/, '')}/api/embed`, {
+    const res = await fetchImpl('http://127.0.0.1:8094/embed', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model, input: input.text }),
+      body: JSON.stringify({ texts: [`title: ${input.filePath} | text: ${input.text.trim()}`], dims: [768] }),
       signal: AbortSignal.timeout(60_000),
     });
-    if (!res.ok) throw new Error(`ollama embed HTTP ${res.status}`);
-    const json = (await res.json()) as { embeddings?: number[][] };
-    const embedding = json.embeddings?.[0];
-    if (!embedding?.length) throw new Error('ollama embed returned no vector');
-    return { model, embedding, source: 'ollama' };
+    if (!res.ok) throw new Error(`eg2 cpu embed HTTP ${res.status}`);
+    const json = (await res.json()) as { model_id?: string; embeddings?: Record<string, number[][]> };
+    if (json.model_id !== EG2_CPU_MODEL_ID) throw new Error(`eg2 cpu embed model mismatch: ${json.model_id}`);
+    const embedding = json.embeddings?.['768']?.[0];
+    if (embedding?.length !== 768 || !embedding.every(Number.isFinite)) throw new Error('eg2 cpu embed returned no valid 768-d vector');
+    return { model: json.model_id, embedding, source: 'eg2-cpu-8094' };
   };
 }
 
@@ -177,10 +177,10 @@ async function main(): Promise<void> {
       semanticSampleLimit: options.semanticSampleLimit,
       lexicalTokenLimit: options.lexicalTokenLimit,
       queryCorpusPath: options.queryCorpusPath ?? undefined,
-      representationId: options.representationId ?? undefined,
+      representationId: options.representationId ?? (options.liveEmbedder ? EG2_CPU_REPRESENTATION_ID : undefined),
       sourceSnapshotPath: process.env.ATLAS_GRAPHIFY_SOURCE_SNAPSHOT_PATH ?? undefined,
       sourceReadRoot: process.env.ATLAS_GRAPHIFY_SOURCE_SNAPSHOT_ROOT ?? undefined,
-      embedder: options.liveEmbedder ? createOllamaEmbedder() : undefined,
+      embedder: options.liveEmbedder ? createEg2CpuEmbedder() : undefined,
       signal: controller.signal,
     });
 

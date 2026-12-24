@@ -1,0 +1,80 @@
+{
+  "schema": "atlas.graphify-embedding-qdrant-projection.v1",
+  "generatedAt": "2026-12-24T22:33:08.806Z",
+  "apply": false,
+  "sourceColumn": "signature_embedding",
+  "representationId": "ast_semantic_rpc_768",
+  "representationRevision": "ast_semantic_rpc_768@v1",
+  "modelRevision": "embeddinggemma:latest",
+  "dimension": 768,
+  "qdrant": {
+    "url": "http://127.0.0.1:6333",
+    "collection": "codebase_chunks_768",
+    "vectorName": "signature",
+    "projectionRevision": "graphify-signature-768-v1",
+    "transport": "HOST_HTTP"
+  },
+  "payloadFields": [
+    "canonical_id",
+    "packet_key",
+    "source_ref",
+    "repo_id",
+    "chunk_id",
+    "domain",
+    "language",
+    "tags",
+    "semantic_tags",
+    "content_hash",
+    "representation_id",
+    "representation_name",
+    "representation_revision",
+    "embedding_dimension",
+    "model_revision",
+    "projection_revision",
+    "content_projection_revision",
+    "signature_projection_revision",
+    "projection_revisions"
+  ],
+  "scope": {
+    "sinceHours": 24,
+    "limit": 4
+  },
+  "status": "DRY_RUN",
+  "selected": 0,
+  "projected": 0,
+  "skipped": 0,
+  "identityCoverage": {
+    "selected": 0,
+    "representationId": "ast_semantic_rpc_768",
+    "representationRevision": "ast_semantic_rpc_768@v1",
+    "dimension": 768,
+    "packetKey": 0,
+    "sourceRef": 0,
+    "contentHash": 0,
+    "sourceRevision": 0,
+    "workspaceRevision": 0
+  },
+  "errors": [],
+  "sample": [],
+  "admission": {
+    "requiredFields": [
+      "id",
+      "qdrant_id",
+      "packet_key",
+      "source_ref",
+      "chunk_id",
+      "content_hash",
+      "source_revision",
+      "workspace_revision",
+      "embedding_model",
+      "embedding_version",
+      "model_artifact_revision"
+    ],
+    "admitted": 0,
+    "rejected": 0,
+    "rejectedRows": [],
+    "modelRevisionPinned": false,
+    "modelArtifactBindings": []
+  },
+  "elapsedMs": 227
+}

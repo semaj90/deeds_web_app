@@ -16,7 +16,7 @@ if (-not (Test-Port 8765)) {
 }
 if (-not (Test-Port 8791)) {
   Start-Process py -WindowStyle Hidden -WorkingDirectory $root `
-    -ArgumentList '-3.13','scripts/ingest/turbovec-sidecar.py','--port=8791' `
+    -ArgumentList '-3.13','sveltekit-frontend/scripts/turbovec-sidecar.py','--port','8791','--dim','128','--bits','4' `
     -RedirectStandardOutput "$log\turbovec-8791.log" -RedirectStandardError "$log\turbovec-8791.err.log"
 }
 if (-not (Test-Port 8788)) {

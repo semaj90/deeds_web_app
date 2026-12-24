@@ -1,6 +1,6 @@
 {
   "schema": "atlas.graphify-daily-feature-alignment.v1",
-  "generatedAt": "2026-09-10T22:46:20.618Z",
+  "generatedAt": "2026-12-24T22:40:12.026Z",
   "readOnly": true,
   "scope": {
     "table": "codebase_chunk_index",

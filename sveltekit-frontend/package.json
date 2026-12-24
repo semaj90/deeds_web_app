@@ -169,7 +169,7 @@
     "atlas:embed:full-corpus:apply": "node scripts/atlas/backfill-codebase-chunk-embeddings.mjs --apply --batch-size=64",
     "atlas:embed:full-corpus:apply:verbose": "node scripts/atlas/backfill-codebase-chunk-embeddings.mjs --apply --batch-size=64 --verbose",
     "graphify:daily:chain:soft": "node ../scripts/atlas/graphify-daily-chain-soft-v1.mjs",
-    "graphify:daily:embed-coverage": "node scripts/atlas/backfill-codebase-chunk-embeddings.mjs --dry-run --limit=48",
+    "graphify:daily:embed-coverage": "cd .. && node scripts/atlas/readback-eg2-population-census-v1.mjs --daily",
     "atlas:embedding:lanes:qdrant:dry": "npx tsx ../scripts/atlas/phase-embedding-lanes-qdrant-sync.mts --dry-run --limit=1000",
     "atlas:embedding:lanes:qdrant:apply": "npx tsx ../scripts/atlas/phase-embedding-lanes-qdrant-sync.mts --limit=52380",
     "atlas:embedding:lanes:qdrant:apply:verbose": "npx tsx ../scripts/atlas/phase-embedding-lanes-qdrant-sync.mts --limit=52380 --batch-size=50",

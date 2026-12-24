@@ -1,0 +1,2783 @@
+{
+  "schemaVersion": "atlas.graphify-daily-workflow-receipt.v1",
+  "workflowId": "graphify:daily:v1",
+  "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+  "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+  "generatedAt": "2026-12-23T17:07:32.639Z",
+  "readOnly": true,
+  "canonicalWriteAttempted": false,
+  "stages": {
+    "snapshot": {
+      "status": "PROVEN",
+      "totalFiles": 34743,
+      "totalBytes": 585800625,
+      "currentRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "priorRevision": "2ac62dafe35d143525c785056793e0f29a0223b8"
+    },
+    "inventory": {
+      "status": "PROVEN",
+      "totalFiles": 34743,
+      "codeFiles": 22279,
+      "documentationFiles": 9392,
+      "configFiles": 2453,
+      "otherFiles": 619,
+      "topExtensions": [
+        {
+          "extension": ".ts",
+          "count": 10843
+        },
+        {
+          "extension": ".md",
+          "count": 9392
+        },
+        {
+          "extension": ".mjs",
+          "count": 6324
+        },
+        {
+          "extension": ".json",
+          "count": 2248
+        },
+        {
+          "extension": ".py",
+          "count": 1846
+        },
+        {
+          "extension": ".svelte",
+          "count": 1033
+        },
+        {
+          "extension": ".mts",
+          "count": 886
+        },
+        {
+          "extension": ".sql",
+          "count": 864
+        },
+        {
+          "extension": ".ps1",
+          "count": 332
+        },
+        {
+          "extension": ".js",
+          "count": 143
+        },
+        {
+          "extension": ".yaml",
+          "count": 130
+        },
+        {
+          "extension": ".cjs",
+          "count": 125
+        }
+      ]
+    },
+    "structural": {
+      "status": "PROVEN",
+      "filesProcessed": 34743,
+      "filesWithStructure": 17756,
+      "factCount": 184693,
+      "functionCount": 61131,
+      "classCount": 2152,
+      "interfaceCount": 1680,
+      "methodCount": 7156,
+      "importCount": 57371,
+      "constCount": 10148,
+      "arrowCount": 45055,
+      "samples": [
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "function",
+          "name": "canonicalJsonString",
+          "lineStart": 5,
+          "lineEnd": 15,
+          "stableId": "e2481cfd3b75c953",
+          "source": "tree-node"
+        },
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "function",
+          "name": "serialize",
+          "lineStart": 6,
+          "lineEnd": 16,
+          "stableId": "55d1def78d579450",
+          "source": "tree-node"
+        },
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "function",
+          "name": "canonicalJsonString",
+          "lineStart": 5,
+          "lineEnd": 5,
+          "stableId": "97fcc10c9fe5390c79f855d9db3488ab6623e18c98d1023e6ccdcc09633cc92d",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "function",
+          "name": "serialize",
+          "lineStart": 6,
+          "lineEnd": 6,
+          "stableId": "e816f978d23fdd0dc591ec497ac53a832fc14f8dc4cb6c74af0cde88f143c97f",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "class",
+          "name": "FeatureDomainPacket",
+          "lineStart": 45,
+          "lineEnd": 45,
+          "stableId": "a638c269c28872da8990814935a1b377d34638d8394f774ef22f75631ceecabe",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "method",
+          "name": "FeatureDomainPacket.calculateHash",
+          "lineStart": 93,
+          "lineEnd": 93,
+          "stableId": "3eea2cbc6df5b71011d0cd7afbc5a778c0317caee900f02c6d5c4144eba4d1c2",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "method",
+          "name": "FeatureDomainPacket.createFeaturePacket",
+          "lineStart": 114,
+          "lineEnd": 114,
+          "stableId": "8f29086634cdbdae8d7cc7adc6cd6d02958f9435bd4a64403311687479470231",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "import",
+          "name": "crypto",
+          "lineStart": 1,
+          "lineEnd": 1,
+          "stableId": "5e3f2c5b75c40ecb9dba6603707aa6c1a7cd5af9c65ce4ebffd9b5bd9f4a7e4d",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "kind": "import",
+          "name": "../src/lib/core/data-hashing",
+          "lineStart": 2,
+          "lineEnd": 2,
+          "stableId": "19ac194715c3ebbe047ac2bcc783f51195de67dac95fb76c8b7ab7045896d932",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "kind": "function",
+          "name": "createValidInput",
+          "lineStart": 11,
+          "lineEnd": 21,
+          "stableId": "80f6a61c50a51aed",
+          "source": "tree-node"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "kind": "function",
+          "name": "createValidInput",
+          "lineStart": 12,
+          "lineEnd": 12,
+          "stableId": "7923ee42ae7add79fcace06e3ee24b7c1a091891a981a656bf95dd9791e52e7c",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "kind": "arrow",
+          "name": "ordinals",
+          "lineStart": 13,
+          "lineEnd": 13,
+          "stableId": "605d787ad18db70b1e05087a85dc909b268f1c67a77236868f89b0658e8874a9",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "kind": "arrow",
+          "name": "evidenceRefs",
+          "lineStart": 17,
+          "lineEnd": 17,
+          "stableId": "808a146ecd578c1554feaa4cf81eb1c784f17f9a988ea5033d0a270fab060852",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "kind": "arrow",
+          "name": "oversizedOrdinals",
+          "lineStart": 75,
+          "lineEnd": 75,
+          "stableId": "39a1a7ed1ed624d04e99c2a6d8ad40b25516701e2e8ae9dabc717f494754444d",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "kind": "arrow",
+          "name": "oversizedInput",
+          "lineStart": 76,
+          "lineEnd": 76,
+          "stableId": "0ed69ecfe76a1a6cd18e6a5b5354d75e2aee9404e0c1a6ed38bc5e96fc05cf7e",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "kind": "import",
+          "name": "vitest",
+          "lineStart": 1,
+          "lineEnd": 1,
+          "stableId": "202597ef38ea995776bd1ae186a62b2cf01bb4031a12964dd64fab359c482259",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "kind": "import",
+          "name": "./atlas-rank-input-adapter-v1.js",
+          "lineStart": 2,
+          "lineEnd": 2,
+          "stableId": "0d8dba8c481be0dcecbd9dc1770b582daf158a274d9bda6b7fd1712c708b96f5",
+          "source": "ast-grep"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "kind": "const",
+          "name": "ATLAS_RANK_INPUT_SCHEMA_V1",
+          "lineStart": 3,
+          "lineEnd": 3,
+          "stableId": "3092d6ffb461e4a7",
+          "source": "tree-node"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "kind": "const",
+          "name": "ATLAS_RANK_RECEIPT_SCHEMA_V1",
+          "lineStart": 5,
+          "lineEnd": 5,
+          "stableId": "0f7887f29230b37d",
+          "source": "tree-node"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "kind": "const",
+          "name": "INVESTIGATION_STATES",
+          "lineStart": 6,
+          "lineEnd": 6,
+          "stableId": "e876ed59ca44bf78",
+          "source": "tree-node"
+        }
+      ]
+    },
+    "identity": {
+      "status": "PROVEN",
+      "uniqueIds": 184693,
+      "duplicateIds": 0,
+      "reusedIds": 158704,
+      "supersededIds": 0
+    },
+    "lexical": {
+      "status": "PROVEN",
+      "filesProcessed": 34743,
+      "entries": 34743,
+      "totalTokens": 53440055,
+      "totalUniqueTokens": 11843471,
+      "topGlobalTerms": [
+        {
+          "term": "count",
+          "weight": 688017
+        },
+        {
+          "term": "tag",
+          "weight": 625847
+        },
+        {
+          "term": "routes",
+          "weight": 625150
+        },
+        {
+          "term": "api",
+          "weight": 550193
+        },
+        {
+          "term": "id",
+          "weight": 501488
+        },
+        {
+          "term": "filepath",
+          "weight": 489437
+        },
+        {
+          "term": "topoclass",
+          "weight": 478547
+        },
+        {
+          "term": "unclassified",
+          "weight": 435660
+        },
+        {
+          "term": "pagerank",
+          "weight": 396078
+        },
+        {
+          "term": "graphauthorityscore",
+          "weight": 387966
+        },
+        {
+          "term": "gpu",
+          "weight": 377821
+        },
+        {
+          "term": "communityid",
+          "weight": 376562
+        },
+        {
+          "term": "community",
+          "weight": 338977
+        },
+        {
+          "term": "cluster",
+          "weight": 318786
+        },
+        {
+          "term": "app",
+          "weight": 318702
+        },
+        {
+          "term": "sveltekit",
+          "weight": 270726
+        },
+        {
+          "term": "frontend",
+          "weight": 269251
+        },
+        {
+          "term": "components",
+          "weight": 262110
+        },
+        {
+          "term": "atlas",
+          "weight": 256933
+        },
+        {
+          "term": "kind",
+          "weight": 235830
+        }
+      ],
+      "samples": [
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "tokenCount": 397,
+          "uniqueTokenCount": 198,
+          "topTerms": [
+            {
+              "term": "string",
+              "weight": 25
+            },
+            {
+              "term": "any",
+              "weight": 11
+            },
+            {
+              "term": "record",
+              "weight": 10
+            },
+            {
+              "term": "//",
+              "weight": 9
+            },
+            {
+              "term": "featuredomainpacket",
+              "weight": 7
+            },
+            {
+              "term": "featureid",
+              "weight": 7
+            },
+            {
+              "term": "hash",
+              "weight": 7
+            },
+            {
+              "term": "item",
+              "weight": 7
+            },
+            {
+              "term": "metadata",
+              "weight": 7
+            },
+            {
+              "term": "number",
+              "weight": 7
+            },
+            {
+              "term": "value",
+              "weight": 7
+            },
+            {
+              "term": "canonical",
+              "weight": 6
+            },
+            {
+              "term": "object",
+              "weight": 6
+            },
+            {
+              "term": "of",
+              "weight": 6
+            },
+            {
+              "term": "param",
+              "weight": 6
+            },
+            {
+              "term": "serialize",
+              "weight": 6
+            },
+            {
+              "term": "key",
+              "weight": 5
+            },
+            {
+              "term": "packet",
+              "weight": 5
+            },
+            {
+              "term": "public",
+              "weight": 5
+            },
+            {
+              "term": "rawdata",
+              "weight": 5
+            },
+            {
+              "term": "content",
+              "weight": 4
+            },
+            {
+              "term": "feature",
+              "weight": 4
+            },
+            {
+              "term": "featureschemaversion",
+              "weight": 4
+            },
+            {
+              "term": "must",
+              "weight": 4
+            },
+            {
+              "term": "to",
+              "weight": 4
+            },
+            {
+              "term": "be",
+              "weight": 3
+            },
+            {
+              "term": "canonicaljsonstring",
+              "weight": 3
+            },
+            {
+              "term": "date",
+              "weight": 3
+            },
+            {
+              "term": "deterministic",
+              "weight": 3
+            },
+            {
+              "term": "if",
+              "weight": 3
+            },
+            {
+              "term": "keys",
+              "weight": 3
+            },
+            {
+              "term": "new",
+              "weight": 3
+            }
+          ],
+          "hash": "87fc37c742a2265c6cd13e4b7cd5f475680dca40641839e071ea97717de2c349"
+        },
+        {
+          "filePath": ".agents/hooks.json",
+          "tokenCount": 25,
+          "uniqueTokenCount": 22,
+          "topTerms": [
+            {
+              "term": "command",
+              "weight": 2
+            },
+            {
+              "term": "gan",
+              "weight": 2
+            },
+            {
+              "term": "validation",
+              "weight": 2
+            },
+            {
+              "term": ".agents",
+              "weight": 1
+            },
+            {
+              "term": ".agents/hooks.json",
+              "weight": 1
+            },
+            {
+              "term": "10",
+              "weight": 1
+            },
+            {
+              "term": "atlas",
+              "weight": 1
+            },
+            {
+              "term": "edit",
+              "weight": 1
+            },
+            {
+              "term": "edit_file",
+              "weight": 1
+            },
+            {
+              "term": "enabled",
+              "weight": 1
+            },
+            {
+              "term": "gan-validation-gate",
+              "weight": 1
+            },
+            {
+              "term": "gate",
+              "weight": 1
+            },
+            {
+              "term": "hook.mjs",
+              "weight": 1
+            },
+            {
+              "term": "hooks",
+              "weight": 1
+            },
+            {
+              "term": "hooks.json",
+              "weight": 1
+            },
+            {
+              "term": "matcher",
+              "weight": 1
+            },
+            {
+              "term": "posttooluse",
+              "weight": 1
+            },
+            {
+              "term": "scripts",
+              "weight": 1
+            },
+            {
+              "term": "scripts/atlas/gan-validation-hook.mjs",
+              "weight": 1
+            },
+            {
+              "term": "timeout",
+              "weight": 1
+            },
+            {
+              "term": "write",
+              "weight": 1
+            },
+            {
+              "term": "write_file",
+              "weight": 1
+            }
+          ],
+          "hash": "de4ea94b690d4e5e43e5c419ae12e0e284225b7a3c99ab9a789bd3565b04c072"
+        },
+        {
+          "filePath": ".agents/skills/gan-validation/SKILL.md",
+          "tokenCount": 356,
+          "uniqueTokenCount": 253,
+          "topTerms": [
+            {
+              "term": "or",
+              "weight": 10
+            },
+            {
+              "term": "evidence",
+              "weight": 5
+            },
+            {
+              "term": "live",
+              "weight": 5
+            },
+            {
+              "term": "not",
+              "weight": 5
+            },
+            {
+              "term": "proven",
+              "weight": 5
+            },
+            {
+              "term": "done",
+              "weight": 4
+            },
+            {
+              "term": "only",
+              "weight": 4
+            },
+            {
+              "term": "precision",
+              "weight": 4
+            },
+            {
+              "term": "proof",
+              "weight": 4
+            },
+            {
+              "term": "read",
+              "weight": 4
+            },
+            {
+              "term": "wired",
+              "weight": 4
+            },
+            {
+              "term": "are",
+              "weight": 3
+            },
+            {
+              "term": "before",
+              "weight": 3
+            },
+            {
+              "term": "by",
+              "weight": 3
+            },
+            {
+              "term": "count",
+              "weight": 3
+            },
+            {
+              "term": "created",
+              "weight": 3
+            },
+            {
+              "term": "current",
+              "weight": 3
+            },
+            {
+              "term": "gan",
+              "weight": 3
+            },
+            {
+              "term": "id",
+              "weight": 3
+            },
+            {
+              "term": "is",
+              "weight": 3
+            },
+            {
+              "term": "output",
+              "weight": 3
+            },
+            {
+              "term": "provenance",
+              "weight": 3
+            },
+            {
+              "term": "replay",
+              "weight": 3
+            },
+            {
+              "term": "reports",
+              "weight": 3
+            },
+            {
+              "term": "validation",
+              "weight": 3
+            },
+            {
+              "term": "---",
+              "weight": 2
+            },
+            {
+              "term": "1.",
+              "weight": 2
+            },
+            {
+              "term": "2.",
+              "weight": 2
+            },
+            {
+              "term": "3.",
+              "weight": 2
+            },
+            {
+              "term": "4.",
+              "weight": 2
+            },
+            {
+              "term": "as",
+              "weight": 2
+            },
+            {
+              "term": "check",
+              "weight": 2
+            }
+          ],
+          "hash": "6b5c59d705fb402fb6184773c06747064da291568851124e24c1ad771adf4c09"
+        },
+        {
+          "filePath": ".archive/2026-10-06-workboard-backup/OPENSPEC-WORKBOARD.md",
+          "tokenCount": 11492,
+          "uniqueTokenCount": 2262,
+          "topTerms": [
+            {
+              "term": "atlas",
+              "weight": 532
+            },
+            {
+              "term": "parent",
+              "weight": 472
+            },
+            {
+              "term": "openspec",
+              "weight": 312
+            },
+            {
+              "term": "changes",
+              "weight": 295
+            },
+            {
+              "term": "waiting",
+              "weight": 150
+            },
+            {
+              "term": "actionable",
+              "weight": 142
+            },
+            {
+              "term": "ace",
+              "weight": 132
+            },
+            {
+              "term": "open",
+              "weight": 123
+            },
+            {
+              "term": "complete",
+              "weight": 122
+            },
+            {
+              "term": "feature",
+              "weight": 115
+            },
+            {
+              "term": "tasks.md",
+              "weight": 112
+            },
+            {
+              "term": "retrieval",
+              "weight": 105
+            },
+            {
+              "term": "not",
+              "weight": 100
+            },
+            {
+              "term": "historical",
+              "weight": 95
+            },
+            {
+              "term": "progress",
+              "weight": 91
+            },
+            {
+              "term": "raw",
+              "weight": 89
+            },
+            {
+              "term": "superseded",
+              "weight": 89
+            },
+            {
+              "term": "superseded/historical",
+              "weight": 89
+            },
+            {
+              "term": "fabric",
+              "weight": 76
+            },
+            {
+              "term": "2026",
+              "weight": 72
+            },
+            {
+              "term": "selected",
+              "weight": 72
+            },
+            {
+              "term": "integration",
+              "weight": 61
+            },
+            {
+              "term": "09",
+              "weight": 60
+            },
+            {
+              "term": "general",
+              "weight": 60
+            },
+            {
+              "term": "lane",
+              "weight": 60
+            },
+            {
+              "term": "canonical",
+              "weight": 57
+            },
+            {
+              "term": "eta",
+              "weight": 57
+            },
+            {
+              "term": "intelligence",
+              "weight": 57
+            },
+            {
+              "term": "unknown",
+              "weight": 57
+            },
+            {
+              "term": "filesystem",
+              "weight": 56
+            },
+            {
+              "term": "filesystem_mtime",
+              "weight": 56
+            },
+            {
+              "term": "last",
+              "weight": 56
+            }
+          ],
+          "hash": "c2e4adafbbf9fabe937cf78bfa3f4415187f4d0bd61872985fe8a94b2af88f99"
+        },
+        {
+          "filePath": ".archive/2026-10-06-workspace-reseal-historical/workspace-snapshot-reseal-v1.2026-09-18.json",
+          "tokenCount": 59,
+          "uniqueTokenCount": 48,
+          "topTerms": [
+            {
+              "term": "reseal",
+              "weight": 3
+            },
+            {
+              "term": "snapshot",
+              "weight": 3
+            },
+            {
+              "term": "workspace",
+              "weight": 3
+            },
+            {
+              "term": "09",
+              "weight": 2
+            },
+            {
+              "term": "2026",
+              "weight": 2
+            },
+            {
+              "term": "25775",
+              "weight": 2
+            },
+            {
+              "term": "proven",
+              "weight": 2
+            },
+            {
+              "term": "readback",
+              "weight": 2
+            },
+            {
+              "term": ".archive",
+              "weight": 1
+            },
+            {
+              "term": ".archive/2026-10-06-workspace-reseal-historical/workspace-snapshot-reseal-v1.2026-09-18.json",
+              "weight": 1
+            },
+            {
+              "term": "06",
+              "weight": 1
+            },
+            {
+              "term": "07",
+              "weight": 1
+            },
+            {
+              "term": "10",
+              "weight": 1
+            },
+            {
+              "term": "18.json",
+              "weight": 1
+            },
+            {
+              "term": "18t02",
+              "weight": 1
+            },
+            {
+              "term": "2026-09-18t02",
+              "weight": 1
+            },
+            {
+              "term": "47.906z",
+              "weight": 1
+            },
+            {
+              "term": "74e0ce22a50d4f09446250579ae5415a418ce81268ed29f9add20fa086ed95db",
+              "weight": 1
+            },
+            {
+              "term": "74e0ce22a50d4f09446250579ae5415a418ce81268ed29f9add20fa086ed95db.json",
+              "weight": 1
+            },
+            {
+              "term": "atlas.workspace",
+              "weight": 1
+            },
+            {
+              "term": "atlas.workspace-snapshot-reseal.v1",
+              "weight": 1
+            },
+            {
+              "term": "bytes",
+              "weight": 1
+            },
+            {
+              "term": "docs",
+              "weight": 1
+            },
+            {
+              "term": "docs/reports/workspace-source-snapshots/74e0ce22a50d4f09446250579ae5415a418ce81268ed29f9add20fa086ed95db.json",
+              "weight": 1
+            },
+            {
+              "term": "exactmatches",
+              "weight": 1
+            },
+            {
+              "term": "generatedat",
+              "weight": 1
+            },
+            {
+              "term": "historical",
+              "weight": 1
+            },
+            {
+              "term": "mode",
+              "weight": 1
+            },
+            {
+              "term": "only",
+              "weight": 1
+            },
+            {
+              "term": "read",
+              "weight": 1
+            },
+            {
+              "term": "read_only",
+              "weight": 1
+            },
+            {
+              "term": "readbackstatus",
+              "weight": 1
+            }
+          ],
+          "hash": "1dadc0ffbd775b76a1d849352ccbfee2675e6f3e82e410e0d6ee0a7e77e682a3"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "tokenCount": 584,
+          "uniqueTokenCount": 197,
+          "topTerms": [
+            {
+              "term": "expect",
+              "weight": 22
+            },
+            {
+              "term": "input",
+              "weight": 17
+            },
+            {
+              "term": ".tothrow",
+              "weight": 14
+            },
+            {
+              "term": "validateatlasrankinputv1",
+              "weight": 14
+            },
+            {
+              "term": "atlasrankinputv1",
+              "weight": 11
+            },
+            {
+              "term": "it",
+              "weight": 11
+            },
+            {
+              "term": "candidateordinal",
+              "weight": 10
+            },
+            {
+              "term": "evidencerevision",
+              "weight": 10
+            },
+            {
+              "term": "featureprojectionrevision",
+              "weight": 10
+            },
+            {
+              "term": "features",
+              "weight": 10
+            },
+            {
+              "term": "new",
+              "weight": 10
+            },
+            {
+              "term": "rank",
+              "weight": 10
+            },
+            {
+              "term": "schema",
+              "weight": 10
+            },
+            {
+              "term": "...base",
+              "weight": 9
+            },
+            {
+              "term": "createvalidinput",
+              "weight": 9
+            },
+            {
+              "term": "evidencerefs",
+              "weight": 8
+            },
+            {
+              "term": "length",
+              "weight": 8
+            },
+            {
+              "term": "rejects",
+              "weight": 8
+            },
+            {
+              "term": "rev",
+              "weight": 8
+            },
+            {
+              "term": "atlas",
+              "weight": 7
+            },
+            {
+              "term": "candidate",
+              "weight": 7
+            },
+            {
+              "term": "candidateset",
+              "weight": 7
+            },
+            {
+              "term": "mismatch",
+              "weight": 7
+            },
+            {
+              "term": "ordinals",
+              "weight": 7
+            },
+            {
+              "term": "sealed",
+              "weight": 7
+            },
+            {
+              "term": "10",
+              "weight": 6
+            },
+            {
+              "term": "non",
+              "weight": 6
+            },
+            {
+              "term": "presencemask",
+              "weight": 6
+            },
+            {
+              "term": "v1",
+              "weight": 6
+            },
+            {
+              "term": "as",
+              "weight": 5
+            },
+            {
+              "term": "base",
+              "weight": 5
+            },
+            {
+              "term": "batch",
+              "weight": 5
+            }
+          ],
+          "hash": "e295c37a36a3eb01c38bd351df36dc9adfce4fd63a249d155457f077c1798a72"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "tokenCount": 560,
+          "uniqueTokenCount": 219,
+          "topTerms": [
+            {
+              "term": "readonly",
+              "weight": 26
+            },
+            {
+              "term": "rank",
+              "weight": 16
+            },
+            {
+              "term": "new",
+              "weight": 15
+            },
+            {
+              "term": "error",
+              "weight": 14
+            },
+            {
+              "term": "if",
+              "weight": 14
+            },
+            {
+              "term": "throw",
+              "weight": 14
+            },
+            {
+              "term": "schema",
+              "weight": 12
+            },
+            {
+              "term": "atlas",
+              "weight": 11
+            },
+            {
+              "term": "input",
+              "weight": 10
+            },
+            {
+              "term": "string",
+              "weight": 10
+            },
+            {
+              "term": "batch",
+              "weight": 9
+            },
+            {
+              "term": "v1",
+              "weight": 9
+            },
+            {
+              "term": "ordinal",
+              "weight": 8
+            },
+            {
+              "term": "size",
+              "weight": 8
+            },
+            {
+              "term": "candidate",
+              "weight": 7
+            },
+            {
+              "term": "ord",
+              "weight": 7
+            },
+            {
+              "term": "scores",
+              "weight": 7
+            },
+            {
+              "term": "as",
+              "weight": 6
+            },
+            {
+              "term": "at",
+              "weight": 6
+            },
+            {
+              "term": "expectedelements",
+              "weight": 6
+            },
+            {
+              "term": "number",
+              "weight": 6
+            },
+            {
+              "term": "got",
+              "weight": 5
+            },
+            {
+              "term": "index",
+              "weight": 5
+            },
+            {
+              "term": "must",
+              "weight": 5
+            },
+            {
+              "term": "receipt",
+              "weight": 5
+            },
+            {
+              "term": "//",
+              "weight": 4
+            },
+            {
+              "term": "atlas_rank_input_schema_v1",
+              "weight": 4
+            },
+            {
+              "term": "computebackend",
+              "weight": 4
+            },
+            {
+              "term": "expected",
+              "weight": 4
+            },
+            {
+              "term": "expectedordinal",
+              "weight": 4
+            },
+            {
+              "term": "features",
+              "weight": 4
+            },
+            {
+              "term": "maskval",
+              "weight": 4
+            }
+          ],
+          "hash": "84b1d8c01bbd02f0fcdbedbf12042cb44f39bd87eaea0b99b9faafe744baf8d0"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-feature-matrix-4x6-v1.ts",
+          "tokenCount": 268,
+          "uniqueTokenCount": 138,
+          "topTerms": [
+            {
+              "term": ".min",
+              "weight": 11
+            },
+            {
+              "term": "number",
+              "weight": 9
+            },
+            {
+              "term": "flat",
+              "weight": 8
+            },
+            {
+              "term": "matrix",
+              "weight": 7
+            },
+            {
+              "term": "offset",
+              "weight": 7
+            },
+            {
+              "term": "z.number",
+              "weight": 7
+            },
+            {
+              "term": ".max",
+              "weight": 6
+            },
+            {
+              "term": "z.string",
+              "weight": 6
+            },
+            {
+              "term": "4x6",
+              "weight": 5
+            },
+            {
+              "term": "feature",
+              "weight": 5
+            },
+            {
+              "term": "0.15",
+              "weight": 4
+            },
+            {
+              "term": "advisory",
+              "weight": 4
+            },
+            {
+              "term": "ast",
+              "weight": 4
+            },
+            {
+              "term": "graphppr",
+              "weight": 4
+            },
+            {
+              "term": "nary",
+              "weight": 4
+            },
+            {
+              "term": "provenance",
+              "weight": 4
+            },
+            {
+              "term": "semantic",
+              "weight": 4
+            },
+            {
+              "term": "toolevidence",
+              "weight": 4
+            },
+            {
+              "term": "typeof",
+              "weight": 4
+            },
+            {
+              "term": "advisoryweights",
+              "weight": 3
+            },
+            {
+              "term": "candidateinvestigationstateschema",
+              "weight": 3
+            },
+            {
+              "term": "candidatestate",
+              "weight": 3
+            },
+            {
+              "term": "canonicalid",
+              "weight": 3
+            },
+            {
+              "term": "featurematrix4x6",
+              "weight": 3
+            },
+            {
+              "term": "investigationcandidatefeaturerowschema",
+              "weight": 3
+            },
+            {
+              "term": "schema",
+              "weight": 3
+            },
+            {
+              "term": "weights",
+              "weight": 3
+            },
+            {
+              "term": "z.infer",
+              "weight": 3
+            },
+            {
+              "term": ".object",
+              "weight": 2
+            },
+            {
+              "term": ".strict",
+              "weight": 2
+            },
+            {
+              "term": "0.20",
+              "weight": 2
+            },
+            {
+              "term": "24",
+              "weight": 2
+            }
+          ],
+          "hash": "adcc6b99ebd14ff7857258f4c853191751419247c3646375000711874f39678b"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-rank-input-adapter-v1.spec.ts",
+          "tokenCount": 779,
+          "uniqueTokenCount": 276,
+          "topTerms": [
+            {
+              "term": "expect",
+              "weight": 28
+            },
+            {
+              "term": "ws",
+              "weight": 18
+            },
+            {
+              "term": ".tobe",
+              "weight": 17
+            },
+            {
+              "term": "makemockcandidate",
+              "weight": 17
+            },
+            {
+              "term": "rankinput",
+              "weight": 15
+            },
+            {
+              "term": "v1",
+              "weight": 13
+            },
+            {
+              "term": "makeordinalmap",
+              "weight": 11
+            },
+            {
+              "term": "workspacerevision",
+              "weight": 11
+            },
+            {
+              "term": "0.6",
+              "weight": 10
+            },
+            {
+              "term": "110",
+              "weight": 10
+            },
+            {
+              "term": "candidates",
+              "weight": 10
+            },
+            {
+              "term": "//",
+              "weight": 9
+            },
+            {
+              "term": "101",
+              "weight": 9
+            },
+            {
+              "term": "g-1",
+              "weight": 9
+            },
+            {
+              "term": "graphrevision",
+              "weight": 9
+            },
+            {
+              "term": "it",
+              "weight": 9
+            },
+            {
+              "term": "ordinalmap",
+              "weight": 9
+            },
+            {
+              "term": "0.9",
+              "weight": 8
+            },
+            {
+              "term": "atlas",
+              "weight": 8
+            },
+            {
+              "term": "buildatlasrankinputv1",
+              "weight": 8
+            },
+            {
+              "term": "evidencerevision",
+              "weight": 8
+            },
+            {
+              "term": "featureschemarevision",
+              "weight": 8
+            },
+            {
+              "term": "querydigest",
+              "weight": 8
+            },
+            {
+              "term": "rank",
+              "weight": 8
+            },
+            {
+              "term": "sha256",
+              "weight": 8
+            },
+            {
+              "term": "taxonomyrevision",
+              "weight": 8
+            },
+            {
+              "term": "ws-1",
+              "weight": 8
+            },
+            {
+              "term": "103",
+              "weight": 7
+            },
+            {
+              "term": "20261018",
+              "weight": 7
+            },
+            {
+              "term": "active",
+              "weight": 7
+            },
+            {
+              "term": "basescore",
+              "weight": 7
+            },
+            {
+              "term": "input",
+              "weight": 7
+            }
+          ],
+          "hash": "c2362571c9f8c0dededa0665e3e1c4e45845c3b7877e7cb6e8098211fee9a9c1"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-rank-input-adapter-v1.ts",
+          "tokenCount": 988,
+          "uniqueTokenCount": 328,
+          "topTerms": [
+            {
+              "term": "string",
+              "weight": 38
+            },
+            {
+              "term": "error",
+              "weight": 34
+            },
+            {
+              "term": "if",
+              "weight": 30
+            },
+            {
+              "term": "valid",
+              "weight": 22
+            },
+            {
+              "term": "ordinal",
+              "weight": 21
+            },
+            {
+              "term": "candidate",
+              "weight": 20
+            },
+            {
+              "term": "new",
+              "weight": 19
+            },
+            {
+              "term": "features",
+              "weight": 17
+            },
+            {
+              "term": "schema",
+              "weight": 14
+            },
+            {
+              "term": "input",
+              "weight": 12
+            },
+            {
+              "term": "number",
+              "weight": 12
+            },
+            {
+              "term": "revision",
+              "weight": 12
+            },
+            {
+              "term": "row",
+              "weight": 12
+            },
+            {
+              "term": "mismatch",
+              "weight": 11
+            },
+            {
+              "term": "rank",
+              "weight": 11
+            },
+            {
+              "term": "throw",
+              "weight": 11
+            },
+            {
+              "term": "item.candidateordinal",
+              "weight": 10
+            },
+            {
+              "term": "map",
+              "weight": 10
+            },
+            {
+              "term": "atlas",
+              "weight": 9
+            },
+            {
+              "term": "candidateordinals",
+              "weight": 9
+            },
+            {
+              "term": "evidencerevision",
+              "weight": 8
+            },
+            {
+              "term": "features_per_candidate",
+              "weight": 8
+            },
+            {
+              "term": "featureschemarevision",
+              "weight": 8
+            },
+            {
+              "term": "graphrevision",
+              "weight": 8
+            },
+            {
+              "term": "per",
+              "weight": 8
+            },
+            {
+              "term": "taxonomyrevision",
+              "weight": 8
+            },
+            {
+              "term": "workspacerevision",
+              "weight": 8
+            },
+            {
+              "term": ".trim",
+              "weight": 7
+            },
+            {
+              "term": "batch",
+              "weight": 7
+            },
+            {
+              "term": "feature",
+              "weight": 7
+            },
+            {
+              "term": "input.workspacerevision",
+              "weight": 7
+            },
+            {
+              "term": "ord",
+              "weight": 7
+            }
+          ],
+          "hash": "c653d281d64ce30b9484d9fc49ed638ae1f1c2996054cb733bbda9e11940fa0e"
+        },
+        {
+          "filePath": ".archive/2026-12-10-eg2-stage-leftovers/docs/legacy-reference/HUGGINGFACE_MODELS.md",
+          "tokenCount": 331,
+          "uniqueTokenCount": 176,
+          "topTerms": [
+            {
+              "term": "semaj90",
+              "weight": 16
+            },
+            {
+              "term": "legal",
+              "weight": 10
+            },
+            {
+              "term": "https",
+              "weight": 9
+            },
+            {
+              "term": "gemma3",
+              "weight": 8
+            },
+            {
+              "term": "huggingface.co",
+              "weight": 8
+            },
+            {
+              "term": "onnx",
+              "weight": 7
+            },
+            {
+              "term": "build",
+              "weight": 6
+            },
+            {
+              "term": "mb",
+              "weight": 6
+            },
+            {
+              "term": "model",
+              "weight": 6
+            },
+            {
+              "term": "trt",
+              "weight": 6
+            },
+            {
+              "term": "300m",
+              "weight": 5
+            },
+            {
+              "term": "checkpoints",
+              "weight": 5
+            },
+            {
+              "term": "embeddinggemma",
+              "weight": 5
+            },
+            {
+              "term": "engine",
+              "weight": 5
+            },
+            {
+              "term": "turboquant",
+              "weight": 5
+            },
+            {
+              "term": "layout",
+              "weight": 4
+            },
+            {
+              "term": "plus",
+              "weight": 4
+            },
+            {
+              "term": "pytorch",
+              "weight": 4
+            },
+            {
+              "term": "scripts",
+              "weight": 4
+            },
+            {
+              "term": "yolo",
+              "weight": 4
+            },
+            {
+              "term": "------",
+              "weight": 3
+            },
+            {
+              "term": "bash",
+              "weight": 3
+            },
+            {
+              "term": "builder",
+              "weight": 3
+            },
+            {
+              "term": "clone",
+              "weight": 3
+            },
+            {
+              "term": "cuda",
+              "weight": 3
+            },
+            {
+              "term": "doc",
+              "weight": 3
+            },
+            {
+              "term": "download",
+              "weight": 3
+            },
+            {
+              "term": "litert",
+              "weight": 3
+            },
+            {
+              "term": "litert-lm",
+              "weight": 3
+            },
+            {
+              "term": "lm",
+              "weight": 3
+            },
+            {
+              "term": "on",
+              "weight": 3
+            },
+            {
+              "term": "phase44",
+              "weight": 3
+            }
+          ],
+          "hash": "681b16eed91c2c6dab989fec68cc85163d67f0d4973a4e6a49db1de5da578336"
+        },
+        {
+          "filePath": ".archive/2026-12-10-eg2-stage-leftovers/next_steps/archive/COMPREHENSIVE_CONSOLIDATION_ROADMAP.md",
+          "tokenCount": 933,
+          "uniqueTokenCount": 435,
+          "topTerms": [
+            {
+              "term": "string",
+              "weight": 49
+            },
+            {
+              "term": "number",
+              "weight": 38
+            },
+            {
+              "term": "types",
+              "weight": 15
+            },
+            {
+              "term": "text",
+              "weight": 11
+            },
+            {
+              "term": "unknown",
+              "weight": 11
+            },
+            {
+              "term": "//",
+              "weight": 10
+            },
+            {
+              "term": "service",
+              "weight": 10
+            },
+            {
+              "term": "cache",
+              "weight": 9
+            },
+            {
+              "term": "embedding",
+              "weight": 9
+            },
+            {
+              "term": "---",
+              "weight": 8
+            },
+            {
+              "term": "caching",
+              "weight": 8
+            },
+            {
+              "term": "latest",
+              "weight": 8
+            },
+            {
+              "term": "promise",
+              "weight": 8
+            },
+            {
+              "term": "routes",
+              "weight": 8
+            },
+            {
+              "term": "services",
+              "weight": 8
+            },
+            {
+              "term": "consolidation",
+              "weight": 7
+            },
+            {
+              "term": "embeddinggemma",
+              "weight": 7
+            },
+            {
+              "term": "gemma3",
+              "weight": 7
+            },
+            {
+              "term": "redis",
+              "weight": 7
+            },
+            {
+              "term": "unified",
+              "weight": 7
+            },
+            {
+              "term": "yolodetection",
+              "weight": 7
+            },
+            {
+              "term": "consolidate",
+              "weight": 6
+            },
+            {
+              "term": "couchdb",
+              "weight": 6
+            },
+            {
+              "term": "error",
+              "weight": 6
+            },
+            {
+              "term": "implement",
+              "weight": 6
+            },
+            {
+              "term": "model",
+              "weight": 6
+            },
+            {
+              "term": "new",
+              "weight": 6
+            },
+            {
+              "term": "rag",
+              "weight": 6
+            },
+            {
+              "term": "record",
+              "weight": 6
+            },
+            {
+              "term": "100",
+              "weight": 5
+            },
+            {
+              "term": "check",
+              "weight": 5
+            },
+            {
+              "term": "dag",
+              "weight": 5
+            }
+          ],
+          "hash": "f2387258d05f8120d9856324541c29005d9fb41a41968aba9aa953178e8e9542"
+        }
+      ]
+    },
+    "semantic": {
+      "status": "PARTIAL",
+      "sampledFiles": 24,
+      "embeddedFiles": 24,
+      "failedEmbeddings": 0,
+      "heuristicFiles": 0,
+      "canonicalDimension": 768,
+      "modelNames": [
+        "deterministic-hash-embedder"
+      ],
+      "evidenceClass": "HASH_SMOKE",
+      "samples": [
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "contentHash": "da7c6ceeb3c983e9e49ae0cc8e5cdb761ada6264f8c40d78296fac48b502c3ba",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "aaf25ddc80bc3aec846285422491ca0aecf87b8889bab2e2c24ec4991ce6f6ce",
+          "labels": [
+            "testing"
+          ],
+          "domain": "test",
+          "ontology": "utility",
+          "tier": "test",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "contentHash": "ee400f842bcc37235a1f1fe3665b9c7c15f7443888ac3dc3cba5645ad6587a6a",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "11a05cb42ecf2eebec15bea034612bbb777c3ed163799c1d02d916d3ca25db95",
+          "labels": [
+            "testing"
+          ],
+          "domain": "test",
+          "ontology": "adapter",
+          "tier": "test",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "contentHash": "86ce87ab6d0ad49c8ae7b8abfd7800ada57cb919fb2a8c057b8a270dde384b53",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "faa885c053498317e0066cb9d38c3ffacd2a564ecd7eeabf703a607ec96430e5",
+          "labels": [
+            "database"
+          ],
+          "domain": "config",
+          "ontology": "model",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-feature-matrix-4x6-v1.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/execution.atlas-feature-matrix-4x6-v1.ts",
+          "contentHash": "0d472e86506e81b6d831aa2264265af28db799b10167f2b08522444752163306",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "239a0d82b38c2cd958125b9269805dc1c278d78829a83880c2a650d74cd60098",
+          "labels": [
+            "database"
+          ],
+          "domain": "config",
+          "ontology": "model",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-rank-input-adapter-v1.spec.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/execution.atlas-rank-input-adapter-v1.spec.ts",
+          "contentHash": "82aaead2c761c5b2394e3df174daa49bf4930e811913aa450501d109bf7122ca",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "dc3596215692a6e27ceb65f04afb52e6fb5df66d3afc2a8e757199494c003f36",
+          "labels": [
+            "testing"
+          ],
+          "domain": "test",
+          "ontology": "adapter",
+          "tier": "test",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-rank-input-adapter-v1.ts",
+          "sourceRef": ".archive/2026-10-18-4x6-tile/execution.atlas-rank-input-adapter-v1.ts",
+          "contentHash": "90405730ba5dda88e170431f1142d462b214c822d6e2a7664b1adea6ff4e9612",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "1d88a13d47f8be127f5b8363224b7d54093c99cbeef6875923c4885d12cab668",
+          "labels": [
+            "database"
+          ],
+          "domain": "config",
+          "ontology": "model",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/duplicates-2026-10-13/python_atlas_cuda_cutile_vecadd_smoke_v1.py",
+          "sourceRef": ".archive/duplicates-2026-10-13/python_atlas_cuda_cutile_vecadd_smoke_v1.py",
+          "contentHash": "38d892e4c24f9966063f9f53f3ca2817ab23a3328f293207e4d394bbed5de7e8",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "e2083433a1811b31d5d454a3725a7a68cd2a1cd53a52c4cca59df07b9ecbce32",
+          "labels": [
+            "gpu"
+          ],
+          "domain": "gpu",
+          "ontology": "utility",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/duplicates-2026-10-13/python_atlas_rff_features_v1.py",
+          "sourceRef": ".archive/duplicates-2026-10-13/python_atlas_rff_features_v1.py",
+          "contentHash": "2df6c70a9ea94f2f040882c9f07e6a9cd5c2509731332d7db690fa0108916986",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "da90f316060477d8bb538cbf062d9d928e07270a707a0ffbc34e83508fc17c1f",
+          "labels": [],
+          "domain": "feature",
+          "ontology": "utility",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/duplicates-2026-10-13/python_test_atlas_rff_features_v1.py",
+          "sourceRef": ".archive/duplicates-2026-10-13/python_test_atlas_rff_features_v1.py",
+          "contentHash": "4c117ff1171e3a51b1d9e39379e256340d4e40e3c57bde5241c3d74d80a1a12c",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "f62d9ad24eed86ff24f670d77c55f5eafc05b4ed0c9a162712dfebaa1d0efcaf",
+          "labels": [
+            "testing"
+          ],
+          "domain": "test",
+          "ontology": "utility",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/duplicates-2026-10-13/scripts_atlas_graph_stream_batch_v1.py",
+          "sourceRef": ".archive/duplicates-2026-10-13/scripts_atlas_graph_stream_batch_v1.py",
+          "contentHash": "4c9a0de1f664c07467b265ca28a5790c35bade57f3d495b5cb8492aa9ebfbb8e",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "01a4ba9a0e3f1d866df3603708114d79922309e6e3961b7f1b89694f5f9b2489",
+          "labels": [],
+          "domain": "graph",
+          "ontology": "utility",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/duplicates-2026-10-13/tests_test_graph_stream_batch_v1.py",
+          "sourceRef": ".archive/duplicates-2026-10-13/tests_test_graph_stream_batch_v1.py",
+          "contentHash": "cdc08eb115a40ef3b3cad3e125de4289769b5fcb7426cecb65f70076c6c751d1",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "d9ce9aa91a8167367ceef3df677fcf30160f78db37f5f359c597d2237d5e1dd8",
+          "labels": [
+            "testing"
+          ],
+          "domain": "test",
+          "ontology": "utility",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        },
+        {
+          "filePath": ".archive/knn-contract-move-2026-10-12/knn_contract.py",
+          "sourceRef": ".archive/knn-contract-move-2026-10-12/knn_contract.py",
+          "contentHash": "75f220eb409163b685d660e5ca0d11b400ebfb939fcd52993cb5b77266293892",
+          "representationName": "semantic_768",
+          "dimension": 768,
+          "model": "deterministic-hash-embedder",
+          "source": "deterministic",
+          "embeddingHash": "c387443e883217c5d2a374ea48b75bce59a2f9b4f34a8a98996b1be11be6912b",
+          "labels": [],
+          "domain": "feature",
+          "ontology": "utility",
+          "tier": "feature",
+          "status": "EMBEDDED"
+        }
+      ]
+    },
+    "relationships": {
+      "status": "PROVEN",
+      "entries": 426757,
+      "containsEdges": 184693,
+      "importEdges": 57371,
+      "declaresEdges": 184693,
+      "samples": [
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "e2481cfd3b75c953",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 5
+        },
+        {
+          "subjectId": "e2481cfd3b75c953",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 5
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "55d1def78d579450",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 6
+        },
+        {
+          "subjectId": "55d1def78d579450",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 6
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "97fcc10c9fe5390c79f855d9db3488ab6623e18c98d1023e6ccdcc09633cc92d",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 5
+        },
+        {
+          "subjectId": "97fcc10c9fe5390c79f855d9db3488ab6623e18c98d1023e6ccdcc09633cc92d",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "ast-grep",
+          "lineStart": 5
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "e816f978d23fdd0dc591ec497ac53a832fc14f8dc4cb6c74af0cde88f143c97f",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 6
+        },
+        {
+          "subjectId": "e816f978d23fdd0dc591ec497ac53a832fc14f8dc4cb6c74af0cde88f143c97f",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "ast-grep",
+          "lineStart": 6
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "a638c269c28872da8990814935a1b377d34638d8394f774ef22f75631ceecabe",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 45
+        },
+        {
+          "subjectId": "a638c269c28872da8990814935a1b377d34638d8394f774ef22f75631ceecabe",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "ast-grep",
+          "lineStart": 45
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "3eea2cbc6df5b71011d0cd7afbc5a778c0317caee900f02c6d5c4144eba4d1c2",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 93
+        },
+        {
+          "subjectId": "3eea2cbc6df5b71011d0cd7afbc5a778c0317caee900f02c6d5c4144eba4d1c2",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "ast-grep",
+          "lineStart": 93
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "8f29086634cdbdae8d7cc7adc6cd6d02958f9435bd4a64403311687479470231",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 114
+        },
+        {
+          "subjectId": "8f29086634cdbdae8d7cc7adc6cd6d02958f9435bd4a64403311687479470231",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "ast-grep",
+          "lineStart": 114
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "5e3f2c5b75c40ecb9dba6603707aa6c1a7cd5af9c65ce4ebffd9b5bd9f4a7e4d",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 1
+        },
+        {
+          "subjectId": "5e3f2c5b75c40ecb9dba6603707aa6c1a7cd5af9c65ce4ebffd9b5bd9f4a7e4d",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "ast-grep",
+          "lineStart": 1
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "CONTAINS",
+          "objectId": "19ac194715c3ebbe047ac2bcc783f51195de67dac95fb76c8b7ab7045896d932",
+          "objectType": "symbol",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "tree-node",
+          "lineStart": 2
+        },
+        {
+          "subjectId": "19ac194715c3ebbe047ac2bcc783f51195de67dac95fb76c8b7ab7045896d932",
+          "subjectType": "symbol",
+          "predicate": "DECLARES",
+          "objectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "objectType": "file",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "ast-grep",
+          "lineStart": 2
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "IMPORTS",
+          "objectId": "d08a8853ef0227488960723d0c849323fc8f19ce4ff6ff1502c73023da073f70",
+          "objectType": "module",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "dependency",
+          "lineStart": 1
+        },
+        {
+          "subjectId": "35000bc035cc20349f3415aa997469ea75b4256da31d0a23671a881753312c6c",
+          "subjectType": "file",
+          "predicate": "IMPORTS",
+          "objectId": "dc447295d18fd08882b485f6523e5de2182f2d1fd0257b449fe34bc629e817da",
+          "objectType": "module",
+          "sourceRef": "__tests__/data-hashing.spec.ts",
+          "provenance": "dependency",
+          "lineStart": 2
+        }
+      ]
+    },
+    "labeling": {
+      "status": "PROVEN",
+      "filesProcessed": 34743,
+      "domainCounts": {
+        "test": 2223,
+        "feature": 4186,
+        "config": 1274,
+        "ai": 206,
+        "indexer": 2239,
+        "gpu": 1486,
+        "graph": 1384,
+        "api": 3989,
+        "ui": 9200,
+        "auth": 1807,
+        "retrieval": 5002,
+        "vector": 92,
+        "cache": 1655
+      },
+      "ontologyCounts": {
+        "utility": 24807,
+        "adapter": 1472,
+        "model": 4920,
+        "service": 1518,
+        "handler": 561,
+        "bridge": 89,
+        "manager": 1340,
+        "client": 36
+      },
+      "tierCounts": {
+        "test": 4614,
+        "feature": 26469,
+        "middleware": 3357,
+        "core": 303
+      },
+      "sampleLabels": [
+        {
+          "filePath": "__tests__/data-hashing.spec.ts",
+          "domain": "test",
+          "ontology": "utility",
+          "tier": "test",
+          "labels": [
+            "testing"
+          ]
+        },
+        {
+          "filePath": ".agents/hooks.json",
+          "domain": "feature",
+          "ontology": "utility",
+          "tier": "feature",
+          "labels": []
+        },
+        {
+          "filePath": ".agents/skills/gan-validation/SKILL.md",
+          "domain": "feature",
+          "ontology": "utility",
+          "tier": "feature",
+          "labels": []
+        },
+        {
+          "filePath": ".archive/2026-10-06-workboard-backup/OPENSPEC-WORKBOARD.md",
+          "domain": "test",
+          "ontology": "utility",
+          "tier": "feature",
+          "labels": [
+            "testing"
+          ]
+        },
+        {
+          "filePath": ".archive/2026-10-06-workspace-reseal-historical/workspace-snapshot-reseal-v1.2026-09-18.json",
+          "domain": "feature",
+          "ontology": "utility",
+          "tier": "feature",
+          "labels": []
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+          "domain": "test",
+          "ontology": "adapter",
+          "tier": "test",
+          "labels": [
+            "testing"
+          ]
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.ts",
+          "domain": "config",
+          "ontology": "model",
+          "tier": "feature",
+          "labels": [
+            "database"
+          ]
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-feature-matrix-4x6-v1.ts",
+          "domain": "config",
+          "ontology": "model",
+          "tier": "feature",
+          "labels": [
+            "database"
+          ]
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-rank-input-adapter-v1.spec.ts",
+          "domain": "test",
+          "ontology": "adapter",
+          "tier": "test",
+          "labels": [
+            "testing"
+          ]
+        },
+        {
+          "filePath": ".archive/2026-10-18-4x6-tile/execution.atlas-rank-input-adapter-v1.ts",
+          "domain": "config",
+          "ontology": "model",
+          "tier": "feature",
+          "labels": [
+            "database"
+          ]
+        },
+        {
+          "filePath": ".archive/2026-12-10-eg2-stage-leftovers/docs/legacy-reference/HUGGINGFACE_MODELS.md",
+          "domain": "ai",
+          "ontology": "model",
+          "tier": "feature",
+          "labels": []
+        },
+        {
+          "filePath": ".archive/2026-12-10-eg2-stage-leftovers/next_steps/archive/COMPREHENSIVE_CONSOLIDATION_ROADMAP.md",
+          "domain": "feature",
+          "ontology": "utility",
+          "tier": "feature",
+          "labels": []
+        }
+      ]
+    },
+    "gpu": {
+      "status": "SKIPPED",
+      "embeddingProbeCount": 0,
+      "embeddingProbeHits": 0,
+      "analysisMode": "unavailable",
+      "reason": "GPU_EXECUTOR_NOT_INVOKED"
+    },
+    "projection": {
+      "status": "SKIPPED",
+      "postgresCanonicalRecords": 0,
+      "qdrantProjectionRecords": 0,
+      "neo4jProjectionRecords": 0,
+      "redisProjectionRecords": 0,
+      "candidateCounts": {
+        "sources": 34743,
+        "semanticVectors": 24,
+        "relationships": 426757,
+        "lexicalEntries": 34743
+      },
+      "reason": "PROJECTION_WRITERS_NOT_INVOKED",
+      "representationName": "semantic_768",
+      "denseVectorName": "content",
+      "collectionName": "codebase_chunks_768_v2"
+    },
+    "validation": {
+      "status": "PROVEN",
+      "missingHashes": 0,
+      "malformedHashes": 0,
+      "duplicateFileHashes": 840,
+      "missingStructuralIds": 0,
+      "semanticDimensionMismatches": 0,
+      "pass": true
+    },
+    "evaluation": {
+      "status": "PARTIAL",
+      "corpusPath": "C:\\Users\\james\\Videos\\deeds-web-app\\scripts\\eval\\data\\labeled_queries.json",
+      "totalQueries": 15,
+      "adversarialQueries": 5,
+      "categories": {
+        "federal_statute": 4,
+        "constitutional": 3,
+        "criminal_procedure": 3,
+        "evidence": 3,
+        "criminal_law": 2
+      },
+      "difficulties": {
+        "easy": 4,
+        "medium": 8,
+        "hard": 3
+      },
+      "lexicalCoverage": 1
+    },
+    "incremental": {
+      "status": "PROVEN",
+      "priorReportFound": true,
+      "reusedFiles": 28022,
+      "invalidatedFiles": 6721,
+      "reusedRatio": 0.8065509599055924
+    }
+  },
+  "stageReceipts": [
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "evaluation",
+      "producerStatus": "PARTIAL",
+      "observationChecksum": "sha256:e0003298edc3eb9245725edfd56b0332c838c9128e307eed5d5171e9fdf92347",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:b77fe58f3799092beae38975f47d643f1e27321c373b82f07a67239d34e61f17"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "gpu",
+      "producerStatus": "SKIPPED",
+      "observationChecksum": "sha256:00866011a53fabd56957623420cb6085cb6c9a04524832a07025686e0c251573",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:bb575de827ac54edc69ec2e8585566ccbd25bb10f9005b0e7b2d99fe11d39565"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "identity",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:22aaad9fef567f04dead46ac4c3b35e7180549defcdec5710d56bae071ff5e6f",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:cfb55c94d3493337554ddbbacd805beb8669a325c5aafde27ab9abb49e871f7b"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "incremental",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:7e6ed1fb55b60fb7af4da15a17d5cccd7b75c6227b33428b3500f475b60cba2f",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:b3cf46931fe4d9cfc586f188f6280a072ee235849bdc05ac2847e9df4f917c31"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "inventory",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:a5467ba50efd38ddffc07893b3b2ab99b33eb1ed7e64384406cb90a2a2e00d85",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:fb7c15b1479df26200abc4adf6619eab7a7b373dfe2a196b5fee1ab818276a5e"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "labeling",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:c8a0fe778842013ff5826f6ebee7deb6877def9b8dde1f7127597f74e356fd22",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:8047892c20172daca71a66463fc9bc3bc6536fd4320e4d50e1fcf6ea2ddccccf"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "lexical",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:9d76642cfb417d092c081aa24e15cc4bb885b1412cf13559d0900cf031e516db",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:ec572d8e75fd4ec860a7cce9c6b12dd31aca900f0982f1c90115f438a642d871"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "projection",
+      "producerStatus": "SKIPPED",
+      "observationChecksum": "sha256:26fd46d29ad7f2b5469778f9899ad6477c6db1097890838a9fc8e22790dbfec6",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:91316abffaa0fa3cc5b02a63603f559bb1c15a747406de422519891f082afa3a"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "relationships",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:f4015374efa949dd158f620f1c51be1dba296bbbcc1fed8d23816477f5600ba5",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:0db8bcb8038c436f9c52eea17624e06be1a90e92fcce6919899b790547bab04e"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "semantic",
+      "producerStatus": "PARTIAL",
+      "observationChecksum": "sha256:a34e6ed2b0bb02ca939094aa1fd6dfe7b88fbc6c1859185fedffa921dd9c35d7",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:a584bb875655764fbded96176999cfa6f65b66c517c14319ae4466d91537142d"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "snapshot",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:781fd83ac80f5e98522c9ab72f84409426cb2bf9635848e9ab64a4020acf2d91",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:033326e15c6a93087b1473154231fde57bed000cdd8b6330e86f0894338e3167"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "structural",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:124a2bd4ec9d56a0c01430a6cba26b04060f151049c5eadde15fbed03e735622",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:1945865ad3d6926e5f0c04de9b42e5174d2822e49b3b3a287b715527d5a4962a"
+    },
+    {
+      "schema": "atlas.graphify-daily-stage-observation.v1",
+      "runId": "5c31a55c-1517-4fcf-8f0b-a18192fb84b8",
+      "repositoryRevision": "181dfd4fe2700b7cac9695b7cda5f71e5301e210",
+      "stage": "validation",
+      "producerStatus": "PROVEN",
+      "observationChecksum": "sha256:bb2a93e500e2af6278678bc822f5f07eecaf43f3effd729006232a05f7b539d7",
+      "canonicalAuthority": false,
+      "cacheReuseAuthorized": false,
+      "writesPerformed": false,
+      "receiptChecksum": "sha256:6e57d2f7067bd70646c1e650f06539e36534b06459da3fda5eb13aa8f82ed5ea"
+    }
+  ],
+  "outputs": {
+    "outputDir": "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b",
+    "latestReportPath": "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/latest.json",
+    "markdownReportPath": "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/latest.md",
+    "stageArtifacts": [
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-0-snapshot.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-1-inventory.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-2-structural.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-3-identity.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-4-lexical.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-5-semantic.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-6-relationships.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-7-labeling.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-8-gpu.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-9-projection.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-10-validation.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-11-evaluation.json",
+      "C:/Users/james/Videos/deeds-web-app/.tmp/phase109b/stage-12-incremental.json"
+    ]
+  },
+  "sourceBindingObservation": {
+    "path": "docs/reports/workspace-source-binding-observation.json",
+    "workspaceRevision": "sha256:cc11863abedab66c0bedae960039c5df23457020cb80d9419607704d288f582e",
+    "sourceManifestDigest": "cc11863abedab66c0bedae960039c5df23457020cb80d9419607704d288f582e",
+    "sourceCount": 34743,
+    "boundSources": 37765,
+    "skippedSources": 233
+  },
+  "nextGate": "GRAPHIFY_RUN_WRITER_AND_SOURCE_BINDING_READBACK"
+}

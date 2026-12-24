@@ -37,10 +37,12 @@ for (const failure of ['projection admission', 'snapshot binding', 'lifecycle op
       process: { env: { GRAPHIFY_ALLOW_FALLBACK: '1' }, exit: (code) => { exits.push(code); throw stop; } },
       PROMOTION_ADMISSION_SCRIPT: admissionScript,
       execSync: () => assert.fail('No fallback child may run after failure'),
+      closeFailedExecution: () => ({ outcome: 'FLAGGED_MAY_BE_RUNNING', reason: 'TEST_REASON', executionId: 'test-id' }),
       failure: new Error(message),
     };
     assert.throws(() => vm.runInNewContext(`try { throw failure; ${startup.slice(boundary)}`, context), (error) => error === stop);
     assert.deepEqual(exits, [1]);
+    assert.ok(messages.some((value) => value.includes('may still be RUNNING') && value.includes('TEST_REASON')));
     assert.ok(messages.includes('graphify:daily complete'));
     assert.ok(messages.includes(`graphify:daily status: ${failure === 'projection admission' ? 'BLOCKED_BY_PROJECTION_ADMISSION' : 'FAILED'}`));
   });

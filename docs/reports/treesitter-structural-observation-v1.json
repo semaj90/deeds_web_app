@@ -1,6 +1,6 @@
 {
   "schema": "atlas.treesitter-structural-observation.v1",
-  "generatedAt": "2026-10-18T19:46:42.669Z",
+  "generatedAt": "2026-12-24T22:02:29.497Z",
   "mode": "READ_ONLY_AUDIT",
   "postgresWrites": false,
   "qdrantWrites": false,
@@ -14,7 +14,7 @@
   "selectionChecksum": "349253cdef7ba59e0a90d7fde6bfdec8526b6f4e1dbc9fb17797c9bd6120b79a",
   "sourceRevisionReport": null,
   "providerRevisionRule": "SOURCE_BINDING_REVISION",
-  "workspaceRevision": "sha256:927ed41118a45a4b88fdaf15229f8e94358a375bd5b3ea19421ea42d2fa5bad3",
+  "workspaceRevision": "sha256:cc11863abedab66c0bedae960039c5df23457020cb80d9419607704d288f582e",
   "workspaceRevisionSource": "SOURCE_BINDING_OBSERVATION",
   "requestedSourceCount": 6,
   "selectedSourceCount": 6,
@@ -31,22 +31,22 @@
   "nominationsPath": null,
   "extractedCount": 6,
   "unsupportedCount": 0,
-  "astRowCount": 567,
+  "astRowCount": 568,
   "snapshotPath": ".tmp/atlas/current-source-ast-snapshot-v1.ndjson",
-  "snapshotChecksum": "sha256:173f0bce05dea73e10feef72d7f83208155b8707c0239ff97bbbddea08d4d4f7",
+  "snapshotChecksum": "sha256:8049c1df3b2ad3bd9abe36ea4083d843d03d079a1a3060c3048523919be02b7b",
   "failures": [],
   "results": [
     {
       "sourceRef": "sveltekit-frontend/src/lib/server/ai/langgraph-client.ts",
-      "graphifySourceRevision": "sha256:86d5275cfd5b097ff23e548af21bbe78e10b4815f173a798903f2b122f0ec896",
-      "sourceDigest": "86d5275cfd5b097ff23e548af21bbe78e10b4815f173a798903f2b122f0ec896",
-      "sourceRevision": "sha256:86d5275cfd5b097ff23e548af21bbe78e10b4815f173a798903f2b122f0ec896",
+      "graphifySourceRevision": "sha256:3688b09229e0d996127e0f1a99ac58001c43ff1a2adcacbd5332911eab46b449",
+      "sourceDigest": "3688b09229e0d996127e0f1a99ac58001c43ff1a2adcacbd5332911eab46b449",
+      "sourceRevision": "sha256:3688b09229e0d996127e0f1a99ac58001c43ff1a2adcacbd5332911eab46b449",
       "extractor": "treesitter-chunker:4.0.0",
       "syntaxStatus": "CLEAN",
-      "chunkCount": 59,
-      "edgeCount": 374,
-      "unresolvedEdgeCount": 338,
-      "observationChecksum": "sha256:6de42c0b1b9bf355a424cb90f41e2b0b5892a199d500343497500b78df61cd1a"
+      "chunkCount": 60,
+      "edgeCount": 413,
+      "unresolvedEdgeCount": 377,
+      "observationChecksum": "sha256:450d4c7cdc9356933bd74b276c487fa0c6444c7f10dda791c7435d153c532e10"
     },
     {
       "sourceRef": "sveltekit-frontend/src/lib/server/ai/langgraph-dag.ts",
@@ -56,9 +56,9 @@
       "extractor": "treesitter-chunker:4.0.0",
       "syntaxStatus": "CLEAN",
       "chunkCount": 80,
-      "edgeCount": 352,
-      "unresolvedEdgeCount": 297,
-      "observationChecksum": "sha256:a71f7752b94aa4e5bf94ec161611f5914551e96f9cf781785625e231bb24c892"
+      "edgeCount": 340,
+      "unresolvedEdgeCount": 285,
+      "observationChecksum": "sha256:06c2525ba279b543543150c1c9795e69265bf0d45542acb2bdacbb05b3ec5876"
     },
     {
       "sourceRef": "sveltekit-frontend/src/lib/server/ai/langgraph-research.ts",
@@ -68,33 +68,33 @@
       "extractor": "treesitter-chunker:4.0.0",
       "syntaxStatus": "CLEAN",
       "chunkCount": 132,
-      "edgeCount": 828,
-      "unresolvedEdgeCount": 741,
-      "observationChecksum": "sha256:746407039fbab24ca2114383fd87366a09b4900e9e0f8e5044f95075f7b99bd4"
+      "edgeCount": 821,
+      "unresolvedEdgeCount": 734,
+      "observationChecksum": "sha256:71cff3720f788c170a96dc36521f7d296c290987b2761d35ccc07a94907702b4"
     },
     {
       "sourceRef": "sveltekit-frontend/src/lib/server/ai/trace-reranker.ts",
-      "graphifySourceRevision": "sha256:37fda484ff6c0b6a24a72cb164aeb280bb8e4a94872c41937369171536f54cd3",
+      "graphifySourceRevision": "sha256:7b66d055795759d206838ab1ba320296099edf0ee09b354cf365f550a90964f3",
       "sourceDigest": "7b66d055795759d206838ab1ba320296099edf0ee09b354cf365f550a90964f3",
-      "sourceRevision": "sha256:37fda484ff6c0b6a24a72cb164aeb280bb8e4a94872c41937369171536f54cd3",
+      "sourceRevision": "sha256:7b66d055795759d206838ab1ba320296099edf0ee09b354cf365f550a90964f3",
       "extractor": "treesitter-chunker:4.0.0",
       "syntaxStatus": "CLEAN",
       "chunkCount": 69,
-      "edgeCount": 451,
-      "unresolvedEdgeCount": 408,
-      "observationChecksum": "sha256:94059d9ae8c1ab6ba231061ffccabf86b8aaf263319e6978e1aa542398ffb63f"
+      "edgeCount": 445,
+      "unresolvedEdgeCount": 402,
+      "observationChecksum": "sha256:f5d080d93527027167a63ddc36da91d4da228816b6514dacceb208e224aa8d30"
     },
     {
       "sourceRef": "sveltekit-frontend/src/lib/server/retrieval/cross-encoder-reranker.ts",
-      "graphifySourceRevision": "sha256:dd7aef6f31761d9827afde6a0bbbdec502f9b50917ed008f8ec17a434a35bcf1",
+      "graphifySourceRevision": "sha256:642aefad40d76229964af139845601ed72e88ff26682d5cbbb97c0dfee44b404",
       "sourceDigest": "642aefad40d76229964af139845601ed72e88ff26682d5cbbb97c0dfee44b404",
-      "sourceRevision": "sha256:dd7aef6f31761d9827afde6a0bbbdec502f9b50917ed008f8ec17a434a35bcf1",
+      "sourceRevision": "sha256:642aefad40d76229964af139845601ed72e88ff26682d5cbbb97c0dfee44b404",
       "extractor": "treesitter-chunker:4.0.0",
       "syntaxStatus": "CLEAN",
       "chunkCount": 181,
-      "edgeCount": 1095,
-      "unresolvedEdgeCount": 963,
-      "observationChecksum": "sha256:afac77bbba62f1994f32eb3dc93a3712511592f5a46d73ce4ad009365cfbd4ee"
+      "edgeCount": 1074,
+      "unresolvedEdgeCount": 942,
+      "observationChecksum": "sha256:21faa8a6dbd67f41a685285302dda35030fd8f47761bd0f6e388b93629bda8f8"
     },
     {
       "sourceRef": "sveltekit-frontend/src/lib/server/retrieval/langextract-reranker.ts",
@@ -104,9 +104,9 @@
       "extractor": "treesitter-chunker:4.0.0",
       "syntaxStatus": "CLEAN",
       "chunkCount": 46,
-      "edgeCount": 264,
-      "unresolvedEdgeCount": 231,
-      "observationChecksum": "sha256:a5ac5bb9abe761d24f12db0914aa2e8f7a06996c9b2f8f0398adf4f235d89801"
+      "edgeCount": 260,
+      "unresolvedEdgeCount": 227,
+      "observationChecksum": "sha256:aba49d2eaeca6f9bc9c186966e43de48c3116cfec54b9db0ccc99f88d9627150"
     }
   ],
   "canonicalAuthority": false,

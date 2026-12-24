@@ -1,0 +1,954 @@
+{
+ "schema": "atlas.kparam09-closure.v1",
+ "authority": "PROPOSAL_ONLY",
+ "status": "PARTIAL",
+ "writesPerformed": false,
+ "generatedAt": "2026-12-24T21:19:00.987Z",
+ "sourceAuthority": {
+  "postgres": "7656297623261024299",
+  "latestBinding": {
+   "workspace_revision": "sha256:a79485b05c18c6443ea811b575513d6b507746e10c8dafa2221a294ccb41ed58",
+   "n": 31196,
+   "observedAt": "2026-12-22T20:17:03.991Z"
+  },
+  "executionsForLatestBinding": 0,
+  "state": "CURRENTNESS_UNRESOLVED"
+ },
+ "recommendations": [
+  {
+   "id": "projection-outbox-producer-and-consumer",
+   "rank": "P0",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "sqlOwner": null,
+   "ownerFidelity": null,
+   "queryDigest": null,
+   "measured": null,
+   "proposed": "Decide an owner to produce and deliver atlas_projection_outbox; today nothing delivers it",
+   "approvalRequired": "DESIGN_DECISION",
+   "blockers": [
+    "No consumer found"
+   ],
+   "featurePresenceMask": {
+    "state": "NOT_EVALUATED",
+    "reason": "no candidate feature row is involved; no 13D values are invented"
+   },
+   "ontologyAdmission": "NOT_ADMITTED",
+   "hmmState": "NOT_EVALUATED",
+   "evidenceRefs": [
+    "docs/reports/kparam09-evidence-closure-2026-12-24/evidence.json#overlaps",
+    "closure.json#projection"
+   ]
+  },
+  {
+   "id": "ontology-tuple-lineage",
+   "rank": "P0",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "sqlOwner": null,
+   "ownerFidelity": null,
+   "queryDigest": null,
+   "measured": null,
+   "proposed": "Regenerate tuples with source revision and evidence span before any concept admission",
+   "approvalRequired": "EXPLICIT_DB_WRITE_APPROVAL",
+   "blockers": [
+    "Producer records only source and join_method"
+   ],
+   "featurePresenceMask": {
+    "state": "NOT_EVALUATED",
+    "reason": "no candidate feature row is involved; no 13D values are invented"
+   },
+   "ontologyAdmission": "NOT_ADMITTED",
+   "hmmState": "NOT_EVALUATED",
+   "evidenceRefs": [
+    "docs/reports/kparam09-evidence-closure-2026-12-24/evidence.json#overlaps",
+    "closure.json#ontology"
+   ]
+  },
+  {
+   "id": "graphify-currentness",
+   "rank": "P0",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "sqlOwner": null,
+   "ownerFidelity": null,
+   "queryDigest": null,
+   "measured": null,
+   "proposed": "Admit an execution for the latest binding revision through the existing authority flow",
+   "approvalRequired": "OPERATOR_ADMISSION",
+   "blockers": [
+    "No execution for latest bindings"
+   ],
+   "featurePresenceMask": {
+    "state": "NOT_EVALUATED",
+    "reason": "no candidate feature row is involved; no 13D values are invented"
+   },
+   "ontologyAdmission": "NOT_ADMITTED",
+   "hmmState": "NOT_EVALUATED",
+   "evidenceRefs": [
+    "docs/reports/kparam09-evidence-closure-2026-12-24/evidence.json#overlaps",
+    "closure.json#currentness"
+   ]
+  },
+  {
+   "id": "symbol-registry-source-ref-index",
+   "rank": "P1",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "sqlOwner": "sveltekit-frontend/src/lib/server/atlas/indexing/symbol-ace-align-v1.ts",
+   "ownerFidelity": "verbatim",
+   "queryDigest": "sha256:c697a0a5fc09e36258921e183f5964493b30dbd164aee422d7f24f19360515dc",
+   "measured": {
+    "batch": 512,
+    "executionMs": {
+     "p50": 4.88,
+     "p95": 5.646,
+     "firstRun": 4.785
+    },
+    "planningMs": {
+     "p50": 2.004,
+     "p95": 2.296
+    },
+    "rootRows": {
+     "estimated": 2000,
+     "actual": 2000
+    },
+    "maxQError": 1.45
+   },
+   "proposed": "Test a 3 MB index on atlas_symbol_registry(created_from_source_ref)",
+   "approvalRequired": "EXPLICIT_DDL_APPROVAL",
+   "blockers": [
+    "Never built or timed"
+   ],
+   "featurePresenceMask": {
+    "state": "NOT_EVALUATED",
+    "reason": "no candidate feature row is involved; no 13D values are invented"
+   },
+   "ontologyAdmission": "NOT_ADMITTED",
+   "hmmState": "NOT_EVALUATED",
+   "evidenceRefs": [
+    "docs/reports/kparam09-evidence-closure-2026-12-24/evidence.json#queries/symbol.registry_by_file"
+   ]
+  },
+  {
+   "id": "atlas-packets-duplicate-index",
+   "rank": "P1",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "sqlOwner": null,
+   "ownerFidelity": null,
+   "queryDigest": null,
+   "measured": null,
+   "proposed": "Test dropping idx_atlas_packets_packet_key (5.3 MB duplicate of a unique index)",
+   "approvalRequired": "EXPLICIT_DDL_APPROVAL",
+   "blockers": [
+    "Dependencies and usage not re-verified over a representative window"
+   ],
+   "featurePresenceMask": {
+    "state": "NOT_EVALUATED",
+    "reason": "no candidate feature row is involved; no 13D values are invented"
+   },
+   "ontologyAdmission": "NOT_ADMITTED",
+   "hmmState": "NOT_EVALUATED",
+   "evidenceRefs": [
+    "docs/reports/kparam09-evidence-closure-2026-12-24/evidence.json#overlaps"
+   ]
+  },
+  {
+   "id": "leading-prefix-overlaps",
+   "rank": "P2",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "sqlOwner": null,
+   "ownerFidelity": null,
+   "queryDigest": null,
+   "measured": null,
+   "proposed": "Review 11 leading-prefix overlaps (84.9 MB)",
+   "approvalRequired": "EXPLICIT_DDL_APPROVAL",
+   "blockers": [
+    "Activity counters cover only the time since restart"
+   ],
+   "featurePresenceMask": {
+    "state": "NOT_EVALUATED",
+    "reason": "no candidate feature row is involved; no 13D values are invented"
+   },
+   "ontologyAdmission": "NOT_ADMITTED",
+   "hmmState": "NOT_EVALUATED",
+   "evidenceRefs": [
+    "docs/reports/kparam09-evidence-closure-2026-12-24/evidence.json#overlaps"
+   ]
+  },
+  {
+   "id": "hypergraph-member-statistics",
+   "rank": "P2",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "sqlOwner": "sveltekit-frontend/src/lib/server/atlas/integration/kag-hypergraph-reader-v1.ts",
+   "ownerFidelity": "member subquery checked against owner; outer revision filters omitted",
+   "queryDigest": "sha256:b63a56d3a8b528c2784e2d2fecdca004ffd4fc79696899ff9f19d0464fbbcee8",
+   "measured": {
+    "batch": 512,
+    "executionMs": {
+     "p50": 116.132,
+     "p95": 143.662,
+     "firstRun": 160.68
+    },
+    "planningMs": {
+     "p50": 1.238,
+     "p95": 1.318
+    },
+    "rootRows": {
+     "estimated": 125756,
+     "actual": 10102
+    },
+    "maxQError": 23.34
+   },
+   "proposed": "Test a higher statistics target on atlas_hyperedge_members.member_id, then re-measure Q-error",
+   "approvalRequired": "EXPLICIT_DDL_AND_ANALYZE_APPROVAL",
+   "blockers": [
+    "ALTER TABLE and ANALYZE were not run"
+   ],
+   "featurePresenceMask": {
+    "state": "NOT_EVALUATED",
+    "reason": "no candidate feature row is involved; no 13D values are invented"
+   },
+   "ontologyAdmission": "NOT_ADMITTED",
+   "hmmState": "NOT_EVALUATED",
+   "evidenceRefs": [
+    "docs/reports/kparam09-evidence-closure-2026-12-24/evidence.json#queries/hypergraph.hydration_join_exact"
+   ]
+  }
+ ],
+ "ontology": {
+  "canonicalRegistry": {
+   "domainConcepts": 17,
+   "oboTerms": 143
+  },
+  "t1Aliases": 7,
+  "canaryCounts": {
+   "REJECTED": 2,
+   "QUALIFIED": 8,
+   "ABSTAINED": 22
+  },
+  "population": {
+   "USES_CONCEPT": {
+    "distinctTerms": 27655,
+    "tuples": 353973,
+    "QUALIFIED": 24826,
+    "AMBIGUOUS": 0,
+    "REJECTED": 2263,
+    "ABSTAINED": 326884
+   },
+   "IMPLEMENTS_FEATURE": {
+    "distinctTerms": 39537,
+    "tuples": 61717,
+    "QUALIFIED": 35,
+    "AMBIGUOUS": 0,
+    "REJECTED": 1,
+    "ABSTAINED": 61681
+   },
+   "BELONGS_TO_DOMAIN": {
+    "distinctTerms": 41,
+    "tuples": 61717,
+    "QUALIFIED": 40552,
+    "AMBIGUOUS": 0,
+    "REJECTED": 5441,
+    "ABSTAINED": 15724
+   },
+   "CLASSIFIED_AS": {
+    "distinctTerms": 41,
+    "tuples": 61717,
+    "QUALIFIED": 40552,
+    "AMBIGUOUS": 0,
+    "REJECTED": 5441,
+    "ABSTAINED": 15724
+   }
+  },
+  "canary": [
+   {
+    "tupleId": "28e869d9-8306-4655-9051-5789f8110bf2",
+    "predicate": "CLASSIFIED_AS",
+    "term": "Other",
+    "sourceRef": "claude-mem/src/ui/viewer/tsconfig.json",
+    "outcome": "REJECTED",
+    "reason": "PLACEHOLDER_OR_SENTINEL",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "a475fd2d-b20d-4bbc-a1f8-cf83240e93f4",
+    "predicate": "CLASSIFIED_AS",
+    "term": "gpu",
+    "sourceRef": "simd-bridge/cpp/cuvs_bridge.cc",
+    "outcome": "QUALIFIED",
+    "source": "atlas_domain_ontology",
+    "candidates": [
+     "domain:gpu"
+    ],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "707660ce-9a6d-4f46-a096-9c64e4cf576b",
+    "predicate": "CLASSIFIED_AS",
+    "term": "retrieval",
+    "sourceRef": "docs/obsidian-vault/files/src__routes__api__research__concurrent-deep___server.md",
+    "outcome": "QUALIFIED",
+    "source": "atlas_domain_ontology",
+    "candidates": [
+     "domain:retrieval"
+    ],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "e412a12b-a497-4587-8147-6cde9a7933d0",
+    "predicate": "CLASSIFIED_AS",
+    "term": "documentation",
+    "sourceRef": "memory/runs/2026-05-07t03-08-03/next_actions.md",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "ccef4ec1-eb15-4367-9a08-1318b40b8880",
+    "predicate": "CLASSIFIED_AS",
+    "term": "database",
+    "sourceRef": "docs/obsidian-vault/files/src__lib__server__db__verify-canvas-table.md",
+    "outcome": "QUALIFIED",
+    "source": "atlas_domain_ontology",
+    "candidates": [
+     "domain:database"
+    ],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "efcd15da-9969-473d-ae53-09958398755c",
+    "predicate": "CLASSIFIED_AS",
+    "term": "Other",
+    "sourceRef": "pnpm-lock.yaml",
+    "outcome": "REJECTED",
+    "reason": "PLACEHOLDER_OR_SENTINEL",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "85cfa81b-5b2c-4fcd-b779-a0a8b3bb6bcf",
+    "predicate": "CLASSIFIED_AS",
+    "term": "test",
+    "sourceRef": "scripts/tests/screenshots/2026-04-04t03-39-00/admin-dev-tools.png",
+    "outcome": "QUALIFIED",
+    "source": "atlas_domain_ontology",
+    "candidates": [
+     "domain:test"
+    ],
+    "exactActiveSymbolMatches": 30,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "3500c259-e1fe-429c-a178-e82d94695b5d",
+    "predicate": "CLASSIFIED_AS",
+    "term": "compiler",
+    "sourceRef": "crates/turbovec-napi/target/x86_64-pc-windows-msvc/release/deps/librmp-12b56684d473aa97.rlib",
+    "outcome": "QUALIFIED",
+    "source": "atlas_domain_ontology",
+    "candidates": [
+     "domain:compiler"
+    ],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "96ca5b9c-831c-4110-a935-0fa28494d994",
+    "predicate": "BELONGS_TO_DOMAIN",
+    "term": "documentation",
+    "sourceRef": "docs/obsidian-vault/files/src__routes__api__code-intel__health___server.md",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "ebe905b4-582e-42e0-8e5a-bb15c45d7ae8",
+    "predicate": "BELONGS_TO_DOMAIN",
+    "term": "tool",
+    "sourceRef": "scripts/api-cleanup/reports/backup-2025-12-14t21-11-49-641z/v1/llm/+server.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "b57787fd-2322-46d1-a3f1-7f948a1c0d40",
+    "predicate": "BELONGS_TO_DOMAIN",
+    "term": "documentation",
+    "sourceRef": "docs/obsidian-vault/files/src__lib__server__ace__context-assembler.md",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "606fcfef-9560-43a3-9f4e-e86b5d1a945e",
+    "predicate": "BELONGS_TO_DOMAIN",
+    "term": "documentation",
+    "sourceRef": "scripts/api-cleanup/reports/backup-2025-12-14t20-51-26-276z/evidence/nodes/[id]/llms.md",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "24390a38-2118-43b5-b9b3-d5769a3297f5",
+    "predicate": "BELONGS_TO_DOMAIN",
+    "term": "agent",
+    "sourceRef": "logs/trace-mcp/launch-2026-06-07t23-25-38-244z.err",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "d362a7eb-c08c-458b-86f6-c9a143d0b5aa",
+    "predicate": "BELONGS_TO_DOMAIN",
+    "term": "MachineLearning",
+    "sourceRef": "turbovec/target/release/deps/rayon-be838baa1eee4e3a.d",
+    "outcome": "QUALIFIED",
+    "source": "atlas_domain_ontology",
+    "candidates": [
+     "domain:machine-learning"
+    ],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "c57cb5cb-fc68-4293-93fc-01adf8700668",
+    "predicate": "BELONGS_TO_DOMAIN",
+    "term": "graph",
+    "sourceRef": "src/lib/ai/hypergraph.ts",
+    "outcome": "QUALIFIED",
+    "source": "atlas_domain_ontology",
+    "candidates": [
+     "domain:graph"
+    ],
+    "exactActiveSymbolMatches": 2,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "d95a92a6-bbf4-4fe3-aec3-750ee491c4eb",
+    "predicate": "BELONGS_TO_DOMAIN",
+    "term": "documentation",
+    "sourceRef": "docs/obsidian-vault/files/src__routes___app___admin__codebase-index___page.md",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "93963afa-d602-4e50-8bd8-39174a7444bc",
+    "predicate": "IMPLEMENTS_FEATURE",
+    "term": "sveltekit-frontend.+page",
+    "sourceRef": "src/routes/(app)/demos/memory-palace/+page.svelte",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "915a0aaf-d551-4ffd-8360-5c229aec121b",
+    "predicate": "IMPLEMENTS_FEATURE",
+    "term": "neschrom97.8d2e03346858778f",
+    "sourceRef": "neschrom97/cards/8d2e03346858778f.json",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "275e8e33-25c8-48d0-bfcb-ee9ae5267de0",
+    "predicate": "IMPLEMENTS_FEATURE",
+    "term": "karpathy-tag",
+    "sourceRef": "src/routes/api/codebase-index/karpathy-tag/+server.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "ab22053a-0d7b-4c19-b751-105754b6efd2",
+    "predicate": "IMPLEMENTS_FEATURE",
+    "term": ".error-brain.2025-12-16T21-07-48-206Z_C",
+    "sourceRef": ".error-brain/backups/2025-12-16t21-07-48-206z_c",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "df536412-e402-42d7-835c-cb973b4d1828",
+    "predicate": "IMPLEMENTS_FEATURE",
+    "term": "neschrom97.c7c63f7d7b986b52",
+    "sourceRef": "neschrom97/cards/c7c63f7d7b986b52.json",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "6265a2a7-a882-4d54-9818-718730f5a92a",
+    "predicate": "IMPLEMENTS_FEATURE",
+    "term": "neschrom97.45b9d0ea34c76ae1",
+    "sourceRef": "neschrom97/cards/45b9d0ea34c76ae1.json",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "ecb07ca8-652e-4d6e-ab9a-171d52145b23",
+    "predicate": "IMPLEMENTS_FEATURE",
+    "term": "llama-cpp-turboquant-gemma4.file-type",
+    "sourceRef": "llama-cpp-turboquant-gemma4/tools/server/webui/src/lib/utils/file-type.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "4c7c3198-5328-4ca1-9ed7-208613cd05f1",
+    "predicate": "IMPLEMENTS_FEATURE",
+    "term": "sveltekit-frontend.bifrost-som-prefilter",
+    "sourceRef": "src/lib/server/cache/bifrost-som-prefilter.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "c6e6d123-5fc6-4d02-b75e-6bc91248d528",
+    "predicate": "USES_CONCEPT",
+    "term": "hard",
+    "sourceRef": "tests/e2e/route-forensic/legal-corpus-detail.diagnostic.spec.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "d665fff6-b837-4b70-a266-058ad42c108b",
+    "predicate": "USES_CONCEPT",
+    "term": "frontend",
+    "sourceRef": "scripts/atlas/validate-packet-contract.mjs",
+    "outcome": "QUALIFIED",
+    "source": "okf_obo_files",
+    "candidates": [
+     "ATLASDOM:frontend"
+    ],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": true,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "a4076f4e-cc67-443d-b6c3-bf7ac4dc4d91",
+    "predicate": "USES_CONCEPT",
+    "term": "vector",
+    "sourceRef": "docs/obsidian-vault/files/src__lib__server__config__vector-config.md",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 2,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "e714ca25-d549-4b79-ba55-4716e7dd6c65",
+    "predicate": "USES_CONCEPT",
+    "term": "snippet",
+    "sourceRef": "src/routes/api/library/search/+server.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "c04e260c-6c75-46ec-bd47-90876b73ef11",
+    "predicate": "USES_CONCEPT",
+    "term": "routing",
+    "sourceRef": "src/lib/server/retrieval/hypergraph-routing-service.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "1eaed8a3-9132-4fb1-8d12-c5a51ecaa3a1",
+    "predicate": "USES_CONCEPT",
+    "term": "client",
+    "sourceRef": "scripts/api-cleanup/reports/backup-2025-12-14t20-51-26-276z/ai/legal-analysis/+server.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "d0d7d10a-0b6c-4da1-9be1-50e6a81f4cd8",
+    "predicate": "USES_CONCEPT",
+    "term": "sveltekit",
+    "sourceRef": "docs/reports/route-runtime-packets-materialization-report.md",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 0,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   },
+   {
+    "tupleId": "785f51ee-2532-4f6b-8ca1-5793ec255a63",
+    "predicate": "USES_CONCEPT",
+    "term": "headers",
+    "sourceRef": "llama-cpp-turboquant-gemma4/tools/server/webui/src/lib/services/mcp.service.ts",
+    "outcome": "ABSTAINED",
+    "reason": "NO_EXACT_MATCH",
+    "candidates": [],
+    "exactActiveSymbolMatches": 2,
+    "sourceInLatestBindings": false,
+    "admissible": false,
+    "admissionBlockers": [
+     "NO_SOURCE_REVISION_ON_TUPLE",
+     "NO_EVIDENCE_SPAN"
+    ],
+    "authority": "PROPOSAL_ONLY"
+   }
+  ]
+ },
+ "hypergraph": {
+  "degree": {
+   "members": 41624,
+   "memberships": 125704,
+   "p50": 2,
+   "p99": 2,
+   "max": 4503,
+   "membershipsInHubs": 57087
+  },
+  "statistics": [
+   {
+    "tablename": "atlas_hyperedge_members",
+    "attname": "hyperedge_id",
+    "n_distinct": -0.4974448,
+    "null_frac": 0,
+    "mcvs": null,
+    "topFrequency": null,
+    "mcvTotal": null
+   },
+   {
+    "tablename": "atlas_hyperedge_members",
+    "attname": "member_id",
+    "n_distinct": -0.18002667,
+    "null_frac": 0,
+    "mcvs": 100,
+    "topFrequency": 0.032333333,
+    "mcvTotal": 0.4435999995
+   }
+  ],
+  "extendedStatistics": 0,
+  "indexes": [
+   "CREATE UNIQUE INDEX atlas_hyperedge_members_pkey ON public.atlas_hyperedge_members USING btree (hyperedge_id, member_id, member_role)",
+   "CREATE INDEX idx_ahem_member_id ON public.atlas_hyperedge_members USING btree (member_id)",
+   "CREATE INDEX idx_ahem_member_type_role ON public.atlas_hyperedge_members USING btree (member_type, member_role)"
+  ],
+  "lineage": {
+   "edges": 62827,
+   "withSourceRevision": 25
+  },
+  "csr": {
+   "rows": 125704,
+   "members": 41624,
+   "edges": 62827,
+   "loadAndBuildMs": 420,
+   "rssGrowthMB": 85,
+   "heapAndExternalGrowthMB": 79,
+   "memoryNote": "one sample of growth after load, not a true peak; includes the driver row objects not yet collected",
+   "targetsBytes": 502816
+  },
+  "comparison": [
+   {
+    "size": 1,
+    "sqlRoundTripMsP50": 1.045,
+    "csrLookupMsP50": 0.005,
+    "edges": 2,
+    "identical": true
+   },
+   {
+    "size": 8,
+    "sqlRoundTripMsP50": 0.936,
+    "csrLookupMsP50": 0.011,
+    "edges": 9,
+    "identical": true
+   },
+   {
+    "size": 32,
+    "sqlRoundTripMsP50": 1.829,
+    "csrLookupMsP50": 0.059,
+    "edges": 598,
+    "identical": true
+   },
+   {
+    "size": 128,
+    "sqlRoundTripMsP50": 8.713,
+    "csrLookupMsP50": 0.334,
+    "edges": 598,
+    "identical": true
+   },
+   {
+    "size": 512,
+    "sqlRoundTripMsP50": 9.651,
+    "csrLookupMsP50": 1.446,
+    "edges": 598,
+    "identical": true
+   }
+  ]
+ },
+ "statistics": {
+  "db": "legal_ai_db",
+  "systemIdentifier": "7656297623261024299",
+  "dataDirectory": "/var/lib/postgresql/18/docker",
+  "trackCounts": "on",
+  "started": "2026-12-24T20:33:03.328Z",
+  "statsReset": null,
+  "tablesAnalyzedSinceStart": 0,
+  "pgStatStatements": null,
+  "preload": "pg_search"
+ },
+ "projection": {
+  "projectionOutbox": 0,
+  "outboxEvents": 6,
+  "outboxEventsPublished": 6
+ },
+ "currentness": {
+  "latestBinding": {
+   "workspace_revision": "sha256:a79485b05c18c6443ea811b575513d6b507746e10c8dafa2221a294ccb41ed58",
+   "n": 31196,
+   "observedAt": "2026-12-22T20:17:03.991Z"
+  },
+  "authority": [
+   {
+    "workspace_revision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316",
+    "authority_state": "SELECTED",
+    "selected_at": "2026-12-16T19:51:32.180Z",
+    "selection_receipt": "docs/reports/workspace-revision-tournament-admission-v1.json"
+   },
+   {
+    "workspace_revision": "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c",
+    "authority_state": "SELECTED",
+    "selected_at": "2026-10-30T22:17:25.117Z",
+    "selection_receipt": "docs/reports/workspace-revision-tournament-admission-v1.json"
+   },
+   {
+    "workspace_revision": "sha256:e24bb97187ea6394eeba457dd849915f570045b7a1867780fdc7aa9ea62b9acc",
+    "authority_state": "LEGACY_IMPORTED",
+    "selected_at": null,
+    "selection_receipt": null
+   }
+  ],
+  "executionsForLatestBinding": 0
+ }
+}

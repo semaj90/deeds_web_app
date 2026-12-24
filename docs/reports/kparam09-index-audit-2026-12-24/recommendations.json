@@ -1,0 +1,397 @@
+{
+ "schema": "atlas.kparam09-recommendations.v1",
+ "authority": "PROPOSAL_ONLY",
+ "status": "PARTIAL",
+ "writesPerformed": false,
+ "measuredImprovements": [],
+ "recommendations": [
+  {
+   "rank": "P1",
+   "id": "symbol-registry-source-ref",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "basis": "Measured sequential scan; the improvement is not measured.",
+   "queryOwner": "sveltekit-frontend/src/lib/server/atlas/indexing/symbol-ace-align-v1.ts",
+   "sqlSha256": "c697a0a5fc09e36258921e183f5964493b30dbd164aee422d7f24f19360515dc",
+   "parameterTypes": [
+    "array"
+   ],
+   "existingIndexes": [
+    "atlas_symbol_registry_canonical_key_key",
+    "atlas_symbol_registry_pkey",
+    "idx_atlas_symbol_registry_kind",
+    "idx_atlas_symbol_registry_name"
+   ],
+   "metrics": [
+    {
+     "batch": 1,
+     "p50": 6.193,
+     "p95": 6.964,
+     "planP50": 0.091,
+     "hit": 2393,
+     "read": 0,
+     "estimated": 5,
+     "actual": 9
+    },
+    {
+     "batch": 8,
+     "p50": 8.029,
+     "p95": 10.263,
+     "planP50": 0.125,
+     "hit": 2393,
+     "read": 0,
+     "estimated": 42,
+     "actual": 33
+    },
+    {
+     "batch": 32,
+     "p50": 6.177,
+     "p95": 8.184,
+     "planP50": 0.217,
+     "hit": 2393,
+     "read": 0,
+     "estimated": 167,
+     "actual": 111
+    },
+    {
+     "batch": 128,
+     "p50": 6.807,
+     "p95": 8.614,
+     "planP50": 0.61,
+     "hit": 2393,
+     "read": 0,
+     "estimated": 834,
+     "actual": 709
+    },
+    {
+     "batch": 512,
+     "p50": 5.066,
+     "p95": 7.963,
+     "planP50": 2.085,
+     "hit": 1803,
+     "read": 0,
+     "estimated": 2000,
+     "actual": 2000
+    }
+   ],
+   "proposed": "CREATE INDEX ON atlas_symbol_registry (created_from_source_ref)",
+   "estimatedStorageBytes": 3045756,
+   "evidenceRefs": [
+    "docs/reports/kparam09-index-audit-2026-12-24/evidence.json#queries/symbol.registry_by_file"
+   ],
+   "blockers": [
+    "No index was created, so no after-timing",
+    "Caller frequency unknown"
+   ],
+   "approvalRequired": "EXPLICIT_DDL_APPROVAL_AFTER_ROLLBACK_REHEARSAL",
+   "featureImpact": "NONE: no 13D value or presence mask changes; missing stays null"
+  },
+  {
+   "rank": "P1",
+   "id": "atlas-packets-exact-duplicate",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "basis": "Catalog shows an exact duplicate of a unique index.",
+   "queryOwner": null,
+   "sqlSha256": null,
+   "parameterTypes": null,
+   "existingIndexes": [
+    "atlas_packets_domain_unclassified_idx",
+    "atlas_packets_metadata_gin_idx",
+    "atlas_packets_packet_key_key",
+    "atlas_packets_pkey",
+    "atlas_packets_source_ref_lower_pattern_idx",
+    "atlas_packets_source_ref_pattern_idx",
+    "atlas_packets_workspace_representation_idx",
+    "idx_atlas_packets_ast_score",
+    "idx_atlas_packets_bm25_indexed_at",
+    "idx_atlas_packets_bm25_terms",
+    "idx_atlas_packets_canonical_source_ref",
+    "idx_atlas_packets_chunk_id",
+    "idx_atlas_packets_community_boost",
+    "idx_atlas_packets_community_confidence_idx",
+    "idx_atlas_packets_community_id",
+    "idx_atlas_packets_community_source_idx",
+    "idx_atlas_packets_concept_ids",
+    "idx_atlas_packets_directory_id",
+    "idx_atlas_packets_domain_class",
+    "idx_atlas_packets_domain_confidence",
+    "idx_atlas_packets_domain_memberships",
+    "idx_atlas_packets_embedding_digest",
+    "idx_atlas_packets_embedding_status",
+    "idx_atlas_packets_envelope_fts",
+    "idx_atlas_packets_error_pattern",
+    "idx_atlas_packets_extracted_entities",
+    "idx_atlas_packets_feature_group_id",
+    "idx_atlas_packets_feature_id",
+    "idx_atlas_packets_feature_id_composite",
+    "idx_atlas_packets_feature_label_idx",
+    "idx_atlas_packets_file_id",
+    "idx_atlas_packets_file_path",
+    "idx_atlas_packets_file_path_trgm",
+    "idx_atlas_packets_hierarchy",
+    "idx_atlas_packets_identity_compound_idx",
+    "idx_atlas_packets_identity_lane",
+    "idx_atlas_packets_keywords",
+    "idx_atlas_packets_kmeans_cluster_id",
+    "idx_atlas_packets_kmeans_cluster_idx",
+    "idx_atlas_packets_ledger_type_idx",
+    "idx_atlas_packets_lineage_binding_checksum",
+    "idx_atlas_packets_lineage_version_idx",
+    "idx_atlas_packets_module_id",
+    "idx_atlas_packets_neo4j_node_id",
+    "idx_atlas_packets_ontology_gin",
+    "idx_atlas_packets_packet_key",
+    "idx_atlas_packets_packet_ulid",
+    "idx_atlas_packets_page_rank_score",
+    "idx_atlas_packets_pagerank_score",
+    "idx_atlas_packets_payload_gin",
+    "idx_atlas_packets_payload_path",
+    "idx_atlas_packets_permissions_gin_pathops",
+    "idx_atlas_packets_primary_domain",
+    "idx_atlas_packets_qdrant_point_id",
+    "idx_atlas_packets_redis_centroid_key",
+    "idx_atlas_packets_repository_id",
+    "idx_atlas_packets_representation_revision",
+    "idx_atlas_packets_rerank_features",
+    "idx_atlas_packets_routing_hints",
+    "idx_atlas_packets_som_cell",
+    "idx_atlas_packets_som_cluster",
+    "idx_atlas_packets_som_distance",
+    "idx_atlas_packets_som_index",
+    "idx_atlas_packets_source_feature",
+    "idx_atlas_packets_source_kind",
+    "idx_atlas_packets_source_ref",
+    "idx_atlas_packets_source_ref_key",
+    "idx_atlas_packets_source_revision",
+    "idx_atlas_packets_summary_fts",
+    "idx_atlas_packets_symbol_id",
+    "idx_atlas_packets_tags",
+    "idx_atlas_packets_taxonomy_level",
+    "idx_atlas_packets_title_id",
+    "idx_atlas_packets_topology_gin_pathops",
+    "idx_atlas_packets_tree_node_id",
+    "idx_atlas_packets_type",
+    "idx_atlas_packets_vectors_gin_pathops",
+    "idx_atlas_packets_workspace_revision",
+    "idx_atlas_packets_workspace_revision_key_source",
+    "idx_latent_64_not_null",
+    "idx_packets_centroid_cache",
+    "idx_packets_feature_envelope",
+    "idx_packets_used_concepts_gin"
+   ],
+   "metrics": null,
+   "proposed": "DROP idx_atlas_packets_packet_key",
+   "estimatedStorageBytes": -5283840,
+   "evidenceRefs": [
+    "docs/reports/kparam09-index-audit-2026-12-24/evidence.json#overlaps"
+   ],
+   "blockers": [
+    "Write counters are zeroed, so write cost is unmeasured",
+    "Check ON CONFLICT and migration references first"
+   ],
+   "approvalRequired": "EXPLICIT_DDL_APPROVAL_AFTER_ROLLBACK_REHEARSAL",
+   "featureImpact": "NONE: no 13D value or presence mask changes; missing stays null"
+  },
+  {
+   "rank": "P2",
+   "id": "leading-prefix-overlaps",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "basis": "Structural overlap only; a narrower index can still be the cheaper one.",
+   "queryOwner": null,
+   "sqlSha256": null,
+   "parameterTypes": null,
+   "existingIndexes": [
+    "atlas_workspace_source_bindin_repo_id_canonical_source_ref__key",
+    "atlas_workspace_source_bindings_pkey",
+    "atlas_workspace_source_bindings_source_idx",
+    "atlas_workspace_source_bindings_workspace_idx",
+    "idx_atlas_wsb_workspace_ref_digest"
+   ],
+   "metrics": null,
+   "proposed": "Review for drop: atlas_packet_chunk_lineage.idx_atlas_pcl_packet_key, atlas_packets.idx_atlas_packets_feature_id, atlas_packets.idx_atlas_packets_repository_id, atlas_packets.idx_atlas_packets_source_ref, atlas_symbol_versions.idx_atlas_symbol_versions_symbol_revision, atlas_workspace_source_bindings.atlas_workspace_source_bindings_source_idx, atlas_workspace_source_bindings.atlas_workspace_source_bindings_workspace_idx, codebase_chunk_eg2_embeddings.codebase_chunk_eg2_embeddings_domain_idx, codebase_chunk_index.codebase_chunk_index_language_idx, feature_ontology_tuples.feature_ontology_tuples_packet_key_idx",
+   "estimatedStorageBytes": -79618048,
+   "evidenceRefs": [
+    "docs/reports/kparam09-index-audit-2026-12-24/evidence.json#overlaps"
+   ],
+   "blockers": [
+    "symbol.versions currently uses one of them",
+    "No write or read-after-drop measurement"
+   ],
+   "approvalRequired": "EXPLICIT_DDL_APPROVAL_AFTER_ROLLBACK_REHEARSAL",
+   "featureImpact": "NONE: no 13D value or presence mask changes; missing stays null"
+  },
+  {
+   "rank": "P2",
+   "id": "estimate-gaps-hypergraph",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "basis": "Estimated rows far above actual at large batches, with a plan switch to sequential scan.",
+   "queryOwner": "sveltekit-frontend/src/lib/server/atlas/integration/kag-hypergraph-reader-v1.ts",
+   "sqlSha256": "6b02db8431fa47d11aad17c32030d52af655dcc7c5b868d95580b56c26f9b7f5",
+   "parameterTypes": [
+    "array"
+   ],
+   "existingIndexes": [
+    "atlas_hyperedge_members_pkey",
+    "idx_ahem_member_id",
+    "idx_ahem_member_type_role"
+   ],
+   "metrics": [
+    {
+     "batch": 1,
+     "p50": 0.112,
+     "p95": 0.194,
+     "planP50": 0.093,
+     "hit": 20,
+     "read": 0,
+     "estimated": 252,
+     "actual": 204
+    },
+    {
+     "batch": 8,
+     "p50": 1.503,
+     "p95": 1.872,
+     "planP50": 0.178,
+     "hit": 123,
+     "read": 0,
+     "estimated": 7389,
+     "actual": 2659
+    },
+    {
+     "batch": 32,
+     "p50": 2.769,
+     "p95": 4.08,
+     "planP50": 0.264,
+     "hit": 162,
+     "read": 0,
+     "estimated": 15077,
+     "actual": 5051
+    },
+    {
+     "batch": 128,
+     "p50": 11.131,
+     "p95": 13.234,
+     "planP50": 0.442,
+     "hit": 1506,
+     "read": 0,
+     "estimated": 51002,
+     "actual": 5051
+    },
+    {
+     "batch": 512,
+     "p50": 9.086,
+     "p95": 12.432,
+     "planP50": 1.09,
+     "hit": 1506,
+     "read": 0,
+     "estimated": 62557,
+     "actual": 5051
+    }
+   ],
+   "proposed": "No index. Investigate statistics for member_id.",
+   "estimatedStorageBytes": 0,
+   "evidenceRefs": [
+    "docs/reports/kparam09-index-audit-2026-12-24/evidence.json#queries/hypergraph.edges_by_member"
+   ],
+   "blockers": [
+    "ANALYZE is a write to statistics and was not run"
+   ],
+   "approvalRequired": "EXPLICIT_DDL_APPROVAL_AFTER_ROLLBACK_REHEARSAL",
+   "featureImpact": "NONE: no 13D value or presence mask changes; missing stays null"
+  },
+  {
+   "rank": "P2",
+   "id": "estimate-gaps-lineage",
+   "classification": "UNTESTED_HYPOTHESIS",
+   "basis": "Estimated 1 row against up to 512 actual.",
+   "queryOwner": "sveltekit-frontend/src/lib/server/atlas/identity/retrieved-chunk-lineage-reader-v1.ts",
+   "sqlSha256": "9aafca7af13dfee9319c7ee7c8a06e7827360a19ec40ff74720d44503e205daa",
+   "parameterTypes": [
+    "array"
+   ],
+   "existingIndexes": [
+    "atlas_packet_chunk_lineage_pkey",
+    "atlas_pcl_membership_unique",
+    "idx_atlas_pcl_canonical_chunk_id",
+    "idx_atlas_pcl_chunk_row_id_proven",
+    "idx_atlas_pcl_packet_key",
+    "idx_atlas_pcl_revision_status",
+    "idx_atlas_pcl_source_ref"
+   ],
+   "metrics": [
+    {
+     "batch": 1,
+     "p50": 0.026,
+     "p95": 0.036,
+     "planP50": 1.256,
+     "hit": 8,
+     "read": 0,
+     "estimated": 1,
+     "actual": 1
+    },
+    {
+     "batch": 8,
+     "p50": 0.078,
+     "p95": 0.125,
+     "planP50": 1.62,
+     "hit": 64,
+     "read": 0,
+     "estimated": 1,
+     "actual": 8
+    },
+    {
+     "batch": 32,
+     "p50": 0.177,
+     "p95": 0.27,
+     "planP50": 1.887,
+     "hit": 252,
+     "read": 0,
+     "estimated": 1,
+     "actual": 32
+    },
+    {
+     "batch": 128,
+     "p50": 0.993,
+     "p95": 1.733,
+     "planP50": 4.987,
+     "hit": 1014,
+     "read": 0,
+     "estimated": 1,
+     "actual": 128
+    },
+    {
+     "batch": 512,
+     "p50": 2.628,
+     "p95": 3.918,
+     "planP50": 12.722,
+     "hit": 3802,
+     "read": 0,
+     "estimated": 1,
+     "actual": 512
+    }
+   ],
+   "proposed": "No index. Consider prepared statements (planning exceeds execution) and extended statistics.",
+   "estimatedStorageBytes": 0,
+   "evidenceRefs": [
+    "docs/reports/kparam09-index-audit-2026-12-24/evidence.json#queries/lineage.proven_by_chunk"
+   ],
+   "blockers": [
+    "Any change must keep revision_status = PROVEN"
+   ],
+   "approvalRequired": "EXPLICIT_DDL_APPROVAL_AFTER_ROLLBACK_REHEARSAL",
+   "featureImpact": "NONE: no 13D value or presence mask changes; missing stays null"
+  }
+ ],
+ "gaps": [
+  "SQL marked representative is not byte-identical to its caller",
+  "Not measured: SYMBOL_VERSIONS_SQL byte-span/declaration-hash join; lookup by file (tuples @>); code_retrieval_chunks, the declared lexical owner",
+  "Chunk-to-concept not measurable: resolved_concept_id is null on all rows",
+  "Projection status not measurable: atlas_projection_outbox is empty",
+  "All runs warm cache; P95 of 10 runs is the maximum; keys are the first N, mostly not random",
+  "Overlap check covers exact duplicates and btree leading prefixes with identical predicate: a lower bound",
+  "Table and index activity counters are zero with no recorded stats_reset, so no usage or write-amplification claim is possible"
+ ],
+ "held": {
+  "ACEREC-04": "PENDING_HUMAN_REVIEW",
+  "ACEREC-05": "PENDING_WRITE_APPROVAL"
+ },
+ "graphifyCurrentness": "NOT_ASSESSED"
+}

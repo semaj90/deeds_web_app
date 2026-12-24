@@ -38,6 +38,7 @@ import { acquireStartupLock, releaseStartupLock } from './lib/graphify-startup-l
 import { resolveCompletedGraphifyRunV1 } from '../atlas/lib/graphify-run-source-readback-v1.mjs';
 import { applySnapshotRetentionV1, planSnapshotRetentionV1 } from '../atlas/lib/workspace-snapshot-retention-v1.mjs';
 import { assertGraphifyWorkflowRevisionMatchesAdmissionV1 } from './lib/graphify-workflow-revision-guard-v1.mjs';
+import { closeFailedGraphifyExecutionV1 } from './lib/graphify-execution-failure-closer-v1.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
@@ -72,8 +73,8 @@ let neuralBaselineStatus = 'NOT_RUN';
 let derivedContextStatus = 'NOT_RUN';
 let dailyEmbeddingStatus = 'NOT_REQUESTED';
 let nesPacketStatus = 'NOT_REQUESTED';
-// Opt-in (GRAPHIFY_LIVE_EMBEDDER=1): real EmbeddingGemma via Ollama, read-only. Default stays the
-// deterministic hash smoke so the daily run does not depend on Ollama being up.
+// Opt-in (GRAPHIFY_LIVE_EMBEDDER=1): real EmbeddingGemma 2 via the CPU worker on :8094, read-only. Default stays the
+// deterministic hash smoke so the daily run does not depend on that worker being up.
 // The dry step never invokes projection writers, so the default production-projection profile
 // (which requires projection PROVEN) can never pass here. semantic-full keeps the validation and
 // semantic checks; projection admission is enforced later by the admission gate.
@@ -267,7 +268,7 @@ function writeDailyEmbeddingReceipt(state) {
     backend: dailyEmbeddingBackend,
     endpoint: dailyEmbeddingBackend === 'eg2_cpu'
       ? 'http://127.0.0.1:8094/embed'
-      : process.env.EMBED_SERVER_URL ?? process.env.OLLAMA_EMBED_BASE_URL ?? null,
+      : process.env.EMBED_SERVER_URL ?? null,
     limit: dailyEmbeddingLimit,
     readOnly: true,
     canonicalWrites: false,
@@ -311,6 +312,29 @@ process.on('SIGTERM', () => {
   releaseStartupLock(STARTUP_LOCK_FILE);
   process.exit(143);
 });
+
+const LIFECYCLE_RECEIPT = path.resolve(ROOT, 'docs/reports/graphify-daily-lifecycle-v1.json');
+const readLifecycleReceipt = () => (existsSync(LIFECYCLE_RECEIPT) ? JSON.parse(readFileSync(LIFECYCLE_RECEIPT, 'utf8')) : null);
+let lifecycleOpenAttempted = false;
+let previousExecutionId = null;
+
+// Called only from the failure handler: a failed chain must not silently leave its row RUNNING.
+function closeFailedExecution() {
+  return closeFailedGraphifyExecutionV1({
+    openAttempted: lifecycleOpenAttempted,
+    previousExecutionId,
+    workspaceRevision: process.env.ATLAS_GRAPHIFY_EXPECTED_WORKSPACE_REVISION ?? null,
+    terminalAuthorized: process.env.ATLAS_GRAPHIFY_TERMINAL_AUTHORIZATION === TERMINAL_RUN_AUTHORIZATION,
+    readReceipt: readLifecycleReceipt,
+    runComplete: (env) => execSync('npx tsx scripts/atlas/graphify-daily-lifecycle-complete-v1.mjs', {
+      cwd: ROOT,
+      env: { ...process.env, ...env },
+      stdio: quiet ? 'ignore' : 'inherit',
+      timeout: 60 * 1000,
+      shell: true,
+    }),
+  });
+}
 
 try {
   if (!quiet) console.log('[graphify:daily] Starting...');
@@ -514,7 +538,7 @@ try {
   // separate from the mutating daily chain so a faster server cannot bypass
   // the current source-lineage halt.
   if (dailyEmbeddingOptIn) {
-    const allowedBackends = new Set(['eg2_cpu', 'ollama', 'llama_cpp_gguf']);
+    const allowedBackends = new Set(['eg2_cpu', 'llama_cpp_gguf']);
     if (!allowedBackends.has(dailyEmbeddingBackend)) {
       dailyEmbeddingStatus = 'INVALID_BACKEND';
       writeDailyEmbeddingReceipt({ status: dailyEmbeddingStatus, error: `Unsupported backend: ${dailyEmbeddingBackend}` });
@@ -592,6 +616,8 @@ try {
   // A canonical run without a durable open/bind record cannot be promoted.
   // Fail closed before any apply-capable child is started.
   if (!quiet) console.log('[graphify:daily] Opening graphify_runs lifecycle row...');
+  previousExecutionId = readLifecycleReceipt()?.executionId ?? null;
+  lifecycleOpenAttempted = true;
   execSync('npx tsx scripts/atlas/graphify-daily-lifecycle-open-v1.mjs', {
     cwd: ROOT,
     stdio: quiet ? 'ignore' : 'inherit',
@@ -682,7 +708,7 @@ try {
   // canonical store when an optional projection is unavailable.
   if (!quiet) console.log('[graphify:daily] Checking 768d embedding alignment...');
   try {
-    execSync('node scripts/atlas/test-graphify-embedding-alignment.mjs', {
+    execSync(`node scripts/atlas/test-graphify-embedding-alignment.mjs --workspace-revision=${admittedSnapshotBinding.admission.workspaceRevision}`, {
       cwd: ROOT,
       stdio: quiet ? 'ignore' : 'inherit',
       timeout: 2 * 60 * 1000
@@ -691,12 +717,10 @@ try {
     console.warn(`[graphify:daily] 768d alignment receipt deferred: ${alignmentError.message}`);
   }
 
-  // Keep backfill eligibility visible without embedding or writing projections.
-  // The error lane is intentionally omitted because its live column is legacy
-  // 384d and requires an explicit migration decision.
+  // Keep EG2 coverage visible without embedding or writing projections. The EG1 content and
+  // signature backfill plans were removed here: EG2 vectors live in codebase_chunk_eg2_embeddings.
   for (const [label, command] of [
-    ['canonical 768d embedding plan', 'node scripts/atlas/backfill-graphify-file-embeddings-768.mjs --limit=128 --since-hours=24 --out=docs/reports/graphify-daily-content-embedding-plan-v1.json'],
-    ['signature 768d embedding plan', 'node scripts/atlas/backfill-graphify-rff-embeddings-768.mjs --signature-only --limit=128 --since-hours=24 --out=docs/reports/graphify-daily-signature-embedding-plan-v1.json']
+    ['EG2 768d coverage census', 'node scripts/atlas/readback-eg2-population-census-v1.mjs --daily']
   ]) {
     if (!quiet) console.log(`[graphify:daily] Planning ${label}...`);
     try {
@@ -854,6 +878,12 @@ try {
   process.exit(0);
 } catch (err) {
   console.error(`ERROR: graphify:daily failed: ${err.message}`);
+  const closed = closeFailedExecution();
+  if (closed.outcome === 'FLAGGED_MAY_BE_RUNNING') {
+    console.error(`[graphify:daily] WARNING: a Graphify execution may still be RUNNING (execution=${closed.executionId ?? 'unknown'}, reason=${closed.reason}). An operator must check it.`);
+  } else if (closed.outcome !== 'NOT_OPENED') {
+    console.error(`[graphify:daily] Execution ${closed.executionId}: ${closed.outcome} (${closed.reason}).`);
+  }
   // The terminal authorization is deliberately limited to establishing a
   // snapshot-bound execution receipt. Never fall back from its read-only
   // chain into the legacy startup path, which may contain apply-capable work.

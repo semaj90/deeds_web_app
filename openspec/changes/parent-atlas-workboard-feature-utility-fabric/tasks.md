@@ -815,8 +815,50 @@ Self-prompting here means only this: a recommendation's `nextValidationStep` may
   - Done 2026-12-23, read-only, newest packet per task (389): 19 ready, 342 weak (files only mentioned in the task text), 9 need a rebuild (a source file changed), 17 abstain (no excerpts 10, over budget 8, no request 2, status note or standing rule 3, task text changed 2; reasons overlap), 2 already have a recommendation. All 19 ready tasks are in this change. Rule and status-note screening covered only the 6 tasks that have an ACEPKT-01 label. Report: `.tmp/atlas/acerec01-triage-2026-12-23/`.
 - [x] **ACEREC-02 OpenSpec context in the request.** Add the owning change's proposal and spec excerpts, declared `depends=` entries with their checkbox state, and unmet gates to `taskContext`, each with path, digest and lines. The request has a fixed field set and a 32,000 character limit: stay inside `taskContext`, or version the schema and its validator together. Keep the 4,096 token budget and report what was dropped. Undeclared dependencies are `UNKNOWN`. <!-- wfu: depends=ACEREC-01; reads=scripts/atlas/build-task-context-packet-v1.mjs,python/parent_atlas_dspy_repair.py; writes=scripts/atlas/build-task-context-packet-v1.mjs -->
   - Done 2026-12-23: opt-in `--openspec` flag. Dependency states go in `taskContext`; proposal and spec text go in as excerpts (data, not instructions) rather than `taskContext`, with no schema change, and they do not count as task evidence. 19 of 19 writer tests pass; a dry run of one ready task measured 3,548 tokens. No database write and no model recommendation.
-- [ ] **ACEREC-03 First recommendation batch.** About 20 ready packets, one request at a time on `:8090`, with `--recommend --rehearse`. Keep raw output, claim-check flags, abstentions, tokens and latency. No apply in this step. <!-- wfu: depends=ACEREC-02; reads=scripts/atlas/write-task-context-packet-v1.mjs; writes=none -->
+- [x] **ACEREC-03 First recommendation batch.** About 20 ready packets, one request at a time on `:8090`, with `--recommend --rehearse`. Keep raw output, claim-check flags, abstentions, tokens and latency. No apply in this step. <!-- wfu: depends=ACEREC-02; reads=scripts/atlas/write-task-context-packet-v1.mjs; writes=none -->
 - [ ] **ACEREC-04 Human review of the batch.** Mark each recommendation useful, wrong, unsupported or should-have-abstained. Model labels are not a substitute. <!-- wfu: depends=ACEREC-03; writes=docs/reports -->
 - [ ] **ACEREC-05 Apply reviewed recommendations.** Write only the accepted ones with `--from=<report>`, after operator approval, and read them back. Check that `lookup_task_packets` returns them. <!-- wfu: depends=ACEREC-04; reads=scripts/atlas/write-task-context-packet-v1.mjs,sveltekit-frontend/scripts/mcp/ace-packet-lookup-v1.mjs; writes=ace_context_packets -->
 - [ ] **ACEREC-06 Bounded follow-up loop.** From `nextValidationStep`, allow at most two further requests, read-only retrieval only, within a fixed call and token budget. Stop when the context checksum does not change, the budget is spent or the program abstains. Record every step; output stays `PROPOSAL_ONLY`. <!-- wfu: depends=ACEREC-04; reads=python/parent_atlas_dspy_repair.py; writes=scripts/atlas -->
 - [ ] **ACEREC-07 Offline GEPA on reviewed rows.** Only when enough reviewed examples exist, split by change with a held-out set. A compiled program is a new version with its own receipt; a person promotes it. <!-- wfu: depends=ACEREC-04,KPARAM-04; reads=python/parent_atlas_dspy_repair.py; writes=none -->
+
+
+## HANDOFF 2026-12-23 late (operator break)
+
+- Done and on `origin/main` (`f6a72624bba`): ACEREC-01 triage, ACEREC-02 `--openspec` context, LODPKT-01..06 tasks and reference screenshot (`parent-atlas-retrieval-lod-algorithm-taxonomy`). This handoff note is not committed.
+- ACEREC-03 is running, not done: 19 ready tasks, `--openspec --recommend --rehearse`, one at a time on `:8090`. Outputs `.tmp/atlas/acerec03-2026-12-23/<n>.json` (order in `ids.txt`). First 2 finished with a recommendation and no claim-check flags. If the session ended mid-run, count the complete `<n>.json` files and run only the missing ids.
+- Next: finish 03 (record counts, tokens, latency), then ACEREC-04, which is the operator's review. ACEREC-05 writes to the database and needs approval.
+- Limits to keep in mind: all 19 ready tasks come from this change; 342 packets are weak because their tasks declare no files; recommendations are unreviewed proposals.
+- Still open from earlier: label rows in `docs/reports/task-validation/sample100-20261223/label-sheet.csv` (HANDOFF-1223-01 in `parent-atlas-ml-graph-retrieval-convergence`).
+
+#### ACEREC-03 result (2026-12-24, append-only)
+
+- 19 of 19 returned a recommendation; 0 abstentions, 0 claim-check flags. Rehearsal only, nothing committed; `ace_context_packets` still 390 rows.
+- Prompt tokens 61,624 (1,999 to 4,074 per task). Latency 230 s total, about 12 s per task.
+- 49 evidence refs: 34 match an excerpt exactly, 9 are task-line anchors, 3 name an excerpted file without the span, 3 name a directory containing an excerpt. None is unrelated. This checks citations, not correctness.
+- No abstention in 19 means abstention is untested. 4 tasks already hold a recommendation stored before this run.
+- Report `docs/reports/acerec03-first-batch-2026-12-23.json`; review sheet `docs/reports/acerec04-review-sheet-2026-12-23.md`. Next: ACEREC-04 (operator).
+
+#### KPARAM-09 partial (2026-12-24, append-only; read-only, not ticked)
+
+- Method: catalog sizes plus plain `EXPLAIN` on one sample key per lookup. `ANALYZE, BUFFERS` not run, so no timings. Evidence and projection-status queries not covered.
+- 13 of 14 lookups plan an index or bitmap scan. The exception is `atlas_symbol_registry` by `created_from_source_ref` (the `SYMBOL_REGISTRY_SQL` shape): sequential scan, about 42k rows, no index on that column. Candidate index; measure first.
+- Non-unique indexes that are a leading prefix of a unique or primary key: `atlas_workspace_source_bindings_source_idx` (18 MB), `atlas_workspace_source_bindings_workspace_idx` (8.6 MB), `idx_atlas_symbol_versions_symbol_revision` (6.6 MB). Drop candidates only; the planner currently picks the last one.
+- `atlas_workspace_source_bindings`: 1,128 MB of indexes on a 469 MB table, mostly the unique key (362 MB), primary key (325 MB) and `idx_atlas_wsb_workspace_ref_digest` (415 MB). Lookup by source ref without `repo_id` still uses the unique key.
+- Scan counters are not usable as evidence of unused indexes (nearly all zero; cause not established, server started 2026-12-24 20:33 UTC). No index, DDL or data change made.
+
+#### KPARAM-09 timings (2026-12-24, append-only; follows the partial note above; still not ticked)
+
+- `EXPLAIN (ANALYZE, BUFFERS)`, read-only transaction, one run and one sample key each, caches mixed cold and warm. Indicative only.
+- Slowest: `atlas_symbol_registry` by `created_from_source_ref` 88 ms (sequential scan, 2,393 buffers); hyperedge neighbours by `member_id` 57 ms (indexed, 843 buffers, only the sample member measured).
+- Others: typed triple reverse 17 ms, untyped reverse 13 ms, chunks by source ref 13 ms, binding by repo and ref 9 ms, openspec source by ref 6 ms, symbol by name 4 ms, the rest 3 ms or less.
+- Still unmeasured: evidence, projection status, chunk-to-concept in both directions. No index or data change.
+
+#### KPARAM-09 remaining lookups (2026-12-24, append-only; status PARTIAL)
+
+- Evidence by source ref and revision: index scan on `atlas_evidence_source_revision_idx`, 2.7 ms (98 rows).
+- Chunk to concept and back: not measurable, `feature_ontology_tuples.resolved_concept_id` is null on every row. Projection status: not measurable, `atlas_projection_outbox` is empty. These two are missing data, not index problems.
+- Several queries are representative shapes rather than copied from a caller, so this stays unticked.
+
+#### KPARAM-09 read-only audit (2026-12-24, append-only; PARTIAL)
+
+- Report, packet and evidence: `docs/reports/kparam09-index-audit-2026-12-24/`. Script `scripts/atlas/audit-kparam09-index-v1.mjs`. No measured improvement; all proposals untested; nothing created or dropped.

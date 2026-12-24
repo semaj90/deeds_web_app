@@ -53,7 +53,11 @@ parser.add_argument('--default-k', type=int, default=100,
                          'recall of exact top-10 after exact 768 rescoring is 0.899@50, 0.950@100, 0.965@150, 0.974@200')
 parser.add_argument('--database-url-env', type=str, default='DATABASE_URL',
                     help='env var holding the Postgres DSN (never logged)')
+parser.add_argument('--embedding-model', choices=['eg1', 'eg2'], default='eg1',
+                    help='eg1 = content_embedding_768; eg2 = codebase_chunk_eg2_embeddings.embedding_fp32 (postgres + mrl only)')
 args = parser.parse_args()
+if args.embedding_model == 'eg2' and (args.source != 'postgres' or args.projection != 'mrl'):
+    parser.error('--embedding-model eg2 requires --source postgres and --projection mrl')
 
 PORT       = args.port
 DIM        = args.dim       # Projection dimension (64 for speed, project from 768)
@@ -66,8 +70,12 @@ SOURCE     = args.source
 PROJECTION = args.projection
 DB_ENV     = args.database_url_env
 DEFAULT_K  = max(1, min(args.default_k, 1000))
+# EG1 and EG2 vectors have the same size but are different spaces, so EG2 queries must name theirs.
+EG2 = args.embedding_model == 'eg2'
+EG2_SOURCE_REPRESENTATION = 'semantic_768_eg2_trt_rtx_v1'
 REPRESENTATION_ID = (
-    f"embeddinggemma_mrl{DIM}_l2_{BITS}bit_v1" if PROJECTION == 'mrl'
+    f"embeddinggemma2_mrl{DIM}_l2_{BITS}bit_v1" if EG2
+    else f"embeddinggemma_mrl{DIM}_l2_{BITS}bit_v1" if PROJECTION == 'mrl'
     else f"embeddinggemma_strided{DIM}_{BITS}bit_legacy"
 )
 
@@ -145,12 +153,16 @@ def load_from_postgres():
     rejected = 0
     # Prefix is sliced in SQL so only DIM floats cross the wire per row. packet_key comes
     # from the identity-link table only when exactly one canonical key exists for the chunk.
+    vector_column = 'e.embedding_fp32' if EG2 else 'c.content_embedding_768'
+    eg2_join = (f"JOIN codebase_chunk_eg2_embeddings e ON e.source_id = c.id "
+                f"AND e.representation_id = '{EG2_SOURCE_REPRESENTATION}'") if EG2 else ''
     sql = f"""
         SELECT c.id::text, c.source_ref, c.source_revision, c.content_hash,
                l.canonical_packet_key,
                x.taxonomy_domain_id,
-               subvector(c.content_embedding_768, 1, {DIM})::text
+               subvector({vector_column}, 1, {DIM})::text
           FROM codebase_chunk_index c
+          {eg2_join}
           LEFT JOIN atlas_domain_vocabulary_crosswalk_v1 x
             ON x.source_vocab = 'codebase_chunk_index.domain'
            AND x.source_value = COALESCE(c.domain, '')
@@ -163,7 +175,7 @@ def load_from_postgres():
                  GROUP BY chunk_index_id
                 HAVING count(DISTINCT canonical_packet_key) = 1
           ) l ON l.chunk_index_id = c.id
-         WHERE c.content_embedding_768 IS NOT NULL
+         WHERE {vector_column} IS NOT NULL
     """
     conn = psycopg2.connect(dsn)
     try:
@@ -320,12 +332,15 @@ def load_from_qdrant():
     return len(ids)
 
 # ── Shared search + MCP surface ──────────────────────────────────────────────
-def run_search(vec, k, wanted):
+def run_search(vec, k, wanted, query_model=None):
     """Single search owner for POST /search and POST /mcp (turbovec_search).
 
     Returns (http_status, payload). Read-only: never mutates the index and never
     mints identity. Output is a CHALLENGER_ONLY ANN prefilter result.
     """
+    if (query_model or 'eg1') != ('eg2' if EG2 else 'eg1'):
+        return 400, {"error": "QUERY_EMBEDDING_MODEL_MISMATCH", "indexEmbeddingModel": "eg2" if EG2 else "eg1",
+                     "representationId": REPRESENTATION_ID}
     with index_lock:
         if ann_index is None or not TURBOVEC_OK:
             return 200, {"ids": [], "scores": [], "fallback": True}
@@ -378,6 +393,7 @@ MCP_TOOLS = [{
         "properties": {
             "vector": {"type": "array", "items": {"type": "number"}, "minItems": 1},
             "k": {"type": "integer", "minimum": 1, "maximum": 1000},
+            "embeddingModel": {"type": "string", "enum": ["eg1", "eg2"]},
             "domains": {"type": "array", "items": {"type": "string"}},
         },
         "required": ["vector"],
@@ -423,7 +439,7 @@ def mcp_dispatch(msg):
             return {"jsonrpc": "2.0", "id": mid, "result": {
                 "content": [{"type": "text", "text": json.dumps({"error": "domains must be a string array"})}],
                 "isError": True}}
-        status, payload = run_search(vec, k, wanted)
+        status, payload = run_search(vec, k, wanted, a.get("embeddingModel"))
         return {"jsonrpc": "2.0", "id": mid, "result": {
             "content": [{"type": "text", "text": json.dumps(payload)}],
             "isError": status != 200}}
@@ -506,7 +522,7 @@ class SidecarHandler(BaseHTTPRequestHandler):
                 req = json.loads(body)
                 vec = req.get("vector", [])
                 k   = min(int(req.get("k", DEFAULT_K)), 1000)
-                status, payload = run_search(vec, k, req.get("domains"))
+                status, payload = run_search(vec, k, req.get("domains"), req.get("embeddingModel"))
                 self.send_json(status, payload)
             except Exception as e:
                 traceback.print_exc()
@@ -515,6 +531,8 @@ class SidecarHandler(BaseHTTPRequestHandler):
         elif self.path == '/reindex':
             threading.Thread(target=load_index, daemon=True).start()
             self.send_json(202, {"status": "reindexing"})
+        elif self.path == '/build' and EG2:
+            self.send_json(409, {"error": "EG2_INDEX_LOADS_FROM_POSTGRES_ONLY"})
         elif self.path == '/build':
             try:
                 import time

@@ -1,6 +1,6 @@
 {
   "schema": "atlas.graphify-embedding-qdrant-projection.v1",
-  "generatedAt": "2026-09-10T22:46:20.227Z",
+  "generatedAt": "2026-12-24T22:40:10.745Z",
   "apply": false,
   "sourceColumn": "signature_embedding",
   "representationId": "ast_semantic_rpc_768",
@@ -56,5 +56,25 @@
   },
   "errors": [],
   "sample": [],
-  "elapsedMs": 140
+  "admission": {
+    "requiredFields": [
+      "id",
+      "qdrant_id",
+      "packet_key",
+      "source_ref",
+      "chunk_id",
+      "content_hash",
+      "source_revision",
+      "workspace_revision",
+      "embedding_model",
+      "embedding_version",
+      "model_artifact_revision"
+    ],
+    "admitted": 0,
+    "rejected": 0,
+    "rejectedRows": [],
+    "modelRevisionPinned": false,
+    "modelArtifactBindings": []
+  },
+  "elapsedMs": 471
 }
