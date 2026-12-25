@@ -1,5 +1,6 @@
 /** Three.js side of the cutscene shots: instanced placeholder meshes and the fixed-camera track. */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { SceneCameraTrackV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
 import { createScenePrimitiveMeshV1 } from '$lib/splat/scene-primitive-three-v1.js';
 import { SHOT_CAMERAS_V1, type ShotObjectV1, type ShotV1 } from './cutscene-shots-v1.js';
@@ -59,6 +60,18 @@ export function modelTriangleCountV1(model: THREE.Object3D): number {
 		if (object instanceof THREE.Mesh) count += (object.geometry.index ?? object.geometry.getAttribute('position')).count / 3;
 	});
 	return count;
+}
+
+/** The detective model in the first pose of its Idle clip. The caller owns and disposes it. */
+export async function loadShotActorModelV1(): Promise<THREE.Group> {
+	const gltf = await new GLTFLoader().loadAsync('/models/detective-actor-v1.glb');
+	const idle = gltf.animations.find((clip) => clip.name === 'Idle');
+	if (idle) {
+		const mixer = new THREE.AnimationMixer(gltf.scene);
+		mixer.clipAction(idle).play();
+		mixer.update(0);
+	}
+	return gltf.scene;
 }
 
 /** Hold each shot's camera until the next shot starts, then cut. Times are microseconds. */

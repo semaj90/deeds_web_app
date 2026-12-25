@@ -27,7 +27,7 @@
 		type SceneCameraDepthProjectionInputV1,
 		type ScenePointCloudDataV1
 	} from '$lib/reconstruction/scene-spatial-visuals-three-v1.js';
-	import { createShotStageThreeV1, modelTriangleCountV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
+	import { createShotStageThreeV1, loadShotActorModelV1, modelTriangleCountV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
 	import { applyShotBudgetV1, shotActorNeedsDetailV1, type ShotObjectV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 	import { createAnimationClipRegistryV1, type AnimationClipActionV1 } from '$lib/courtroom/animation-clip-registry-v1.js';
 	import { createIndexedPaletteShaderMaterialV1 } from '$lib/splat/indexed-palette-shader-v1.js';
@@ -635,20 +635,14 @@
 	async function loadShotActor() {
 		shotActorRequested = true;
 		try {
-			const gltf = await new GLTFLoader().loadAsync('/models/detective-actor-v1.glb');
-			const { rejected } = applyShotBudgetV1([{ id: 'actor', meshClass: 'actor-glb', triangles: modelTriangleCountV1(gltf.scene) }]);
+			const model = await loadShotActorModelV1();
+			const { rejected } = applyShotBudgetV1([{ id: 'actor', meshClass: 'actor-glb', triangles: modelTriangleCountV1(model) }]);
 			if (!renderer || rejected.length) {
-				disposeGuideModel(gltf.scene);
+				disposeGuideModel(model);
 				if (rejected.length) shotActorState = 'over-budget';
 				return;
 			}
-			const idle = gltf.animations.find((clip) => clip.name === 'Idle');
-			if (idle) {
-				const mixer = new THREE.AnimationMixer(gltf.scene);
-				mixer.clipAction(idle).play();
-				mixer.update(0);
-			}
-			shotActorModel = gltf.scene;
+			shotActorModel = model;
 		} catch {
 			shotActorState = 'unavailable';
 		}

@@ -515,7 +515,7 @@ Length recommendation: use **8–12 seconds** for one clear event and **12–15 
 Why: the perception models analyse images and cannot generate them. Rendering from the cutscene CSV gives exact ground truth (object positions, camera pose, timing), so YOLOX, SAM 2, and depth can be scored against known answers.
 
 - [x] RND-01 Read a cutscene CSV (SYN-01) and build a scene: actors as primitives or GLB proxies, props as boxes, a fixed camera per shot. Done 2026-12-25: optional `actor_pos`/`prop_pos` CSV columns; primitives only, no GLB actor. Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`, `tests/e2e/cutscene-shots.spec.ts`.
-- [ ] RND-02 Render frames at 1280x720, 4 fps, to PNG with a sidecar: frame time, camera pose, and each object's 2D box and 3D position.
+- [x] RND-02 Render frames at 1280x720, 4 fps, to PNG with a sidecar: frame time, camera pose, and each object's 2D box and 3D position. Done 2026-12-25: 18 frames of the synthetic demo scene. The run fails if the prop box is over 2 px from its pixels. The actor box is not pixel-checked, boxes ignore occlusion, and nothing moves within a shot. Evidence: `scripts/reconstruction/render-cutscene-frames.mjs`, `src/lib/reconstruction/cutscene-frames-three-v1.spec.ts`.
 - [ ] RND-03 Run YOLOX, SAM 2, and depth on the rendered frames. Score detections against the sidecar (precision, recall, box IoU).
 - [ ] RND-04 Depth check: compare the relative depth ordering with the rendered depth buffer. Record ordering agreement, not metric error.
 - [ ] RND-05 Alignment check: project a known 3D object into the frame and compare with its detected box. Record the pixel offset.
