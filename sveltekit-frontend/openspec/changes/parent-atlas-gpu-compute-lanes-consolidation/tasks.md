@@ -2663,3 +2663,7 @@ Statuses use CREATED / WIRED / PROVEN / DONE. Nothing in this section is DONE. L
 **Resume point (next session):** (a) decision 1; (b) read-only EG2 reconciliation query (EG2-RECON-01); (c) recount source bindings for `12caff55` and the `:18094`, `:8090`, Qdrant and TurboVec status (read-only probes, not run on 2026-12-10); (d) batched chunk `repo_id` rehearsal, only with approval.
 
 **Evidence rule:** a status can move to DONE only with a live readback or an independent receipt (TaskAttemptReceiptV1 or equivalent). Passing unit tests, file existence and CREATED reports do not qualify.
+
+## Deferred 2026-12-25: cuVS JIT+LTO guide (pasted text, not verified against upstream)
+
+- [ ] **GPU-JITLTO-01** Deferred: try vendor primitives first and show a measured need before any custom JIT+LTO kernel or UDF. If used, fix the sample first: planner method names differ between `SearchPlanner` and `search_jit`, and the enums lack `InnerProduct` and `Bitset`. It does not apply to libcudf/pylibcudf packet ingestion (WFU-CUDF-01).
