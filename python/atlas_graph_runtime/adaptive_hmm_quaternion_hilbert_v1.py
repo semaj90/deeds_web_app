@@ -299,3 +299,107 @@ def train_pairwise_ranking_mlp_v1(
         "trainingAuthorityProven": False,
         "labelProvenanceRequired": True,
     }
+
+
+def normalize_coord4d_v2(raw_coords4d: np.ndarray) -> dict[str, object]:
+    """Versioned `coord4d_v2` normalizer addressing TOPO4D-FORMULA-01 scale imbalance.
+
+    Maps raw `[x_cosine, y_graph, z_som, w_authority]` into `[0, 1]^4` using `log1p`
+    compression on non-negative heavy-tailed `y_graph` and explicit min-max bounds
+    recorded in the output receipt so unweighted L1 / Hilbert distance is never dominated
+    by raw graph degree/PageRank scale.
+    """
+    arr = np.asarray(raw_coords4d, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] != 4 or arr.shape[0] == 0:
+        raise ValueError("COORD4D_V2_SHAPE_MISMATCH")
+    if not np.isfinite(arr).all():
+        raise ValueError("COORD4D_V2_NON_FINITE")
+
+    transformed = arr.copy()
+    # Apply signed log1p compression on y_graph (column 1) to tame [0, 51014] dynamic range
+    transformed[:, 1] = np.sign(transformed[:, 1]) * np.log1p(np.abs(transformed[:, 1]))
+
+    mins = np.min(transformed, axis=0)
+    maxs = np.max(transformed, axis=0)
+    spans = maxs - mins
+    norm = np.zeros_like(transformed, dtype=np.float64)
+    for col in range(4):
+        if spans[col] > 1e-12:
+            norm[:, col] = (transformed[:, col] - mins[col]) / spans[col]
+        else:
+            norm[:, col] = 0.5
+    norm = np.clip(norm, 0.0, 1.0)
+    return {
+        "schema": "atlas.coord4d-normalized.v2",
+        "axes": ["x_cosine", "y_graph_log1p", "z_som", "w_authority"],
+        "boundsMin": [round(float(v), 6) for v in mins],
+        "boundsMax": [round(float(v), 6) for v in maxs],
+        "coords4dV2": norm,
+        "fixesFormulaId": "TOPO4D-FORMULA-01",
+        "canonicalAuthority": False,
+    }
+
+
+def hilbert_hamming_cosine_hybrid_probe_v1(
+    raw_coords4d: np.ndarray,
+    vectors_768: np.ndarray,
+    query_index: int = 0,
+    *,
+    hilbert_bits: int = 8,
+    max_hamming_dist: int = 16,
+    top_k: int = 5,
+) -> dict[str, object]:
+    """Read-only hybrid probe combining `coord4d_v2` Skilling 4D Hilbert codes, 64-bit sign-hash
+    Hamming range filtering, and exact L2-normalized 768D cosine similarity."""
+    vecs = np.asarray(vectors_768, dtype=np.float64)
+    if vecs.ndim != 2 or vecs.shape[1] != 768 or vecs.shape[0] < 2:
+        raise ValueError("EXPECTED_N_BY_768_VECTORS")
+    if not (0 <= query_index < vecs.shape[0]):
+        raise ValueError("QUERY_INDEX_OUT_OF_RANGE")
+
+    norm_res = normalize_coord4d_v2(raw_coords4d)
+    coords_v2 = np.asarray(norm_res["coords4dV2"], dtype=np.float32)
+    if coords_v2.shape[0] != vecs.shape[0]:
+        raise ValueError("COORD_VECTOR_ROW_MISMATCH")
+
+    hilbert_codes = hilbert_4d_encode_v1(coords_v2, bits=hilbert_bits)
+
+    # Deterministic 64-bit sign-bit projection (2 x uint32 words) from first 64 dims of L2-unit 768D
+    norms = np.linalg.norm(vecs, axis=1, keepdims=True)
+    if np.any(norms < 1e-6):
+        raise ValueError("ZERO_NORM_VECTOR")
+    unit = vecs / norms
+    sign_bits = (unit[:, :64] >= 0.0).astype(np.uint32)
+    weights = (np.uint32(1) << np.arange(32, dtype=np.uint32))
+    word0 = (sign_bits[:, :32] * weights[None, :]).sum(axis=1, dtype=np.uint32)
+    word1 = (sign_bits[:, 32:64] * weights[None, :]).sum(axis=1, dtype=np.uint32)
+    corpus_words = np.stack([word0, word1], axis=1)
+
+    hamming = hamming_range_filter_v1(corpus_words[query_index], corpus_words, max_dist=max_hamming_dist)
+    cosines = unit @ unit[query_index]
+    q_code = hilbert_codes[query_index]
+
+    k = min(max(1, top_k), vecs.shape[0])
+    ranked = sorted(range(vecs.shape[0]), key=lambda i: (-float(cosines[i]), abs(hilbert_codes[i] - q_code), i))[:k]
+    return {
+        "schema": "atlas.hilbert-hamming-cosine-probe.v1",
+        "coordSchema": norm_res["schema"],
+        "queryIndex": query_index,
+        "queryHilbertCode": q_code,
+        "hilbertBits": hilbert_bits,
+        "hammingSurvivors": len(hamming["indices"]),
+        "maxHammingDist": max_hamming_dist,
+        "topHits": [
+            {
+                "index": i,
+                "cosine768": round(float(cosines[i]), 6),
+                "hilbertCode": hilbert_codes[i],
+                "hilbertDelta": abs(hilbert_codes[i] - q_code),
+                "coord4dV2": [round(float(x), 6) for x in coords_v2[i]],
+            }
+            for i in ranked
+        ],
+        "canonicalAuthority": False,
+        "proposalOnly": True,
+        "writesPerformed": False,
+    }

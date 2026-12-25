@@ -532,3 +532,127 @@ def _receipt(
         canonical_authority=False,
         writes_performed=False,
     )
+
+
+def recommend_dense_768_tang_lowrank_v1(
+    corpus_vectors_768: np.ndarray,
+    query_vector_768: np.ndarray,
+    candidate_ids: Sequence[str],
+    *,
+    rank: int = 32,
+    epsilon: float = 0.15,
+    row_samples: int = 128,
+    col_samples: int = 128,
+    seed: int = 42,
+    top_k: int = 10,
+) -> dict[str, Any]:
+    """Ewin-Tang length-square low-rank epsilon-bounded challenger over L2-normalized 768D space.
+
+    Proposal-only candidate/feature generator (`canonicalAuthority: False`, `writesPerformed: False`).
+    Always measures exact 768D cosine oracle parity (`maxAbsCosineError`, `recallAtK`) alongside
+    the low-rank approximation so approximation drift is never hidden.
+    """
+    x = np.asarray(corpus_vectors_768, dtype=np.float64)
+    q = np.asarray(query_vector_768, dtype=np.float64).ravel()
+    if x.ndim != 2 or x.shape[1] != 768 or x.shape[0] < 2:
+        raise ValueError("EXPECTED_N_BY_768_CORPUS")
+    if q.shape != (768,):
+        raise ValueError("EXPECTED_768D_QUERY")
+    if len(candidate_ids) != x.shape[0]:
+        raise ValueError("CANDIDATE_ID_LENGTH_MISMATCH")
+    if not np.isfinite(x).all() or not np.isfinite(q).all():
+        raise ValueError("NON_FINITE_768D_INPUT")
+    if not (0.01 <= float(epsilon) <= 0.5):
+        raise ValueError("EPSILON_OUT_OF_BOUNDS")
+    if not isinstance(rank, int) or isinstance(rank, bool) or not 1 <= rank <= 64:
+        raise ValueError("RANK_OUT_OF_BOUNDS")
+    if not isinstance(top_k, int) or isinstance(top_k, bool) or not 1 <= top_k <= x.shape[0]:
+        raise ValueError("TOP_K_OUT_OF_BOUNDS")
+
+    row_norms = np.linalg.norm(x, axis=1)
+    q_norm = float(np.linalg.norm(q))
+    if np.any(row_norms < 1e-6) or q_norm < 1e-6:
+        raise ValueError("ZERO_NORM_768D_VECTOR")
+    x_unit = x / row_norms[:, None]
+    q_unit = q / q_norm
+
+    started = time.perf_counter()
+    rng = np.random.default_rng(seed)
+    n, d = x_unit.shape
+
+    # Ewin-Tang length-square (LS) row subsampling -> scaled row sketch R
+    row_sq = np.sum(x_unit * x_unit, axis=1)
+    row_probs = row_sq / float(np.sum(row_sq))
+    r_count = min(max(2, int(row_samples)), n)
+    r_idx = rng.choice(n, size=r_count, replace=True, p=row_probs)
+    r_sketch = x_unit[r_idx] / np.sqrt(r_count * row_probs[r_idx])[:, None]
+
+    # LS column subsampling on R -> scaled submatrix C -> right singular subspace in 768D
+    col_sq = np.sum(r_sketch * r_sketch, axis=0)
+    col_total = float(np.sum(col_sq))
+    col_probs = col_sq / col_total if col_total > 0.0 else np.full(d, 1.0 / d)
+    c_count = min(max(2, int(col_samples)), d)
+    c_idx = rng.choice(d, size=c_count, replace=True, p=col_probs)
+    c_sketch = r_sketch[:, c_idx] / np.sqrt(c_count * col_probs[c_idx])[None, :]
+
+    u_c, s_c, _ = np.linalg.svd(c_sketch, full_matrices=False)
+    eff_rank = min(rank, int(np.sum(s_c > 1e-9)), u_c.shape[1])
+    if eff_rank < 1:
+        raise ValueError("DEGENERATE_TANG_SUBSPACE")
+
+    # Lift approximate right singular vectors back into R^{768 x eff_rank} and orthonormalize
+    basis_raw = (r_sketch.T @ u_c[:, :eff_rank]) / np.maximum(s_c[:eff_rank], 1e-9)[None, :]
+    v_k, _ = np.linalg.qr(basis_raw, mode="reduced")  # [768, eff_rank]
+
+    # Constrained low-rank normalized cosine scores vs exact 768D cosine oracle
+    x_proj = x_unit @ v_k
+    q_proj = q_unit @ v_k
+    approx_scores = x_proj @ q_proj
+    oracle_scores = x_unit @ q_unit
+
+    abs_err = np.abs(approx_scores - oracle_scores)
+    max_abs_err = float(np.max(abs_err))
+    mean_abs_err = float(np.mean(abs_err))
+    frob_rel_err = float(np.linalg.norm(x_unit - (x_proj @ v_k.T), ord="fro") / np.linalg.norm(x_unit, ord="fro"))
+
+    oracle_order = sorted(range(n), key=lambda i: (-float(oracle_scores[i]), str(candidate_ids[i])))
+    approx_order = sorted(range(n), key=lambda i: (-float(approx_scores[i]), str(candidate_ids[i])))
+    oracle_top_ids = {str(candidate_ids[i]) for i in oracle_order[:top_k]}
+    approx_top_ids = {str(candidate_ids[i]) for i in approx_order[:top_k]}
+    recall_at_k = len(oracle_top_ids & approx_top_ids) / float(top_k)
+
+    elapsed_ms = round((time.perf_counter() - started) * 1_000, 3)
+    recs = [
+        {
+            "rank": pos + 1,
+            "candidateId": str(candidate_ids[i]),
+            "tangLowRankCosine": round(float(approx_scores[i]), 6),
+            "exact768OracleCosine": round(float(oracle_scores[i]), 6),
+            "absError": round(float(abs_err[i]), 6),
+        }
+        for pos, i in enumerate(approx_order[:top_k])
+    ]
+    payload = {
+        "schema": "atlas.tang-768-lowrank-challenger.v1",
+        "method": "ewin_tang_ls_subsampling_768d_cpu_v1",
+        "dimension": 768,
+        "corpusSize": n,
+        "effectiveRank": eff_rank,
+        "epsilonTarget": float(epsilon),
+        "rowSamples": r_count,
+        "colSamples": c_count,
+        "seed": seed,
+        "maxAbsCosineError": round(max_abs_err, 6),
+        "meanAbsCosineError": round(mean_abs_err, 6),
+        "frobeniusRelativeError": round(frob_rel_err, 6),
+        "withinEpsilonBound": max_abs_err <= float(epsilon),
+        "recallAtK": round(recall_at_k, 6),
+        "topK": top_k,
+        "recommendations": recs,
+        "admission": "PROPOSAL_ONLY",
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+    }
+    payload["outputSha256"] = _digest(_compact_json(payload))
+    payload["elapsedMs"] = elapsed_ms
+    return payload

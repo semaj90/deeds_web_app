@@ -47,21 +47,21 @@ Read-only counts from `legal-ai-postgres` (`legal_ai_db`) and the service health
 
 | Stage | Live state | Owner |
 |---|---|---|
-| Embed (768-d, `embeddinggemma:latest`) | `codebase_chunk_index.content_embedding_768`: 219,998 of 274,465 chunks (80.1%). External docs: 852 of 852 chunks have `content_embedding` | Canonical semantic_768 (see Embedding Dimensions Policy) |
+| Embed (768-d, `embeddinggemma:latest`) | `codebase_chunk_index.content_embedding_768`: 274,428 of 274,465 chunks (2026-11-02; 284,905 rows by 2026-12-10). External docs: 852 of 852 chunks have `content_embedding` | Canonical semantic_768 (see Embedding Dimensions Policy) |
 | Index, pgvector | HNSW on `content_embedding` (halfvec 768); the 768 vector column is the canonical dense owner | Postgres is truth |
-| Index, TurboVec | `:8791` `indexed: 219,998`, dim 128, 4-bit, source `postgres`, projection `mrl` | Challenger (`CHALLENGER_ONLY`) |
-| Index, Qdrant | `codebase_chunks_768_v2`: 52,816 points, `green`. Mirror is partial versus the 219,998 Postgres vectors | Rebuildable mirror |
+| Index, TurboVec | `:8791` 128-d 4-bit MRL (`indexed: 274,428` on 2026-11-02; see "Sidecar start and TurboVec variants" for the 768-d variant) | Challenger (`CHALLENGER_ONLY`) |
+| Index, Qdrant | `codebase_chunks_768_v2`: 52,816 points, `green`. Mirror is partial versus the Postgres vectors | Rebuildable mirror |
 | AST | `atlas_ast_nodes`: 523,271 rows with `source_revision` and `grammar_version`. ast-grep 0.45.3 on PATH; `:8095` reports `ast_grep: true` and `tree_sitter: true` | AST truth (native parser) |
 | NLP extraction | `:8095` `status: ok`; `langextract: true` (1.6.0), spaCy and BeautifulSoup loaded | Evidence-only proposals; no identity |
 | Summarize | `codebase_chunk_index.summary` non-blank on 40,306 chunks (14.7%) | Summaries are derived, not canonical |
-| Embed + summarize together | 560 chunks have both a summary and a 768-d embedding (0.2%) | Gap: ranking that uses summaries cannot cover the corpus yet |
+| Embed + summarize together | About 40,269 chunks have both (derived from the 2026-11-02 counts: 274,428 embedded, 234,159 of them unsummarized) | Gap: ranking that uses summaries cannot cover the corpus yet |
 | Rank | SearchRuntime owns fusion (not re-verified in this pass) | `SearchRuntime` (single fusion owner) |
 | 4D topology | `atlas_topology_index`: 67,189 rows, all four coordinates populated: `x_cosine`, `y_graph`, `z_som`, `w_authority` | Derived projection; cannot create identity |
 | "Manifold" | No table named `manifold`. The 4D topology above is the manifold-shaped artifact | — |
 
 **MCP tool calling.** The dense-search tool is `atlas.packet_dense_search`, registered in the TRACE server (`sveltekit-frontend/src/mcp/trace-mcp-server.ts`), which combines a Postgres prefilter with a Qdrant dense rerank. A read-only probe on 2026-10-20 returned TRACE `:8788` health 200 with MCP, Postgres, and Redis healthy; this proves service health only, not that this Atlas tool returns revision-qualified results. The `$app/environment` alias is resolved in `scripts/node-ts-loader.mjs`. `atlas_embedding_tools.ts` uses `qdrant_dense_search`, which is the mirror path, not Postgres. A model calling tools never reaches Postgres or Qdrant directly; it calls the named tool.
 
-**Summary lineage caveat (2026-10-20).** A current read-only count found 40,306 nonblank `codebase_chunk_index.summary` values, 219,998 canonical 768-d vectors, and 560 rows with both. `updated_at` is a row-level timestamp and does not prove when or by whom a summary was written. The historical July provenance receipt (`docs/reports/july-summary-provenance-reconciliation-v1.json`, generated 2026-09-25) found July 4 summary-layer rows and July 20–21 packet embedding timestamps, but explicitly did not prove the exact summary writer or embedding input. Treat summaries as derived, revision-sensitive features; do not use them as a corpus-wide rank signal until coverage and provenance are qualified.
+**Summary lineage caveat (2026-10-20).** A current read-only count found 40,306 nonblank `codebase_chunk_index.summary` values (newer vector counts are in the table above). `updated_at` is a row-level timestamp and does not prove when or by whom a summary was written. The historical July provenance receipt (`docs/reports/july-summary-provenance-reconciliation-v1.json`, generated 2026-09-25) found July 4 summary-layer rows and July 20–21 packet embedding timestamps, but explicitly did not prove the exact summary writer or embedding input. Treat summaries as derived, revision-sensitive features; do not use them as a corpus-wide rank signal until coverage and provenance are qualified.
 
 **Recommendation for consolidation editing.** Before using summaries to rank or to recommend edits, backfill summaries only for chunks that already have a 768-d embedding, under an explicit write authorization, with pre-image and readback. Rankings that mix summarized and unsummarized chunks will be biased toward the 14.7% that have summaries.
 
@@ -121,61 +121,21 @@ Verbatim original (all bullets, the 8-step remaining implementation order, the M
 
 ## 🛡️ Embedding Rule: EG2 Is the Target, No New Ollama Embedding Work (2026-12-10, production hardening)
 
-- **Target canonical embedding: EG2** (`google/embeddinggemma-2`, 768-d), per operator decision 2026-12-06. The cutover gates in the EG2 section are unchanged and still apply.
-- **No new Ollama embedding use.** No new code, script, route, or config may call Ollama (`:11434`) for embeddings. New embedding work uses EG2 through `:18094` (RTX worker, only with a verified GPU lease) or `:8094` (CPU challenger), or fails closed. Never substitute a placeholder or hash vector.
-- **Existing EG1 Ollama call sites are frozen legacy** until the cutover gates pass. Do not extend them. Do not delete Ollama or stop its service without an explicit operator decision (archive rule).
-- **Live state (2026-12-10):** the EG2 RTX worker is not running, `:18094` is unreachable, and the Go retrieval EG2 search is not ready. EG2 embedding writes are blocked, so EG1 Ollama is still the only live embedding path. That is a gap to close, not permission to add Ollama callers.
-- **Unchanged:** Ollama is never used for chat, synthesis, or tool calls; embeddings are never sent to llama-server `:8090`.
-
-> **Operator decision 2026-12-20: Ollama and `embeddinggemma:latest` are no longer used.** EG2 is the only embedding model for new work. This overrides the "still the live embedding path" and "do not remove `embeddinggemma:latest` calls" statements below. Not yet true in code: many call sites and the stored `content_embedding_768` vectors are still EG1. Do not send EG2 queries against EG1 vectors. Stopping or removing the Ollama service is still a separate operator action.
-
-> **Operator clarification 2026-12-21:** we are updating to EG2, and EG1 (`embeddinggemma:latest` via Ollama) can still be used during the transition. This relaxes the "no longer used" wording of 2026-12-20. EG2 remains the target; never search EG1 vectors with an EG2 query or the reverse.
+- **Target canonical embedding: EG2** (`google/embeddinggemma-2`, 768-d), operator decision 2026-12-06. The cutover gates in the EG2 lane section are not done.
+- **Transition (operator, 2026-12-21):** EG1 (`embeddinggemma:latest` via Ollama `/api/embed`) may still be used by existing callers and stored `content_embedding_768` vectors. Never search EG1 vectors with an EG2 query or the reverse.
+- **No new Ollama embedding callers.** New embedding work uses EG2 through `:18094` (RTX worker, verified GPU lease) or `:8094` (CPU challenger), or fails closed. Never substitute a placeholder or hash vector.
+- **Do not delete Ollama, stop its service or remove existing EG1 calls** without an explicit operator decision.
+- **Live state (2026-12-10, re-check):** the EG2 RTX worker was not running, `:18094` unreachable, and EG2 embedding writes blocked, so EG1 was the only live embedding path.
+- **Unchanged:** Ollama is never used for chat, synthesis or tool calls; embeddings are never sent to llama-server `:8090`.
 
 ## 🔄 Ollama Phase-Out + Chat/Synthesis Model Switch (2026-09-03 — IN PROGRESS, not complete)
 
-Two related, active changes — neither finished, both stated operator direction rather than
-completed migrations. Read before trusting any Ollama-, Gemma4-, or `:8090`-related statement
-elsewhere in this file (many predate both changes and are now stale on specifics, though still
-correct on architecture/roles unless noted otherwise).
+Ollama phase-out status is in the Embedding Rule section above. Earlier narrative: `docs/archive/claude-md-pre-dedup-2026-12-25.md`.
 
-**1. Chat/synthesis model switch — Gemma4 → Ornith 1.5 9B, confirmed live.** llama-server on
-`:8090` currently serves `ornith-1.5-9b` (`models/ornith-1_5-9b-ad-q5_k-q4_k/hforf.gguf`), not
-Gemma4 — verified directly via `GET :8090/props`: `"model_alias":"ornith-1.5-9b"`,
-`"modalities":{"vision":false,"audio":false}` (text/tool-calling only; no vision projector is
-loaded — a separate `mmproj-Ornith-1.5-9B-*.gguf` is required for that. As of 2026-10-04
-`models/mmproj-Ornith-1.5-9B-BF16.gguf` EXISTS and is now loaded via the `ornith-1.5-vlm` profile (earlier `/props` showed vision false;
-the loaded weights are `models/ornith-1_5-9b-ad-q5_k-q4_k/hforf.gguf`, alias `ornith-1.5-9b`; `models/model-manifest.json`
-pairs it with those weights as `ORNITH_VISION_PRODUCTION`, launcher profile `ornith-1.5-vlm`, sha256-verified; not run on this host). Requests send the alias, never a GGUF filename.) The "❄️ CANONICAL LLAMA-SERVER STARTUP CONTRACT" section
-immediately below this one is FROZEN from Aug 4 and documents the old Gemma4/hforf setup — treat
-its *process* (chat-template wiring, `--skip-chat-parsing` ban) as still valid, but its specific
-model identity (`gemma4-legal-iq4xs-direct.gguf`) as historical, not current. Fixed this session:
-`sveltekit-frontend/src/lib/ai/model-ids.ts`'s `SERVER_CHAT_MODEL`/`TURBOQUANT_MODEL` constants
-(were hardcoded to `gemma4-rotorquant:latest`, sent literally as the `model` field in live chat
-requests — a real bug, not just stale docs) and `scripts/validate-graphify-startup.mjs` (hardcoded
-model-name gate was rejecting Ornith as "wrong model"). **`SERVER_VLM_MODEL` was deliberately NOT
-changed** — the separate VLM server on `:8085` (FastAPI + HF Transformers) is untouched by this
-switch and reported `"vlm_model":"gemma4:e4b"` on 2026-09-03; do not conflate the two lanes. **Re-probed 2026-10-04:** `:8085/health` was `degraded` (`vlm_vision:"false"`, `vlm_ocr:false`) while `:8090` ran text-only. After relaunching `:8090` with `-StartupProfile ornith-1.5-vlm` and `LLAMA_ARG_MMPROJ_OFFLOAD=0` (projector on CPU), `/props` shows `modalities.vision:true`, a real image request returned "Red", and `:8085/health` is `healthy` with `vlm_ocr:true`, `vlm_vision:"true"` (VLM lane = the same Ornith server, not a Gemma4 model). GPU is then ~7.8 of 8.2 GiB used; see the lane-consolidation `tasks.md`.
-`scripts/launch-turboquant.ps1` already has a first-class `ornith-1.5` profile (not stale), but its
-doc comment still calls `gemma4-direct` the default profile — minor, not fixed yet.
-
-**2. Ollama removal — direction only, replacement backend undecided.** Ollama is intended to be
-removed from this stack entirely, including the embeddings lane (currently the *only* thing the
-"Ollama vs llama-server Boundary" hard rule elsewhere in this file permits it to do — see that
-section, and the mirrored note in `sveltekit-frontend/CLAUDE.md`, for the full rule). **No
-replacement has been chosen.** Two live/in-progress candidates, neither confirmed final:
-- Go Embedding service (`:8097`) — running. Live check 2026-10-20: `status: healthy`, `model_loaded: true`, `device: cpu`. The earlier "GPU" note is not current; re-check `device` before claiming GPU embedding.
-- Local llama.cpp GGUF embedding executor ("EG-GGUF") — early-stage proof (gates 0-2 only),
-  not yet parity-checked against Ollama's actual output.
-
-**Until this section says the migration is complete: do not delete Ollama, do not stop its
-service, do not remove `embeddinggemma:latest` calls, and do not treat any other Ollama-embeddings
-reference in this file as dead.** Every "PRIMARY EMBEDDING MODEL: `embeddinggemma:latest` (via
-Ollama `/api/embed`)" style statement elsewhere in this document remains the current, correct,
-load-bearing state — this note documents an intent, not a completed cutover. When a replacement is
-picked, update this section with which backend won, the parity proof that justified it, and the
-migration status of every embeddings call site — the same evidentiary bar this file already
-requires (see e.g. the Embedding Dimensions Policy section's own history of undocumented
-re-decisions and what it cost to unwind them).
+- **Chat/synthesis: Ornith 1.5 9B** (`ornith-1.5-9b`) on llama-server `:8090`; weights `models/ornith-1_5-9b-ad-q5_k-q4_k/hforf.gguf`. Requests send the alias, never a GGUF filename. Verify with `GET :8090/props`; configuration is not proof of the loaded process.
+- **Vision:** profile `ornith-1.5-vlm` loads `models/mmproj-Ornith-1.5-9B-BF16.gguf` (`ORNITH_VISION_PRODUCTION` in `models/model-manifest.json`). Verified 2026-10-04 with `LLAMA_ARG_MMPROJ_OFFLOAD=0` (projector on CPU): real image request OK, `:8085/health` `healthy`; GPU ~7.8 of 8.2 GiB.
+- **Constants:** `SERVER_CHAT_MODEL`/`TURBOQUANT_MODEL` in `sveltekit-frontend/src/lib/ai/model-ids.ts`. `SERVER_VLM_MODEL` (the `:8085` FastAPI lane) was deliberately not changed.
+- `scripts/launch-turboquant.ps1` has an `ornith-1.5` profile; its doc comment still calls `gemma4-direct` the default.
 
 ## 🧭 Client Model Direction: Gemma3-270m → Gemma4-Assistant Family (2026-09-06 — DIRECTION ONLY) — condensed (full text archived 2026-10-03)
 
@@ -189,43 +149,20 @@ Verbatim original: `docs/archive/claude-md-status-and-governance-2026-10-03.md`;
 
 ## ❄️ CANONICAL LLAMA-SERVER STARTUP CONTRACT (FROZEN — Session 188C, Aug 4 2026)
 
-**Status**: ✅ VALIDATED | **Validation**: 3-point contract PASS | **Commit**: TBD
+The process rules below are current. The frozen Gemma4 flag set, model identity and 3-point receipt of 2026-08-04 are in `docs/archive/claude-md-pre-dedup-2026-12-25.md` and have not been re-validated here for Ornith.
 
-### Root Cause Found & Fixed
-`--skip-chat-parsing` flag forced llama-server to bypass template validation, leaking reasoning/tool-call syntax (`<|think|>`, `<thinking>`, `<|channel>`) into ordinary content, breaking Cline/OpenCode tool parsing and causing 1,506 identical retry attempts. **Solution: Deleted conditional block from launcher.**
-
-### Canonical llama-server Direct Profile (FROZEN)
-```
-model: hforf.gguf
-alias: gemma4-legal-iq4xs-direct.gguf
-chat-template-file: configs/templates/custom_pub_chat_template_gemma4.jinja
-jinja: on
-reasoning: off
-reasoning-format: deepseek
-reasoning-budget: 0
-cache-prompt: on
-cache-reuse: 256
-cache-type-k: q8_0
-cache-type-v: q8_0
-❌ MUST NOT HAVE: --skip-chat-parsing (DELETED from launcher)
-```
-
-### 3-Point Validation Contract (PROVED Aug 4)
-1. **Clean streaming** ✅ — No control tokens in content (test 1 PASS)
-2. **Tool calls parsed** ✅ — Real `tool_calls` array, not textual (test 2 PASS)
-3. **Model identity correct** ✅ — hforf.gguf (alias: gemma4-legal-iq4xs-direct.gguf), context=65536 (live /slots)
-
-### Launcher Change (FROZEN)
-- **File**: `scripts/launch-turboquant.ps1`
-- **Change**: Lines 1057-1065 deleted (skip-chat-parsing conditional block)
-- **Replacement**: Chat parsing **ALWAYS ENABLED** (cannot be bypassed)
-- **Result**: No more raw template leaks into Cline/OpenCode tool parsing
+- **Never pass `--skip-chat-parsing`.** It leaked template/reasoning syntax into content and broke tool-call parsing; the launcher block was deleted.
+- **Template and flags:** `--jinja`, the launcher's `$defaultTemplate` (`configs/templates/custom_pub_chat_template_gemma4.jinja`, not `gemma4-opencode.jinja`; `TURBO_CHAT_TEMPLATE_FILE` overrides), `-c 65536 -ngl 99 -fa on -ctk q8_0 -ctv q8_0 --cache-prompt --cache-reuse 256`. Do not pass a named `--chat-template`.
+- **After any restart:** `/props` must show `supports_system_role` and `supports_tool_calls` true; send a system-role "Reply exactly: SYSTEM_OK" request.
+- **OpenCode model block:** `tools:true`, `limit.context`/`limit.output` (not `contextLength`), model key equal to the `/v1/models` id.
+- **TRACE MCP transport:** stateless `StreamableHTTPServerTransport`; `GET /mcp` returns `405 Allow: POST`; client headers `Accept: application/json, text/event-stream`.
+- **Instruction pollution guard:** OpenCode `instructions` may list only `.opencode/system.md` and `AGENTS.md`.
 
 ### Recovery if Issues Recur
-1. `taskkill /F /IM llama-server.exe`
-2. Verify: `rg "skip.chat.parsing"` (should return 0 hits)
-3. Start: `npm run turbo:start`
-4. Validate: See `docs/STARTUP-CONTRACT-LLAMA-RECOVERY.md` (3-point contract tests)
+1. Pass every gate in "Production hardening: `ops.*` and service-lifecycle gates", including the `/slots` idle precheck.
+2. Stop only the process listening on `:8090` (VS Code task `⚡ TurboQuant: Stop`, or the PID from `Get-NetTCPConnection -LocalPort 8090`). **Never `taskkill /IM llama-server.exe`**: Ollama's runner has the same name.
+3. Verify `rg "skip.chat.parsing" scripts/launch-turboquant.ps1` finds no active flag.
+4. Start with the `⚡ TurboQuant: Start` task or `npm run turbo:start` (from `sveltekit-frontend/`), then run the checks above. Contract tests: `docs/STARTUP-CONTRACT-LLAMA-RECOVERY.md`.
 
 ---
 
@@ -261,7 +198,7 @@ cp deeds_labs/archive/2026-07-23/old-module.ts.bak src/old-module.ts
 
 Verbatim original (forensic trace of the 5 policy flips, live Qdrant census, latent-lane detail): `docs/archive/claude-md-embedding-dimensions-policy-2026-10-03.md`; history in `openspec/changes/codereview-semantic-dimension-regression-aug22/tasks.md` §1. **Do not re-decide this policy without reading that trace** — five uncoordinated flips happened in under a month.
 
-- **Canonical:** `semantic_768` = native EmbeddingGemma 768-dim (`embeddinggemma:latest`) is the primary persisted semantic representation (operator-confirmed 2026-08-23). Postgres `codebase_chunk_index` is truth; Qdrant/Redis/Neo4j are mirrors. Never use different models for the same dimension.
+- **Canonical:** `semantic_768` = native EmbeddingGemma 768-dim (`embeddinggemma:latest`) is the primary persisted semantic representation (operator-confirmed 2026-08-23). Postgres `codebase_chunk_index` is truth; Qdrant/Redis/Neo4j are mirrors. Never use different models for the same dimension. EG2 is the target (see "Embedding Rule"); this policy describes the EG1 vectors until the cutover gates pass.
 - **Columns (both exist — recipes differ, see recipe census):** `content_embedding` (halfvec 768, ~55k rows, canonical per this policy) and `content_embedding_768` (vector 768, ~219k rows; named the current owner in the 2026-09-27 note). Census 2026-10-03: `content_embedding` is ~55–63% `title: {relative_path} | text:` with 24–37% UNKNOWN; `content_embedding_768` is raw. A physical column existing does not prove source/model/recipe lineage.
 - **Derived lanes only after a validated 768 source:** MRL-prefix + L2-renorm 512/256/128 are optional secondary lanes (Qdrant `codebase_chunks_512` exists, derived; `_256`/`_128` do not exist — don't build them speculatively). Never primary retrieval authority; never computed ahead of or in place of an incomplete 768 index; a cache/collection miss must not block retrieval.
 - **384 is retired from active retrieval, not physically dropped:** the 2026-10-12 read-only PostgreSQL audit found `atlas_packets.content_embedding_384` populated on 58,109 rows. Its producer/model and archive/readback evidence are unresolved; retain the column and values until a checksummed archive and separately authorized DDL plan exist. Do not reintroduce a 384-D retrieval lane or cite `gpu:warden:cache:384d:*` as current.
@@ -299,13 +236,6 @@ Ordered. Each item needs its own explicit approval where it writes or deletes; n
 4. **workspaceRevision v2.** Approve the versioned v2 design (skipped-source, extension-set, excluded-prefix, and discovery-policy inputs digested; oversized files stream-hashed; unreadable eligible files fail closed). v1 stays unchanged. The OpenSpec index keeps workspace provenance and uses its own corpus fingerprint for rebuild decisions.
 5. **OKF tooling lineage.** Close `OKF-TOOLING-LINEAGE-01` (negative fixtures for mismatched requests and revisions; preserve requested and resolved URLs). Keep development-publication admission separate. These come from a review note and have not been verified here.
 6. **Viterbi / MCP tool selection (prefill → DAG → tool calling).** Open owners: `parent-atlas-agentic-repair-bundle-integration/tasks.md` T15 (real Viterbi + Baum-Welch for MCP tool selection, re-parameterize the proven kernel, compare to `deterministic-tool-ranker.ts`); `parent-atlas-ace-rlm-bitfrost-integration/tasks.md` TOOL-VITERBI-01 (keep `CHALLENGER_ONLY`); `parent-atlas-agentic-file-compiler/tasks.md` AFC-TOOL-ROUTING-01 (advisory only; dispatch through the allowlisted registry). Existing `mcp-tool-viterbi-bridge-v1/v2` suites: 18/18 pass (2026-10-11). TRACE MCP `:8788` was refusing connections earlier on 2026-10-11 and is now up: `/health` 200, `tools/list` returns 188 tools (120 registered in `src/mcp/trace-mcp-server.ts`, 68 from other registries), and one bounded read-only call (`file.read_window`) succeeded. Receipt: `.tmp/atlas/trace-live-tools-receipt-v1.json`. Atlas DAG lookups (`find_feature`, `find_source_refs`, `build_agentic_rag_context`) returned `UNRESOLVED` / `TRACE_EMPTY_RESPONSE` in the same session, so the Atlas graph projection is still unresolved. Tool selection is still `CHALLENGER_ONLY`. **Historical `ops.*` probe (2026-10-11, superseded):** the then-current `requireToken` accepted a fake nonempty token; the verifier was later replaced. Current source delegates to `verifyMcpOperatorToken`, but the running process most recently refused a fake token as `OPERATOR_TOKEN_ENV_UNCONFIGURED`, before comparison. Do not expose `ops.*` write paths to models; lifecycle remains human-operated until `OPS-LIFECYCLE-AUTH-01` is fully proven.
-
-## 🧭 sourceRevision and workspaceRevision (canonical definitions, 2026-10-11)
-
-- `sourceRevision` = `sha256:<64 lowercase hex>` over the exact UTF-8 bytes of one source file (`identity/code-source-revision-v1.ts`, `deriveCodeSourceRevisionV1`). Empty, non-UTF-8, or unreadable files have none.
-- `workspaceRevision` = `sha256:` over a sorted manifest of `(sourceRef, sourceRevision, contentDigest, byteLength, gitBlobOid)` for the indexed source set (`identity/workspace-source-binding-v1.ts`, `indexing/workspace-revision-origin-runtime-v1.ts`). Git commit/tree and `dirty` are provenance only; `canonicalAuthority:false`.
-- Known gap: skipped files (over 5 MB, non-UTF-8, read errors) are not digested. Do not cite `workspaceRevision` as full coverage until the `v2` hardening lands.
-- Never interchange `sourceRevision`, `workspaceRevision`, `codebase_chunk_index.content_hash`, `packet_key`, or the representation/feature revisions. Full definitions: `codex.md` and the MASTER-TOC "Revision definitions" table.
 
 ## 🧮 Wire Format Layering Rule (CANONICAL — recorded 2026-08-23)
 
@@ -386,7 +316,7 @@ deeds-web-app/
 is the operational CLI / adapter boundary. The specialized `parent-atlas-*` packages are
 the package surfaces for ingest, retrieval, and OpenCode integration.
 
-**Boundary verifier**: `npm run verify:spec-supersedes` reads
+**Boundary verifier** (`npm run verify:spec-supersedes` is NOT PRESENT in `package.json` as of 2026-12-25): it was specified to read
 `docs/atlas/package-boundary-registry.json` and keeps active docs free of stale package-boundary
 drift. Historical references remain reference-only.
 
@@ -506,8 +436,7 @@ Verbatim original (volume-inspect and backup command blocks, 2026-era row counts
 - **Docker is disposable; volumes are the only durable layer.** Before any destructive command run `docker inspect legal-ai-{postgres,qdrant,neo4j,valkey} | jq '.[0].Mounts'`. Never `docker compose down -v`, `docker volume prune` or `docker system prune --volumes` without explicit operator approval plus backups.
 - **Order:** write Postgres first; invalidate Redis only after Postgres succeeds; rebuild Qdrant (idempotent upsert, `npm run atlas:qdrant:768:restore:apply`) and Neo4j (deterministic Cypher) from Postgres; never make a mirror the source of truth; never answer from Qdrant payloads alone — join back to Postgres before synthesis.
 - **Schema split:** `atlas_packets` = identity/metadata (join on `packet_key` + `source_ref`; its `embedding` column is legacy, not the embedding source); `codebase_chunk_index` = canonical chunks with embeddings (the embedding truth source) mirrored to Qdrant `codebase_chunks_768`. The count gap between packets, chunks and Qdrant points is expected — do not force all packets into Qdrant. Re-query live counts (the 2026 numbers once listed here are stale: see the Embedding Dimensions Policy and the status note).
-- **Dimension policy:** `PROJECT_CANONICAL_EMBED_DIM = 768`, `embeddinggemma:latest`, hard stop if an index is not 768; full policy lives in the Embedding Dimensions Policy section. Verify with `npm run atlas:audit:embeddings --verbose`.
-- **Query flow:** same as the Retrieval decision tree in the Embedding Dimensions Policy; an exact-match Redis L1 lookup on the literal query can short-circuit before embedding.
+- **Dimensions and query flow:** see the Embedding Dimensions Policy (verify with `npm run atlas:audit:embeddings --verbose`). An exact-match Redis L1 lookup on the literal query can short-circuit before embedding.
 - **Backups:** `pg_dump -Fc` via `docker exec legal-ai-postgres`, Qdrant `POST /collections/<name>/snapshots`, `valkey-cli SAVE`, `neo4j-admin database dump`.
 - **Status language (enforced):** `CREATED` (exists, syntax valid) / `WIRED` (ready for dry-run) / `DRY_RUN_PROVEN` / `APPLY_PROVEN` (verification gate passes) / `NOT_PROVEN`. Never claim "production-ready" from dry-run evidence.
 - **Multi-step proof runs:** record a failing step as an explicit null with a failure reason and continue; a null step never counts toward PROVEN/READY/eligibility; never default or coerce a missing identity/revision (`packet_key`, `sourceRevision`, `workspaceRevision`) — classify and block; fix harness defects rather than relaxing the gate. Reference: `scripts/atlas/audit-graphify-authority-reader-shadow-census-v1.mts`.
@@ -583,17 +512,7 @@ For modules in `packages/atlas-core/src/` that need to read real Postgres/Redis:
 
 **Document**: `docs/architecture/ACP-GEMMA4-MEMORY-HIERARCHY.md`
 
-**Core Principle**: Gemma4 is the LAST stage of a 6-stage pipeline, not the memory system. This is historical guidance; the live synthesis owner is `llama-server` on `:8090`.
-
-The ACP (Agent Control Plane) handles all memory, search, caching, and packet compaction. Gemma4 receives only a compact, tokenized, validated bundle and performs attention/synthesis.
-
-**6-Stage Pipeline**:
-1. User prompt (text)
-2. ACP Planner (decision: cache or search?)
-3. BitFrost cache (Redis L1 memory, 5–20ms lookup)
-4. Cache miss → Search pipeline (rg → Postgres → Qdrant → Neo4j → ...)
-5. Packet compaction (4,800 tokens instead of 18,800)
-6. Gemma4 synthesis (only now, with compact bundle; historical label for the live llama-server synthesis stage)
+The ACP (Agent Control Plane) owns search, caching and packet compaction; the synthesis model (llama-server `:8090`) receives only a compact, validated bundle. The historical 6-stage pipeline is in `docs/archive/claude-md-pre-dedup-2026-12-25.md`.
 
 **Current memory ownership (supersedes the historical cache hierarchy below):**
 - **Model KV prompt cache:** ephemeral reuse inside the active llama-server/model execution; not durable memory, canonical identity, or a source of truth.
@@ -602,9 +521,7 @@ The ACP (Agent Control Plane) handles all memory, search, caching, and packet co
 
 **Workflow retrieval note (derived projection only):** Searchable workflow packets may be projected to Qdrant from PostgreSQL-owned, revision-qualified records; Qdrant does not own durable workflow memory or canonical identity.
 
-**Key Win**: 75% token reduction, 80% latency reduction, Gemma4 focused on reasoning not search.
 
----
 
 ## Sessions 82–84 summary — archived (pointers only)
 
@@ -663,28 +580,21 @@ Redis BitFrost exact (L1)
 → llama-server synthesis (last resort)
 ```
 
-### Storage Mirrors (All Synchronized)
-| Store | Role | Truth Authority |
-|-------|------|-----------------|
-| Postgres | Identity + lifecycle | **YES** — canonical |
-| Qdrant | Dense retrieval | Mirror (payload must match Postgres) |
-| Redis | L1/L2 cache | Cache only (may be stale) |
-| Neo4j | Topology + edges | Topology only (NOT identity) |
-| DuckDB | Offline analytics | Reports (non-blocking) |
-| CouchDB | Cold archive | Archive (immutable after written) |
+Store roles: see "Atlas Data Persistence + Retrieval Contract".
 
 ### Key Commands
+Lines marked `NOT PRESENT` had no `package.json` script on 2026-12-25; do not run or cite them.
 ```bash
-npm run atlas:lineage:verify        # P0: Freeze identity
-npm run atlas:dir:verify            # P0A: Directory stability
-npm run atlas:cold:verify           # P0B: Cold manifest
+npm run atlas:lineage:verify        # P0: Freeze identity (NOT PRESENT)
+npm run atlas:dir:verify            # P0A: Directory stability (NOT PRESENT)
+npm run atlas:cold:verify           # P0B: Cold manifest (NOT PRESENT)
 npm run atlas:error:audit           # P1: Error fixing audit
 npm run atlas:error:plan            # P1: Error fixing plan
 npm run atlas:error:apply --apply   # P1: Error fixing apply
-npm run atlas:qdrant:audit-v2       # P3: Qdrant v2 audit
-npm run atlas:qdrant:backfill-v2    # P3: Qdrant v2 backfill
-npm run atlas:qdrant:verify-v2      # P3: Qdrant v2 verify
-npm run atlas:gpu:health            # P5: GPU health audit
+npm run atlas:qdrant:audit-v2       # P3: Qdrant v2 audit (NOT PRESENT)
+npm run atlas:qdrant:backfill-v2    # P3: Qdrant v2 backfill (NOT PRESENT)
+npm run atlas:qdrant:verify-v2      # P3: Qdrant v2 verify (NOT PRESENT)
+npm run atlas:gpu:health            # P5: GPU health audit (NOT PRESENT)
 ```
 
 ---
@@ -714,14 +624,14 @@ See `memory/ide-linter-workarounds.md` for full details.
 - **Vector DB**: Qdrant (GPU-accelerated)
 - **AI Models**:
     - **Embeddings Lane**: EG2 target (`google/embeddinggemma-2`, see the Embedding Rule section); runtime is still EG1 Ollama (`embeddinggemma:latest` via `/api/embed`) until the cutover gates pass. No new Ollama embedding callers.
-    - **Generation Lane**: `Gemma4` / `Qwen` via `llama-server` (TurboQuant + Bitfrost)
-    - **Vision**: `gemma4-rotorquant:latest` (unified text+vision, GRPO legal LoRA merged)
+    - **Generation Lane**: Ornith 1.5 9B via `llama-server` `:8090` (see "Chat/Synthesis Model Switch")
+    - **Vision**: Ornith 1.5 with its vision projector, profile `ornith-1.5-vlm` (see "Chat/Synthesis Model Switch")
 - **Client AI**: ONNX Runtime (WebGPU → WASM SIMD → CPU) + gemma 270M quantized
 - **Renderer ownership (proposed 2026-11-04, one engine per viewer surface; not yet an operator-approved decision)**: Three.js (`three` 0.186.1) is the primary evidence viewer: photo depth relief, OBJ/GLB inspection, draggable evidence markers, scene picking and experimental splat rendering (`Evidence3DModal.svelte`, `DepthReliefViewer.svelte`). Babylon.js (`@babylonjs/core` 9.23.0, WebGPU with WebGL fallback) owns the courtroom simulation and animated reconstructions (actor movement, camera controls and timeline playback are proven on it, so do not replace it). PlayCanvas SuperSplat is an optional offline splat-preparation tool, not a runtime viewer. MapLibre GL JS is the map and globe pane. Do not run two of these engines in one modal. The earlier wording that made Three.js comparison-only for the case board is superseded by this split. Engine-agnostic splat code: `sveltekit-frontend/src/lib/splat/calibration.ts` (similarity transform, metric marker sizing) and `spz-loader.ts` (SPZ v4 decoder, `fzstd` 0.1.1 for ZSTD). The loader rejects legacy gzip, extension records and any file that fails size checks. Real-file conformance against a Niantic-produced v4 file is still open. Tasks: `legal/openspec/changes/courtroom-upload-story-pipeline/tasks.md` §13 (SCENE-12 to SCENE-15).
 - **Real-Time**: Server-Sent Events (SSE)
 - **State Machines**: XState v5 (client orchestration) + RabbitMQ (server async)
 - **Message Queue**: RabbitMQ (7 queues, 5 exchanges)
-- **MCP**: FastMCP agentic tool calling (108 tools live in `src/mcp/server.ts` as of 2026-08-31, verified by booting the process — the "9 tools" figure once here was fictional, not just stale; see the "FastMCP Agentic Tools" section under Technology Stack for the finding and the dynamic query-scoped selection now wired in, and the "MCP/Atlas status note" at the top of this file for TRACE's separate, larger tool count)
+- **MCP**: FastMCP agentic tool calling (`src/mcp/server.ts`; tool count and selection are described under "Client-Backend Multi-Tier Architecture")
 
 ---
 
@@ -729,7 +639,7 @@ See `memory/ide-linter-workarounds.md` for full details.
 
 Verbatim original (fallback chain diagram, cache tiers, retrieval pipeline, Qdrant collection table, MCP tool-set selection and MCP-SELECT hardening, evidence pipeline, key file tables): `docs/archive/claude-md-legacy-reference-2026-10-03.md`. Standing facts:
 - **Inference:** client router `src/lib/ai/client-router.ts` → local browser model (canonical generation: Gemma 4 E2B ONNX via `browser-model-policy.ts`; legacy fallback `gemma3_270m_onnx`, WebGPU→WASM→CPU) for simple queries, server for legal/complex. Embeddings via Ollama `/api/embed` (`embeddinggemma:latest`) → Redis → Qdrant → Postgres; generation via llama-server. Cache tiers: LokiJS → IndexedDB → server memory → Redis → service logic.
-- **Qdrant:** live `GET /collections` (43 at 2026-08-31) is the only exhaustive list; `codebase_chunks_768` is the active code collection (see Embedding Dimensions Policy). RabbitMQ queues: `cache.invalidate`, `document.embed`, `evidence.process`, `vector.index`, `chat.context`, `analytics.track`, `codebase.index`.
+- **Qdrant:** live `GET /collections` is the only exhaustive list (counts change; latest note is in Embedding Dimensions Policy); `codebase_chunks_768` is the active code collection (see Embedding Dimensions Policy). RabbitMQ queues: `cache.invalidate`, `document.embed`, `evidence.process`, `vector.index`, `chat.context`, `analytics.track`, `codebase.index`.
 - **MCP:** `src/mcp/server.ts` registers ~108 tools (verified by booting the process; a static grep undercounts). The old "9 FastMCP tools" list was fictional. `selectMcpToolSubset()` filters `tools/list` when `_meta['com.parentatlas.tool_query_hint']` is set (discovery optimization only, never authorization; fails open; filtered responses carry `ttlMs:0, cacheScope:'private'`). The semantic path needs Qdrant `tool_manifest` populated (empty → registry fallback, so different queries can return the same subset). TRACE's larger count is tracked separately (see the MCP/Atlas status note).
 - **Evidence pipeline (8 stages):** SeaweedFS upload + SHA-256 + Postgres → pdf-parse/OCR → `legal-chunker.ts` → embedding (gRPC → embeddinggemma; `nomic-embed-text` is legacy/installed-only, NOT an admitted fallback, per operator 2026-10-04) → pgvector `evidence_vectors` + Qdrant `evidence_items` → entity extraction → forensic patterns → summarization (non-fatal).
 - **Key files:** `src/lib/ai/{client-router,client-cache,client-embed,model-ids}.ts`, `src/lib/ai/onnx/session.ts`, `src/lib/server/{redis,cache,rag-pipeline}.ts`, `src/lib/server/vector/qdrant-manager.ts`, `src/lib/server/queue/rabbitmq-manager-fixed.ts`, `src/lib/server/grpc/embedding-client.ts`, `src/lib/server/indexer/legal-chunker.ts`, `src/lib/machines/retrieval-machine.ts`. References: `docs/KARPATHY_PIPELINE_ARCHITECTURE.md`, `docs/ACE_STARTUP_CUDA_BRIDGE.md`.
@@ -931,8 +841,6 @@ import { Accordion, Dialog, Select, Checkbox, ScrollArea } from "bits-ui";
 - The dossier theme stylesheet is `sveltekit-frontend/src/lib/styles/dossier-global.css`; the evidence document modal has a separate imported stylesheet at `sveltekit-frontend/src/lib/styles/evidence-document-modal.css`.
 - Prefer the existing legal/Celestial icon pack in `sveltekit-frontend/src/lib/icons/yorha/` through `sveltekit-frontend/src/lib/components/ui/Icon.svelte` names such as `yorha-ai-assistant`, `yorha-law-book`, `yorha-citation`, and `yorha-evidence`. Other names use UnoCSS `i-lucide-*` icons. Keep icons on this Svelte 5 component path; do not broaden legacy compiler settings to change icon appearance.
 
-**Ambient type shadowing warning:** `src/types/bits-ui.d.ts` shadows bits-ui's own shipped types. bits-ui v2.16.2 ships complete `dist/index.d.ts` with proper compound namespaces. The ambient file was needed historically but may cause type mismatches with newer API features.
-
 **Button**: Default import: `import Button from '$lib/components/ui/Button.svelte'`
 
 ---
@@ -963,7 +871,7 @@ When wiring components to routes, classify each into:
 
 ## UnoCSS Configuration
 
-Config at `sveltekit-frontend/unocss.config.ts`. Svelte-scoped mode via `@unocss/svelte-scoped/vite`.
+Config at `sveltekit-frontend/uno.config.ts`. Svelte-scoped mode via `@unocss/svelte-scoped/vite`.
 
 **Theme colors**: sand, sandDark, panel, panelSoft, accent, accentSoft, danger, warning, info
 **Shortcuts**: `app-bg`, `panel`, `btn-base`, `btn-primary`, `tag`
@@ -1006,23 +914,12 @@ See `memory/superforms-reference.md` for full patterns.
 
 ## Database Migration Safety
 
-**CRITICAL: Always use `drizzle-kit migrate` (not `push`) on databases with real data.**
+Full gate: "Drizzle Safety Rule" below. On databases with real data use `drizzle-kit migrate`, never `push`.
 
-**STOP if you see:**
-```
-Warning: You're about to delete kg_nodes table with 2764 items
-```
-Answer NO or Ctrl+C immediately. Drizzle marks tables not in schema for deletion.
-
-**Safe approaches:**
-1. Add missing tables to schema (prevents deletion)
-2. Use `tablesFilter` in drizzle.config.ts: `['!phase89_*', '!kg_*']`
-3. Use `introspect` to auto-generate schema from DB
-4. Raw SQL for simple changes: `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
-
-**Table rename pro-tip:** Drizzle generates DROP+CREATE for renames. Edit the SQL to `ALTER TABLE "old" RENAME TO "new"` before running migrate.
-
-**Pre-flight checklist:** Review SQL for DROP statements, verify schema includes all existing tables, test on dev first.
+- **STOP** (answer NO or Ctrl+C) on any prompt like `You're about to delete kg_nodes table with 2764 items`.
+- Safe options: add the table to the schema, protect it with `tablesFilter`, `introspect`, or raw `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`.
+- Drizzle generates DROP+CREATE for renames: edit the SQL to `ALTER TABLE "old" RENAME TO "new"`.
+- Before applying: review the SQL for DROP statements, check the schema includes existing tables, test on dev first.
 
 ---
 
@@ -1253,7 +1150,7 @@ See `memory/corruption-patterns.md` for detection patterns and fix strategies.
 
 Full G1–G55 command tiers and the G4/G5 route tables are archived verbatim in `docs/archive/claude-md-audit-gates-2026-10-03.md`. Tiers: A code connectivity (G1–G9), B data layer (G10–G12), C infrastructure (G13–G17), D security/runtime (G18–G20), E Svelte 5 rune compliance (G21–G26), F pytorch-graph wiring (G27–G35), G glyph/cartridge/ACE (G36–G47), H search analytics (G48–G55). Run Tier A with `bash sveltekit-frontend/scripts/audit/orphan-detector.sh [dir]`; skills `/deep-audit`, `/audit-components`, `/prune-codebase`, `/wire-modules`. Rune gates G21–G25 must all return 0 hits: `export let`, `$:`, `on:click`-style events, `createEventDispatcher`, runes in plain `.ts`.
 
-**Decision tree (post-gate):** G1–G9 all zero → orphan candidate → read the file (corrupted/<10 lines → ARCHIVE; superseded or no integration point → ARCHIVE; Svelte 4 syntax but valuable → REWRITE; <30 min to wire → WIRE else DEFER) → after wiring verify import → render → trigger → API → props → data flow (gaps = SHALLOW). Route files (`+page.svelte`, `+server.ts`, `+layout.svelte`) and config refs (`unocss.config.ts`, `svelte.config.js`, `vite.config.ts`) are never orphans.
+**Decision tree (post-gate):** G1–G9 all zero → orphan candidate → read the file (corrupted/<10 lines → ARCHIVE; superseded or no integration point → ARCHIVE; Svelte 4 syntax but valuable → REWRITE; <30 min to wire → WIRE else DEFER) → after wiring verify import → render → trigger → API → props → data flow (gaps = SHALLOW). Route files (`+page.svelte`, `+server.ts`, `+layout.svelte`) and config refs (`uno.config.ts`, `svelte.config.js`, `vite.config.ts`) are never orphans.
 
 **Known false negatives (look dead, are wired):** `$lib/webgpu/` (root layout), `$lib/gpu/` (WGSL shaders, reranker), `$lib/ai/onnx/` (client inference), `simd-bridge/cpp/` (N-API addon, G14), `AnalysisPanel.svelte` (dynamic import + `yorha:open-analysis`), `KeyboardShortcutsPanel.svelte` (dynamic-only), `chr97-builder.ts` / `cartridge-tensor-bridge.ts` (4 API endpoints), `lib/server/db/drizzle.ts` (`@vite-ignore`). `deeds_labs/` is gitignored — moving files there is permanent deletion.
 
@@ -1365,7 +1262,7 @@ Verbatim original (architecture diagram, simdjson/LibTorch bridge APIs, N-API bu
 ## EG2 (EmbeddingGemma 2) challenger lane (verified 2026-12-06)
 
 - **Status (operator decision 2026-12-06: EG2 replaces EG1 as the target canonical embedding):** the decision is recorded; the cutover is NOT done. Runtime is still EG1 (`embeddinggemma:latest`, Ollama, `:8097` default) because all 274,428 `content_embedding_768` rows are EG1 vectors, and an EG2 query against EG1 vectors is the same size but a different space. Do not flip any default, query path, Qdrant vector, or schema const to EG2 until every gate below holds.
-- **Cutover gates (all required, in order):** (1) re-embed the corpus with the prefix-aware EG2 recipe into the challenger table (currently 15,404 + 1,000 of 274,428 rows); (2) CPU-vs-TRT-RTX parity receipt; (3) recall@10 tie-aware on the frozen 1,000-query set at least matching EG1 (0.984 pgvector HNSW); (4) one `representation_id` and `model_revision` recorded for the canonical lane; (5) a reviewed migration for the canonical column or an alias, with archive of the EG1 column (archive, never delete); (6) in one change: `:8097` default `EMBED_MODEL`, Qdrant named vector, schema consts, `.okf` pipelines and the retrieval doc; (7) service restarts are human-only. Until then callers that want EG2 request it explicitly (`POST :8097/embed` accepts `model`, verified returning 768-d norm 1.0 for `embeddinggemma2:q8_0`) with the task prefix and the EG2 `representation_id`.
+- **Cutover gates (all required, in order):** (1) re-embed the corpus with the prefix-aware EG2 recipe into the challenger table (2026-12-10: 135,287 TRT-RTX + 1,000 q8 rows of 284,905 chunks); (2) CPU-vs-TRT-RTX parity receipt; (3) recall@10 tie-aware on the frozen 1,000-query set at least matching EG1 (0.984 pgvector HNSW); (4) one `representation_id` and `model_revision` recorded for the canonical lane; (5) a reviewed migration for the canonical column or an alias, with archive of the EG1 column (archive, never delete); (6) in one change: `:8097` default `EMBED_MODEL`, Qdrant named vector, schema consts, `.okf` pipelines and the retrieval doc; (7) service restarts are human-only. Until then callers that want EG2 request it explicitly (`POST :8097/embed` accepts `model`, verified returning 768-d norm 1.0 for `embeddinggemma2:q8_0`) with the task prefix and the EG2 `representation_id`.
 - **Model and prompts:** `google/embeddinggemma-2`, 768-dim, L2-normalized. Query prompts: `task: code retrieval | query: {text}` (code) and `task: search result | query: {text}` (prose). Document prompt: `title: {title} | text: {text}`. Prompt revision `embeddinggemma2.corpus-document.path-title-512.v1` (`src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts`).
 - **Representations (distinct IDs; never merged):** `semantic_768_eg2_trt_rtx_v1` (TRT-RTX lane, 15,404 rows) and `embeddinggemma2-q8-challenger` (1,000 rows). The stored `model_revision` names the execution provider, so a CPU run is a different revision and is not comparable until a CPU-vs-TRT parity receipt exists.
 - **Storage:** `codebase_chunk_eg2_embeddings` only. The canonical `content_embedding_768` is never written by EG2 code.
@@ -1589,11 +1486,11 @@ safelist: [
 
 ---
 
-## Gemma4 LLM Call Rules (Hard Rules — June 2026) — condensed (full text archived 2026-10-03)
+## Local LLM Call Rules (Hard Rules; written for Gemma4, June 2026) — condensed (full text archived 2026-10-03)
 
 Verbatim original (SSE assembly code, Ollama example, OLLAMA_HOST normalization): `docs/archive/claude-md-ops-incidents-2026-10-03.md`. Written for the Gemma4 thinking model; the chat model is now Ornith 1.5 (resolve via `llama-server-model-resolver.ts`), but the transport rules still apply to any thinking/reasoning model.
 - **llama-server `:8090`: always `stream: true`**, assemble `choices[0].delta.content` from SSE until `[DONE]`, 90 s timeout. With `stream:false` a thinking model spends `max_tokens` on `reasoning_content` and returns empty `content` with `finish_reason:"length"`. Streaming also enables `cache_prompt` KV reuse.
-- **Ollama `:11434`: always `think:false`** (`/api/chat`, `stream:false`, `num_predict:200`, read `message.content`), 60 s timeout.
+- **Ollama `:11434` is not a chat, synthesis or tool lane** (see the Embedding Rule section). If an existing legacy caller still uses `/api/chat`, it must send `think:false` (`stream:false`, `num_predict:200`, read `message.content`, 60 s timeout). Do not add new ones.
 - **`batch=1`:** one completion at a time; concurrent requests queue and the first `AbortSignal.timeout` fires before queued ones start.
 - **Normalize `OLLAMA_HOST`:** `0.0.0.0` is not connectable; replace with `127.0.0.1` and default the port to 11434.
 
@@ -1603,8 +1500,8 @@ Verbatim original (SSE assembly code, Ollama example, OLLAMA_HOST normalization)
 
 Verbatim original (8-tier inference cascade, TurboQuant fork build instructions, TURBO_PROFILE table, TurboQuant paper summary, ACE scoring spine, A2A/MCP/ACP wiring, `using` examples): `docs/archive/claude-md-legacy-reference-2026-10-03.md`; full compiler doc `sveltekit-frontend/scripts/docs/compiler-stack-explainer.md`. Standing facts:
 - **Compiler stack:** tsgo = CPU type-graph traversal (no GPU); `tensorrt_bridge.node` = LibTorch cuBLAS on the RTX 3060 Ti; WASM SIMD128 is browser last-resort. ioredis: `setex` lowercase, `.quit()`.
-- **KV cache policy (llama-server):** production-stable `-ctk q8_0 -ctv q8_0`; TurboQuant `-ctk q8_0 -ctv turbo3` only on a TurboQuant-enabled binary and only after the stability harness passes (`npm run turbo:test:stability:turbo`, server must already be running); avoid symmetric `-ctk turbo3 -ctv turbo4`. Flash Attention (`-fa on`) is mandatory for quantized KV. Gemma-4-class `head_dim` 256/512 needs a fork with D=256/512 kernels (the `test1111…/llama-cpp-turboquant-gemma4` source build); TheTom's D=128-only prebuilts crash or emit garbage on Gemma 4. The launcher `-h` probe cannot detect head-dim incompatibility.
-- **`TURBO_PROFILE`** (`scripts/launch-turboquant.ps1`): `stock` (q8_0/q8_0, default), `turboquant` (q8_0/turbo3), `turboquant-safe` (q8_0/q8_0 with larger ctx); `TURBO_KV_K`/`TURBO_KV_V` override; invalid profile or disallowed cache type throws; a `turbo*` profile on a binary without turbo support throws (no silent downgrade). Daily default `turboquant-safe`, `TURBO_CTX=65536`.
+- **KV cache policy (llama-server):** production-stable `-ctk q8_0 -ctv q8_0`; TurboQuant `-ctk q8_0 -ctv turbo3` only on a TurboQuant-enabled binary and only after the stability harness passes (`turbo:test:stability:turbo` is only in a `.docker-build` copy of `package.json`; restore or locate it before relying on it); avoid symmetric `-ctk turbo3 -ctv turbo4`. Flash Attention (`-fa on`) is mandatory for quantized KV. Gemma-4-class `head_dim` 256/512 needs a fork with D=256/512 kernels (the `test1111…/llama-cpp-turboquant-gemma4` source build); TheTom's D=128-only prebuilts crash or emit garbage on Gemma 4. The launcher `-h` probe cannot detect head-dim incompatibility.
+- **`TURBO_PROFILE`** (`scripts/launch-turboquant.ps1`): `stock` (q8_0/q8_0, default), `turboquant` (q8_0/turbo3), `turboquant-safe` (q8_0/q8_0 with larger ctx); `TURBO_KV_K`/`TURBO_KV_V` override; invalid profile or disallowed cache type throws; a `turbo*` profile on a binary without turbo support throws (no silent downgrade). The script default is `stock`; the VS Code tasks set `turboquant-safe` with `TURBO_CTX=65536`.
 - **TurboQuant is a manual runtime milestone** — do not block ACE/KAG/hypergraph retrieval work on it.
 - **ACE scoring spine (verified weights):** `semantic_vector×0.60 + tag×0.12 + ast_graph×0.10 + som_boost×0.08 + hyperedge×0.10` (+ community context preamble, not scored inline).
 - **Live surfaces:** A2A card `GET /.well-known/agent.json`; `POST /api/ai/agent`; MCP `src/mcp/server.ts`; ACP `GET /api/acp/tools`, `POST /api/acp/execute`. TS 5.2+ `using`/`await using` is available (`lib: ["es2025","esnext.disposable"]`).
@@ -1613,34 +1510,17 @@ Verbatim original (8-tier inference cascade, TurboQuant fork build instructions,
 
 ## Graphify/Karpathy Stack (LEGACY / REFERENCE ONLY — May 4, 2026)
 
-3-layer codebase intelligence with `graphify:*` npm aliases over existing scripts:
-
-| Layer | Command | Output | Cost |
-|-------|---------|--------|------|
-| 1 — Map | `graphify:daily` / `graphify:map` *(legacy alias; real writer is `scripts/index-codebase-fast.mjs`)* | `docs/graph/codebase-graph.json` + `codebase-map.md` + Redis `code:index:*` + `wiki:note:dir:*` | ~3-5s, no GPU |
-| 2 — Semantic | `graphify:semantic` / `graphify:topology` | Qdrant `codebase_chunks_768` + hypergraph + Qdrant tags | ~30-60s |
-| 3 — Full GPU | `graphify:full` / `graphify:gpu:turbo` | SOM + hypergraph + PageRank + Neo4j + cluster synthesis + ACE plans | ~5-10 min |
-
-**5-pillar smoke**: `npm run smoke:graphify` (read-only, <1s) — checks graph JSON + map.md + Redis fast cache + KAG notes + Qdrant `codebase_chunks_768` + ACE `FAST_AST_SCORE_CAP ≤ 0.07`. Flags: `--strict`, `--no-redis`, `--no-qdrant`.
-
-**Correction (2026-09-28)**: `smoke:graphify` and `graphify:full` (used in the table above) are
-confirmed **absent** from both `package.json` files — found by `npm run atlas:audit:startup-tasks`
-(new, see the Karpathy section's correction below) and spot-verified by direct `grep`, not just tool
-output. Only `smoke:graphify:symbols` exists under a similar name. Not investigated further in this
-pass (root-cause/rename target unknown) — treat every command in this Graphify table as unverified
-until re-checked against live `package.json`, not just this doc.
+The layer table and `graphify:*` / `smoke:graphify` commands are archived in `docs/archive/claude-md-pre-dedup-2026-12-25.md`; several are absent from `package.json`, so check it before running any. Current gates: "Graphify Startup Daily Validation Gates".
 
 **ACE priority order** (verified in `context-assembler.ts`): Qdrant semantic → ACP cross-feed → Redis KAG (cap 0.08) → Redis fast-AST (`FAST_AST_SCORE_CAP = 0.07` named constant) → SOM/hypergraph/PageRank.
 
 **Topo-byte Redis cache (May 5, 2026)**: Stage A0 in `fetchACPKnowledgeResults()` checks `ace:topo:{topoClass}:{queryHash}` (TTL 300s) before ANN. On cache hit, Qdrant is skipped entirely. `TopoPrefilterStats` flows to `ACEContext.retrievalTrace.topoPrefilter`. Implementation: `src/lib/server/cache/topo-candidate-cache.ts`.
 
-**Topology node coloring**: `src/routes/code-intel/topology/+page.svelte` — color mode toggle (topo / node type), legend overlay for classes present in the node set, topo badge in inspector (glyph + label + hex byte).
+**Topology node coloring**: `sveltekit-frontend/src/routes/(app)/code-intel/topology/+page.svelte` — color mode toggle (topo / node type), legend overlay for classes present in the node set, topo badge in inspector (glyph + label + hex byte).
 
-**Topology 6-tier fallback clusters (May 5, 2026)**: `scripts/project-codebase-topology.mjs` assigns every file a `clusterKey` via a priority ladder — `gpu-kmeans` (confidence 0.90) → `directory-fallback` (0.60, `cluster:dir:<slug>`) → `topo-class-fallback` (0.50) → `kind-fallback` (0.35) → `unclassified` (0.10). Fallback cluster nodes are included in both graph JSONs so all BELONGS_TO_CLUSTER edges are non-dangling. Validator reports **real** (gpu-kmeans) and **total** coverage separately. Do NOT treat fallback clusters as GPU clusters — filter by `clusterSource` before applying authority boosts.
+**Topology 6-tier fallback clusters (May 5, 2026)**: `scripts/atlas/project-codebase-topology.mjs` assigns every file a `clusterKey` via a priority ladder — `gpu-kmeans` (confidence 0.90) → `directory-fallback` (0.60, `cluster:dir:<slug>`) → `topo-class-fallback` (0.50) → `kind-fallback` (0.35) → `unclassified` (0.10). Fallback cluster nodes are included in both graph JSONs so all BELONGS_TO_CLUSTER edges are non-dangling. Validator reports **real** (gpu-kmeans) and **total** coverage separately. Do NOT treat fallback clusters as GPU clusters — filter by `clusterSource` before applying authority boosts.
 
-VS Code tasks: `🗺️ Graphify: Daily Map`, `🔎 Graphify: Semantic Index`, `🧠 Graphify: Full ACE Index`, `🏭 Graphify: Full GPU + TurboQuant`, `🩺 Graphify: Smoke (5-pillar health check)`.
 
----
 
 ## Karpathy GPU Authority Blend + Redis ACE Cache (LEGACY / REFERENCE ONLY) — condensed (full text archived 2026-10-03)
 
@@ -1656,8 +1536,8 @@ Verbatim original (pipeline, Redis key table, embed cascade, auto-fire policy, v
 
 Closes the test-coverage visibility gap: every `+server.ts` without a paired test gets a placeholder stub written to `tests/routes/auto/` (already in vitest include glob).
 
-- Generator: `scripts/generate-route-test-stubs.mjs` (NOT `scripts/tests/...` — duplicate removed)
-- npm: `audit:test-stubs` / `audit:test-stubs:dry`
+- Generator: `sveltekit-frontend/scripts/generate-route-test-stubs.mjs` (NOT `scripts/tests/...` — duplicate removed)
+- Run from `sveltekit-frontend/`: `node scripts/generate-route-test-stubs.mjs [--dry-run]`. The `audit:test-stubs[:dry]` npm scripts exist only in `.docker-build/package.json`.
 - Filter: `--mutating-only` targets ~355 high-risk POST/PUT/PATCH/DELETE routes
 - Stub format: G26 pattern (`@vitest-environment node` + `vi.hoisted` + lazy `beforeEach` import + `it.todo()` for the 3 unimplemented baseline cases + 1 real `401-unauth` assertion)
 
@@ -1688,13 +1568,13 @@ Prevents `RangeError: Invalid string length` when running long-running audit/age
 Helper: `sveltekit-frontend/scripts/lib/bounded-output.mjs` — `writeBoundedOutput({label, text, root, maxChars, silent})` and `writeSummary({label, summaryLines, fullText})`. Default `MAX_STDOUT_CHARS=12_000`, env-overridable.
 
 Scripts with `--quiet` / `--summary-only` flags:
-- `agentic-batch-fix.mjs` (parallel hotspot fix planner)
-- `generate-codebase-directory-map.mjs`
-- `tests/deep-directory-audit.mjs`
+- `scripts/agentic-batch-fix.mjs` (parallel hotspot fix planner)
+- `scripts/tests/generate-codebase-directory-map.mjs`
+- `scripts/tests/deep-directory-audit.mjs`
 
 VS Code task pattern: `mkdir -p logs/task-output && node X.mjs --quiet > logs/task-output/X-latest.log 2>&1 && tail -40 logs/task-output/X-latest.log`. `.gitignore` excludes `logs/task-output/` and `logs/*.log`.
 
-NPM scripts: `agent:fix:batch:{quiet,summary}`, `audit:dirs:{quiet,summary}`, `audit:dirs:map:{quiet,summary}`.
+Paths are relative to `sveltekit-frontend/`; run them with `node`. The `agent:fix:batch:*` and `audit:dirs:*` npm scripts are not in the live `package.json`.
 
 ---
 
@@ -1711,14 +1591,14 @@ Verbatim original: `docs/archive/claude-md-key-lessons-2026-10-03.md`. Load-bear
 - **Archive, don't delete:** git-diff cold archive (`git tag archive/YYYY-MM-DD/<slug>` then prune) or `docs/archive-manifest.json` with SHA-256; `deeds_labs/` is gitignored = permanent loss. Wiring audit before moving any file (check `from.*module`, root `+layout.svelte`, dynamic imports, barrels, API routes); a file re-exported but never imported downstream is dead, a file with real LokiJS/IndexedDB/Fuse.js code is not.
 - **Svelte 5 / SvelteKit:** `$derived.by(() => …)` for blocks (`$derived(() => …)` returns a function); `.js` import extensions (except `import { db } from '$lib/server/db/client'`, no extension); `{@const}` must be a direct child of `{#if}/{#each}`; bits-ui Dialog needs `ssr = false` on routes that render it at SSR; bits-ui v2 uses `child` snippets, `ref`, `type="multiple"`; `throw error(404)` inside try/catch becomes 500 — check not-found outside the try; runes only work in `.svelte`/`.svelte.ts`; global `$state` leaks across SSR requests (use `event.locals`); start the dev server with `npm run dev` (sets `DEV_BYPASS_AUTH`), not `npx vite dev`; `@lucide/svelte` is removed — use `<Icon name="…" />`.
 - **Data/infra:** Drizzle cannot express GIN trgm / HNSW indexes — add them in a numbered `drizzle/0NNN_*.sql`; use `drizzle/manual/*.sql` with `IF NOT EXISTS` when `migrate` fails; keyset pagination `(score DESC, id DESC)`, never OFFSET; pg_trgm DYM `similarity() > 0.25` with a GIN trgm index; Qdrant filters need `match: { value: v }`; CouchDB `put(db,id,doc)`/`post(db,doc)`, no `find`; amqplib via dynamic `import()` with local interfaces; XState v5 `fromPromise` casts `ctx.input` inside; `pgvector` imports come from `drizzle-orm/pg-core`; Docker VHDX never shrinks on Windows 10 (`wsl --shutdown` then diskpart `compact vdisk`, Admin).
-- **Models:** `gemma4-rotorquant:latest` serves VLM text+vision (no VRAM swap on 8 GB); stock `gemma4:e4b-it-q4_K_M` has no legal fine-tune. ES2025 (`Promise.withResolvers`, iterator helpers, Set methods, `Object.groupBy`) is usable now; UnoCSS `presetUno()` is soft-deprecated (no urgency); gRPC port 50055 collides (CHR97 vs go-search-service).
+- **Models:** Vision is served by Ornith (see "Chat/Synthesis Model Switch"); stock `gemma4:e4b-it-q4_K_M` has no legal fine-tune. ES2025 (`Promise.withResolvers`, iterator helpers, Set methods, `Object.groupBy`) is usable now; UnoCSS `presetUno()` is soft-deprecated (no urgency); gRPC port 50055 collides (CHR97 vs go-search-service).
 
 
 ---
 
 ## TypeScript 7 Native-Preview Lane (May 5, 2026) — condensed (full text archived 2026-10-03)
 
-Verbatim original: `docs/archive/claude-md-small-refs-2026-10-03.md`. `tsgo` (`@typescript/native-preview`, Go compiler) is a parallel audit lane — it does NOT replace `tsc`/`svelte-check`/the `typescript` package (stable programmatic API not expected before 7.1; `package-lock.json` is gitignored so re-run `npm install` after pulling). Scripts: `typecheck:native[:pretty|:nightly]`, `audit:tsgo`, `audit:tsgo:json` (writes `scratch/audits/tsgo-diagnostics.json` via `scripts/tsgo-diagnostics-to-jsonb.mjs`, stable_key = sha1 of file:line:col:code:msg, feeding `metadata_envelopes`/`code_relations`/`ace_context_sources`). CI keeps `svelte-check`.
+Verbatim original: `docs/archive/claude-md-small-refs-2026-10-03.md`. `tsgo` (`@typescript/native-preview`, Go compiler) is a parallel audit lane — it does NOT replace `tsc`/`svelte-check`/the `typescript` package (stable programmatic API not expected before 7.1; `package-lock.json` is gitignored so re-run `npm install` after pulling). Live script: `typecheck:native` only (`:pretty`, `:nightly`, `audit:tsgo[:json]` exist only in `.docker-build/package.json`). `node scripts/tsgo-diagnostics-to-jsonb.mjs` (writes `scratch/audits/tsgo-diagnostics.json`, stable_key = sha1 of file:line:col:code:msg, feeding `metadata_envelopes`/`code_relations`/`ace_context_sources`). CI keeps `svelte-check`.
 
 ---
 
@@ -1733,7 +1613,7 @@ Verbatim original: `docs/archive/claude-md-small-refs-2026-10-03.md`. Three Post
 OpenWebUI / Continue / Cursor / Aider can now talk to the YorHA agent brain via standard OpenAI-shape requests. Routes the request through ACE/KAG/RAG context-assembler + code-llm-index PRIOR ANSWER cache + bifrostChat cascade before returning.
 
 **Endpoints**:
-- `POST /api/v1/chat/completions` — chat (stream:false v1; streaming follow-up)
+- `POST /api/v1/chat/completions` — chat, JSON or SSE (`stream:true`)
 - `GET  /api/v1/models` — model list for client dropdowns
 
 **OpenWebUI wiring**:
@@ -1743,7 +1623,7 @@ Connections → Add Provider →
   API Key:  any-non-empty-string  (real auth via session cookie)
 ```
 
-Available models: `yorha-legal`, `yorha-fast`, `gemma4-rotorquant:latest`, `gemma3-legal`, `gemma3:270m`. Friendly IDs map to internal Ollama tags via `resolveInternalModel()`.
+Available models (`ADVERTISED_MODELS` in `src/lib/server/ai/openai-facade.ts`): `gemma4-agent`, `gemma4-raw`, `yorha-legal`, `yorha-fast`, `yorha-ldr`, `ornith-1.5-9b`. `yorha-ldr` routes to local deep research; the others resolve to the canonical local model (Ornith 1.5) via `resolveInternalModel()`. The `gemma4-*` names are legacy aliases, not Gemma4.
 
 **YorHA-only request extensions** (ignored by stock OpenAI clients):
 - `file_path` — triggers nes-arch AGENTS.md preflight + same-dir rerank boost
@@ -1762,11 +1642,11 @@ Available models: `yorha-legal`, `yorha-fast`, `gemma4-rotorquant:latest`, `gemm
 }
 ```
 
-**Tests**: `tests/openai-facade.spec.ts` — 7 tests (message split, raw passthrough, cacheHit reporting, 401/400 contracts).
+**Tests**: `sveltekit-frontend/tests/openai-facade.spec.ts` — 17 tests by static count, not run here (message split, raw passthrough, cacheHit reporting, 401/400 contracts).
 
-**Skipped for v1**:
-- `stream: true` — explicit 400 with `code: "streaming_not_supported"`. Follow-up wires bifrostChat's existing SSE path.
-- `tools` / `tool_choice` — accepted but ignored. Use `/api/ai/agent` for tool loops.
+**Streaming and tools** (read from code 2026-12-25, not run live):
+- `stream: true` — supported, but not token streaming: `streaming-cache.ts` runs the full completion (or takes a cached answer) and then sends it in chunks.
+- A non-empty `tools` array, a model id containing `agent`, or a coding prompt routes to the tool-calling agent loop (`raw: true` returns before it). `/api/ai/agent` is the direct tool-loop route.
 
 ---
 
@@ -1787,8 +1667,8 @@ Verbatim original: `docs/archive/claude-md-legacy-reference-2026-10-03.md`; desi
 - `docs/architecture/retrieval-layer-separation.md` — **Three-layer retrieval separation** (2026-06-02): Orchestrator → Search Contract → Backend Implementation. Hard rule: callers never call QdrantManager directly; all ANN retrieval enters through `retrieval/orchestrator.ts` or `search/qdrant-search.ts:searchCodebaseAnn()`. TurboVec is additive (rerank + prefilter), not a Qdrant replacement. cuVS/IVF seam is ready in Layer 3.
 - `sveltekit-frontend/docs/architecture/trace-runtime-split.md` — TRACE/Karpathy runtime boundary rule (llama-server/Gemma4 → MCP only, never raw infra)
 - `sveltekit-frontend/docs/architecture/trace-kag-web-development-guide.md` — 23-section practical guide (route contract, retrieval lane decision tree, Admin Copilot safety, browser context lane, RabbitMQ/sidecar rules, production safety gates)
-- `sveltekit-frontend/docs/architecture/hermes-agent-windows-gemma4-guide.md` — Hermes Agent + WSL2 + local Gemma4 integration (allowlist/blocklist of TRACE tools, port reconciliation, TurboQuant Gemma4 binary caveat)
 - `sveltekit-frontend/memory/architecture/mcp-mount-smoke-2026-05-09.md` — post-restart MCP mount + smoke verification log (live `tools/list`: 42 tools after the per-request transport fix; 5 registries silent-failing — adminTools/skillTools/codebaseTools/bifrostTools/topologyMgmtTools; G33/G34/G37 green; G38 referenced in trace-runtime-split rule #8; Phase D hooks deferred)
+- The bare `memory/*.md` entries below live in the Claude auto-memory directory (`~/.claude/projects/C--Users-james-Videos-deeds-web-app/memory/`), not in the repo.
 - `memory/reconstruction-3-tracks.md` — model/image/3D pipeline architecture, build order, Qwen TurboQuant fit, ComfyUI HTTP wiring, Gaussian-splat scope
 - `memory/drizzle-schema-reference.md` — 70+ tables, 14 enums, type patterns, route map
 - `memory/architecture-reference.md` — DB tiers, JSONB, caching strategy, vector search
@@ -1801,26 +1681,16 @@ Verbatim original: `docs/archive/claude-md-legacy-reference-2026-10-03.md`; desi
 - `memory/docker-sveltekit.md` — Docker SSR deployment, Dockerfile, docker-compose
 - `tests/e2e/*.spec.ts` — Playwright visual regression / 500-error tester (uses `page.screenshot()`)
 
-## OpenCode + llama-server Config — Validated Shape (June 2026) — condensed (full text archived 2026-10-03)
-
-Verbatim original (launch flags, sanity curl, `opencode.jsonc` model block, TRACE transport JSON): `docs/archive/claude-md-ops-incidents-2026-10-03.md`. Model identity (Gemma4 alias) is historical; the process rules stand.
-- **Chat template:** keep `--chat-template-file configs/templates/custom_pub_chat_template_gemma4.jinja` (the launcher's `$defaultTemplate`; `gemma4-opencode.jinja` is the wrong one, `supports_tools:false`), `--jinja --reasoning-format none`, `-c 65536 -ngl 99 -fa on -ctk q8_0 -ctv q8_0 --cache-prompt --cache-reuse 256`. Do NOT pass `--chat-template gemma|gemma3`, `--reasoning auto` or `--reasoning-budget 0`. `TURBO_CHAT_TEMPLATE_FILE` overrides (`none` skips). After any restart `/props` must show `supports_system_role:true, supports_tool_calls:true`; sanity-check with a system-role "Reply exactly: SYSTEM_OK" request (a "gemma3.5-27-g…" reply means a named template was passed).
-- **`opencode.jsonc` model block:** `tools:true`, `limit.context`/`limit.output` (not `contextLength`), model key must match `/v1/models` id exactly.
-- **TRACE MCP transport:** stateless `StreamableHTTPServerTransport`; `GET /mcp` → `405 Allow: POST`; config `{ type:"remote", url:"http://127.0.0.1:8788/mcp", headers:{ Accept:"application/json, text/event-stream" } }`.
-- **Instruction pollution guard:** `instructions` may list only `.opencode/system.md` and `AGENTS.md`; never `.opencode/cards/**`, `TOC.md`, audit reports or transcripts (`Self-Correction` contamination: `rg "Self-Correction" .opencode/`).
-
----
-
 ## OpenCode / Memory Authority
 
-- `MASTER-FEATURE-TODO-2026-05-20.md` is the master phase plan for lane completion and backlog tracking.
-- `docs/agents-md-howto.md` is the directory-scoped agent guide; use it as the source of truth for per-folder instructions.
+- `docs/reports/sessions/MASTER-FEATURE-TODO-2026-05-20.md` is the master phase plan for lane completion and backlog tracking.
+- `sveltekit-frontend/docs/agents-md-howto.md` is the directory-scoped agent guide; use it as the source of truth for per-folder instructions.
 - OpenCode startup should flow through `scripts/opencode/bootstrap-workspace.mjs` and the startup artifacts it writes:
   - `.opencode/startup-context.json`
   - `.tmp/claude-mem-ensure.json`
   - `reports/claude-mem-startup.md`
 - Tie OpenCode memory to Engram through:
-  - `sveltekit-frontend/src/lib/server/memory/engram-memory.ts`
+  - `sveltekit-frontend/src/lib/server/ai/engram-memory.ts`
   - `sveltekit-frontend/src/lib/server/ai/engram-registry.ts`
   - `sveltekit-frontend/src/lib/gpu/nes-memory-architecture.ts`
   - `scripts/atlas/sync-engram-memory.mjs`
@@ -1904,7 +1774,7 @@ Four useful kinds — keep them straight:
 
 **XGBoost is NOT a `.pt`** — it serializes to `.ubj` / `.json` / `.pkl`. Don't conflate.
 
-## Parent Atlas Lineage & Synthesis Rules
+### Lineage and synthesis joins
 - **Task Joins**: `task_semantic_packets` currently joins safely by `feature_id`.
 - **Mixed Source Refs**: `source_ref` values are mixed and can represent:
   - Real file references (e.g., `src/lib/...`)
@@ -1912,8 +1782,6 @@ Four useful kinds — keep them straight:
   - Feature aggregation references (e.g., `feature:auth`, `feature:ui`)
 - **Synthesis Separation**: `atlas_feature_synthesis` is a feature-level aggregation table.
 - **Lineage Integrity**: `atlas_source_ref_synthesis` must not trust `feature:*` as file paths.
-
----
 
 ## 🔒 AGENT EXECUTION INTEGRITY — EVIDENCE RULES (July 28, 2026) — condensed (full text archived 2026-10-03)
 
@@ -2015,6 +1883,12 @@ Permanent rules for the Parent Atlas workstation subhelpers. Receipts and task s
 ## Parent Atlas — Canonical Source, AST, and Retrieval Invariants (2026-10-15)
 
 Permanent rules only. Phase status, receipts, and implementation tasks live in the OpenSpec owners (`openspec/changes/parent-atlas-retrieval-lineage-dag-convergence`, `parent-atlas-chunk-index-whole-file-hash`, `parent-atlas-retrieval-lod-algorithm-taxonomy`, `parent-atlas-adaptive-backprop-hll-monitoring`).
+
+**Revision definitions**
+- `sourceRevision` = `sha256:<64 lowercase hex>` over the exact UTF-8 bytes of one source file (`identity/code-source-revision-v1.ts`, `deriveCodeSourceRevisionV1`). Empty, non-UTF-8, or unreadable files have none.
+- `workspaceRevision` = `sha256:` over a sorted manifest of `(sourceRef, sourceRevision, contentDigest, byteLength, gitBlobOid)` for the indexed source set (`identity/workspace-source-binding-v1.ts`, `indexing/workspace-revision-origin-runtime-v1.ts`). Git commit/tree and `dirty` are provenance only; `canonicalAuthority:false`.
+- Known gap: skipped files (over 5 MB, non-UTF-8, read errors) are not digested. Do not cite `workspaceRevision` as full coverage until the `v2` hardening lands.
+- Never interchange `sourceRevision`, `workspaceRevision`, `codebase_chunk_index.content_hash`, `packet_key`, or the representation/feature revisions. Full definitions: `codex.md` and the MASTER-TOC "Revision definitions" table.
 
 **Source identity and authority**
 - `source_revision` is the SHA-256 digest of the exact source-file bytes consumed by the authoritative producer.
@@ -2150,7 +2024,7 @@ Open:
 ## svelte-check upgrade and fast-check lanes (2026-11-03)
 
 - `sveltekit-frontend` `svelte-check` upgraded 4.3.4 → 4.7.8; it now supports `--incremental` (disk cache of svelte2tsx output in `.svelte-kit`/`.svelte-check`) and `--tsgo`. 4.3.4 had neither flag.
-- Lanes: `npm run check` stays the authoritative full gate. `npm run check:fast` (`svelte-check --incremental`, ~62 s warm / 344 s cold, covers `.svelte`, 0 errors) is the default smoke lane; `tsgo --noEmit` (`typecheck:native`, ~67 s) is TS/JS only in `scripts/verify/smoke-validation.mjs`; set `SMOKE_FULL_CHECK=1` for the full `svelte-check` (480 s timeout). Receipt lane values: `FAST_CHECK_PASSED` / `FULL_CHECK_PASSED`.
+- Lanes: the gate is `svelte-check-native` (see "Type check with svelte-check-native"); `npm run check` is the full `svelte-check` lane, not the gate. `npm run check:fast` (`svelte-check --incremental`, ~62 s warm / 344 s cold, covers `.svelte`, 0 errors) is the default smoke lane; `tsgo --noEmit` (`typecheck:native`, ~67 s) is TS/JS only in `scripts/verify/smoke-validation.mjs`; set `SMOKE_FULL_CHECK=1` for the full `svelte-check` (480 s timeout). Receipt lane values: `FAST_CHECK_PASSED` / `FULL_CHECK_PASSED`.
 - Benchmark (full tsconfig): `--incremental` cold 344 s / warm 62 s; `--tsgo` 96 s; identical diagnostics. Upgrade surfaced 3 latent errors, fixed: Field.svelte (`Snippet<[{ id }]>`, `$props()` annotation), DetectiveBoard.svelte (installed `svelte-dnd-action`, store import path, replaced `.subscribe` with rune mirror).
 - Evidence3DModal.svelte is unified with DepthReliefViewer.svelte (single renderer; displaced-surface raycasting, draggable pins, Orbit/Place/Undo/Clear toolbar, revision-matched depth guards; 20/20 unit tests, 0 svelte-check errors).
 - Open items: Playwright E2E (`tests/e2e/evidence-relief-actions-diagnostic.spec.ts`) was blocked by a `localhost:5173` timeout; depth route still lacks byte-level SHA-256 verification against `depth_sha256`; 3D pins are session-local (temporary) and must not be persisted to Postgres/board state until the E2E diagnostic passes. Do not kill backend services (turbo, bifrost, llama-server) when recovering Vite.

@@ -63,7 +63,7 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 vi.mock('$lib/server/env.server.js', () => ({
-	ENV: { OLLAMA_BASE_URL: 'http://ollama.test' },
+	ENV: { ROTORQUANT_MODEL_PATH: 'test-model.gguf', OLLAMA_BASE_URL: 'http://ollama.test' },
 }));
 
 vi.mock('$lib/config/env.server.js', () => ({

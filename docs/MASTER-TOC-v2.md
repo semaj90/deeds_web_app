@@ -3,7 +3,7 @@
 > Generated projection from `docs/reports/document-governance-registry-v2.json`.
 > This file is navigation, not canonical architecture or supersession authority.
 
-Registry checksum: `96591c588f66be36457071e95a59ab11a0b9a6bde397edbecfb731b8b0b61c70`
+Registry checksum: `964a53f74ca4dcc05cee3727e02de24fe7a10f30c0d7f667ea98c0bb0f52ea38`
 
 ## Revision definitions (canonical; identity is exact, not inferred)
 
@@ -27,7 +27,7 @@ Registry checksum: `96591c588f66be36457071e95a59ab11a0b9a6bde397edbecfb731b8b0b6
 | PostgreSQL FTS | Built-in `tsvector` queries ranked by `ts_rank`/`ts_rank_cd`. | Existing lexical lane; not strict Okapi BM25. |
 | `BM25` | Term-frequency/inverse-document-frequency ranking. | The compatibility-named `bm25-search.ts` path uses PostgreSQL FTS (`tsvector` / `ts_rank`); do not infer a separate BM25 index or production `pg_search` owner without caller evidence. |
 | `pgvector` (768-D) | PostgreSQL vector types/operators and approximate-neighbor index (`HNSW`) storing 768-D vectors in `codebase_chunk_index.content_embedding_768`. | Canonical dense store. 384-D truncation is deprecated/prohibited. |
-| `semantic_768` | The canonical 768-dimensional dense representation stored in PostgreSQL `codebase_chunk_index.content_embedding_768`. | Sole canonical dense owner (219,998 rows). 384-D is legacy; `atlas_packets.embedding` is 88.8% placeholder and non-canonical. |
+| `semantic_768` | The canonical 768-dimensional dense representation in PostgreSQL (`codebase_chunk_eg2_embeddings` for active EG2 FP32; legacy EG1 in `codebase_chunk_index.content_embedding_768`). | Verify live row counts via `produce-semantic-owner-evidence-v1.mjs` (latest readback: `146,572` qualified EG2 FP32 rows / `241,590` chunks; historical EG1 count `219,998` is superseded). 384-D is legacy; `atlas_packets.embedding` is non-canonical. |
 | `KMeans 768` | GPU (RAPIDS cuVS) or CPU clustering operating on 768-dimensional dense semantic vectors. | Unsupervised topology over `semantic_768`; centroids and assignments must be 768-D, never 384-D. |
 | `EmbeddingGemma` (Ollama) | Canonical 768-D dense embedding provider on port 11434. Approved models: `embeddinggemma:latest` (GPU) & `embeddinggemma-cpu:latest` (CPU, cosine ~0.9999). | ⚠️ **PROHIBITED**: `embeddinggemma2:q8_0` produces an orthogonal vector space (cosine ~0.00) and MUST NOT be used with the existing 768-D corpus. |
 | AST / structural search | Abstract syntax tree observations describe parsed program structure and source spans; they are distinct from semantic embeddings. | Use exact source bytes, parser/version, and byte-span evidence; AST matches nominate evidence, not truth or relevance labels. |
@@ -92,16 +92,15 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 ## Canonical source documents
 
 - [.claude/CLAUDE.md](.claude/CLAUDE.md) — CLAUDE_INSTRUCTIONS — `13bc6179f4ad`
-- [AGENTS.md](AGENTS.md) — AGENT_INSTRUCTIONS — `fef20519d5e9`
-- [CLAUDE.md](CLAUDE.md) — CLAUDE_INSTRUCTIONS — `4649f28479ee`
-- [claude-mem/CLAUDE.md](claude-mem/CLAUDE.md) — CLAUDE_INSTRUCTIONS — `a6f297acd125`
+- [AGENTS.md](AGENTS.md) — AGENT_INSTRUCTIONS — `4b47f49496cf`
+- [claude.md](claude.md) — CLAUDE_INSTRUCTIONS — `ff29143481a8`
 - [llm/claude.md](llm/claude.md) — CLAUDE_INSTRUCTIONS — `fdcdba7c73d7`
 - [mcp-server-mcp/CLAUDE.md](mcp-server-mcp/CLAUDE.md) — CLAUDE_INSTRUCTIONS — `1707a6375458`
 - [mcp-server-mcp/documentation/docs/20-instructions/.generated/agents.md](mcp-server-mcp/documentation/docs/20-instructions/.generated/agents.md) — AGENT_INSTRUCTIONS — `d2a3fb0c935c`
 - [mcp-server-mcp/tools/instructions/AGENTS.md](mcp-server-mcp/tools/instructions/AGENTS.md) — AGENT_INSTRUCTIONS — `d2a3fb0c935c`
 - [sveltekit-frontend/.github/claude.md](sveltekit-frontend/.github/claude.md) — CLAUDE_INSTRUCTIONS — `95ca700f3ccf`
 - [sveltekit-frontend/AGENTS.md](sveltekit-frontend/AGENTS.md) — AGENT_INSTRUCTIONS — `cad0382cca39`
-- [sveltekit-frontend/claude.md](sveltekit-frontend/claude.md) — CLAUDE_INSTRUCTIONS — `4b9a0db385eb`
+- [sveltekit-frontend/CLAUDE.md](sveltekit-frontend/CLAUDE.md) — CLAUDE_INSTRUCTIONS — `b4f627a19269`
 - [sveltekit-frontend/scripts/AGENTS.md](sveltekit-frontend/scripts/AGENTS.md) — AGENT_INSTRUCTIONS — `6dc76921686e`
 - [sveltekit-frontend/src/lib/server/graph/AGENTS.md](sveltekit-frontend/src/lib/server/graph/AGENTS.md) — AGENT_INSTRUCTIONS — `1b0dea36f78b`
 - [sveltekit-frontend/src/mcp/AGENTS.md](sveltekit-frontend/src/mcp/AGENTS.md) — AGENT_INSTRUCTIONS — `19dcc918a267`
@@ -110,7 +109,7 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 
 > Navigation only. Each file governs its own directory subtree; a deeper instruction file takes precedence for its subtree.
 
-- [./AGENTS.md](AGENTS.md) — `fef20519d5e9`
+- [./AGENTS.md](AGENTS.md) — `4b47f49496cf`
 - [mcp-server-mcp/documentation/docs/20-instructions/.generated/AGENTS.md](mcp-server-mcp/documentation/docs/20-instructions/.generated/agents.md) — `d2a3fb0c935c`
 - [mcp-server-mcp/tools/instructions/AGENTS.md](mcp-server-mcp/tools/instructions/AGENTS.md) — `d2a3fb0c935c`
 - [sveltekit-frontend/AGENTS.md](sveltekit-frontend/AGENTS.md) — `cad0382cca39`
@@ -155,7 +154,7 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 
 ## Historical chunk resolution & revision qualification
 
-- [Historical chunk resolver V2](reports/historical-chunk-resolver-receipt-v2.json) — `sha256:7361518695574c727d1fec4d03aac085ed549ef8e1b37c888dd9aaa5fe2de53d` — 38 verified current, 0 historical, 11 mismatched. Rebuild cohort: 12.
+- [Historical chunk resolver V2](reports/historical-chunk-resolver-receipt-v2.json) — `sha256:2e3ebc1844278e66b37e2e70517f507bf99fcac35b096a04f688a99c6cd3bef4` — 38 verified current, 0 historical, 11 mismatched. Rebuild cohort: 12.
 - Lineage safeguard: stale chunks matching older revisions are strictly prohibited from current repair (`eligibleForCurrentRepair: false`).
 
 ## Architecture documents
@@ -172,6 +171,8 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 - [agentic-error-proposal-flow](docs/architecture/agentic-error-proposal-flow.md) — UNCLASSIFIED
 - [agentic-openspec-tasks-error-fixing-playbook](docs/architecture/agentic-openspec-tasks-error-fixing-playbook.md) — UNCLASSIFIED
 - [atlas-feature-taxonomy-sveltekit-draft](docs/architecture/atlas-feature-taxonomy-sveltekit-draft.md) — UNCLASSIFIED
+- [atlas-hybrid-retrieval-rpc-fabric-v1](docs/architecture/atlas-hybrid-retrieval-rpc-fabric-v1.md) — UNCLASSIFIED
+- [atlas-oak-gepa-alignment-v1](docs/architecture/atlas-oak-gepa-alignment-v1.md) — UNCLASSIFIED
 - [atlas-python-environment-routing](docs/architecture/atlas-python-environment-routing.md) — UNCLASSIFIED
 - [atlas-retrieval-parity-admission-gates-v1](docs/architecture/atlas-retrieval-parity-admission-gates-v1.md) — UNCLASSIFIED
 - [atlas-store-ownership-and-derived-representations-v1](docs/architecture/atlas-store-ownership-and-derived-representations-v1.md) — UNCLASSIFIED
@@ -196,6 +197,7 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 - [CUVS-RESEARCH-SUMMARY](docs/architecture/CUVS-RESEARCH-SUMMARY.md) — UNCLASSIFIED
 - [DAG-ACP-OPEN-MEMORY-WIRING](docs/architecture/DAG-ACP-OPEN-MEMORY-WIRING.md) — UNCLASSIFIED
 - [deepseek-engram-architecture-search](docs/architecture/deepseek-engram-architecture-search.md) — UNCLASSIFIED
+- [DOMAIN-CLASSIFICATION-TAXONOMY](docs/architecture/DOMAIN-CLASSIFICATION-TAXONOMY.md) — UNCLASSIFIED
 - [domain-registry-contract-v1](docs/architecture/domain-registry-contract-v1.md) — UNCLASSIFIED
 - [DRIZZLE-TOC](docs/architecture/DRIZZLE-TOC.md) — UNCLASSIFIED
 - [dual-lane-hot-brain-cold-queue](docs/architecture/dual-lane-hot-brain-cold-queue.md) — UNCLASSIFIED
@@ -216,6 +218,7 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 - [llama-runtime-mcp-controls](docs/architecture/llama-runtime-mcp-controls.md) — UNCLASSIFIED
 - [llm-synthesis-memory-policy](docs/architecture/llm-synthesis-memory-policy.md) — UNCLASSIFIED
 - [local-deep-research-boundary](docs/architecture/local-deep-research-boundary.md) — UNCLASSIFIED
+- [MASTER-TOC-handwritten](docs/architecture/MASTER-TOC-handwritten.md) — UNCLASSIFIED
 - [MCP-TOOL-AUDIT-AND-ACE-PACKET-FLOW](docs/architecture/MCP-TOOL-AUDIT-AND-ACE-PACKET-FLOW.md) — UNCLASSIFIED
 - [neo4j-graphrag-parent-atlas](docs/architecture/neo4j-graphrag-parent-atlas.md) — UNCLASSIFIED
 - [NES-CHROM97-GLYPH-BITENCODING-ALIGNED](docs/architecture/NES-CHROM97-GLYPH-BITENCODING-ALIGNED.md) — UNCLASSIFIED
@@ -232,6 +235,7 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 - [PARENT_ATLAS_PACKAGE_BOUNDARIES](docs/architecture/PARENT_ATLAS_PACKAGE_BOUNDARIES.md) — UNCLASSIFIED
 - [PARENT_ATLAS_RECOMMENDATION_AND_RETRIEVAL_POLICY](docs/architecture/PARENT_ATLAS_RECOMMENDATION_AND_RETRIEVAL_POLICY.md) — UNCLASSIFIED
 - [parent-atlas-batch-execution-gates-v1](docs/architecture/parent-atlas-batch-execution-gates-v1.md) — UNCLASSIFIED
+- [parent-atlas-event-driven-bulk-data-flow-v1](docs/architecture/parent-atlas-event-driven-bulk-data-flow-v1.md) — UNCLASSIFIED
 - [parent-atlas-function-topology-search-index](docs/architecture/parent-atlas-function-topology-search-index.md) — UNCLASSIFIED
 - [parent-atlas-karpathy-pipeline](docs/architecture/parent-atlas-karpathy-pipeline.md) — UNCLASSIFIED
 - [parent-atlas-native-dawn-viewer-contract-v1](docs/architecture/parent-atlas-native-dawn-viewer-contract-v1.md) — UNCLASSIFIED
@@ -282,97 +286,112 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 ## Active OpenSpec task progress
 
 - [agent-branch-review-fanout-ace-centroid-aug22](openspec/changes/agent-branch-review-fanout-ace-centroid-aug22) — 17/20 tasks (85%)
+- [atlas-directory-first-analysis-v1](openspec/changes/atlas-directory-first-analysis-v1) — 12/59 tasks (20%)
 - [atlas-feature-intelligence](openspec/changes/atlas-feature-intelligence) — 27/82 tasks (33%)
 - [deep-audit-code-gates-aug22](openspec/changes/deep-audit-code-gates-aug22) — 16/28 tasks (57%)
-- [legal-corpus-california-codes](legal/openspec/changes/legal-corpus-california-codes) — 61/107 tasks (57%)
-- [local-llm-offload-ownership](openspec/changes/local-llm-offload-ownership) — 49/82 tasks (60%)
+- [e2e-error-intelligence-kanban](openspec/changes/e2e-error-intelligence-kanban) — 47/137 tasks (34%)
+- [feature-label-semantic-derivation](openspec/changes/feature-label-semantic-derivation) — 10/30 tasks (33%)
+- [frontend-component-palette-analyzer](openspec/changes/frontend-component-palette-analyzer) — 0/23 tasks (0%)
+- [local-llm-offload-ownership](openspec/changes/local-llm-offload-ownership) — 54/86 tasks (63%)
 - [manual-migration-reconciliation](openspec/changes/manual-migration-reconciliation) — 98/132 tasks (74%)
 - [parent-atlas-ace-bitfrost-cache-correctness](openspec/changes/parent-atlas-ace-bitfrost-cache-correctness) — 57/110 tasks (52%)
-- [parent-atlas-ace-rlm-bitfrost-integration](openspec/changes/parent-atlas-ace-rlm-bitfrost-integration) — 1044/1660 tasks (63%)
+- [parent-atlas-ace-rlm-bitfrost-integration](openspec/changes/parent-atlas-ace-rlm-bitfrost-integration) — 1063/1696 tasks (63%)
 - [parent-atlas-adaptive-backprop-hll-monitoring](openspec/changes/parent-atlas-adaptive-backprop-hll-monitoring) — 10/64 tasks (16%)
 - [parent-atlas-adaptive-dag-fabric](openspec/changes/parent-atlas-adaptive-dag-fabric) — 12/13 tasks (92%)
-- [parent-atlas-agent-framework-integration-hardening](openspec/changes/parent-atlas-agent-framework-integration-hardening) — 12/71 tasks (17%)
-- [parent-atlas-agentic-completion](openspec/changes/parent-atlas-agentic-completion) — 10/11 tasks (91%)
-- [parent-atlas-agentic-file-compiler](openspec/changes/parent-atlas-agentic-file-compiler) — 56/81 tasks (69%)
+- [parent-atlas-agent-framework-integration-hardening](openspec/changes/parent-atlas-agent-framework-integration-hardening) — 17/106 tasks (16%)
+- [parent-atlas-agentic-completion](openspec/changes/parent-atlas-agentic-completion) — 11/19 tasks (58%)
+- [parent-atlas-agentic-file-compiler](openspec/changes/parent-atlas-agentic-file-compiler) — 70/163 tasks (43%)
 - [parent-atlas-agentic-repair-bundle-integration](openspec/changes/parent-atlas-agentic-repair-bundle-integration) — 29/96 tasks (30%)
 - [parent-atlas-agentic-repair-fabric](openspec/changes/parent-atlas-agentic-repair-fabric) — 55/62 tasks (89%)
 - [parent-atlas-analysis-pass-ornith-adapter](openspec/changes/parent-atlas-analysis-pass-ornith-adapter) — 24/25 tasks (96%)
+- [parent-atlas-ast-summary-lineage-pipeline](openspec/changes/parent-atlas-ast-summary-lineage-pipeline) — 2/43 tasks (5%)
 - [parent-atlas-best-fit-score-fabric](openspec/changes/parent-atlas-best-fit-score-fabric) — 422/714 tasks (59%)
 - [parent-atlas-branch-merge-consolidation-aug20](openspec/changes/parent-atlas-branch-merge-consolidation-aug20) — 18/35 tasks (51%)
 - [parent-atlas-candidate-feature-execution-fabric](openspec/changes/parent-atlas-candidate-feature-execution-fabric) — 311/471 tasks (66%)
-- [parent-atlas-canonical-directory-ingestion-fabric](openspec/changes/parent-atlas-canonical-directory-ingestion-fabric) — 25/77 tasks (32%)
+- [parent-atlas-canonical-directory-ingestion-fabric](openspec/changes/parent-atlas-canonical-directory-ingestion-fabric) — 27/86 tasks (31%)
 - [parent-atlas-chunk-index-whole-file-hash](openspec/changes/parent-atlas-chunk-index-whole-file-hash) — 25/29 tasks (86%)
 - [parent-atlas-code-ingestion-pipeline](openspec/changes/parent-atlas-code-ingestion-pipeline) — 26/35 tasks (74%)
 - [parent-atlas-code-intel-e2e](openspec/changes/parent-atlas-code-intel-e2e) — 2/28 tasks (7%)
 - [parent-atlas-compiler-semantic-graph-resolution](openspec/changes/parent-atlas-compiler-semantic-graph-resolution) — 40/89 tasks (45%)
-- [parent-atlas-compute-rank-cache-eval-dspy-gepa](openspec/changes/parent-atlas-compute-rank-cache-eval-dspy-gepa) — 37/148 tasks (25%)
+- [parent-atlas-compute-rank-cache-eval-dspy-gepa](openspec/changes/parent-atlas-compute-rank-cache-eval-dspy-gepa) — 79/164 tasks (48%)
+- [parent-atlas-contextual-chat-prefill-routing](openspec/changes/parent-atlas-contextual-chat-prefill-routing) — 3/68 tasks (4%)
 - [parent-atlas-deep-research-ingestion](openspec/changes/parent-atlas-deep-research-ingestion) — 6/7 tasks (86%)
-- [parent-atlas-document-governance-master-index](openspec/changes/parent-atlas-document-governance-master-index) — 60/80 tasks (75%)
+- [parent-atlas-document-governance-master-index](openspec/changes/parent-atlas-document-governance-master-index) — 76/127 tasks (60%)
+- [parent-atlas-eg2-mrl-symbol-reranker-pipeline](openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline) — 44/238 tasks (18%)
+- [parent-atlas-eg2-turbo8-projection-reuse](openspec/changes/parent-atlas-eg2-turbo8-projection-reuse) — 9/18 tasks (50%)
 - [parent-atlas-error-embedding-768-migration](openspec/changes/parent-atlas-error-embedding-768-migration) — 12/26 tasks (46%)
-- [parent-atlas-gate2-chunk-lineage-convergence](openspec/changes/parent-atlas-gate2-chunk-lineage-convergence) — 3/20 tasks (15%)
-- [parent-atlas-governed-compute-fabric](openspec/changes/parent-atlas-governed-compute-fabric) — 2/180 tasks (1%)
-- [parent-atlas-gpu-graph-vector-substrate](openspec/changes/parent-atlas-gpu-graph-vector-substrate) — 3/57 tasks (5%)
-- [parent-atlas-gpu-prellm-recommendation-v1](openspec/changes/parent-atlas-gpu-prellm-recommendation-v1) — 35/37 tasks (95%)
+- [parent-atlas-gate2-chunk-lineage-convergence](openspec/changes/parent-atlas-gate2-chunk-lineage-convergence) — 7/20 tasks (35%)
+- [parent-atlas-governed-compute-fabric](openspec/changes/parent-atlas-governed-compute-fabric) — 139/180 tasks (77%)
+- [parent-atlas-gpu-graph-vector-substrate](openspec/changes/parent-atlas-gpu-graph-vector-substrate) — 5/57 tasks (9%)
+- [parent-atlas-gpu-prellm-recommendation-v1](openspec/changes/parent-atlas-gpu-prellm-recommendation-v1) — 39/62 tasks (63%)
 - [parent-atlas-gpu-runtime-abi-alignment](openspec/changes/parent-atlas-gpu-runtime-abi-alignment) — 17/22 tasks (77%)
-- [parent-atlas-gpu-sidecar-patch-tournament](openspec/changes/parent-atlas-gpu-sidecar-patch-tournament) — 18/122 tasks (15%)
+- [parent-atlas-gpu-sidecar-patch-tournament](openspec/changes/parent-atlas-gpu-sidecar-patch-tournament) — 20/130 tasks (15%)
 - [parent-atlas-graph-analysis-contract](openspec/changes/parent-atlas-graph-analysis-contract) — 68/128 tasks (53%)
-- [parent-atlas-graph-pagerank-okf-fanout-hardening](openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening) — 6/10 tasks (60%)
+- [parent-atlas-graph-pagerank-okf-fanout-hardening](openspec/changes/parent-atlas-graph-pagerank-okf-fanout-hardening) — 8/10 tasks (80%)
 - [parent-atlas-graph-retrieval-proof](openspec/changes/parent-atlas-graph-retrieval-proof) — 165/293 tasks (56%)
 - [parent-atlas-graph-runtime-enhancement](openspec/changes/parent-atlas-graph-runtime-enhancement) — 4/10 tasks (40%)
 - [parent-atlas-graph-runtime-python-consolidation](openspec/changes/parent-atlas-graph-runtime-python-consolidation) — 20/30 tasks (67%)
 - [parent-atlas-graph-validation-fabric](openspec/changes/parent-atlas-graph-validation-fabric) — 61/94 tasks (65%)
-- [parent-atlas-graphify-recovery-proof-ladder](openspec/changes/parent-atlas-graphify-recovery-proof-ladder) — 16/42 tasks (38%)
+- [parent-atlas-graphify-recovery-proof-ladder](openspec/changes/parent-atlas-graphify-recovery-proof-ladder) — 18/64 tasks (28%)
 - [parent-atlas-grounded-knowledge-fabric](openspec/changes/parent-atlas-grounded-knowledge-fabric) — 14/25 tasks (56%)
+- [parent-atlas-gru-task-policy-integration](openspec/changes/parent-atlas-gru-task-policy-integration) — 10/41 tasks (24%)
 - [parent-atlas-kafka-projection-initiative](openspec/changes/parent-atlas-kafka-projection-initiative) — 38/71 tasks (54%)
-- [parent-atlas-kv-cache-adaptation-research](openspec/changes/parent-atlas-kv-cache-adaptation-research) — 23/118 tasks (19%)
+- [parent-atlas-kv-cache-adaptation-research](openspec/changes/parent-atlas-kv-cache-adaptation-research) — 25/123 tasks (20%)
 - [parent-atlas-memory-architecture-freeze](openspec/changes/parent-atlas-memory-architecture-freeze) — 44/57 tasks (77%)
-- [parent-atlas-ml-graph-retrieval-convergence](openspec/changes/parent-atlas-ml-graph-retrieval-convergence) — 72/254 tasks (28%)
+- [parent-atlas-ml-graph-retrieval-convergence](openspec/changes/parent-atlas-ml-graph-retrieval-convergence) — 98/392 tasks (25%)
 - [parent-atlas-multi-agent-wave-plan](openspec/changes/parent-atlas-multi-agent-wave-plan) — 21/36 tasks (58%)
 - [parent-atlas-native-acceleration-cabi](openspec/changes/parent-atlas-native-acceleration-cabi) — 39/63 tasks (62%)
-- [parent-atlas-neural-prefill-encoder](openspec/changes/parent-atlas-neural-prefill-encoder) — 1546/2239 tasks (69%)
-- [parent-atlas-nlp-sidecar-feature-compiler](openspec/changes/parent-atlas-nlp-sidecar-feature-compiler) — 102/160 tasks (64%)
+- [parent-atlas-nes-lut-single-owner](openspec/changes/parent-atlas-nes-lut-single-owner) — 20/22 tasks (91%)
+- [parent-atlas-neural-prefill-encoder](openspec/changes/parent-atlas-neural-prefill-encoder) — 1555/2256 tasks (69%)
+- [parent-atlas-nlp-sidecar-feature-compiler](openspec/changes/parent-atlas-nlp-sidecar-feature-compiler) — 133/216 tasks (62%)
 - [parent-atlas-nlp-sidecar-okf-alignment](openspec/changes/parent-atlas-nlp-sidecar-okf-alignment) — 8/16 tasks (50%)
 - [parent-atlas-observation-routing-fabric](openspec/changes/parent-atlas-observation-routing-fabric) — 19/26 tasks (73%)
 - [parent-atlas-okf-knowledge-layers](openspec/changes/parent-atlas-okf-knowledge-layers) — 39/63 tasks (62%)
-- [parent-atlas-onnx-webgpu-embedding-promotion](openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion) — 15/21 tasks (71%)
-- [parent-atlas-ontology-kernel](openspec/changes/parent-atlas-ontology-kernel) — 248/408 tasks (61%)
-- [parent-atlas-ontology-oaklib-fanout-bitmap](openspec/changes/parent-atlas-ontology-oaklib-fanout-bitmap) — 33/36 tasks (92%)
-- [parent-atlas-opencode-replay-proof](openspec/changes/parent-atlas-opencode-replay-proof) — 2/19 tasks (11%)
+- [parent-atlas-onnx-webgpu-embedding-promotion](openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion) — 23/87 tasks (26%)
+- [parent-atlas-ontology-kernel](openspec/changes/parent-atlas-ontology-kernel) — 250/410 tasks (61%)
+- [parent-atlas-ontology-oaklib-fanout-bitmap](openspec/changes/parent-atlas-ontology-oaklib-fanout-bitmap) — 45/86 tasks (52%)
+- [parent-atlas-opencode-replay-proof](openspec/changes/parent-atlas-opencode-replay-proof) — 21/58 tasks (36%)
 - [parent-atlas-openspec-ledger-reconciliation](openspec/changes/parent-atlas-openspec-ledger-reconciliation) — 0/13 tasks (0%)
 - [parent-atlas-openspec-task-triage-pipeline](openspec/changes/parent-atlas-openspec-task-triage-pipeline) — 12/54 tasks (22%)
 - [parent-atlas-openspec-tasks-audit-fabric](openspec/changes/parent-atlas-openspec-tasks-audit-fabric) — 16/18 tasks (89%)
-- [parent-atlas-pass-fabric](openspec/changes/parent-atlas-pass-fabric) — 36/184 tasks (20%)
+- [parent-atlas-pass-fabric](openspec/changes/parent-atlas-pass-fabric) — 36/185 tasks (19%)
 - [parent-atlas-pca-svd-representation-baseline](openspec/changes/parent-atlas-pca-svd-representation-baseline) — 7/20 tasks (35%)
 - [parent-atlas-policy-routing-integration](openspec/changes/parent-atlas-policy-routing-integration) — 36/40 tasks (90%)
-- [parent-atlas-prefill-routing-residency-convergence](openspec/changes/parent-atlas-prefill-routing-residency-convergence) — 127/171 tasks (74%)
+- [parent-atlas-prefill-routing-residency-convergence](openspec/changes/parent-atlas-prefill-routing-residency-convergence) — 125/171 tasks (73%)
+- [parent-atlas-projection-admission-gate-split](openspec/changes/parent-atlas-projection-admission-gate-split) — 12/15 tasks (80%)
 - [parent-atlas-qdrant-structural-payload-enrichment](openspec/changes/parent-atlas-qdrant-structural-payload-enrichment) — 17/23 tasks (74%)
-- [parent-atlas-query-routing-classifier](openspec/changes/parent-atlas-query-routing-classifier) — 49/113 tasks (43%)
-- [parent-atlas-repair-candidate-feature-matrix](openspec/changes/parent-atlas-repair-candidate-feature-matrix) — 135/174 tasks (78%)
+- [parent-atlas-query-adaptive-synthesis](openspec/changes/parent-atlas-query-adaptive-synthesis) — 0/47 tasks (0%)
+- [parent-atlas-query-routing-classifier](openspec/changes/parent-atlas-query-routing-classifier) — 50/114 tasks (44%)
+- [parent-atlas-repair-candidate-feature-matrix](openspec/changes/parent-atlas-repair-candidate-feature-matrix) — 150/202 tasks (74%)
+- [parent-atlas-resource-ledger-procedure-registry](openspec/changes/parent-atlas-resource-ledger-procedure-registry) — 0/28 tasks (0%)
 - [parent-atlas-retire-384-lane](openspec/changes/parent-atlas-retire-384-lane) — 17/31 tasks (55%)
+- [parent-atlas-retrieval-demand-token-budgeting](openspec/changes/parent-atlas-retrieval-demand-token-budgeting) — 0/14 tasks (0%)
 - [parent-atlas-retrieval-executor-compatibility-convergence](openspec/changes/parent-atlas-retrieval-executor-compatibility-convergence) — 39/48 tasks (81%)
-- [parent-atlas-retrieval-fusion-reachability](openspec/changes/parent-atlas-retrieval-fusion-reachability) — 121/148 tasks (82%)
-- [parent-atlas-retrieval-lineage-dag-convergence](openspec/changes/parent-atlas-retrieval-lineage-dag-convergence) — 865/1189 tasks (73%)
-- [parent-atlas-retrieval-lod-algorithm-taxonomy](openspec/changes/parent-atlas-retrieval-lod-algorithm-taxonomy) — 60/157 tasks (38%)
+- [parent-atlas-retrieval-fusion-reachability](openspec/changes/parent-atlas-retrieval-fusion-reachability) — 167/377 tasks (44%)
+- [parent-atlas-retrieval-lineage-dag-convergence](openspec/changes/parent-atlas-retrieval-lineage-dag-convergence) — 866/1190 tasks (73%)
+- [parent-atlas-retrieval-lod-algorithm-taxonomy](openspec/changes/parent-atlas-retrieval-lod-algorithm-taxonomy) — 63/202 tasks (31%)
 - [parent-atlas-retrieval-logic-convergence](openspec/changes/parent-atlas-retrieval-logic-convergence) — 32/74 tasks (43%)
 - [parent-atlas-rpc-packet-registry-fabric](openspec/changes/parent-atlas-rpc-packet-registry-fabric) — 30/41 tasks (73%)
-- [parent-atlas-rrf-fusion-consolidation](openspec/changes/parent-atlas-rrf-fusion-consolidation) — 5/6 tasks (83%)
-- [parent-atlas-runtime-log-remediation](openspec/changes/parent-atlas-runtime-log-remediation) — 0/18 tasks (0%)
-- [parent-atlas-search-classifier-sidecar](openspec/changes/parent-atlas-search-classifier-sidecar) — 70/88 tasks (80%)
+- [parent-atlas-rrf-fusion-consolidation](openspec/changes/parent-atlas-rrf-fusion-consolidation) — 6/7 tasks (86%)
+- [parent-atlas-runtime-log-remediation](openspec/changes/parent-atlas-runtime-log-remediation) — 2/18 tasks (11%)
+- [parent-atlas-search-classifier-sidecar](openspec/changes/parent-atlas-search-classifier-sidecar) — 79/106 tasks (75%)
 - [parent-atlas-semantic-512-canonicalization](openspec/changes/parent-atlas-semantic-512-canonicalization) — 23/31 tasks (74%)
-- [parent-atlas-semantic-768-canonical-contract](openspec/changes/parent-atlas-semantic-768-canonical-contract) — 69/111 tasks (62%)
+- [parent-atlas-semantic-768-canonical-contract](openspec/changes/parent-atlas-semantic-768-canonical-contract) — 71/116 tasks (61%)
+- [parent-atlas-source-qualified-corpus-admission](openspec/changes/parent-atlas-source-qualified-corpus-admission) — 21/94 tasks (22%)
+- [parent-atlas-task-validation-agentic-repair](openspec/changes/parent-atlas-task-validation-agentic-repair) — 0/14 tasks (0%)
 - [parent-atlas-telemetry-lowrank-recommendation-okf-integration](openspec/changes/parent-atlas-telemetry-lowrank-recommendation-okf-integration) — 17/55 tasks (31%)
-- [parent-atlas-tensor-residency-integration](openspec/changes/parent-atlas-tensor-residency-integration) — 179/332 tasks (54%)
+- [parent-atlas-tensor-residency-integration](openspec/changes/parent-atlas-tensor-residency-integration) — 180/340 tasks (53%)
 - [parent-atlas-topology-representation-admission](openspec/changes/parent-atlas-topology-representation-admission) — 37/58 tasks (64%)
 - [parent-atlas-transport-memory-boundaries](openspec/changes/parent-atlas-transport-memory-boundaries) — 44/106 tasks (42%)
 - [parent-atlas-unordered-execution-contract](openspec/changes/parent-atlas-unordered-execution-contract) — 7/26 tasks (27%)
-- [parent-atlas-versioned-doc-intelligence](openspec/changes/parent-atlas-versioned-doc-intelligence) — 57/98 tasks (58%)
-- [parent-atlas-workboard-feature-utility-fabric](openspec/changes/parent-atlas-workboard-feature-utility-fabric) — 28/70 tasks (40%)
-- [parent-atlas-workspace-snapshot-runtime](openspec/changes/parent-atlas-workspace-snapshot-runtime) — 6/44 tasks (14%)
-- [parent-atlas-workstation-domain-classifier](openspec/changes/parent-atlas-workstation-domain-classifier) — 143/219 tasks (65%)
+- [parent-atlas-versioned-doc-intelligence](openspec/changes/parent-atlas-versioned-doc-intelligence) — 58/131 tasks (44%)
+- [parent-atlas-workboard-feature-utility-fabric](openspec/changes/parent-atlas-workboard-feature-utility-fabric) — 45/150 tasks (30%)
+- [parent-atlas-workspace-snapshot-runtime](openspec/changes/parent-atlas-workspace-snapshot-runtime) — 8/51 tasks (16%)
+- [parent-atlas-workstation-domain-classifier](openspec/changes/parent-atlas-workstation-domain-classifier) — 148/234 tasks (63%)
 - [parent-atlas-xgboost-cuda-runtime-proof](openspec/changes/parent-atlas-xgboost-cuda-runtime-proof) — 12/30 tasks (40%)
 - [route-import-infra-isolation](openspec/changes/route-import-infra-isolation) — 16/17 tasks (94%)
-- [svelte-a11y-warning-remediation](openspec/changes/svelte-a11y-warning-remediation) — 13/20 tasks (65%)
-- [visual-element-rendering](legal/openspec/changes/visual-element-rendering) — 15/16 tasks (94%)
+- [svelte-a11y-warning-remediation](openspec/changes/svelte-a11y-warning-remediation) — 16/25 tasks (64%)
+- [sveltekit2-docs-corpus-analysis](openspec/changes/sveltekit2-docs-corpus-analysis) — 9/19 tasks (47%)
 
 ## Ordered workboard
 
@@ -421,3 +440,75 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 - Decoder contract: `semantic_768` → physical `latent_256` → derived `latent_128`/`latent_64`; `canonicalAuthority=false`, `textSynthesis=false`, and `writesPerformed=false`.
 - Ornith remains the synthesis/tool-use owner; PostgreSQL remains canonical storage/lineage authority; Qdrant and GPU residency remain rebuildable execution/projection layers.
 - Open GPU gates: FEAT-04 envelope, owner-process residency reuse, decoder replay, cuTile parity, CUDA SIMT parity, and RMM allocator evaluation.
+
+<!-- @atlas-master-toc:pinned
+  schema_version: okf-master-toc-v1
+  canonical_authority: false
+  promotion_state: stage-4-of-7 (zero-db-writes-on-toc-build, p12-revision-writes-deferred)
+  env_ref_rapids: /home/james/miniforge3/envs/atlas-rapids-cu13
+  runtime_pins:
+    cuvs: 26.6.0
+    pylibraft: 26.6.0
+    cuml: 26.6.0
+    cugraph: 26.6.0
+    cudf: 26.6.1
+    polars: 1.39.3
+    torch_rapids: 2.13.0
+    postgresql: "18.4" (pgvector 0.8.3, pg_search 0.25.1, pg_trgm 1.6)
+    qdrant: "v1.20.2" (ports :6333/:6334 — NOT :8094)
+    eg2_cpu_onnx: ":8094" (onnx-community/embeddinggemma2-q8, ORT 1.27.0)
+    eg2_trt_rtx: ":18094" (google/embeddinggemma-2 FP32, operator-started)
+    nlp_oak: ":8095" (Python 3.13.15, oaklib 0.7.4, tree-sitter-language-pack 0.9.0)
+  taxonomy_pins:
+    obo_curie: ATLASFEAT:gpu.cuvs.raft
+    parent_curie: ATLASDOM:gpu
+    taxonomy_file: .okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml (23 terms, 163 keywords)
+    proposal_file: .okf/ontologies/proposals/atlas-feature-label-terms-v1.proposal.obo
+    pfb1_bitmask_hex: "0x0000000000200000" (uint64 LSB0, disjoint from uint16 13D rank presence mask)
+  workboard_pin: .okf/corpora/corpus-wiki-workboard-v1.md (13/26 @ Stage 4/7, 13 @ Stage 1)
+  sidecars:
+    - id: okf_doc_kv_nary
+      status: MATERIALIZED
+      path: docs/.okf/cuvs/cuvs-raft-overview-v1.md
+      builder: scripts/atlas/build-okf-doc-corpus-kv-nary-v1.py
+      receipt: .tmp/review/okf-corpus-nvidia-cuvs-raft-v1/api-kv-receipt-v1.json
+    - id: kag_multigraph_dag_quarantine_and_uuidv8
+      status: MATERIALIZED
+      path: scripts/atlas/audit-kag-multigraph-vs-dag-v1.py
+      payload: "nx.MultiDiGraph + validated nx.DiGraph DAG (rdfs:subClassOf + BFO:0000050) + cycle-edge quarantine + deterministic RFC 9562 UUIDv8 sidecar synthesis"
+    - id: linked_list_kv_sidecar
+      status: PROPOSAL_SPEC_NOT_MATERIALIZED
+      path: okf-ast-cst-lexical-ll-v1.okf.json
+    - id: vector_index_sidecar
+      status: PROPOSAL_SPEC_NOT_MATERIALIZED
+      path: cuvs-cagra-bf-turbovec-manifest-v1.json
+      payload: "CAGRA ANN + brute-force exact + TurboVec KV + Qdrant :6333/:6334 (codebase_chunks_eg2_768_turbo8)"
+    - id: dag_orchestrator_sidecar
+      status: PROPOSAL_SPEC_NOT_MATERIALIZED
+      path: atlas-8098-dag-routing-v1.json
+      endpoint: ":8098"
+    - id: packet_codec_sidecar
+      status: PROPOSAL_SPEC_NOT_MATERIALIZED
+      path: ace-simdjson-aligned-schema-v1.json
+      payload: "64-byte aligned ACE JSON envelopes + deterministic RFC 9562 UUIDv8 nibble-byte projection IDs (non-canonical)"
+-->
+## Version-Pinned Master Sidecar & Binary/Schema Alignment TOC (2026-12-25)
+
+Source registry: `.okf/corpora/master-sidecar-toc-v1.yaml` | Handwritten permanent index (never overwritten): [MASTER-SIDECAR-ARCHITECTURE-INDEX.md](MASTER-SIDECAR-ARCHITECTURE-INDEX.md) | Live version verifier: `scripts/atlas/verify-master-sidecar-toc-versions-v1.py` | Corpus workboard: `.okf/corpora/corpus-wiki-workboard-v1.md` (13/26 specs at Stage 4/7).
+
+| Sidecar / Store | Port | Version Pinned (Verified 2026-12-25) | Role & Schema Alignment |
+|---|---|---|---|
+| **PostgreSQL 18 (Canonical)** | `:5434` | `PostgreSQL 18.4`, `pgvector 0.8.3`, `pg_search 0.25.1`, `pg_trgm 1.6` | Canonical UUIDs (`source_id`, `page_id`, `stable_symbol_id`), EG2 `embedding_fp32`, FTS/ParadeDB, N-ary hyperedges |
+| **Qdrant Turbo8** | `:6333/:6334` | `Qdrant v1.20.2` (`23065a0b`) | Rebuildable EG2 `768_turbo8` + `mrl512_turbo8` projections + lexical/AST/symbol payload fanout |
+| **EG2 CPU ONNX** | `:8094` | `onnx-community/embeddinggemma2-q8`, `ORT 1.27.0` | DEV query embeddings (`768/512/256/128`, max 512 tokens; separate from RTX FP32) |
+| **EG2 TRT-RTX GPU** | `:18094` | `google/embeddinggemma-2` FP32 TRT-RTX | Canonical FP32 document/code embeddings (operator-started, GPU lease required) |
+| **NLP / OAK Sidecar** | `:8095` | `Python 3.13.15`, `oaklib 0.7.4`, `tree-sitter-language-pack 0.9.0` | CPU-only AST/CST (incl. Svelte 5), AST-grep, OBO CURIE/DAG, `/step1/pack-pfb1` |
+| **GPU RAPIDS / cuVS / cuGraph** | `:8098` | Live `:8098`: `cudaAvailable=true`, `torchAvailable=false`, `executionOnly=true`. Separate WSL2 `atlas-rapids-cu13`: `cuvs/pylibraft/cuml/cugraph 26.6.0`, `cudf 26.6.1`, `polars 1.39.3`, `torch 2.13.0` | Derived GPU compute lane — CAGRA, IVF-PQ, brute-force k-NN, GPU KMeans, `nx-cugraph` PageRank/PPR (CPU NetworkX = oracle) |
+| **Neo4j / GDS** | `:7474/:7687` | Neo4j Bolt/HTTP | Derived GraphRAG / GDS / DAG / N-ary hyperedge traversal projection |
+| **Go Retrieval** | `:8100/:50053` | `Go 1.25.0` (`go.mod 1.26.0`), `qdrant/go-client v1.20.2` | Read-only hybrid executor feeding `SearchRuntime` (sole RRF fusion owner) |
+| **TurboVec** | `:8791` | `py-3.13` INT4 challenger | Optional 128D INT4 ANN challenger (operator-started; Recall@10/P95 gated) |
+| **TRACE MCP / ACP / A2A** | `:8788` | `TRACE MCP v1.0.0` | Authenticated tool broker + ACE JSON envelope validation |
+| **Ornith 1.5 9B (`llama-server`)** | `:8090` | `ornith-1.5-9b` (verify live via `/v1/models` & `/props`) | Local synthesis, summaries, and tool calls (never canonical embedding owner) |
+
+- **Binary & ACE JSON alignment:** `PFB1` (`104B` header + LSB0 `uint64` taxonomy bitmask + 4+4 nibble packing, `packed_feature_block_v1.py`), strictly separate `uint16` 13D ranking feature-presence mask (`audit-feature-abi-and-hmm-crosswalk-v1.py`), canonical UUID + FP32/INT4 key-value/CSR adjacency lists, Apache Arrow IPC (`arrow_tile_stream.py`), MsgPack/ARPC (`SHA-256`, no Base64), and bounded `ACE ContextManifest` JSON packets (`query-kag-dag-e2e-alignment-v1.py`).
+- **Tracks B–E Read-Only Reconciliation (P12 deferral preserved):** 8D (`FEATURE_NAMES_V1`) → 13D (`ATLAS_RANK_FEATURE_NAMES_V1`) zero-fabrication crosswalk + 6-state → 8-state HMM deterministic replay (`scripts/atlas/audit-feature-abi-and-hmm-crosswalk-v1.py`), Golden QRELS (`0` human-reviewed groups in `reviewed-task-eval-set-v1.jsonl`, kept separate from the `49` historical classifier rows), Ewin-Tang ε-768D low-rank challenger (`sparse_feature_svd_recommender_v1.py`), and `coord4d_v2` normalized Skilling 4D Hilbert + Hamming + 768D cosine probe (`adaptive_hmm_quaternion_hilbert_v1.py`, addressing `TOPO4D-FORMULA-01`). All 26 OKF corpus specs remain `production_admitted: false` with explicit `null` authority hashes until P20 + GPU sidecar tournament closure.

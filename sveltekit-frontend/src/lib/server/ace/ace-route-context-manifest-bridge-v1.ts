@@ -21,6 +21,18 @@ export type AceRouteContextManifestBridgeInputV1 = Omit<
   contextPolicyRevision: string;
 };
 
+export {
+  assembleMeasuredMmrPromptContextV1,
+  assemblePromptContextThroughManifestV1,
+  measurePromptTokensWithServingTokenizerV1,
+  selectMmrDiverseCandidatesV1,
+  stripVectorsAndLargeArraysForPromptV1,
+  type AcePkt07AssemblyDepsV1,
+  type AcePkt07AssemblyInputV1,
+  type AssemblerCandidateInputV1,
+  type MeasuredTokenCountV1,
+} from './ace-prompt-context-caller-v1.js';
+
 /** Build the packet identity from the existing admitted ContextManifest owner. */
 export function bridgeAceContextManifestToPacketIdentityV1(
   input: AceRouteContextManifestBridgeInputV1,

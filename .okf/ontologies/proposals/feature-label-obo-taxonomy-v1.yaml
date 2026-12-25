@@ -1,0 +1,174 @@
+# Controlled Hierarchical feature_label -> OBO CURIE -> keywords[] Taxonomy (Proposal Only)
+# Feeds :8095 NLP sidecar keyword matching, PFB1 bitset packing, OBO tuple creation,
+# and ACE recommendation hints. Never mutates canonical .obo files without human review.
+
+version: 1
+schema: atlas.feature-label-obo-taxonomy.v1
+canonical_authority: false
+status: PROPOSAL_ONLY
+updated_at: "2026-12-25"
+
+entries:
+  # ── PostgreSQL 18 Indexing & Query Planning ───────────────────────────────
+  - feature_label: database.postgresql.indexing.gin
+    proposed_curie: ATLASFEAT:database.postgresql.indexing.gin
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL GIN Index
+    keywords: [gin, generalized inverted index, "@>", "&&", jsonb_path_ops, tsvector, member_tree_node_ids, array containment]
+    recommendation_hint: "Use GIN for array, JSONB, and tsvector containment queries; verify with EXPLAIN (ANALYZE, BUFFERS)."
+
+  - feature_label: database.postgresql.indexing.btree
+    proposed_curie: ATLASFEAT:database.postgresql.indexing.btree
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL B-Tree Index
+    keywords: [btree, b-tree, primary key, unique index, composite index, order by, range scan]
+    recommendation_hint: "Use composite B-tree indexes for equality + range filters and ORDER BY alignment (e.g., source_id, representation_id)."
+
+  - feature_label: database.postgresql.indexing.gist
+    proposed_curie: ATLASFEAT:database.postgresql.indexing.gist
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL GiST / SP-GiST Index
+    keywords: [gist, sp-gist, generalized search tree, range types, pg_trgm, nearest neighbor]
+    recommendation_hint: "Use GiST/SP-GiST for range overlaps, geometric/spatial predicates, or trigram similarity."
+
+  - feature_label: database.postgresql.indexing.brin
+    proposed_curie: ATLASFEAT:database.postgresql.indexing.brin
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL BRIN Index
+    keywords: [brin, block range index, append-only, timestamp, pages_per_range]
+    recommendation_hint: "Use BRIN for large physically ordered append-only tables (logs, event ledgers)."
+
+  - feature_label: database.postgresql.indexing.partial_index
+    proposed_curie: ATLASFEAT:database.postgresql.indexing.partial_index
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL Partial Index
+    keywords: [partial index, where clause, filtered index, embedding_fp32 is not null, representation_id]
+    recommendation_hint: "Scope HNSW or B-tree indexes with WHERE predicates (e.g., representation_id = 'semantic_768_eg2_trt_rtx_v1')."
+
+  - feature_label: database.postgresql.indexing.expression_index
+    proposed_curie: ATLASFEAT:database.postgresql.indexing.expression_index
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL Expression Index
+    keywords: [expression index, functional index, lower, halfvec, cast index]
+    recommendation_hint: "Match query expressions exactly (e.g., (embedding_fp32)::halfvec(768) halfvec_cosine_ops)."
+
+  - feature_label: database.postgresql.indexing.operator_class
+    proposed_curie: ATLASFEAT:database.postgresql.indexing.operator_class
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL Operator Class
+    keywords: [operator class, operator family, vector_cosine_ops, halfvec_cosine_ops, gin_trgm_ops, bit_hamming_ops]
+    recommendation_hint: "Bind the index opclass to the exact query distance/comparison operator (<=> cosine vs <-> L2)."
+
+  - feature_label: database.postgresql.query_planning.explain
+    proposed_curie: ATLASFEAT:database.postgresql.query_planning.explain
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL EXPLAIN & Query Plans
+    keywords: [explain, explain analyze, buffers, bitmap index scan, bitmap heap scan, seq scan, statement_timeout]
+    recommendation_hint: "Record EXPLAIN (ANALYZE, BUFFERS, SETTINGS) before claiming any index or scan optimization."
+
+  - feature_label: database.postgresql.query_planning.statistics
+    proposed_curie: ATLASFEAT:database.postgresql.query_planning.statistics
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL Planner Statistics
+    keywords: [analyze, pg_stats, selectivity, reltuples, create statistics, n_distinct]
+    recommendation_hint: "Run ANALYZE or check pg_stats before trusting planner cardinality estimates."
+
+  - feature_label: database.postgresql.data_types.jsonb
+    proposed_curie: ATLASFEAT:database.postgresql.data_types.jsonb
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL JSONB
+    keywords: [jsonb, jsonb_to_recordset, jsonb_array_length, details_jsonb, role_map]
+    recommendation_hint: "Keep canonical identity in typed columns; use JSONB for bounded metadata and provenance."
+
+  - feature_label: database.postgresql.data_types.array
+    proposed_curie: ATLASFEAT:database.postgresql.data_types.array
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL Arrays
+    keywords: ["text[]", "uuid[]", array_agg, array_length, any, unnest]
+    recommendation_hint: "Pair sorted text[] member columns with GIN indexes for N-ary hyperedge membership queries."
+
+  - feature_label: database.postgresql.data_types.tsvector
+    proposed_curie: ATLASFEAT:database.postgresql.data_types.tsvector
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL Full-Text Search (tsvector)
+    keywords: [tsvector, tsquery, to_tsvector, websearch_to_tsquery, ts_rank_cd, search_vector, generated always]
+    recommendation_hint: "Use GENERATED ALWAYS AS (to_tsvector(...)) STORED + GIN index for deterministic FTS; keep separate from ParadeDB BM25."
+
+  - feature_label: database.postgresql.transactions.mvcc
+    proposed_curie: ATLASFEAT:database.postgresql.transactions.mvcc
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL MVCC & Isolation
+    keywords: [mvcc, repeatable read, read only, isolation level, snapshot, rollback, transaction]
+    recommendation_hint: "Run all read-only audits inside REPEATABLE READ READ ONLY transactions; use single atomic transactions for upserts."
+
+  - feature_label: database.postgresql.transactions.locking
+    proposed_curie: ATLASFEAT:database.postgresql.transactions.locking
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL Locking & Concurrency
+    keywords: [deadlock, lock, concurrently, create index concurrently, share update exclusive, advisory lock]
+    recommendation_hint: "Use CREATE INDEX CONCURRENTLY on live tables to avoid blocking reads/writes."
+
+  - feature_label: database.postgresql.extensions
+    proposed_curie: ATLASFEAT:database.postgresql.extensions
+    parent_curie: ATLASDOM:database.postgresql
+    name: PostgreSQL Extensions (pgvector, ParadeDB, pg_trgm)
+    keywords: [pg_extension, pgvector, pg_search, paradedb, pg_trgm, hnsw, ivfflat, bm25]
+    recommendation_hint: "Verify installed extension versions via SELECT extname, extversion FROM pg_extension; prefer HNSW over IVFFlat on PG18."
+
+  # ── Frontend: Svelte 5 & SvelteKit 2 ──────────────────────────────────────
+  - feature_label: frontend.svelte5.runes
+    proposed_curie: ATLASFEAT:frontend.svelte5.runes
+    parent_curie: ATLASDOM:frontend.sveltekit
+    name: Svelte 5 Runes & Snippets
+    keywords: ["$state", "$derived", "$effect", "$props", "$bindable", "#snippet", "@render", onclick, svelte 5]
+    recommendation_hint: "Enforce Svelte 5 runes only (no export let, $:, on:click, or <slot>); use child snippets for Bits UI v2."
+
+  - feature_label: frontend.sveltekit.routing_load
+    proposed_curie: ATLASFEAT:frontend.sveltekit.routing_load
+    parent_curie: ATLASDOM:frontend.sveltekit
+    name: SvelteKit 2 Routing & Load Functions
+    keywords: ["+page.server.ts", "+server.ts", "+layout.server.ts", load function, form actions, request.json, zod]
+    recommendation_hint: "Validate every request.json() with Zod and keep GET API JSON shapes stable even on failure."
+
+  # ── Retrieval, Embeddings, Ontology & Graph ───────────────────────────────
+  - feature_label: retrieval.eg2.turbo8
+    proposed_curie: ATLASFEAT:retrieval.eg2.turbo8
+    parent_curie: ATLASDOM:retrieval
+    name: EG2 TensorRT-RTX & Qdrant Turbo8 Projection
+    keywords: [semantic_768_eg2_trt_rtx_v1, embeddinggemma-2, mrl512, turbo8, codebase_chunks_eg2_768_turbo8, ":18094", ":8094"]
+    recommendation_hint: "Keep PG18 embedding_fp32 canonical; derive MRL512 from FP32; never mix EG1 and EG2 or use Ollama."
+
+  - feature_label: ontology.oaklib.curie_dag
+    proposed_curie: ATLASFEAT:ontology.oaklib.curie_dag
+    parent_curie: ATLASDOM:graph
+    name: OAKlib OBO CURIE & DAG Resolution
+    keywords: [oaklib, obo, curie, sparql, dag, is_a, atlas_ontology_concepts, atlas_hyperedges, ":8095"]
+    recommendation_hint: "Emit OBO/tuple candidates as PROPOSAL_ONLY with exact byte spans; require human review before DB admission."
+
+  - feature_label: binary.pfb1.nibble
+    proposed_curie: ATLASFEAT:binary.pfb1.nibble
+    parent_curie: ATLASDOM:compiler
+    name: PFB1 Bit/Byte/4+4 Nibble & Arrow IPC Packing
+    keywords: [pfb1, nibble, bitset, lsb0, 104b, arrow ipc, msgpack, arpc, radix sort]
+    recommendation_hint: "Enforce 104B PFB1 header, zeroed tail bits/high nibble, SHA-256 verification, and CPU reference parity."
+
+  - feature_label: gpu.webgpu.cuda
+    proposed_curie: ATLASFEAT:gpu.webgpu.cuda
+    parent_curie: ATLASDOM:gpu
+    name: WebGPU / WGSL & NVIDIA CUDA / RAPIDS
+    keywords: [webgpu, wgsl, compute shader, cuda, tensorrt, rapids, cugraph, pagerank, ":8098"]
+    recommendation_hint: "Check GPU VRAM and /slots idle before GPU jobs; keep CPU NetworkX/reference as the correctness oracle."
+
+  - feature_label: gpu.cuvs.raft
+    proposed_curie: ATLASFEAT:gpu.cuvs.raft
+    parent_curie: ATLASDOM:gpu
+    name: NVIDIA cuVS & RAFT Vector Search / Clustering
+    keywords: [cuvs, pylibraft, raft, cagra, ivf-pq, ivf-flat, k-nn graph, soft kmeans, build on gpu]
+    recommendation_hint: "Use cuVS 26.6.0 (WSL2 atlas-rapids-cu13 / :8098) under an explicit GPU lease for CAGRA/KMeans; keep PG18 FP32 canonical and CPU as oracle."
+
+  - feature_label: protocol.agentic.mcp_acp_a2a
+    proposed_curie: ATLASFEAT:protocol.agentic.mcp_acp_a2a
+    parent_curie: ATLASDOM:api
+    name: MCP, ACP & A2A Agentic Protocols
+    keywords: [mcp, acp, a2a, json-rpc, grpc, quic, sse, ace context, contextmanifest, ornith]
+    recommendation_hint: "Pass only bounded, revision-qualified ACE ContextManifest packets to the model; never raw retrieval hits."

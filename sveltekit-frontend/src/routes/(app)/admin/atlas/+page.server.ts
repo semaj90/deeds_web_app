@@ -1,4 +1,4 @@
-import { listLocalDocCapturesV1 } from '$lib/server/atlas/docs/local-doc-captures-v1.js';
+import { listLocalDocCapturesV1, loadOkfWorkboardSummaryV1 } from '$lib/server/atlas/docs/local-doc-captures-v1.js';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { ENV } from '$lib/server/env.server.js';
@@ -88,6 +88,7 @@ export const load: PageServerLoad = async ({ locals, fetch, url }) => {
 		cacheStats,
 		docsCorpus,
 		docCaptures: await listLocalDocCapturesV1(),
+		okfWorkboard: await loadOkfWorkboardSummaryV1(),
 		docsSearch,
 		localDocsSnapshot,
 		docsQuery,

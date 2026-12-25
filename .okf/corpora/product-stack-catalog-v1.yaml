@@ -1,0 +1,134 @@
+# Parent Atlas Product & Capability Stack Catalog (v1)
+# Proposal/lookup inventory only (canonical_authority: false).
+# Maps each product/subsystem to its existing repository owner file and verified state.
+
+version: 1
+schema: atlas.okf-product-stack-catalog.v1
+canonical_authority: false
+updated_at: "2026-12-25"
+
+products:
+  # 1. Structural / Symbol / AST / CST Registries
+  - id: tree-sitter
+    category: structural_parsing
+    role: Exact CST syntax tree extraction and source byte spans (not a PDF parser)
+    owner_path: sveltekit-frontend/scripts/atlas/ast-treesitter-facts.mjs
+    catalog_path: .okf/languages/tree-sitter-language-pack-catalog-v1.json
+    status: WIRED_EXISTING
+    canonical_owner: false
+
+  - id: symbol-registry
+    category: structural_parsing
+    role: Canonical symbol identity, versions, aliases, and reconciliation writer
+    owner_path: scripts/atlas/symbol-reconciliation-writer-v1.mts
+    status: WIRED_EXISTING
+    canonical_owner: true
+
+  # 2. Ontology / OBO / OAK / Auto-Ontology
+  - id: oaklib-obo
+    category: ontology
+    role: Deterministic OBO vocabulary lookup, concept/relation candidates, and tuple dry-run driver (:8095 oaklib 0.7.4)
+    owner_path: python/parent_atlas_ontology/obo_register_tuple_driver_v1.py
+    status: DRY_RUN_PROVEN
+    canonical_owner: false
+
+  - id: apache-ossi-auto-ontology
+    category: ontology
+    role: External Apache OSSI / NVIDIA auto-ontology helper (not installed; use OAKlib + LangExtract proposals with human review)
+    owner_path: null
+    status: NOT_PRESENT_PROPOSAL_ONLY
+    canonical_owner: false
+
+  # 3. Native / Cython / Bit-Byte-Nibble (4+4) Packing
+  - id: pfb1-bit-byte-nibble
+    category: binary_indexing
+    role: PFB1 104B header + LSB0 bitset + 4-bit (4+4) nibble packing and INT4 cosine reference
+    owner_path: python/atlas_graph_runtime/packed_feature_block_v1.py
+    companion_paths:
+      - python/atlas_step1_pfb1_router_v1.py
+      - python/atlas_graph_runtime/pfb1_int4_cosine_reference_v1.py
+    status: FIXTURE_PROVEN
+    canonical_owner: false
+
+  - id: cython-cpp-radix-helper
+    category: native_acceleration
+    role: C++20/pybind11/Cython-ABI radix sort helper (no standalone compiled .pyx tuple encoder yet; cython grammar is in tree-sitter catalog)
+    owner_path: python/atlas_compute/radix_sort_cpp_helper_v1.py
+    status: PARTIAL_HELPER_ONLY
+    canonical_owner: false
+
+  # 4. Ranking / ML / GPU Compute (XGBoost, LibTorch, NVIDIA)
+  - id: xgboost-145d-reranker
+    category: learned_ranking
+    role: 2nd-pass 145D fusion challenger (13D PFB1 + 64D GraphSAGE/GATv2 + 64D AE + 4D context, offline CPU)
+    owner_path: python/atlas_graph_runtime/polars_145d_fusion_reranker_v1.py
+    status: FIXTURE_PROVEN_CHALLENGER
+    canonical_owner: false
+
+  - id: libtorch-gpu-nvidia
+    category: gpu_compute
+    role: NVIDIA CUDA/TensorRT-RTX EG2 (:18094), WSL2 RAPIDS/cuVS/cuGraph (:8098), and PyTorch/LibTorch helpers
+    owner_path: python/atlas_cuvs_resident_registry.py
+    companion_paths:
+      - scripts/atlas/build-eg2-index-batch-v1.mts
+      - python/atlas_compute/spectral_rf_emeans_isoquant_v1.py
+    status: WIRED_GATED
+    canonical_owner: false
+
+  # 5. RPC / MsgPack / Arrow IPC / CouchDB MapReduce Fusion
+  - id: msgpack-arpc-packets
+    category: transport_serialization
+    role: Bounded RPC packet envelopes and MsgPack/ARPC serialization (no Base64, SHA-256 verified)
+    owner_path: sveltekit-frontend/src/lib/server/acp/packet-envelope-validator.ts
+    status: WIRED_EXISTING
+    canonical_owner: false
+
+  - id: apache-arrow-ipc
+    category: columnar_indexing
+    role: Bounded Arrow IPC tile streaming and columnar readback for OpenSpec/corpus batches
+    owner_path: python/atlas_corpus_lib/atlas_corpus_lib/arrow_tile_stream.py
+    companion_paths:
+      - scripts/atlas/arrow-batch-export.mjs
+      - python/atlas_compute/openspec_columnar_readback_v1.py
+    status: WIRED_EXISTING
+    canonical_owner: false
+
+  - id: couchdb-mapreduce-fusion
+    category: mapreduce_indexing
+    role: CouchDB card writer and MapReduce matrix/error aggregation (non-canonical projection)
+    owner_path: sveltekit-frontend/src/lib/server/agents/regen/writers/couchdb-writer.ts
+    companion_paths:
+      - scripts/atlas/agentic-error-mapreduce.mjs
+      - sveltekit-frontend/src/lib/server/analytics/mapreduce-matrix-analysis.ts
+    status: WIRED_EXISTING
+    canonical_owner: false
+
+  # 6. PostgreSQL 18 + Qdrant EG2 Turbo8 + ACP/A2A Recommendation Alignment
+  - id: postgresql-18-pgvector-paradedb
+    category: canonical_store
+    role: Canonical truth store (PG 18.4, pgvector 0.8.3, ParadeDB pg_search 0.25.1, pg_trgm 1.6, N-ary hyperedges)
+    owner_path: .okf/languages/sql.yaml
+    companion_paths:
+      - sveltekit-frontend/src/lib/server/atlas/kag-hyperedge-postgres.ts
+      - drizzle/manual/proposed_20261015_atlas_hypergraph_edges_spec.sql
+    status: LIVE_VERIFIED
+    canonical_owner: true
+
+  - id: qdrant-eg2-turbo8
+    category: vector_projection
+    role: Rebuildable Qdrant v1.20.2 EG2 Turbo8 dense/MRL512 projection with lexical/AST/symbol payload fanout
+    owner_path: scripts/atlas/project-eg2-turbo8-lexical-ast-symbol-fanout-v1.mjs
+    status: DRY_RUN_PROVEN
+    canonical_owner: false
+
+  - id: acp-a2a-recommendation-engine
+    category: agentic_alignment
+    role: ACP/A2A/MCP alignment, SearchRuntime single-owner fusion, HMM + KMeans/E-means, and ACE ContextManifest recommendation engine
+    owner_path: sveltekit-frontend/src/lib/server/acp/acp-mcp-integration.ts
+    companion_paths:
+      - sveltekit-frontend/src/lib/server/acp/acp-grpc-quic-bridge.ts
+      - sveltekit-frontend/src/lib/server/atlas/contracts/recommendation.ts
+      - python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py
+      - scripts/atlas/agentic-recommendation-workflow.mjs
+    status: WIRED_EXISTING
+    canonical_owner: false

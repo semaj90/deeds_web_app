@@ -271,6 +271,11 @@ describe('LoD Ladder Multi-Tier Compute Cache Adapter V1', () => {
 		});
 
 		it('performs live write and read against Valkey :6379 if available', async () => {
+			const { checkTestValkeyAccessV1 } = await import('../../test-store-isolation-guard.js');
+			if (!checkTestValkeyAccessV1(process.env.VALKEY_URL ?? process.env.REDIS_URL).allowed) {
+				// Fail-closed TEST-ISOLATION-01: never mutate live Valkey :6379 during default shards
+				return;
+			}
 			try {
 				const { pingValkey, getValkeyClient } = await import('../../cache/valkey-client.js');
 				const isAlive = await pingValkey();

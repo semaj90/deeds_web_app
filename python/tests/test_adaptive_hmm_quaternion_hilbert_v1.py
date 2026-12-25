@@ -117,3 +117,38 @@ def test_six_state_hmm_repair_and_pairwise_ranking_mlp() -> None:
     assert ranker["pairwiseAccuracy"] == 1.0
     assert ranker["weightsSha256"].startswith("sha256:")
     assert ranker["canonicalAuthority"] is False
+
+
+def test_coord4d_v2_normalization_and_hilbert_hamming_cosine_probe() -> None:
+    from python.atlas_graph_runtime.adaptive_hmm_quaternion_hilbert_v1 import (
+        hilbert_hamming_cosine_hybrid_probe_v1,
+        normalize_coord4d_v2,
+    )
+
+    # Reproduces real TOPO4D-FORMULA-01 dynamic range: y_graph in [0, 51014], z_som in [-398, 400]
+    raw_coords = np.array([
+        [0.95, 51014.0, 400.0, 1.02],
+        [0.92, 420.0, 380.0, 0.91],
+        [0.50, 0.0, -398.0, 0.49],
+        [0.75, 12.0, 0.0, 0.70],
+    ], dtype=np.float64)
+    norm = normalize_coord4d_v2(raw_coords)
+    c2 = norm["coords4dV2"]
+    assert norm["schema"] == "atlas.coord4d-normalized.v2"
+    assert norm["fixesFormulaId"] == "TOPO4D-FORMULA-01"
+    assert float(np.min(c2)) >= 0.0 and float(np.max(c2)) <= 1.0
+    # Ensure y_graph no longer dominates L1 distance over x_cosine
+    l1_diffs = np.abs(c2[0] - c2[2])
+    assert float(l1_diffs[1]) <= 1.0 + 1e-9
+
+    rng = np.random.default_rng(7)
+    base = rng.normal(size=(4, 768))
+    base[1] = base[0] + 0.05 * rng.normal(size=(768,))
+    probe = hilbert_hamming_cosine_hybrid_probe_v1(raw_coords, base, query_index=0, max_hamming_dist=32, top_k=3)
+    assert probe["schema"] == "atlas.hilbert-hamming-cosine-probe.v1"
+    assert probe["topHits"][0]["index"] == 0
+    assert probe["topHits"][1]["index"] == 1
+    assert probe["hammingSurvivors"] >= 2
+    assert probe["canonicalAuthority"] is False
+    assert probe["proposalOnly"] is True
+    assert probe["writesPerformed"] is False

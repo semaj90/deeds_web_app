@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import os
 import hashlib
+import hmac
 import inspect
 import json
 import logging
 import re
 import tempfile
 import time
+import urllib.request
 from bisect import bisect_left, bisect_right
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -256,6 +258,27 @@ app.add_middleware(
 
 
 @app.middleware("http")
+async def operator_auth_middleware(request: Request, call_next):
+    """Layer-1 HTTP auth guard: active whenever ATLAS_NLP_OPERATOR_TOKEN is configured."""
+    expected_token = (os.getenv("ATLAS_NLP_OPERATOR_TOKEN") or "").strip()
+    if expected_token and request.url.path not in ("/health", "/capabilities"):
+        auth_header = request.headers.get("authorization", "")
+        prefix = "Bearer "
+        supplied = auth_header[len(prefix):].strip() if auth_header.startswith(prefix) else ""
+        if not supplied or not hmac.compare_digest(supplied, expected_token):
+            from fastapi.responses import JSONResponse
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "error": "NLP_SIDECAR_UNAUTHORIZED",
+                    "detail": "Missing or invalid operator bearer token.",
+                    "canonicalAuthority": False,
+                },
+            )
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def request_timer(request: Request, call_next):
     started = time.perf_counter()
     response = await call_next(request)
@@ -264,6 +287,66 @@ async def request_timer(request: Request, call_next):
     response.headers["x-nlp-sidecar-request-id"] = request.headers.get("x-request-id", "")
     response.headers["x-atlas-sidecar-contract"] = "provenance-v2"
     return response
+
+
+def _probe_live_llama_server_model_v1(
+    base_url: str | None = None,
+    *,
+    timeout_s: float = 0.75,
+) -> dict[str, Any]:
+    """Dynamically discover the active model loaded on llama-server :8090 (/v1/models).
+
+    Works with Ornith 1.5, Gemma 4, or any OpenAI-compatible llama-server model without
+    relying on a stale container env var. Never mutates state.
+    """
+    raw_base = (
+        base_url
+        or os.getenv("LANGEXTRACT_BASE_URL")
+        or os.getenv("LLAMA_SERVER_URL")
+        or "http://host.docker.internal:8090/v1"
+    ).rstrip("/")
+    models_url = f"{raw_base}/models" if raw_base.endswith("/v1") else f"{raw_base}/v1/models"
+    configured_env = os.getenv("LANGEXTRACT_MODEL_ID") or os.getenv("LANGEXTRACT_MODEL")
+    if os.getenv("ATLAS_NLP_LIVE_MODEL_DISCOVERY", "1") == "0":
+        return {
+            "status": "DISCOVERY_DISABLED",
+            "modelsUrl": models_url,
+            "liveModelId": None,
+            "configuredModelEnv": configured_env,
+        }
+    try:
+        req = urllib.request.Request(models_url, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        data = payload.get("data") or []
+        live_id = str(data[0]["id"]) if data and isinstance(data[0], dict) and data[0].get("id") else None
+        return {
+            "status": "LIVE_DISCOVERED" if live_id else "EMPTY_MODEL_LIST",
+            "modelsUrl": models_url,
+            "liveModelId": live_id,
+            "configuredModelEnv": configured_env,
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "status": "LLAMA_SERVER_UNREACHABLE",
+            "modelsUrl": models_url,
+            "liveModelId": None,
+            "configuredModelEnv": configured_env,
+            "error": f"{type(exc).__name__}: {str(exc)[:160]}",
+        }
+
+
+def _resolve_active_llama_model_id_v1(explicit_model_id: str | None = None) -> str:
+    if explicit_model_id and str(explicit_model_id).strip():
+        return str(explicit_model_id).strip()
+    probe = _probe_live_llama_server_model_v1()
+    if probe.get("liveModelId"):
+        return str(probe["liveModelId"])
+    return (
+        os.getenv("LANGEXTRACT_MODEL_ID")
+        or os.getenv("LANGEXTRACT_MODEL")
+        or "miniforge-nlp-sidecar"
+    )
 
 
 def _configured_oaklib_resource() -> tuple[Path, str]:
@@ -497,7 +580,7 @@ def _native_grounded_extractions(
                         ],
                     )
                 ]
-        selected_model = model_id or os.getenv("LANGEXTRACT_MODEL", "miniforge-nlp-sidecar")
+        selected_model = _resolve_active_llama_model_id_v1(model_id)
         extraction_max_tokens = int(os.getenv("LANGEXTRACT_MAX_TOKENS", "256"))
         extraction_reasoning_budget = int(os.getenv("LANGEXTRACT_REASONING_BUDGET", "0"))
         factory = getattr(legacy.langextract, "factory", None)
@@ -776,7 +859,7 @@ def _native_documentation_facts(text: str, model_id: Optional[str] = None) -> li
                     ],
                 ),
             ]
-        selected_model = model_id or os.getenv("LANGEXTRACT_MODEL", "miniforge-nlp-sidecar")
+        selected_model = _resolve_active_llama_model_id_v1(model_id)
         extraction_max_tokens = int(os.getenv("LANGEXTRACT_MAX_TOKENS", "256"))
         extraction_reasoning_budget = int(os.getenv("LANGEXTRACT_REASONING_BUDGET", "0"))
         factory = getattr(legacy.langextract, "factory", None)
@@ -1830,6 +1913,12 @@ def health() -> dict[str, Any]:
     result["contract"] = "provenance-v2"
     result["processId"] = os.getpid()
     result["processStartedMonotonicNs"] = _PROCESS_STARTED_MONOTONIC_NS
+    live_llama = _probe_live_llama_server_model_v1()
+    result["configuredModelEnv"] = live_llama.get("configuredModelEnv") or result.get("model")
+    result["liveLlamaServer"] = live_llama
+    if live_llama.get("liveModelId"):
+        result["model"] = live_llama["liveModelId"]
+    result["authMiddlewareConfigured"] = bool((os.getenv("ATLAS_NLP_OPERATOR_TOKEN") or "").strip())
     try:
         _oak_resource, oak_revision = _configured_oaklib_resource()
         result["oaklibSource"] = {

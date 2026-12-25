@@ -287,3 +287,13 @@ Order: 01-04 write local files only. 05 onward each need explicit approval.
 - [ ] DOCPIPE-11 Score retrieval with reviewed gold queries (Recall@10, MRR, nDCG, P95) before any ACE packet recommendation. The PG18 PDF test used 12 unreviewed queries over one chapter.
 - [x] DOCPIPE-12 Verify the captured-sites list on `/admin/atlas` (`local-doc-captures-v1.ts`, `DocCorpusPanel.svelte`): page data, rendered panel and `svelte-check-native`.
   - Done 2026-12-23: page data 200; headless browser shows dspy and oaklib rows with no page errors; svelte-check-native 0 errors.
+
+## Handoff 2026-12-25: OKF / five-lane retrieval errors (read-only findings, files untracked)
+
+TOC owners (extend, do not duplicate): `.okf/corpora/master-sidecar-toc-v1.yaml`, `.okf/corpora/corpus-wiki-workboard-v1.yaml`.
+
+- [ ] OKF-H1 Stage 5: 0 of 26 corpora eligible. 13 are at stage 4; their receipts have no `sourceRevision` hash and all sit under `.tmp/`.
+- [ ] OKF-H2 No lane in `query-kag-dag-e2e-alignment-v1.py` uses ParadeDB BM25; lane 3 is native PG FTS on `atlas_external_doc_chunks`.
+- [ ] OKF-H3 `project-eg2-turbo8-lexical-ast-symbol-fanout-v1.mjs --limit=50` hits the 20 s statement timeout twice (join and sort before LIMIT). Confirm target collection before `--apply`.
+- [ ] OKF-H4 TOC `:8098` entry mixes WSL2 RAPIDS versions (torch 2.13.0) with the container, which reports no torch. Split into two entries.
+- [ ] OKF-H5 `docs/llms/generated/sveltekit.llms-full.txt` has 3 sections and no runes/snippets; rebuild from a fuller source.

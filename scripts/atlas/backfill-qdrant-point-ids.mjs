@@ -35,14 +35,23 @@ console.log(`║  Mode: ${(APPLY ? 'APPLY' : 'DRY-RUN').padEnd(57)}║`);
 console.log(`║  Collection: ${COLLECTION.padEnd(51)}║`);
 console.log('╚══════════════════════════════════════════════════════════════════╝\n');
 
+function parseQdrantJsonPreserveLongIds(text) {
+  return JSON.parse(text.replace(/"(id|next_page_offset)":\s*(\d{16,})/g, '"$1":"$2"'));
+}
+
+function buildQdrantScrollBody(limit, offset, withPayload) {
+  const offsetJson = typeof offset === 'string' && /^\d{16,}$/.test(offset) ? offset : JSON.stringify(offset);
+  return `{"limit":${limit},"offset":${offsetJson},"with_payload":${JSON.stringify(withPayload)},"with_vector":false}`;
+}
+
 async function qdrantScroll(offset, limit) {
   const res = await fetch(`${QDRANT_URL}/collections/${COLLECTION}/points/scroll`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ limit, offset, with_payload: true, with_vector: false }),
+    body: buildQdrantScrollBody(limit, offset, true),
   });
   if (!res.ok) throw new Error(`Qdrant scroll failed: ${res.status}`);
-  return res.json();
+  return parseQdrantJsonPreserveLongIds(await res.text());
 }
 
 async function main() {

@@ -12,7 +12,7 @@
  * 5. Emit events
  */
 
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { PacketTopologyEnvelopeSchema } from '../db/packet-topology-envelope.js';
 import type {
   PacketTopologyEnvelope,
@@ -138,32 +138,21 @@ function extractIdentity(
 ): CanonicalPacketIdentity {
   // Try to extract from response first
   const keySchema = PacketTopologyEnvelopeSchema.shape.packet_key;
-  const alias = keySchema.safeParse(response.id ?? response.key);
-  const extractedPacketKey = response.packet_key == null ? (alias.success ? alias.data : undefined)
-    : keySchema.parse(response.packet_key);
+  // Only a declared packet key counts. `id`/`key` can be transport or event IDs, not identity.
+  const declaredKey = response.packet_key ?? response.packetKey;
+  const extractedPacketKey = declaredKey == null ? undefined : keySchema.parse(declaredKey);
   const extractedSourceRef = response.source_ref ?? response.sourceRef ?? response.file_path;
   const extractedFilePath = response.file_path ?? response.filePath ?? extractedSourceRef;
   const extractedFunctionSymbol = response.function_symbol ?? response.functionSymbol ?? null;
   const extractedFeatureId = response.feature_id ?? response.featureId ?? null;
   const extractedFeatureLabel = response.feature_label ?? response.featureLabel ?? null;
 
-  let packet_key = extractedPacketKey;
+  const packet_key = extractedPacketKey;
   let source_ref = extractedSourceRef;
   let file_path = extractedFilePath;
   let function_symbol = extractedFunctionSymbol;
   let feature_id = extractedFeatureId;
   let feature_label = extractedFeatureLabel;
-
-  // A derived transport key binds the declared source revision. Admission still checks canonical ownership.
-  if (!packet_key && typeof source_ref === 'string' && source_ref.trim()) {
-    const revision = keySchema.safeParse(response.source_revision ?? response.sourceRevision);
-    if (!revision.success) throw new Error('PACKET_KEY_FALLBACK_REQUIRES_SOURCE_REVISION');
-    const hash = createHash('sha256')
-      .update(JSON.stringify(['atlas.acp-transport-packet-key.v1', source_ref,
-        revision.data.replace(/^sha256:/, ''), function_symbol ?? null, feature_id ?? null]))
-      .digest('hex');
-    packet_key = `sha256:${hash}`;
-  }
 
   // Validate minimums
   if (!packet_key) {

@@ -13,11 +13,6 @@ describe('Runtime Cache + Promotion Pipeline', () => {
   beforeEach(async () => {
     redis = getRedis();
     traceId = uuidv4();
-    try {
-      await redis.flushdb(); // Clean slate
-    } catch (err) {
-      console.log('Redis flushdb skipped (acceptable in CI)');
-    }
   });
 
   afterEach(async () => {

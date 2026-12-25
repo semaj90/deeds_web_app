@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { DocIntelligenceStudioSnapshotV1, DocSearchResult } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
 	import type { LocalChunkSnapshotPageV1 } from '$lib/server/atlas/docs/local-chunk-snapshot-v1.js';
+	import type { OkfWorkboardSummaryV1 } from '$lib/server/atlas/docs/local-doc-captures-v1.js';
 
 	let {
 		snapshot = null,
@@ -10,8 +11,9 @@
 		version = '',
 		localSnapshot = null,
 		captures = [],
+		workboard = null,
 		localQuery = ''
-	}: { snapshot?: DocIntelligenceStudioSnapshotV1 | null; search?: DocSearchResult | null; query?: string; product?: string; version?: string; localSnapshot?: LocalChunkSnapshotPageV1 | null; captures?: { site: string; capture: string; pages: number; failures: number; complete: boolean; admission: string }[]; localQuery?: string } = $props();
+	}: { snapshot?: DocIntelligenceStudioSnapshotV1 | null; search?: DocSearchResult | null; query?: string; product?: string; version?: string; localSnapshot?: LocalChunkSnapshotPageV1 | null; captures?: { site: string; capture: string; pages: number; failures: number; complete: boolean; admission: string }[]; workboard?: OkfWorkboardSummaryV1 | null; localQuery?: string } = $props();
 
 	const issueCount = $derived(snapshot?.issues.length ?? 0);
 	const yes = (value: boolean | null | undefined) => (value ? 'yes' : 'no');
@@ -216,6 +218,14 @@
 			<p class="mt-2 text-[#a39f90]">Pinned snapshot unavailable. Canonical corpus search remains separate.</p>
 		{/if}
 	</details>
+	{#if workboard}
+		<div class="mt-3 border border-[#3f3e37] bg-[#23221c] px-3 py-2 text-[0.65rem]" data-testid="docs-okf-workboard">
+			<p class="font-bold uppercase text-[#a39f90]">OKF Corpus Workboard &amp; Master Sidecar TOC (local reference only · {workboard.verifiedAt})</p>
+			<p class="mt-1 font-mono text-[#efede4]">
+				Stage 4/7: {workboard.stage4Count} / {workboard.totalSpecs} · Stage 1 queued: {workboard.stage1Count} · Pinned sidecars: {workboard.sidecarCount} · canonicalAuthority: false
+			</p>
+		</div>
+	{/if}
 	<div class="mt-3" data-testid="docs-local-captures">
 		<p class="font-bold uppercase text-[#a39f90]">Captured sites (files only, not in PostgreSQL)</p>
 		<ul class="mt-1">

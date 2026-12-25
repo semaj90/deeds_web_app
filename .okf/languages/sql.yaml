@@ -7,3 +7,32 @@ grammar: sql
 
 extensions:
   - .sql
+
+toolchain_versions:
+  postgresql:
+    declared_major: 18
+    resolved_version: "18.4 (Debian 18.4-1.pgdg12+1)"
+    source: live_server_version
+    verification_status: verified_readonly
+    verified_at: "2026-12-25"
+    extensions:
+      pg_search: "0.25.1"
+      pg_trgm: "1.6"
+      pgcrypto: "1.4"
+      plpgsql: "1.0"
+      uuid-ossp: "1.1"
+      vector: "0.8.3"
+
+parser:
+  engine: tree-sitter
+  grammar: sql
+  sql_ast_verifier: sqlglot-postgres
+
+documentation:
+  product: PostgreSQL
+  major_version: 18
+  local_pdf_path: "docs/.okf/dev/raw/postgresql-pgvector/postgresql_18_A4.pdf"
+  source_sha256: "58311c9709cf28503cd9f58b85f3918d643b81d1503aeecbe96d0ebb1c175ca8"
+  local_index_receipt: ".tmp/review/wave48-postgresql-local-index-v1/receipt.json"
+
+feature_namespace: database.postgresql

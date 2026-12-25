@@ -48,7 +48,16 @@ const TEST_PACKETS = [
   },
 ];
 
-describe('Agent Memory Schema Matching', () => {
+// These tests call FLUSHDB, so they only run against a throwaway Redis named explicitly.
+const disposableRedisUrl = process.env.TEST_DISPOSABLE_REDIS_URL;
+if (disposableRedisUrl) {
+  const { hostname, port } = new URL(disposableRedisUrl);
+  if (!['127.0.0.1', 'localhost'].includes(hostname) || !port || port === '6379') {
+    throw new Error('TEST_DISPOSABLE_REDIS_URL must be a loopback Redis on a port other than 6379');
+  }
+}
+
+describe.skipIf(!disposableRedisUrl)('Agent Memory Schema Matching', () => {
   let db: Pool;
   let redisClient: redis.RedisClient;
 
@@ -63,11 +72,7 @@ describe('Agent Memory Schema Matching', () => {
     });
 
     // Connect to Redis
-    redisClient = redis.createClient({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: parseInt(process.env.REDIS_PORT || '6379'),
-      db: 15, // Test database
-    });
+    redisClient = redis.createClient({ url: disposableRedisUrl });
     await redisClient.connect();
 
     // Clean up test data

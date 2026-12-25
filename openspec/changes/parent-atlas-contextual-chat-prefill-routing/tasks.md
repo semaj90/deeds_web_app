@@ -105,3 +105,15 @@ Read [handoff.md](handoff.md) for ownership, tests and evidence. Each section ma
 ## L. P2 · Optional inference benchmark
 
 - [ ] **CHAT-68** Compare TensorRT-LLM only on a supported, separately authorized target with the same workload, tokenizer, budget and quality checks. Record unsupported hardware explicitly. Keep llama-server as baseline and prohibit cross-runtime KV reuse. <!-- wfu: depends=CHAT-63 -->
+
+## Chain review 2026-12-25 (keywords, prefill DAG, KAG, autocomplete, extraction)
+
+One sample query through the live services, no database writes. Findings below are from that run only.
+
+- [x] **CHAT-REV-01** Load the dependencies declared in task text into `kanban_task_dependencies`, same change only. Applied 128 links in 11 changes (96 in this one); this cohort went from 0 dependencies and 1 layer to 21 layers with CHAT-04 and CHAT-05 ready. Script `.tmp/atlas/add-stated-dependencies-20261225.mjs` (local, gitignored); not rerun automatically when a `tasks.md` changes.
+- [ ] **CHAT-REV-02** Give the dependency load a tracked owner under `scripts/atlas/`, and audit the line-order links written by `populate-kanban-dag-dependencies-v1.mjs` before trusting order in other changes. <!-- wfu: depends=CHAT-REV-01 -->
+- [ ] **CHAT-REV-03** Restore Ornith on `:8090` (human task `⚡ TurboQuant: Start`) and check the model name `:8095` uses; it reports a Gemma 4 GGUF.
+- [ ] **CHAT-REV-04** Treat a non-empty `error` from `:8095/extract/documentation-facts` as a failure in every caller; it returned HTTP 200 with `facts: []` and `Connection error`. <!-- wfu: depends=CHAT-REV-03 -->
+- [ ] **CHAT-REV-05** Improve `:8095/step1/query-intent` symbol and keyword picking with the existing symbol registry; the sample returned domain `general` and no symbols.
+- [ ] **CHAT-REV-06** Build task and code autocomplete from stored `openspec_task_summary_v1.keywords`, filtering generic words such as `chat` and `build`. No code or task autocomplete was found.
+- [ ] **CHAT-REV-07** KAG neighbors: the strict lookup reads `atlas_packet_incidence` (migration `20261003` not applied) and needs `packet:<uuid>` keys (0 of 61,718 packets). Decide the key format, then admit keys, create the table and fill it. Each write needs approval.

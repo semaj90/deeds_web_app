@@ -368,7 +368,7 @@ export async function recordAgenticProposalEngram(input: {
   const workspaceTaskId = String(input.workspaceTaskId ?? input.workspace_task_id ?? '').trim() || null;
   const parentAtlasCardId = String(input.parentAtlasCardId ?? input.parent_atlas_card_id ?? '').trim() || null;
   const sourceRef = String(input.sourceRef ?? input.source_ref ?? '').trim() || null;
-  await Promise.allSettled([
+  const [timelineWrite] = await Promise.allSettled([
     db.insert(contextTimeline).values({
       userId: null,
       sessionId: input.sessionId,
@@ -401,19 +401,63 @@ export async function recordAgenticProposalEngram(input: {
       },
     }),
   ]);
+  if (timelineWrite.status === 'rejected') {
+    console.error(`Failed to record agentic proposal ${memoryId} in context_timeline`, timelineWrite.reason);
+  }
 
-  const existingMemory = await db
-    .select({ id: memoryRegistry.id })
-    .from(memoryRegistry)
-    .where(eq(memoryRegistry.memoryId, memoryId))
-    .limit(1);
+  // Saving the proposal is a record of it, not part of it: a failed write must not discard the result.
+  try {
+    const existingMemory = await db
+      .select({ id: memoryRegistry.id })
+      .from(memoryRegistry)
+      .where(eq(memoryRegistry.memoryId, memoryId))
+      .limit(1);
 
-  if (existingMemory.length > 0) {
-    await db
-      .update(memoryRegistry)
-      .set({
+    if (existingMemory.length > 0) {
+      await db
+        .update(memoryRegistry)
+        .set({
+          sourceId: `engram:agentic_proposal:${input.sessionId}`,
+          summaryId: `proposal:${input.sessionId}`,
+          featureFamily: 'agentic_proposal',
+          userIntent: 'repair_proposal',
+          tags: {
+            kind: 'agentic_proposal',
+            pipeline: 'agentic-fix-proposal',
+            featureId,
+            missingFeatureId: Boolean(input.missingFeatureId),
+          },
+          hotness: 0.6,
+          metadata: {
+            query: input.query,
+            filePath: input.filePath,
+            clusterId: input.clusterId,
+            featureId,
+            feature_id: featureId,
+            sourceRef,
+            source_ref: sourceRef,
+            sourceRefs,
+            source_refs: sourceRefs,
+            workspaceTaskId,
+            workspace_task_id: workspaceTaskId,
+            parentAtlasCardId,
+            parent_atlas_card_id: parentAtlasCardId,
+            tupleHash: input.tupleHash ?? null,
+            semanticHash: input.semanticHash ?? null,
+            observedStates: input.observedStates,
+            laneOrder: input.laneOrder,
+            suggestionCount: input.suggestionCount,
+          canonicalEnvelope: input.canonicalEnvelope ?? null,
+          missingFeatureId: Boolean(input.missingFeatureId),
+          warning: input.warning ?? null,
+        },
+      })
+        .where(eq(memoryRegistry.memoryId, memoryId));
+    } else {
+      await db.insert(memoryRegistry).values({
         sourceId: `engram:agentic_proposal:${input.sessionId}`,
         summaryId: `proposal:${input.sessionId}`,
+        memoryId,
         featureFamily: 'agentic_proposal',
         userIntent: 'repair_proposal',
         tags: {
@@ -442,62 +486,48 @@ export async function recordAgenticProposalEngram(input: {
           observedStates: input.observedStates,
           laneOrder: input.laneOrder,
           suggestionCount: input.suggestionCount,
-          canonicalEnvelope: input.canonicalEnvelope ?? null,
-          missingFeatureId: Boolean(input.missingFeatureId),
-          warning: input.warning ?? null,
-        },
-      })
-      .where(eq(memoryRegistry.memoryId, memoryId));
-  } else {
-    await db.insert(memoryRegistry).values({
-      sourceId: `engram:agentic_proposal:${input.sessionId}`,
-      summaryId: `proposal:${input.sessionId}`,
-      memoryId,
-      featureFamily: 'agentic_proposal',
-      userIntent: 'repair_proposal',
-      tags: {
-        kind: 'agentic_proposal',
-        pipeline: 'agentic-fix-proposal',
-        featureId,
-        missingFeatureId: Boolean(input.missingFeatureId),
-      },
-      hotness: 0.6,
-      metadata: {
-        query: input.query,
-        filePath: input.filePath,
-        clusterId: input.clusterId,
-        featureId,
-        feature_id: featureId,
-        sourceRef,
-        source_ref: sourceRef,
-        sourceRefs,
-        source_refs: sourceRefs,
-        workspaceTaskId,
-        workspace_task_id: workspaceTaskId,
-        parentAtlasCardId,
-        parent_atlas_card_id: parentAtlasCardId,
-        tupleHash: input.tupleHash ?? null,
-        semanticHash: input.semanticHash ?? null,
-        observedStates: input.observedStates,
-        laneOrder: input.laneOrder,
-        suggestionCount: input.suggestionCount,
         canonicalEnvelope: input.canonicalEnvelope ?? null,
         missingFeatureId: Boolean(input.missingFeatureId),
         warning: input.warning ?? null,
       },
     });
-  }
+    }
 
-  const existingCard = await db
-    .select({ id: engramCards.id })
-    .from(engramCards)
-    .where(eq(engramCards.memoryId, memoryId))
-    .limit(1);
+    const existingCard = await db
+      .select({ id: engramCards.id })
+      .from(engramCards)
+      .where(eq(engramCards.memoryId, memoryId))
+      .limit(1);
 
-  if (existingCard.length > 0) {
-    await db
-      .update(engramCards)
-      .set({
+    if (existingCard.length > 0) {
+      await db
+        .update(engramCards)
+        .set({
+          scope: 'global',
+          summary: summarizeText(input.proposalSummary),
+          labels: {
+            kind: 'agentic_proposal',
+            pipeline: 'agentic-fix-proposal',
+            clusterId: input.clusterId,
+            featureId,
+            missingFeatureId: Boolean(input.missingFeatureId),
+          },
+          relatedPaths: sourceRefs,
+          relatedTools: [
+            'langextract_extract_error_facts',
+            'hmm_infer_repair_states',
+            'graphrag_expand_context',
+            'marco_rerank_chunks',
+            'wiki_encyclopedia_search',
+          ],
+          didYouMean: [],
+          sourceRefs,
+          ttlSeconds: 86_400,
+        })
+        .where(eq(engramCards.memoryId, memoryId));
+    } else {
+      await db.insert(engramCards).values({
+        memoryId,
         scope: 'global',
         summary: summarizeText(input.proposalSummary),
         labels: {
@@ -518,32 +548,10 @@ export async function recordAgenticProposalEngram(input: {
         didYouMean: [],
         sourceRefs,
         ttlSeconds: 86_400,
-      })
-      .where(eq(engramCards.memoryId, memoryId));
-  } else {
-    await db.insert(engramCards).values({
-      memoryId,
-      scope: 'global',
-      summary: summarizeText(input.proposalSummary),
-      labels: {
-        kind: 'agentic_proposal',
-        pipeline: 'agentic-fix-proposal',
-        clusterId: input.clusterId,
-        featureId,
-        missingFeatureId: Boolean(input.missingFeatureId),
-      },
-      relatedPaths: sourceRefs,
-      relatedTools: [
-        'langextract_extract_error_facts',
-        'hmm_infer_repair_states',
-        'graphrag_expand_context',
-        'marco_rerank_chunks',
-        'wiki_encyclopedia_search',
-      ],
-      didYouMean: [],
-      sourceRefs,
-      ttlSeconds: 86_400,
-    });
+      });
+    }
+  } catch (err) {
+    console.error(`Failed to persist agentic proposal ${memoryId} to the engram registry`, err);
   }
 }
 
@@ -589,7 +597,9 @@ function persistEngramCard(entry: {
         ttlSeconds: entry.ttlSeconds ?? null,
       },
     })
-    .catch(() => {});
+    .catch((err) => {
+      console.error(`Failed to persist engram card ${entry.memoryId}`, err);
+    });
 }
 
 export const engramAcePacketInjectSchema = z.object({

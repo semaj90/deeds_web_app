@@ -1,0 +1,344 @@
+# OKF Running Corpus & Specification Wiki Workboard (v1)
+# Source of truth for tracking every language, library, datastore, RFC/W3C protocol,
+# and native API through the 7-stage Parent Atlas documentation-to-ACE pipeline.
+# Rendered to `.okf/corpora/corpus-wiki-workboard-v1.md` by
+# `scripts/atlas/build-okf-corpus-wiki-workboard-v1.py`.
+
+version: 1
+schema: atlas.okf-corpus-wiki-workboard.v1
+canonical_authority: false
+updated_at: "2026-12-25"
+
+stages:
+  - id: s1_version_pinned
+    label: "1. Version Pinned"
+  - id: s2_source_acquired
+    label: "2. Local Source Acquired"
+  - id: s3_chunked_cst
+    label: "3. Text + Tree-sitter Chunked"
+  - id: s4_kv_nary
+    label: "4. API KV + N-ary Tuples"
+  - id: s5_eg2_pg18
+    label: "5. EG2 RTX Embedded (PG18)"
+  - id: s6_qdrant_bm25
+    label: "6. Qdrant Turbo8 / BM25 Fanout"
+  - id: s7_eval_admitted
+    label: "7. Evaluated & Admitted"
+
+entries:
+  # ── Datastores & Search Engines ───────────────────────────────────────────
+  - id: postgresql-18
+    category: datastores_and_search
+    name: PostgreSQL 18.4 + pgvector 0.8.3 + ParadeDB 0.25.1
+    version: "18.4"
+    feature_namespace: database.postgresql
+    okf_profile: .okf/languages/sql.yaml
+    local_source: docs/.okf/dev/raw/postgresql-pgvector/postgresql_18_A4.pdf
+    receipt_path: .tmp/review/wave48-postgresql-local-index-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "5,881 cards, 682 SQL KV ASTs, 4,910 N-ary tuples (77.7% classified); local EG2/BM25/RRF eval done; PG18 upsert gated on DOCPIPE-05/06."
+
+  - id: qdrant-1-20-2
+    category: datastores_and_search
+    name: Qdrant v1.20.2 (EG2 Turbo8 / MRL512)
+    version: "1.20.2"
+    feature_namespace: retrieval.qdrant
+    okf_profile: .okf/languages/go.yaml
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: RUNTIME_VERIFIED_DOCS_PENDING
+    notes: "Live gRPC :6334 / HTTP :6333 verified; 1,000-chunk PG18->Turbo8 fanout dry-run proven on both 768 and MRL512 collections."
+
+  - id: neo4j-graphrag
+    category: datastores_and_search
+    name: Neo4j / GraphRAG Projection
+    version: "5.x"
+    feature_namespace: graph.neo4j
+    okf_profile: null
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: PROJECTION_GATED
+    notes: "Derived projection only; graph admission tracked under KBSYNC-07 / REV-OWNER-GRAPH-05B."
+
+  - id: valkey-bitfrost
+    category: datastores_and_search
+    name: Valkey / BitFrost Cache (:6379)
+    version: "8.x"
+    feature_namespace: cache.valkey
+    okf_profile: null
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: HELD_NO_VECTORS
+    notes: "Auth enforced; centroid vector caching held under DAILY-PASS-05; manifests/cards only."
+
+  - id: seaweedfs-s3
+    category: datastores_and_search
+    name: SeaweedFS Filer / S3 Gateway (:8888)
+    version: "latest"
+    feature_namespace: storage.seaweedfs
+    okf_profile: null
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: DOCS_PENDING
+    notes: "Primary S3 gateway for raw HTML/PDF artifacts (DOCPIPE-09)."
+
+  - id: couchdb-mapreduce
+    category: datastores_and_search
+    name: CouchDB MapReduce Fusion
+    version: "3.x"
+    feature_namespace: storage.couchdb
+    okf_profile: null
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: DOCS_PENDING
+    notes: "Non-canonical card writer in couchdb-writer.ts + agentic-error-mapreduce.mjs."
+
+  # ── Programming Languages & Runtimes ──────────────────────────────────────
+  - id: typescript-5-9
+    category: languages_and_runtimes
+    name: TypeScript 5.9.3 / Node v22.23.3
+    version: "5.9.3"
+    feature_namespace: frontend.sveltekit
+    okf_profile: .okf/languages/typescript.yaml
+    local_source: docs/.okf/ts-morph
+    receipt_path: .tmp/review/okf-corpus-ts-morph-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "15 ts-morph docs -> 48 cards, 235 Tree-sitter TS CST blocks, 48 N-ary tuples."
+
+  - id: python-3-13
+    category: languages_and_runtimes
+    name: Python 3.13.5 (PyTorch 2.8.0+cu128, sqlglot 30.41.0, PyMuPDF 1.26.6)
+    version: "3.13.5"
+    feature_namespace: runtime.python
+    okf_profile: .okf/languages/python.yaml
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: VERSION_PINNED
+    notes: "All core runtime packages resolved in .okf/languages/python.yaml."
+
+  - id: go-1-25
+    category: languages_and_runtimes
+    name: Go 1.25.0 (go.mod 1.26.0, qdrant/go-client v1.20.2)
+    version: "1.25.0"
+    feature_namespace: retrieval.go
+    okf_profile: .okf/languages/go.yaml
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: VERSION_PINNED
+    notes: "Powers Go Retrieval (:8100 HTTP / :50053 gRPC)."
+
+  - id: cuda-cpp-trtrtx
+    category: languages_and_runtimes
+    name: NVIDIA CUDA / C++ / TensorRT-RTX / RAPIDS cuVS & cuGraph
+    version: "cu13 / trt-rtx"
+    feature_namespace: gpu.cuda
+    okf_profile: .okf/languages/cpp.yaml
+    local_source: docs/.okf/tensorRTX7_26
+    receipt_path: .tmp/review/okf-corpus-tensorRTX7_26-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "5 TRT-RTX docs -> 12 cards, 12 N-ary tuples; EG2 TRT-RTX worker on :18094, WSL2 RAPIDS on :8098."
+
+  - id: nvidia-cuvs-raft
+    category: frameworks_and_libraries
+    name: NVIDIA cuVS 26.6.0 + RAFT (CAGRA / IVF-PQ / GPU KMeans & k-NN)
+    version: "26.6.0"
+    feature_namespace: gpu.cuvs.raft
+    okf_profile: .okf/languages/python.yaml
+    local_source: docs/.okf/cuvs
+    receipt_path: .tmp/review/okf-corpus-nvidia-cuvs-raft-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "Verified WSL2 cuvs/pylibraft/cuml/cugraph 26.6.0; GPU build -> CPU deploy interoperability; :8098 executionOnly."
+
+  # ── Frameworks & Libraries ────────────────────────────────────────────────
+  - id: sveltekit-2-59-svelte-5
+    category: frameworks_and_libraries
+    name: Svelte 5.53.3 + SvelteKit 2.59.1 + Bits UI 2.16.2 + Drizzle 0.45.2
+    version: "2.59.1"
+    feature_namespace: frontend.sveltekit
+    okf_profile: .okf/languages/typescript.yaml
+    local_source: docs/.okf/sveltekit-2-59-1
+    receipt_path: .tmp/review/okf-corpus-sveltekit-2-59-1-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "59 cards, 84 Tree-sitter TS CST blocks, 59 N-ary tuples (arity 5-6); ready for EG2 RTX embed + PG18 upsert."
+
+  - id: oaklib-0-7-4
+    category: frameworks_and_libraries
+    name: OAK / oaklib 0.7.4 (OBO / CURIE / SPARQL / DAG)
+    version: "0.7.4"
+    feature_namespace: ontology.oaklib
+    okf_profile: null
+    local_source: .okf/docs/oaklib
+    receipt_path: .tmp/review/okf-corpus-oaklib-0-7-4-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "200 pages -> 1,792 cards, 1,118 Tree-sitter CST blocks, 1,792 N-ary tuples + 126 OBO CURIEs / 78 DAG edges; DB admission gated on DOCPIPE-07."
+
+  - id: dspy-3-5
+    category: frameworks_and_libraries
+    name: DSPy 3.5 / GEPA
+    version: "3.5.0"
+    feature_namespace: agent.dspy
+    okf_profile: null
+    local_source: .okf/docs/dspy
+    receipt_path: .tmp/review/okf-corpus-dspy-3-5-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "500 pages -> 7,507 cards, 5,427 Tree-sitter Python CST blocks, 7,507 N-ary tuples (arity 5-6); offline GEPA optimization only."
+
+  - id: langextract
+    category: frameworks_and_libraries
+    name: LangExtract (Source-Grounded Extraction)
+    version: "pinned"
+    feature_namespace: extraction.langextract
+    okf_profile: null
+    local_source: docs/.okf/langextract
+    receipt_path: .tmp/review/okf-corpus-langextract-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "7 docs -> 79 cards, 79 N-ary tuples; feeds proposal-only entity/API spans."
+
+  - id: ast-grep-treesitter
+    category: frameworks_and_libraries
+    name: Tree-sitter 0.9.0 + AST-grep
+    version: "0.9.0"
+    feature_namespace: structural.treesitter
+    okf_profile: .okf/languages/tree-sitter-language-pack-catalog-v1.json
+    local_source: docs/.okf/ast-grep
+    receipt_path: .tmp/review/okf-corpus-ast-grep-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "16 docs -> 92 cards, 128 Tree-sitter CST blocks, 92 N-ary tuples; live on :8095."
+
+  - id: embeddinggemma-2
+    category: frameworks_and_libraries
+    name: EmbeddingGemma 2 (EG2 768D FP32 / MRL512)
+    version: "google/embeddinggemma-2"
+    feature_namespace: embedding.eg2
+    okf_profile: null
+    local_source: docs/.okf/embeddinggemma2
+    receipt_path: .tmp/review/okf-corpus-embeddinggemma2-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "3 docs -> 24 cards, 4 CST blocks, 24 N-ary tuples; canonical target embedding family (:18094 RTX / :8094 CPU)."
+
+  - id: trpc-zod
+    category: frameworks_and_libraries
+    name: tRPC + Zod
+    version: "v11 / v4"
+    feature_namespace: api.trpc
+    okf_profile: null
+    local_source: docs/.okf/trpc
+    receipt_path: .tmp/review/okf-corpus-trpc-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: KV_AND_NARY_PROVEN_LOCAL
+    notes: "9 docs -> 55 cards, 56 Tree-sitter TS CST blocks, 55 N-ary tuples."
+
+  # ── Network Protocols, RFCs & W3C Specs ───────────────────────────────────
+  - id: rfc-http-9110-9114
+    category: protocols_rfcs_w3c
+    name: HTTP/1.1, HTTP/2, HTTP/3 & QUIC (RFC 9110–9114, RFC 9000, HTTP QUERY)
+    version: "RFC 9110-9114"
+    feature_namespace: protocol.http
+    okf_profile: null
+    local_source: docs/.okf/rfc-http-query
+    receipt_path: .tmp/review/okf-corpus-rfc-http-query-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: PARTIAL_KV_AND_NARY_PROVEN
+    notes: "HTTP QUERY RFC -> 2 cards, 2 N-ary tuples; remaining HTTP/2 & QUIC RFCs queued."
+
+  - id: grpc-http2
+    category: protocols_rfcs_w3c
+    name: gRPC over HTTP/2 + Protocol Buffers (proto3)
+    version: "proto3"
+    feature_namespace: protocol.grpc
+    okf_profile: .okf/languages/proto.yaml
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: DOCS_QUEUED
+    notes: "Used by Go Retrieval (:50053), Qdrant (:6334), and ACP gRPC/QUIC bridge."
+
+  - id: sse-websockets-jsonrpc
+    category: protocols_rfcs_w3c
+    name: SSE (WHATWG) + WebSockets (RFC 6455) + JSON-RPC 2.0
+    version: "Living / RFC 6455"
+    feature_namespace: protocol.streaming
+    okf_profile: null
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: DOCS_QUEUED
+    notes: "Used for streaming chat, Kanban SSE updates, and MCP JSON-RPC."
+
+  - id: mcp-acp-a2a
+    category: protocols_rfcs_w3c
+    name: MCP (Model Context Protocol) + ACP + A2A
+    version: "2025/2026"
+    feature_namespace: protocol.agentic
+    okf_profile: null
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: DOCS_QUEUED
+    notes: "Tool dispatch (:8788 TRACE), ACP envelope validation, A2A RPC."
+
+  - id: w3c-webgpu-wasm-sw
+    category: protocols_rfcs_w3c
+    name: W3C WebGPU / WebGL2 / WebAssembly / Service Worker / Fetch & Streams
+    version: "W3C CR/WD"
+    feature_namespace: web.w3c.webgpu
+    okf_profile: .okf/languages/glsl.yaml
+    local_source: docs/llms/generated/webgpu.llms-full.txt
+    receipt_path: .tmp/review/okf-corpus-webgpu-llms-full-v1/api-kv-receipt-v1.json
+    completed_stage: 4
+    status: PARTIAL_KV_AND_NARY_PROVEN
+    notes: "webgpu.llms-full.txt -> 2 cards, 2 CST blocks, 2 arity-6 N-ary tuples; WASM/SW/Fetch specs queued."
+
+  # ── Native APIs & Binary Formats ──────────────────────────────────────────
+  - id: apache-arrow-ipc
+    category: native_apis_and_binary
+    name: Apache Arrow IPC / Parquet / Polars Columnar Format
+    version: "Arrow IPC v1"
+    feature_namespace: binary.arrow
+    okf_profile: null
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: DOCS_QUEUED
+    notes: "Bounded tile streams in arrow_tile_stream.py and arrow-batch-export.mjs."
+
+  - id: msgpack-arpc-pfb1
+    category: native_apis_and_binary
+    name: MsgPack / ARPC + PFB1 (104B Header + LSB0 Bitset + 4+4 Nibble)
+    version: "PFB1 v1"
+    feature_namespace: binary.pfb1
+    okf_profile: .okf/languages/binary.yaml
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: CONTRACT_PROVEN_DOCS_QUEUED
+    notes: "Fixture-proven in packed_feature_block_v1.py and packet-envelope-validator.ts."
+
+  - id: node-api-pybind11-cython
+    category: native_apis_and_binary
+    name: Node-API (N-API) + pybind11 / Cython ABI
+    version: "N-API v9 / C++20"
+    feature_namespace: native.abi
+    okf_profile: .okf/languages/cpp.yaml
+    local_source: null
+    receipt_path: null
+    completed_stage: 1
+    status: DOCS_QUEUED
+    notes: "Native C++/SIMD helpers; CPU reference parity required before production routing."

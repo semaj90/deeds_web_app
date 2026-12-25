@@ -35,6 +35,7 @@ vi.mock('$lib/server/db/client', () => ({
 
 vi.mock('$lib/server/env.server.js', () => ({
   ENV: {
+    ROTORQUANT_MODEL_PATH: 'test-model.gguf',
     OLLAMA_BASE_URL: 'http://localhost:11434',
     CODEINTEL_GRPC_ENABLED: false,
     CODEINTEL_GRPC_URL: '127.0.0.1:50058',

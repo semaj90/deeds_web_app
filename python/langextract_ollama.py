@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-LangExtract Ollama Service — Direct Ollama API for structured extraction
+LangExtract service: structured extraction on llama-server :8090.
+
+The file name and service id keep "ollama" for compatibility only.
 Uses ornith-1.5-9b for legal entity extraction with few-shot prompting
 """
 
@@ -16,14 +18,13 @@ from pydantic import BaseModel, Field
 import uvicorn
 
 # Configuration
-# Chat/extraction runs on llama-server :8090 (Ornith 1.5). Ollama is embeddings-only in this stack.
+# Chat/extraction runs on llama-server :8090 (Ornith 1.5).
 LLAMA_SERVER_URL = os.getenv("LLAMA_SERVER_URL", "http://127.0.0.1:8090/v1").rstrip("/")
-OLLAMA_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")  # kept for any non-chat callers
 DEFAULT_MODEL = os.getenv("LANGEXTRACT_MODEL", "ornith-1.5-9b")
 
 app = FastAPI(
-    title="LangExtract Ollama Service",
-    description="Structured extraction using Ollama + ornith-1.5-9b",
+    title="LangExtract Service",
+    description="Structured extraction using llama-server + ornith-1.5-9b",
     version="2.1.0"
 )
 
@@ -129,7 +130,7 @@ class HealthResponse(BaseModel):
     model: str
     llama_server_url: str  # chat backend (llama-server :8090, Ornith 1.5)
     cache_size: int
-    flash_attention: bool = True  # Ollama uses FlashAttention2 on supported GPUs
+    flash_attention: bool = True
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -139,16 +140,19 @@ class HealthResponse(BaseModel):
 async def call_ollama(prompt: str, model: str = DEFAULT_MODEL, temperature: float = 0.2) -> str:
     """Call the chat model on llama-server :8090 (Ornith 1.5) via OpenAI-compatible chat completions.
 
-    Name kept for import compatibility. Ollama is not a chat backend in this stack.
+    Name kept for import compatibility. Streams, so a reasoning model cannot spend
+    the whole budget and hand back empty content.
     The JSON array is enforced by parse_json_response, not by a server-side schema.
     """
     async with httpx.AsyncClient(timeout=120.0) as client:
-        response = await client.post(
+        parts: list[str] = []
+        async with client.stream(
+            "POST",
             f"{LLAMA_SERVER_URL}/chat/completions",
             json={
                 "model": model,
                 "messages": [{"role": "user", "content": prompt}],
-                "stream": False,
+                "stream": True,
                 "temperature": temperature,
                 "max_tokens": 2048,
                 # Server-side schema: array of {type, text, attributes}; replaces the Ollama "format" field.
@@ -170,11 +174,18 @@ async def call_ollama(prompt: str, model: str = DEFAULT_MODEL, temperature: floa
                         },
                     },
                 },
-            }
-        )
-        response.raise_for_status()
-        choices = response.json().get("choices") or [{}]
-        return (choices[0].get("message") or {}).get("content", "") or ""
+            },
+        ) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    return "".join(parts)
+                choices = json.loads(data).get("choices") or [{}]
+                parts.append((choices[0].get("delta") or {}).get("content") or "")
+        raise RuntimeError("LLAMA_STREAM_ENDED_WITHOUT_DONE")
 
 
 def parse_json_response(response: str) -> list[dict]:
@@ -208,7 +219,7 @@ async def extract_entities(
     temperature: float = 0.2,
     use_cache: bool = True
 ) -> dict:
-    """Run extraction using Ollama."""
+    """Run extraction on llama-server."""
 
     # Check cache
     cache_key = hashlib.md5(f"{text[:500]}:{extraction_type}:{model}".encode()).hexdigest()
@@ -226,7 +237,7 @@ async def extract_entities(
     else:
         raise ValueError(f"Unknown extraction_type: {extraction_type}")
 
-    # Call Ollama
+    # Call llama-server
     try:
         response = await call_ollama(prompt, model, temperature)
         extractions = parse_json_response(response)
@@ -269,7 +280,7 @@ async def health():
         model=DEFAULT_MODEL,
         llama_server_url=LLAMA_SERVER_URL,
         cache_size=len(_cache),
-        flash_attention=True  # Ollama uses FA2 on RTX 3060+
+        flash_attention=True
     )
 
 

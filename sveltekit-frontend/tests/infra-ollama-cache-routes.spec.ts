@@ -27,6 +27,7 @@ vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 vi.mock('$lib/server/env.server.js', () => ({
   ENV: {
+    ROTORQUANT_MODEL_PATH: 'test-model.gguf',
     OLLAMA_BASE_URL: 'http://ollama.test',
     QDRANT_URL: 'http://qdrant.test:6333',
     TENSORRT_URL: 'http://trt.test:8001',
@@ -408,7 +409,7 @@ describe('/api/db/health (GET)', () => {
   });
 
   it('returns healthy status', async () => {
-    const res = await GET({});
+    const res = await GET({ locals: authedLocals });
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.status).toBe('healthy');
@@ -419,7 +420,7 @@ describe('/api/db/health (GET)', () => {
   it('returns 503 when DB is down', async () => {
     mockExecute.mockRejectedValueOnce(new Error('Connection refused'));
 
-    const res = await GET({});
+    const res = await GET({ locals: authedLocals });
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.status).toBe('unhealthy');

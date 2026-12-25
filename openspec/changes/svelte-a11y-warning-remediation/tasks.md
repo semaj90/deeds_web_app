@@ -41,6 +41,7 @@ Offline Diagnostic Report: `docs/reports/svelte-check-all-warnings-errors-2026-1
 - Open: TSK-14 (repo-wide svelte-check warnings, 181 left; deferred by request).
 - Open: TSK-15 (test gate). Full-suite run crashes with ERR_IPC_CHANNEL_CLOSED after tests/errors-feedback-fictional-routes.spec.ts; that file alone has 8 failing tests. Shard runs (4 shards, cache file excluded) completed without crash: 425 failing tests across 112 files in total before the spec-contract fixes.
 - Next: triage the 8 failures in errors-feedback-fictional-routes.spec.ts, then rerun shards to confirm the crash source.
+- 2026-12-25: those 8 failures are fixed (test drift only, no route changes: missing `request`/`url` in calls, non-numeric user id fixture, old `KnowledgeSearcher` mock path, env mock without `ROTORQUANT_MODEL_PATH`). `npx vitest run tests/errors-feedback-fictional-routes.spec.ts` -> 48/48 (was 40/48). TSK-15 stays open: the full suite and shards were not rerun, so the `ERR_IPC_CHANNEL_CLOSED` crash is not re-checked.
 
 ## SVELTE-A11Y-EVIDENCE-01 — source-grounded repair fixture (2026-10-17)
 
@@ -51,3 +52,15 @@ Offline Diagnostic Report: `docs/reports/svelte-check-all-warnings-errors-2026-1
 - [ ] Run focused fixture and compiler tests, then record exact commands, denominators, checksums, changed files, and residual risks. This gate is independent of full domain-taxonomy coverage.
 
 Status: **OPEN / LOCAL FIXTURE ONLY**. This is a proposed proof gate; no official documentation acquisition, Svelte repair, or live model execution is claimed here.
+
+## Handoff 2026-12-25: TSK-A11Y-15 test errors (uncommitted)
+
+Shards 2-4: 12,540 passed, 359 failed in 95 files. Shard 1 crashed (`ERR_IPC_CHANNEL_CLOSED`). Failing files: `docs/reports/vitest-shard-failures-2026-12-25.md`. Service addresses pointed at a closed port for this run.
+
+- [x] TSK-15a Gate FLUSHDB specs behind `TEST_DISPOSABLE_REDIS_URL` (port 6379 refused); removed the flush in `runtime-cache-promotion.spec.ts`. Default run: 26 passed, 22 skipped. Gated path not run against a throwaway Redis.
+- [x] TSK-15b `ROTORQUANT_MODEL_PATH is required`: added the variable to the env mocks in 11 specs; the error no longer appears (2026-12-25, data services pointed at `127.0.0.1:9`).
+- [x] TSK-15c `reading 'user'`: passed `locals` in `infra-ollama-cache-routes.spec.ts` (health GET) and `canonical-rerank/server.route.test.ts`; the error no longer appears. The earlier 126 and 28 counts were whole-file failures grouped by first message, not one cause each.
+- [ ] TSK-15d Triage the remaining failures; separate refused-connection failures from regressions. The 12 files touched by 15b/15c now run 302 passed, 61 failed: ai-routes 20, infra-ollama 13, reports-embed-chat 11, yorha-v1 7, retrieval-path 5, clusters-post 3, fix-recommender 1, canonical-rerank 1 (mock lacks `isRetiredDenseSignal`). One infra assertion sees the mocked model path where it expects `ornith-1.5-9b`.
+- [ ] TSK-15e Find the shard 1 `ERR_IPC_CHANNEL_CLOSED` crash source.
+
+Incident: before TSK-15a, `bitmap-optimization.spec.ts` ran `flushdb` on live Valkey `:6379` db0. A scratchpad connection guard did not load in the test workers. Pre-flush copy (77 keys in db0): `deeds_labs/archive/2026-12-25-valkey-aof-after-test-run`. Nothing restored; restore is the operator's decision. Stopped container `valkey-recover-20261225` remains.

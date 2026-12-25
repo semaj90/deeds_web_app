@@ -46,6 +46,13 @@ const LIMIT = parseInt(getArg('limit', '999999'), 10);
 const BATCH = parseInt(getArg('batch', '25'), 10);
 const mode = APPLY ? 'APPLY' : DRY_RUN ? 'DRY-RUN' : 'VERIFY';
 
+if (APPLY) {
+  throw new Error(
+    'LEGACY_EG1_OLLAMA_BACKFILL_DISABLED: Ollama EG1 writes to codebase_chunks_768 are retired; ' +
+    'use scripts/atlas/build-eg2-index-batch-v1.mts with EG2 RTX worker (:18094) or CPU ONNX (:8094) and project Qdrant from PostgreSQL.'
+  );
+}
+
 console.log('╔════════════════════════════════════════════════════════════════╗');
 console.log('║  P1a: Backfill Missing Packets to Qdrant (qdrant_point_id)    ║');
 console.log(`║  Mode: ${mode.padEnd(54)}║`);

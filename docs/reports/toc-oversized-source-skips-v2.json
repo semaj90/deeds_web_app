@@ -2,9 +2,9 @@
   "schema": "atlas.toc-oversized-source-skips.v1",
   "configuredMaxBytes": 16777216,
   "summary": {
-    "totalCandidates": 8224,
-    "includedCount": 8120,
-    "skippedCount": 104
+    "totalCandidates": 9807,
+    "includedCount": 9562,
+    "skippedCount": 245
   },
   "skips": [
     {
@@ -26,6 +26,42 @@
       "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
     },
     {
+      "sourcePath": "docs/reports/archive/2026-11-11-openspec-workboard-pre-regen/openspec-workboard-v1.json",
+      "byteSize": 60842824,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/archive/2026-12-12-package-grouping-preimage/openspec-workboard-v1.json",
+      "byteSize": 64784768,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/archive/2026-12-12-workboard-regen/openspec-workboard-v1.json",
+      "byteSize": 67946053,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/archive/2026-12-20-openspec-workboard-v1/openspec-workboard-v1.json",
+      "byteSize": 65731738,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/archive/2026-12-23-before-daily-run/openspec-workboard-v1.json",
+      "byteSize": 66471054,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/archive/2026-12-23-workboard-before-acepkt03/openspec-workboard-v1.json",
+      "byteSize": 67343431,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
       "sourcePath": "docs/reports/atlas-vector-manifest-v1-2026-08-04.json",
       "byteSize": 21122162,
       "maxBytes": 16777216,
@@ -34,6 +70,12 @@
     {
       "sourcePath": "docs/reports/current-graphify-snapshot-binding-recheck-v1.json",
       "byteSize": 43696635,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/current-packet-digest-producer-v1.census.json",
+      "byteSize": 48324693,
       "maxBytes": 16777216,
       "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
     },
@@ -51,7 +93,7 @@
     },
     {
       "sourcePath": "docs/reports/feature-ontology-current-cohort-v1.json",
-      "byteSize": 332702851,
+      "byteSize": 332702821,
       "maxBytes": 16777216,
       "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
     },
@@ -99,7 +141,7 @@
     },
     {
       "sourcePath": "docs/reports/graphify-workspace-snapshot-binding-v1.json",
-      "byteSize": 45411856,
+      "byteSize": 75774915,
       "maxBytes": 16777216,
       "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
     },
@@ -112,6 +154,12 @@
     {
       "sourcePath": "docs/reports/ignored-directory-audit.min.json",
       "byteSize": 139932740,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/openspec-achievable-implementation-program-v1.json",
+      "byteSize": 27803319,
       "maxBytes": 16777216,
       "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
     },
@@ -130,6 +178,30 @@
     {
       "sourcePath": "docs/reports/openspec-evidence/20261015193714990-cd8858b116da/parser-diagnostics-v1.json",
       "byteSize": 17882845,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/openspec-evidence/20261111223944001-8fca8f04936d/census-v1.json",
+      "byteSize": 150501975,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/openspec-evidence/20261111223944001-8fca8f04936d/parser-diagnostics-v1.json",
+      "byteSize": 25218252,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/openspec-evidence/20261123042811564-57dd5e337f54/census-v1.json",
+      "byteSize": 158831509,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/openspec-evidence/20261123042811564-57dd5e337f54/parser-diagnostics-v1.json",
+      "byteSize": 27333765,
       "maxBytes": 16777216,
       "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
     },
@@ -554,6 +626,12 @@
       "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
     },
     {
+      "sourcePath": "docs/reports/openspec-workboard-2026-12-01.json",
+      "byteSize": 67815759,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
       "sourcePath": "docs/reports/packet-chunk-lineage-backfill-dry-01-results.json",
       "byteSize": 20924023,
       "maxBytes": 16777216,
@@ -627,7 +705,775 @@
     },
     {
       "sourcePath": "docs/reports/workspace-source-binding-observation.json",
-      "byteSize": 25220468,
+      "byteSize": 36946342,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/001fa4071615924881105ae8b67c819d30921a83a322350ea957e56a0d2ed106.json",
+      "byteSize": 19229365,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/015b8807ddc816e4be8d04ef213474ceac860bf5f36b00097d7d8d52cec60fcb.json",
+      "byteSize": 19476382,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/015b8807ddc816e4be8d04ef213474ceac860bf5f36b00097d8d52cec60fcb.json",
+      "byteSize": 19476382,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/05ba30f854f1458a4534ad1120c3e41a3e513768c7f8c398ce697a5d728749fa.json",
+      "byteSize": 19346343,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/0bfaa076dcfc89a3a9de6e95dfb4d3d9070c6cbc258ea3f5339e5506ea51ff51.json",
+      "byteSize": 19559382,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/0c955043c100c04461aa4fa763bd29042890ee85e374ebcb745e4046a5aaeda1.json",
+      "byteSize": 19553415,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/0f975509b0815fb8a94de1327d54d3713d80bc65f258e316992beee20f8209ac.json",
+      "byteSize": 19466893,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/10c1c13a8c5111182c1b552767ea9a52cdf133abaf8423fc268fd2f1128da333.json",
+      "byteSize": 19405511,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/11ea70c3e4363e25fda62ae18f5ebe66ed2e7a6f1684ebdfb950fa0628a8bbfe.json",
+      "byteSize": 19342370,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1370477b26c3cdb02c214dee23f7afa4a41dfc4e427e77f08e5448bd7aa23a56.json",
+      "byteSize": 19682673,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1a3a4fc2e8e803e531a4c62f95f133de50bab3dcacee62c6ac93aa38f5c6c1d7.json",
+      "byteSize": 19341616,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1a4e0ee6ec80d6f7908d0fb41d14ceee3fbc3dd7f1993c0faede7671e6c87b0d.json",
+      "byteSize": 20621846,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1a8f3e641afd1414849827e9be55a1495b9cb6657d3d76c3e9b3573211652b59.json",
+      "byteSize": 19555768,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1aa4d25367ec59e21e33d82e9b7269a03f33b48bc942116bf6feb6c6397c7f24.json",
+      "byteSize": 19351778,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1b56e6037589c18d889de614a53ba4ad45e70c01b1794ab5ebdf8c8fa32e4068.json",
+      "byteSize": 19370198,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1b88926ae7f6064757d13b03de906af64070b05c72e69fec5f8d719fd859729a.json",
+      "byteSize": 19554859,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1c42b2e8e6a21882885a1de3e1852d5192ba387c8ff61b47b36d29e1663d42fe.json",
+      "byteSize": 19467359,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/1cbd21a04c9e12052f34633f3807389cd9e787abd63df4767ba1372cc6393b31.json",
+      "byteSize": 19666785,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/24783d9437b4e74fce9fdf7f22f48946b27b07c18565e1b5d425aa4df69a4bb6.json",
+      "byteSize": 19392053,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/251e51419e7b7391bddc94b62131e47d0b753935c5b104495d7c1e8983eefda1.json",
+      "byteSize": 19665385,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/25573e3b9bb04bc33bd23e6c40cdd5941f4178954c451cb8cd8f03c1e489f6bf.json",
+      "byteSize": 19349632,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/2595329e3154abb406d9c79a2b72563f191d25676ac4930106fc8b66a09f9563.json",
+      "byteSize": 19554896,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/25b80425243647e2f7e8b262a762cb709cd6df126d2e2cd59776da38bae30c2c.json",
+      "byteSize": 20621408,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/26f37db8dd1d4056abf8c7aa2025676e80b142f0e94ca88023d8a9176ed32466.json",
+      "byteSize": 19464712,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/294c8f620ab69cfd0e2fcd0b5fc8bb69ee814a81b7058da0891437e60a6daaf9.json",
+      "byteSize": 19557821,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/349fdf29eec115635506ebedaec357b64ab7a8e0a37f4868de0db8fad1510183.json",
+      "byteSize": 19394211,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/34e5bedb4e1b47d9cf8f9450df1386d84d5b8aede58932c3307825f8aedad1e6.json",
+      "byteSize": 19683273,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/376427d087b442a9f27500ecb367bc84b928c2cd7754993b8ef093c243b998db.json",
+      "byteSize": 19562775,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/3c5af10f264d24355f628a4a2cf27702d3ba591a5a9e5d3193db7d3916d89b42.json",
+      "byteSize": 19484262,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/3cc289bd3d7f8194efec3d6de2936cd5dddb228f77654537bb39c36849ceacba.json",
+      "byteSize": 19510865,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/3f2407f31b6d41552ae6388b08ab6c19e87061509ac272293dd49f56282e9cb5.json",
+      "byteSize": 19355063,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/3fbe6513423aa6eaabd11ea3f6c26ca77cc970a829ee3b10cc1bed3fd582b554.json",
+      "byteSize": 17758062,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/4693ee6f150c562e03f8e5ae2ec27fe05f0ca5129f7267a157131849bc4670dd.json",
+      "byteSize": 19350275,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/481af821ba4e677b68cfa35995f183563a52a729fd0b0068585eac140669a7af.json",
+      "byteSize": 19340565,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/48eefdff8dd2a66a4513a735fa6e04edee7f529c71eaf31fc633cca776b2670c.json",
+      "byteSize": 17757910,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/48fe74d840315d5a3e0bd6a7c32b2bf3a8b5a15de9513660428dcfb317208972.json",
+      "byteSize": 19484192,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/4a550ae5b5cec9db0e1986972df05977d854a96d8c6a03de0457324059d51f7f.json",
+      "byteSize": 17757886,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/4b60e0f0312ea91ff7f84d7e94c808a3325f0a122b39e007fdd8549cea3cf4af.json",
+      "byteSize": 19462661,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/4c20cf3e4f533277c944fe0d466926ca4844ef1db8f9227ea1209d90428b9e75.json",
+      "byteSize": 19434216,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/4f6b05dbb9318ad5fbf79f050284f2383468f9109c5ee7bbdc085d56d0a143d4.json",
+      "byteSize": 19548624,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/50535568531735ce781436de604a9d769ea109994561eb6e2a93e40372bd0bb3.json",
+      "byteSize": 19554895,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/52fdb27247512888ae60ecdd58cde6b6254e30315764cde71f9482e8069f1f58.json",
+      "byteSize": 19398967,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/5956a9275eaf0d368d517ad76c9a1fecb4f88003fbb71a0599a1e19f5bcb9fbf.json",
+      "byteSize": 19243555,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/5f12be4bb189fc1a3bfcc8171b327842b597af8e832320c2bb72e6a75377827d.json",
+      "byteSize": 20225438,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/61abb0f603d5bf4af45c563d8cdce8aa0c453fb9eb06d1b8bdd5f8b1f2dfc551.json",
+      "byteSize": 19667576,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/62be2001b6f0d4ffdbdd88fe235b3b0cbcb6bf45d40f5e973c393337af2889aa.json",
+      "byteSize": 19338151,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/62c2e40457ad85a3f57f06fb9570014b99c6f106bb5cbb92365dd1f18fde21dd.json",
+      "byteSize": 19396651,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/66b8b2afbc205e329b7d1660bb4db2126053f47646ca80eeac12bca361fb401f.json",
+      "byteSize": 19346343,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/678cf0d6c7d1eefb519710f99c965cf4e77b0b5ba262522a08ebf76c0d34f711.json",
+      "byteSize": 19372004,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/69446c7f641a23aefb7ad00497c09be70ca12259dc1be95ce21a913575c98fad.json",
+      "byteSize": 19368231,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/6b18013149bce26538ddb8cc23a3593396add47a67614980ec567cba2176fd10.json",
+      "byteSize": 19372003,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/6b22fc096dd0316a01fdc98b3f56f028a52405d51610aad8d3cd497f58af8f15.json",
+      "byteSize": 19464264,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/6c2c4efa2996da597d8af75c8ad3f951246e427c18f65eb9263b5c330aa5dd5e.json",
+      "byteSize": 20603489,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/6f41eef465270d881319193450556c3a4ef33f82324d354ffc1a1dee53573dda.json",
+      "byteSize": 19327404,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/7096e3610c86bf559c4e99231199093f73bd2fc2cda93ac08f88df885ca98b5a.json",
+      "byteSize": 19365443,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/7185de133f5f64ceeb3308bbe5c2eec65a182839a2f27fea2dbd49fe966b8173.json",
+      "byteSize": 19548375,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/72c7078e7177a5d56f91543b5dd6a580e3257834e117cf2680cd3ab141573700.json",
+      "byteSize": 19396498,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/7368e5e14d6ee2c0c6c7765a20d11ff505613054f54dfa3715135017e5300328.json",
+      "byteSize": 19681191,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/738cccc340ecf576009034c00ad2a5ff9a44203a2726152b0e572479b31f858d.json",
+      "byteSize": 19228565,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/76f7b25f4f96c84e14b298490952a706bb2ca1309b87ca825cbebbf0250927e8.json",
+      "byteSize": 20603346,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/78964de005b5d32898297d77f643cfc9563e55c2984a1524215539865f1e5fd6.json",
+      "byteSize": 19562284,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/79df907aa2449d5c5c3b007a994b9adc262d9d300836387ee74120929ff6cb57.json",
+      "byteSize": 19341924,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/7f2b8a6f00d8afe33f3334ea652cc01ee19ee38ac76a65694a2a8cbe9fc55b79.json",
+      "byteSize": 19325251,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/7f559dd29c979fd0c10a152f58dd2aceb177aee8d71bab664cb4d268ddef0190.json",
+      "byteSize": 19501408,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/805ecf5cddb20bca60128a4c963bbca8129e5f3eb7063fd49f79ea1d753f5f99.json",
+      "byteSize": 19467211,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/819217a07215bce267c05b25027260ecf62c0ae64f1809f5c08c2ab5af8ad878.json",
+      "byteSize": 19546945,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/82807a6dd0a267d0e65499d7ca6900814720de6890ca563fc2ca9cf51df31da0.json",
+      "byteSize": 17758062,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/835846d68caf8ef90ce5a774cb143a985d1e82e2d3efa040992fa0ffdebec5da.json",
+      "byteSize": 19668242,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/84e4fdc05411ac1a7bcb5f54e8f77384c527d3a6f892d626b351bf94f86eea34.json",
+      "byteSize": 19668242,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/862bb0586a6f879e5ff5c509e565586bb1d737468d19f169245e27ad38460926.json",
+      "byteSize": 19392053,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/88ade5b367c4da8569c027e60b6039e0c8219d00ed7c438c7090116f2dbf29b6.json",
+      "byteSize": 19341750,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/891a8d9c8a8f656bb4bc553ae77b188f043263b1b8323bbc43f1784010e9c258.json",
+      "byteSize": 17768829,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/8b835446f1bbc1fbc2082ec46a7561997fd64e31e6b006f3c1307d2083aad419.json",
+      "byteSize": 19259008,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/91315120a8c0c798234c90aab368a321a5d7bd1ae65bfde03c839b33d0d670cb.json",
+      "byteSize": 19681635,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/9150b39f1b4cf1bf40bb979c0ee9f7abc9bdd4ca1ce2e6e4b42411ed11ca348d.json",
+      "byteSize": 19365524,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/930e689b30ce5d8052ebc40e5df630db112dc05d6368bfc709757a3caedae875.json",
+      "byteSize": 19548375,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/938f5ba661a72f6bbe427baa0ff85ba61d1c8d1b0baece5d92c2eb62e26f23de.json",
+      "byteSize": 19467005,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/985646d09cfad054986564bc557d6dc5c6c8999e2e130e5ea44b556440093cc9.json",
+      "byteSize": 19338151,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/9867feedd32283364884fc0ce4cb05da637bf03f8a19631a280ca7efcef6d925.json",
+      "byteSize": 19365293,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/990f23524e77b994c887b442484e1d2272b3133a15211990f3421807e278315d.json",
+      "byteSize": 19364932,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/9af324d7cd91c4cec14575d27236b0be3c37ea8cc3e1bd98f8c8b1045e635f45.json",
+      "byteSize": 19397329,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/9bc71d17240836db9a98a161613f400ae3e2c4826432ed225f5a19db7235eb4b.json",
+      "byteSize": 20348669,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/9f8e2c4249da0fc0ca18faeae27da2992e596f676d14882c16ed244848aa7197.json",
+      "byteSize": 19457275,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/a01234f4c4d7655e93dd61ea965e37c5f3aec25c8b5e7321cca526158cb09195.json",
+      "byteSize": 19464712,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/a3cc5ccd142d7ce6f7bacc7adb6befbb0240322b8b60e7c1055ec0fe39b3efa5.json",
+      "byteSize": 17722983,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/a7a7bc738ef7b223891ee2b058e5a6067f2a5601162e187af08329603c779033.json",
+      "byteSize": 19355372,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/aa480f77af8367e72a768ffca9341222a30d56cc6ef8293f3e6228dae14ca068.json",
+      "byteSize": 19558003,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/aba70a32638b879576f5efe468ef65bb6f740ce73162d77763ed7276315f2e8c.json",
+      "byteSize": 19047345,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/ace45c80238100830bd8ebf7a3e2ff1ec07841c14842ab6bf44ddcff595a3a5b.json",
+      "byteSize": 19260964,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/b164765bbeacd26cf6a738d365356659af6ddd637421cb46459d5b7cfe054c91.json",
+      "byteSize": 19466955,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/b463c075f8d5c776f391e4886222a22dd2861246966eb0921767f409160dc261.json",
+      "byteSize": 19392053,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/b4c7f9d5fe3540ab2db32cb38d81069a3aeaf40e2f1487f26fbfb8a698d06bda.json",
+      "byteSize": 19462842,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/b7c6a2e826c8289db5fdfbbf0d341a346f7d703fe068742e7aab9ce533e292c5.json",
+      "byteSize": 19467266,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/b8a780b51d2db6a576cdca4caa774fc4bfcabfd7d18ce8057ad9b73992f75acc.json",
+      "byteSize": 19555046,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/b8b2611ac638f70da718b7b52566d4566f748d70361aabdc966b9bd338b3c8c1.json",
+      "byteSize": 17764565,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/bd532169ed999e39f51830bb0c3e0ccad0164384cd428100ea0dd0522e170437.json",
+      "byteSize": 19047587,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/bdcdc557eff2ee0283ecd31ee5b6edc275f883ae912018d366eabb1805458b7c.json",
+      "byteSize": 19387066,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/befaa2cb183ee5c91d27a2e1d843a1aaecb267a0fc96553698986530baeeabc6.json",
+      "byteSize": 19392053,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/bf35e48fed763049093bd9c802af9900e2b661334786728b2b24c8d1ff36bb42.json",
+      "byteSize": 19465290,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/c8cab9d54e53010d57df53ed26b5bc6c412ae2e7e3a6003419269b7e348ec896.json",
+      "byteSize": 19396498,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/cf147d5f88c44948d342841ea767afb1ba3ab3bbc8ed61611d2dc40be95ce93d.json",
+      "byteSize": 19558003,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/cf1ec09ab213160a085675ab309a83b84a2dd1791ab04510cb2eade4d6d4db0c.json",
+      "byteSize": 19462762,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/d26b1ec4f41ffb53466bd6cb46640b2ecbef3e827326d3fdccdb949589791ada.json",
+      "byteSize": 19456288,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/d37caf69c2fc923800d645f1fe626b762fc190427a7e189b7456fd028485aeae.json",
+      "byteSize": 19668241,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/d48819fee3d2496188bbe2c5347dcdedfffa5412a0e2cbd8b7df9f3092ec5235.json",
+      "byteSize": 19986432,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/d4b575e6829bea49cc8b04a588b9a79aeba01683d27020d347f943c3d118b338.json",
+      "byteSize": 19355063,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/d5577542b258803bda9563ea144f26ee1e95b241d9c299ef891292751d60b895.json",
+      "byteSize": 20224807,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/d8f9a782395d86f17b2e22907f031cace8facd5d06d6a2a36d2bda3a9adc49ed.json",
+      "byteSize": 17764554,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/dadf2f6bef37e5f6f3c30f0192765efec1995eab29da1878189a8adca142672d.json",
+      "byteSize": 19864096,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/dbd0b86e345d18ce43003c1829229a7142d42ddbe9a33fdb1808290795782e8d.json",
+      "byteSize": 19557259,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/dbf906b94718ac3127de9f4832b9321491f38813249c144e199a2d898375571c.json",
+      "byteSize": 19467359,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/de45dba826ea5796643de3b72223261a4d6fd0ec3ada8dffcfef242b09e3b7f3.json",
+      "byteSize": 19466893,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/e1935eb379baad528022a19720c4a5af6f45f60952c480a30319ca3b5b078017.json",
+      "byteSize": 19259009,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/e51a9134e1f10120d4e4d8ef8a4526b8b5aa1cc28b4d73b35e92fc5f5eedc7d4.json",
+      "byteSize": 19467005,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/e84b63089f3a5abf1eb8c5ae3896694e6d1eb3fbd40403d02fb49690f32084d6.json",
+      "byteSize": 19243554,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/ef3d0b3549caeee12d4ab3892bff170464c3e648c8b174fc35e46bb30edf49a9.json",
+      "byteSize": 19464711,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/f10b475dabfe969890b780fe33ce858173d2243d7b16c5be5b8dc4db1fe11745.json",
+      "byteSize": 19553588,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/f290a869f710ca0d316b4d9ea84a16a42ad66aa44cfeab9a409081d617a12fcd.json",
+      "byteSize": 19259378,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/f3798dd75e92e1eb97eab41b59a2b43b23bcc4844a9b8b828f09ef1e496fdf2e.json",
+      "byteSize": 19355565,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/f4e9143c89fb908994da8590431b5cb63e7e3b50fca15d423f7ea96f01cc1d6c.json",
+      "byteSize": 19556576,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/f5031cca5e9ba8b4ee38c80c93a4bb488493ba5802273d482624676873a28b20.json",
+      "byteSize": 19553415,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/f6a59abfe34cc404aab47291d07e15153f13e8fb54a023d10d1d1110d701d6eb.json",
+      "byteSize": 19247704,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/f8136592d463502670eafc0f4597b7f71804d2ee70e4babb0b1dd01b41cab0a8.json",
+      "byteSize": 19556576,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/f818b9c32782b5360d0612d64d6f4a5bbfed761ecece1078978184c11a9491fa.json",
+      "byteSize": 19681440,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/fa2a9511c3e236c69eff3e608518cfee2a6938297e171c23cccc3c1df90f4867.json",
+      "byteSize": 19466955,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/fa5c91792891a10309d3bf19e3655a2670ef9e7fda98e87f6362a588573d4525.json",
+      "byteSize": 19663436,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/fc2769de60a3d47eae5b03ab8dc5ff9516cce51d15fc1bc1e3eef5ba8c95323c.json",
+      "byteSize": 19356618,
+      "maxBytes": 16777216,
+      "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
+    },
+    {
+      "sourcePath": "docs/reports/workspace-source-snapshots/fcb851c1720bc8966a095c27390085f33aa756cd8eb041d68d7a5b6899740bb5.json",
+      "byteSize": 20603598,
       "maxBytes": 16777216,
       "reason": "EXCEEDS_MAX_TOC_SOURCE_BYTES"
     }

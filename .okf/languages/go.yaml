@@ -51,3 +51,16 @@ symbol_kinds:
       - "Benchmark*"
       - "Example*"
     evidence_weight: medium
+
+toolchain_versions:
+  go:
+    declared_version: "1.26.0"
+    declared_source: services/go-retrieval-service/go.mod
+    resolved_version: "1.25.0"
+    resolved_source: go_version_cli
+    verification_status: verified_readonly
+    verified_at: "2026-12-25"
+    modules:
+      github.com/qdrant/go-client: "v1.20.2"
+
+feature_namespace: retrieval.go

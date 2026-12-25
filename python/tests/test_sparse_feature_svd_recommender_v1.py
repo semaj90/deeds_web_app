@@ -140,6 +140,35 @@ class TestSparseFeatureSvdRecommenderV1(unittest.TestCase):
         self.assertEqual(r1.output_sha256, r2.output_sha256)
         self.assertEqual([item.candidate_feature_key for item in r1.recommendations], ["feature-b"])
 
+    def test_dense_768_tang_lowrank_challenger_matches_oracle_within_epsilon(self):
+        import numpy as np
+        from python.atlas_compute.sparse_feature_svd_recommender_v1 import (
+            recommend_dense_768_tang_lowrank_v1,
+        )
+
+        # Low-rank structured 768D corpus (rank 6 + small isotropic noise)
+        rng = np.random.default_rng(123)
+        factors = rng.normal(size=(40, 6))
+        basis = rng.normal(size=(6, 768))
+        corpus = factors @ basis + 0.01 * rng.normal(size=(40, 768))
+        query = corpus[0] + 0.005 * rng.normal(size=(768,))
+        ids = [f"cand-{i:03d}" for i in range(40)]
+
+        r1 = recommend_dense_768_tang_lowrank_v1(
+            corpus, query, ids, rank=8, epsilon=0.15, row_samples=40, col_samples=256, seed=42, top_k=5
+        )
+        r2 = recommend_dense_768_tang_lowrank_v1(
+            corpus, query, ids, rank=8, epsilon=0.15, row_samples=40, col_samples=256, seed=42, top_k=5
+        )
+        self.assertEqual(r1["schema"], "atlas.tang-768-lowrank-challenger.v1")
+        self.assertEqual(r1["admission"], "PROPOSAL_ONLY")
+        self.assertFalse(r1["canonicalAuthority"])
+        self.assertFalse(r1["writesPerformed"])
+        self.assertEqual(r1["outputSha256"], r2["outputSha256"])
+        self.assertTrue(r1["withinEpsilonBound"])
+        self.assertGreaterEqual(r1["recallAtK"], 0.8)
+        self.assertEqual(r1["recommendations"][0]["candidateId"], "cand-000")
+
 
 if __name__ == "__main__":
     unittest.main()

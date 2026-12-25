@@ -20,6 +20,7 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 vi.mock('$lib/server/env.server.js', () => ({
 	ENV: {
+		ROTORQUANT_MODEL_PATH: 'test-model.gguf',
 		OLLAMA_BASE_URL: 'http://127.0.0.1:11434',
 		QDRANT_URL: 'http://127.0.0.1:6333',
 		BIFROST_ENABLED: false,

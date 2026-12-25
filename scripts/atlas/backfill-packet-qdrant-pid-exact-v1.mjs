@@ -39,14 +39,21 @@ const { rows: missing } = await pool.query(
   `SELECT packet_key, source_ref, qdrant_point_id, qdrant_collection, qdrant_vector_dim FROM atlas_packets WHERE qdrant_point_id IS NULL`);
 const missingKeys = new Set(missing.map((r) => r.packet_key));
 
+const parseQdrantJsonPreserveLongIds = (text) =>
+  JSON.parse(text.replace(/"(id|next_page_offset)":\s*(\d{16,})/g, '"$1":"$2"'));
+const buildQdrantScrollBody = (limit, offset) => {
+  const offsetJson = typeof offset === 'string' && /^\d{16,}$/.test(offset) ? offset : JSON.stringify(offset);
+  return `{"limit":${limit},"offset":${offsetJson},"with_payload":["packet_key","source_ref"],"with_vector":false}`;
+};
+
 const pointsByPacket = new Map();
 let offset = null;
 do {
   const res = await fetch(`${QDRANT}/collections/${COLLECTION}/points/scroll`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ limit: 5000, offset, with_payload: ['packet_key', 'source_ref'], with_vector: false }),
+    body: buildQdrantScrollBody(5000, offset),
   });
-  const j = (await res.json()).result;
+  const j = parseQdrantJsonPreserveLongIds(await res.text()).result;
   for (const p of j.points) {
     const pk = p.payload?.packet_key;
     if (!pk || !missingKeys.has(pk)) continue;

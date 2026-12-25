@@ -3271,7 +3271,7 @@ Board: 6 done, 16 pending, 1 blocked. Events for this pass use `run_id` `proof-2
 ### LangExtract and :8095 alignment (2026-10-15, read-only)
 
 - [x] LX-01 `:8095` health: status ok, LangExtract capability true, label `model: ornith-1.5-9b`. The label does not prove the sidecar calls `:8090`.
-- [ ] LX-02 `python/langextract_ollama.py` `call_ollama` posts to Ollama `:11434` (`OLLAMA_URL` default). Its `DEFAULT_MODEL` is already `ornith-1.5-9b`, so the model name and the endpoint disagree. Chat must go through llama-server `:8090` `/v1/chat/completions`. Fix: change the endpoint and keep the Ornith alias. Not started.
+- [x] LX-02 (superseded 2026-12-25: already wired, see the entry below) `python/langextract_ollama.py` `call_ollama` posts to Ollama `:11434` (`OLLAMA_URL` default). Its `DEFAULT_MODEL` is already `ornith-1.5-9b`, so the model name and the endpoint disagree. Chat must go through llama-server `:8090` `/v1/chat/completions`. Fix: change the endpoint and keep the Ornith alias. Not started.
 - [ ] LX-03 `python/langextract_service.py` `model_id` default and `scripts/langextract/langextract-gemma4-bridge.py` still name Gemma4 identities. Audit before changing: they may be historical bridges.
 
 - [x] LX-02 wired: `python/langextract_ollama.py` `call_ollama` now posts to llama-server `LLAMA_SERVER_URL` (default `http://127.0.0.1:8090/v1`) `/chat/completions` with the Ornith alias. Compiles (`py_compile`). Runtime probe against `:8090` with the same extraction prompt returned a parseable JSON array (`PARSED_ARRAY: True`). The `:8095` service has not been restarted, so the live service path is still unverified.

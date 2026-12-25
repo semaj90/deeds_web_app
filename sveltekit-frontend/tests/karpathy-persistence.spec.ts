@@ -70,7 +70,7 @@ vi.mock('$lib/server/db/schema/topology.js', () => ({
 }));
 
 vi.mock('$lib/server/env.server.js', () => ({
-  ENV: { QDRANT_URL: 'http://localhost:6333', NEO4J_URI: 'bolt://localhost:7687' },
+  ENV: { ROTORQUANT_MODEL_PATH: 'test-model.gguf', QDRANT_URL: 'http://localhost:6333', NEO4J_URI: 'bolt://localhost:7687' },
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));

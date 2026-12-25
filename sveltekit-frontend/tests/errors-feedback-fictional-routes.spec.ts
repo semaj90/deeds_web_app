@@ -25,7 +25,7 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 vi.mock('$lib/server/env.server.js', () => ({
-	ENV: { OLLAMA_BASE_URL: 'http://ollama.test' },
+	ENV: { OLLAMA_BASE_URL: 'http://ollama.test', ROTORQUANT_MODEL_PATH: 'test-model.gguf' },
 }));
 
 vi.mock('$lib/config/env.server.js', () => ({
@@ -149,7 +149,7 @@ const mockGetStats = vi.fn(async () => ({
 	lastIndexed: '2026-03-29T00:00:00Z',
 }));
 
-vi.mock('$lib/services/knowledge-search/KnowledgeSearcher.js', () => ({
+vi.mock('$lib/server/services/knowledge-search/KnowledgeSearcher.js', () => ({
 	getKnowledgeSearcher: () => ({ getStats: mockGetStats }),
 }));
 
@@ -657,6 +657,9 @@ describe('/api/engagement/heartbeat (GET/POST)', () => {
 		POST = mod.POST;
 	});
 
+	// The route returns Number(user.id); real ids are integer strings.
+	const numericIdLocals = { user: { id: '7' } };
+
 	// POST
 	it('POST returns 401 when unauthenticated', async () => {
 		// This route uses throw error(401) — SvelteKit HttpError
@@ -664,7 +667,7 @@ describe('/api/engagement/heartbeat (GET/POST)', () => {
 	});
 
 	it('POST records heartbeat', async () => {
-		const res = await POST({ locals: authedLocals });
+		const res = await POST({ request: new Request('http://localhost', { method: 'POST' }), locals: authedLocals });
 		const data = await res.json();
 		expect(res.status).toBe(200);
 		expect(data.success).toBe(true);
@@ -673,14 +676,14 @@ describe('/api/engagement/heartbeat (GET/POST)', () => {
 
 	// GET
 	it('GET returns 401 when unauthenticated', async () => {
-		await expect(GET({ request: new Request('http://localhost'), locals: anonLocals })).rejects.toThrow();
+		await expect(GET({ url: new URL('http://localhost'), locals: anonLocals })).rejects.toThrow();
 	});
 
 	it('GET returns idle duration', async () => {
-		const res = await GET({ request: new Request('http://localhost'), locals: authedLocals });
+		const res = await GET({ url: new URL('http://localhost'), locals: numericIdLocals });
 		const data = await res.json();
 		expect(res.status).toBe(200);
-		expect(data.userId).toBe('user-1');
+		expect(data.userId).toBe(7);
 		expect(data.idleMs).toBe(60000);
 		expect(data.idleMinutes).toBe(1);
 		expect(data.isIdle).toBe(false);
@@ -689,7 +692,7 @@ describe('/api/engagement/heartbeat (GET/POST)', () => {
 	it('GET reports idle when over threshold', async () => {
 		mockGetIdleDuration.mockResolvedValueOnce(60 * 60 * 1000); // 1 hour
 
-		const res = await GET({ request: new Request('http://localhost'), locals: authedLocals });
+		const res = await GET({ url: new URL('http://localhost'), locals: authedLocals });
 		const data = await res.json();
 		expect(data.isIdle).toBe(true);
 		expect(data.idleMinutes).toBe(60);
@@ -712,7 +715,7 @@ describe('/api/engagement/scan (POST)', () => {
 	});
 
 	it('returns scan results', async () => {
-		const res = await POST({ locals: authedLocals });
+		const res = await POST({ request: new Request('http://localhost', { method: 'POST' }), locals: authedLocals });
 		const data = await res.json();
 		expect(res.status).toBe(200);
 		expect(data.success).toBe(true);

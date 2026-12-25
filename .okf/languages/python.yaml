@@ -94,3 +94,19 @@ symbol_kinds:
     ast_labels:
       - assignment
     evidence_weight: low
+
+toolchain_versions:
+  python:
+    resolved_version: "3.13.5"
+    source: py_3_13_runtime
+    verification_status: verified_readonly
+    verified_at: "2026-12-25"
+    packages:
+      PyMuPDF: "1.26.6"
+      pydantic: "2.11.7"
+      torch: "2.8.0+cu128"
+      sqlglot: "30.41.0"
+      tree-sitter-language-pack: "0.9.0"
+      tokenizers: "0.22.2"
+
+feature_namespace: runtime.python

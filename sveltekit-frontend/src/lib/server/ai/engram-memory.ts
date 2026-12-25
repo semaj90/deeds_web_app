@@ -151,3 +151,114 @@ export async function getDidYouMeanFromEngram(
 
   return suggestions;
 }
+
+export interface EngramExactHitV1 {
+  matched: boolean;
+  queryHash: string;
+  matchedQueryText: string | null;
+  workflowMemoryCount: number;
+  authorizesExecution: false;
+}
+
+export interface EngramSemanticNearHitV1 {
+  queryText: string;
+  source: 'engram_bigram_or_bmu' | 'semantic_near_candidate';
+  score: number;
+  trust: 'low_hint';
+  admission: 'HINT_ONLY';
+  authorizesExecution: false;
+}
+
+export interface EngramHistoricalLookupResultV1 {
+  schema: 'atlas.engram-historical-lookup.v1';
+  queryHash: string;
+  exactHit: EngramExactHitV1;
+  semanticNearHits: EngramSemanticNearHitV1[];
+  nearHitAuthorizesExecution: false;
+  authorizesExecution: false;
+  canonicalAuthority: false;
+  writesPerformed: false;
+}
+
+/**
+ * ACEPKT-21 — Read-only historical memory lookup separating exact hash hits from
+ * semantic / bigram / BMU near hits. Neither an exact hint nor a semantic near hit
+ * ever authorizes execution (`nearHitAuthorizesExecution: false`, `authorizesExecution: false`).
+ */
+export async function lookupEngramHistoricalMemoryV1(
+  redis: Pick<Redis, 'get' | 'zrevrange'> | null,
+  input: {
+    query: string;
+    limit?: number;
+    semanticNearCandidates?: ReadonlyArray<{ queryText: string; cosine: number }>;
+  }
+): Promise<EngramHistoricalLookupResultV1> {
+  const query = input.query.trim();
+  const limit = Math.min(Math.max(Math.trunc(input.limit ?? 5), 1), 25);
+  const queryHash = hashQuery(query);
+
+  let matchedQueryText: string | null = null;
+  let workflowMemoryCount = 0;
+  const nearHits: EngramSemanticNearHitV1[] = [];
+  const seenNear = new Set<string>();
+
+  if (redis && query.length > 0) {
+    matchedQueryText = await redis.get(`ace:engram:query:${queryHash}`).catch(() => null);
+    const wfRaw = await redis.get(`ace:engram:workflow:hot:${queryHash}`).catch(() => null);
+    if (wfRaw) {
+      try {
+        const parsed = JSON.parse(wfRaw);
+        workflowMemoryCount = Array.isArray(parsed) ? parsed.length : 0;
+      } catch {
+        workflowMemoryCount = 0;
+      }
+    }
+
+    const dym = await getDidYouMeanFromEngram(redis as Redis, query, limit).catch(() => []);
+    for (const item of dym) {
+      const normalized = item.suggestion.trim();
+      if (!normalized || normalized === query || seenNear.has(normalized)) continue;
+      seenNear.add(normalized);
+      nearHits.push({
+        queryText: normalized,
+        source: 'engram_bigram_or_bmu',
+        score: item.hitCount,
+        trust: 'low_hint',
+        admission: 'HINT_ONLY',
+        authorizesExecution: false,
+      });
+    }
+  }
+
+  for (const cand of input.semanticNearCandidates ?? []) {
+    const text = cand.queryText.trim();
+    if (!text || text === query || !Number.isFinite(cand.cosine) || seenNear.has(text)) continue;
+    seenNear.add(text);
+    nearHits.push({
+      queryText: text,
+      source: 'semantic_near_candidate',
+      score: Math.round(cand.cosine * 1_000_000) / 1_000_000,
+      trust: 'low_hint',
+      admission: 'HINT_ONLY',
+      authorizesExecution: false,
+    });
+    if (nearHits.length >= limit) break;
+  }
+
+  return {
+    schema: 'atlas.engram-historical-lookup.v1',
+    queryHash,
+    exactHit: {
+      matched: matchedQueryText !== null,
+      queryHash,
+      matchedQueryText,
+      workflowMemoryCount,
+      authorizesExecution: false,
+    },
+    semanticNearHits: nearHits.slice(0, limit),
+    nearHitAuthorizesExecution: false,
+    authorizesExecution: false,
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
+}

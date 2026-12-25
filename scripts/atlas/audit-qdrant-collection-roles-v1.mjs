@@ -201,6 +201,8 @@ if (!semanticOwnerChecks.postgresColumn) violations.push('POSTGRES_SEMANTIC_OWNE
 if (!semanticOwnerChecks.qdrantCollection || !semanticOwnerChecks.qdrantVectorName) violations.push('QDRANT_SEMANTIC_OWNER_CONTRACT_MISSING');
 if (activeLegacy384Consumers.length > 0) violations.push('ACTIVE_LEGACY_384_CONSUMER_REFERENCES');
 if (activeV2Consumers.length > 0) violations.push('ACTIVE_COMPETING_768_CONSUMER_REFERENCES');
+// An empty list means rg failed or matched nothing; either way it is not evidence of no consumers.
+if (consumers.length === 0) violations.push('CONSUMER_SCAN_EMPTY_OR_UNAVAILABLE');
 if (transientCandidateCollections.length > 0) violations.push('PERSISTENT_TRANSIENT_CANDIDATE_COLLECTIONS');
 if (runtimeSemanticCollection && runtimeSemanticCollection !== 'codebase_chunks_768') violations.push('SEMANTIC_OWNER_RUNTIME_CONTRACT_CONFLICT');
 

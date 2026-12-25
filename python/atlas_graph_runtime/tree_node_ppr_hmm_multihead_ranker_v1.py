@@ -293,7 +293,11 @@ def infer_cognitive_hmm_routing_v1(
             sc[idx_of["KNOWN_DOMAIN"]] = -0.2
         elif dom_prob < 0.45 and cand_cnt > 0:
             sc[idx_of["AMBIGUOUS_DOMAIN"]] = -0.1
-        if ev_ok and grant_ok and rev_ok and (sym_hit or dom_prob >= 0.65):
+        # Only an explicit False means a search ran and found no implementation.
+        no_impl = obs.get("implementation_files_found") is False
+        if no_impl:
+            sc[idx_of["MISSING_IMPLEMENTATION"]] = -0.05
+        if ev_ok and grant_ok and rev_ok and not no_impl and (sym_hit or dom_prob >= 0.65):
             sc[idx_of["RESOLVED"]] = 0.2
         return sc
 
@@ -416,8 +420,12 @@ def _hmm_emission_probs_v1(obs: Mapping[str, Any]) -> np.ndarray:
                 raise ValueError('INVALID_HMM_RANK_OBSERVATIONS')
         if margin is not None and entropy is not None and margin <= 0.05 and entropy >= 0.9:
             logits[idx_of['AMBIGUOUS_DOMAIN']] = max(logits[idx_of['AMBIGUOUS_DOMAIN']], -0.1)
-    resolution_supported = (grant_ok and rev_ok) if not separate_policy else revision_value is True
-    if ev_ok and resolution_supported and (sym_hit or dom_prob >= 0.65):
+    resolution_supported = ((grant_ok and rev_ok) if not separate_policy
+                            else revision_value is True and grant_value is not False)
+    no_impl = obs.get("implementation_files_found") is False
+    if no_impl:
+        logits[idx_of["MISSING_IMPLEMENTATION"]] = 0.1
+    if ev_ok and resolution_supported and not no_impl and (sym_hit or dom_prob >= 0.65):
         logits[idx_of["RESOLVED"]] = 0.3
 
     shifted = logits - np.max(logits)

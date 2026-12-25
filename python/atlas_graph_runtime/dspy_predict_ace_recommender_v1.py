@@ -98,6 +98,93 @@ class OpenSpecSummaryValidationSignatureV1(dspy.Signature):
     unresolved_symbols_json: str = dspy.OutputField(desc="Symbols lacking qualified evidence.")
 
 
+# ── Consolidated Typed PROPOSAL_ONLY DSPy Signature Registry (DSPY-SIGNATURE-01) ──
+
+class ExtractGroundedFactsSignature(dspy.Signature):
+    """PROPOSAL_ONLY: extract verbatim source-grounded facts with exact quote substrings."""
+
+    source_ref: str = dspy.InputField(desc="Authoritative repository or documentation path.")
+    source_revision: str = dspy.InputField(desc="SHA-256 or git blob revision of the source.")
+    chunk_text: str = dspy.InputField(desc="Bounded UTF-8 text chunk.")
+    facts_json: str = dspy.OutputField(desc='JSON list of {"claim": str, "exactQuote": str, "kind": str}.')
+
+
+class ClassifyFeatureLabelSignature(dspy.Signature):
+    """PROPOSAL_ONLY: propose canonical feature_label CURIEs from the supplied taxonomy allowlist."""
+
+    evidence_text: str = dspy.InputField(desc="Bounded code or documentation snippet.")
+    allowed_feature_labels_json: str = dspy.InputField(desc="JSON allowlist of valid ATLASFEAT:* labels.")
+    proposed_labels_json: str = dspy.OutputField(desc='JSON list of {"featureCurie": str, "exactQuote": str}.')
+
+
+class ResolveCanonicalSymbolSignature(dspy.Signature):
+    """PROPOSAL_ONLY: match candidate AST/CST symbol bindings against supplied symbol registry rows."""
+
+    query_text: str = dspy.InputField(desc="User or task symbol query.")
+    symbol_candidates_json: str = dspy.InputField(desc="JSON list of qualified symbol registry rows.")
+    selected_symbol_id: str = dspy.OutputField(desc="Exact symbolId from symbol_candidates_json or NONE.")
+    justification: str = dspy.OutputField(desc="Brief evidence-grounded explanation.")
+
+
+class ProposeOntologyTupleSignature(dspy.Signature):
+    """PROPOSAL_ONLY: propose N-ary ontology tuples using only supplied CURIEs and predicates."""
+
+    evidence_text: str = dspy.InputField(desc="Bounded grounded source snippet.")
+    allowed_curies_json: str = dspy.InputField(desc="JSON allowlist of valid CURIEs and predicates.")
+    tuples_json: str = dspy.OutputField(desc='JSON list of {"relation": str, "members": [{"role": str, "curie": str}], "exactQuote": str}.')
+
+
+class ClassifyTaskDomainSignature(dspy.Signature):
+    """PROPOSAL_ONLY: propose canonical ATLASDOM:* task domain classification."""
+
+    task_id: str = dspy.InputField(desc="Canonical OpenSpec task identifier.")
+    task_description: str = dspy.InputField(desc="Task title and acceptance text.")
+    allowed_domains_json: str = dspy.InputField(desc="JSON allowlist of ATLASDOM:* domain CURIEs.")
+    domain_curie: str = dspy.OutputField(desc="Single domain CURIE from allowed_domains_json or ABSTAIN.")
+
+
+class PredictHMMObservationSignature(dspy.Signature):
+    """PROPOSAL_ONLY: propose structured boolean/numeric observation flags for 8-state HMM routing."""
+
+    evidence_summary_json: str = dspy.InputField(desc="Bounded retrieval, revision, and symbol-check summary.")
+    hmm_observation_json: str = dspy.OutputField(
+        desc='JSON object with exact_symbol_hit, candidate_count, implementation_files_found, evidence_sufficient.'
+    )
+
+
+class RequestUserDecisionSignature(dspy.Signature):
+    """PROPOSAL_ONLY: formulate a bounded MCP elicitation / A2A input-required approval prompt."""
+
+    action_summary: str = dspy.InputField(desc="Proposed gated action and affected targets.")
+    policy_blockers_json: str = dspy.InputField(desc="Deterministic policy reasons requiring user confirmation.")
+    prompt_question: str = dspy.OutputField(desc="Concise question for the operator.")
+    allowed_decisions_json: str = dspy.OutputField(desc='JSON list of explicit operator choices, e.g. ["approve","reject"].')
+
+
+class ExplainAbstentionSignature(dspy.Signature):
+    """PROPOSAL_ONLY: explain why Parent Atlas abstained without fabricating missing implementation."""
+
+    task_id: str = dspy.InputField(desc="Canonical task identifier.")
+    hmm_state: str = dspy.InputField(desc="Observed 8-state HMM state (e.g. INSUFFICIENT_EVIDENCE, BLOCKED).")
+    missing_evidence_json: str = dspy.InputField(desc="JSON list of missing checks, spans, or receipts.")
+    abstention_explanation: str = dspy.OutputField(desc="Concise factual explanation and safe next diagnostic step.")
+
+
+CANONICAL_DSPY_SIGNATURES_V1: dict[str, type[dspy.Signature]] = {
+    "ExtractGroundedFacts": ExtractGroundedFactsSignature,
+    "ClassifyFeatureLabel": ClassifyFeatureLabelSignature,
+    "ResolveCanonicalSymbol": ResolveCanonicalSymbolSignature,
+    "ProposeOntologyTuple": ProposeOntologyTupleSignature,
+    "ClassifyTaskDomain": ClassifyTaskDomainSignature,
+    "PredictHMMObservation": PredictHMMObservationSignature,
+    "RecommendTopKActions": TaskKeyValueRecommendationSignature,
+    "BuildACEPacket": AceGroundedRecommendationSignature,
+    "ValidateOpenSpecSummary": OpenSpecSummaryValidationSignatureV1,
+    "RequestUserDecision": RequestUserDecisionSignature,
+    "ExplainAbstention": ExplainAbstentionSignature,
+}
+
+
 def taskkv_gepa_metric_v1(
     example: Any,
     prediction: Any,

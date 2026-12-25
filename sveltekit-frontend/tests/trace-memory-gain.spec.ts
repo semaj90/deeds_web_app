@@ -22,7 +22,7 @@ vi.mock('$lib/server/db/schema.js', () => ({
 }));
 
 vi.mock('$lib/server/env.server.js', () => ({
-  ENV: { QDRANT_URL: 'http://localhost:6333' },
+  ENV: { ROTORQUANT_MODEL_PATH: 'test-model.gguf', QDRANT_URL: 'http://localhost:6333' },
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));

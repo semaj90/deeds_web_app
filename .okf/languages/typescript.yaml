@@ -284,3 +284,37 @@ validation:
     - ".min.css"
     - ".generated"
     - "__generated__"
+
+toolchain_versions:
+  node:
+    resolved_version: "v22.23.3"
+    source: node_runtime
+    verification_status: verified_readonly
+    verified_at: "2026-12-25"
+  typescript:
+    declared_range: "5.9.3"
+    resolved_version: "5.9.3"
+    source: sveltekit-frontend/node_modules/typescript/package.json
+    verification_status: verified_readonly
+  svelte:
+    declared_range: "^5.0.0"
+    resolved_version: "5.53.3"
+    source: sveltekit-frontend/node_modules/svelte/package.json
+    verification_status: verified_readonly
+  sveltekit:
+    declared_range: "^2.0.0"
+    resolved_version: "2.59.1"
+    source: sveltekit-frontend/node_modules/@sveltejs/kit/package.json
+    verification_status: verified_readonly
+  bits_ui:
+    declared_range: "^2.0.0"
+    resolved_version: "2.16.2"
+    source: sveltekit-frontend/node_modules/bits-ui/package.json
+    verification_status: verified_readonly
+  drizzle_orm:
+    declared_range: "0.45.2"
+    resolved_version: "0.45.2"
+    source: sveltekit-frontend/node_modules/drizzle-orm/package.json
+    verification_status: verified_readonly
+
+feature_namespace: frontend.sveltekit

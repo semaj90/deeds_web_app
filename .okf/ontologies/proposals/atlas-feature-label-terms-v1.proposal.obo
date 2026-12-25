@@ -1,0 +1,350 @@
+format-version: 1.2
+ontology: atlas-feature-label-terms-v1-proposal
+remark: Proposal-only feature_label -> ATLASFEAT CURIE vocabulary generated from feature-label-obo-taxonomy-v1.yaml; canonical_authority=false.
+
+[Term]
+id: ATLASFEAT:database.postgresql.indexing.gin
+name: PostgreSQL GIN Index
+def: "Use GIN for array, JSONB, and tsvector containment queries; verify with EXPLAIN (ANALYZE, BUFFERS)." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.indexing.gin" EXACT []
+synonym: "gin" RELATED []
+synonym: "generalized inverted index" RELATED []
+synonym: "@>" RELATED []
+synonym: "&&" RELATED []
+synonym: "jsonb_path_ops" RELATED []
+synonym: "tsvector" RELATED []
+synonym: "member_tree_node_ids" RELATED []
+synonym: "array containment" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=0; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.indexing.btree
+name: PostgreSQL B-Tree Index
+def: "Use composite B-tree indexes for equality + range filters and ORDER BY alignment (e.g., source_id, representation_id)." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.indexing.btree" EXACT []
+synonym: "btree" RELATED []
+synonym: "b-tree" RELATED []
+synonym: "primary key" RELATED []
+synonym: "unique index" RELATED []
+synonym: "composite index" RELATED []
+synonym: "order by" RELATED []
+synonym: "range scan" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=1; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.indexing.gist
+name: PostgreSQL GiST / SP-GiST Index
+def: "Use GiST/SP-GiST for range overlaps, geometric/spatial predicates, or trigram similarity." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.indexing.gist" EXACT []
+synonym: "gist" RELATED []
+synonym: "sp-gist" RELATED []
+synonym: "generalized search tree" RELATED []
+synonym: "range types" RELATED []
+synonym: "pg_trgm" RELATED []
+synonym: "nearest neighbor" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=2; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.indexing.brin
+name: PostgreSQL BRIN Index
+def: "Use BRIN for large physically ordered append-only tables (logs, event ledgers)." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.indexing.brin" EXACT []
+synonym: "brin" RELATED []
+synonym: "block range index" RELATED []
+synonym: "append-only" RELATED []
+synonym: "timestamp" RELATED []
+synonym: "pages_per_range" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=3; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.indexing.partial_index
+name: PostgreSQL Partial Index
+def: "Scope HNSW or B-tree indexes with WHERE predicates (e.g., representation_id = 'semantic_768_eg2_trt_rtx_v1')." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.indexing.partial_index" EXACT []
+synonym: "partial index" RELATED []
+synonym: "where clause" RELATED []
+synonym: "filtered index" RELATED []
+synonym: "embedding_fp32 is not null" RELATED []
+synonym: "representation_id" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=4; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.indexing.expression_index
+name: PostgreSQL Expression Index
+def: "Match query expressions exactly (e.g., (embedding_fp32)::halfvec(768) halfvec_cosine_ops)." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.indexing.expression_index" EXACT []
+synonym: "expression index" RELATED []
+synonym: "functional index" RELATED []
+synonym: "lower" RELATED []
+synonym: "halfvec" RELATED []
+synonym: "cast index" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=5; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.indexing.operator_class
+name: PostgreSQL Operator Class
+def: "Bind the index opclass to the exact query distance/comparison operator (<=> cosine vs <-> L2)." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.indexing.operator_class" EXACT []
+synonym: "operator class" RELATED []
+synonym: "operator family" RELATED []
+synonym: "vector_cosine_ops" RELATED []
+synonym: "halfvec_cosine_ops" RELATED []
+synonym: "gin_trgm_ops" RELATED []
+synonym: "bit_hamming_ops" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=6; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.query_planning.explain
+name: PostgreSQL EXPLAIN & Query Plans
+def: "Record EXPLAIN (ANALYZE, BUFFERS, SETTINGS) before claiming any index or scan optimization." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.query_planning.explain" EXACT []
+synonym: "explain" RELATED []
+synonym: "explain analyze" RELATED []
+synonym: "buffers" RELATED []
+synonym: "bitmap index scan" RELATED []
+synonym: "bitmap heap scan" RELATED []
+synonym: "seq scan" RELATED []
+synonym: "statement_timeout" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=7; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.query_planning.statistics
+name: PostgreSQL Planner Statistics
+def: "Run ANALYZE or check pg_stats before trusting planner cardinality estimates." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.query_planning.statistics" EXACT []
+synonym: "analyze" RELATED []
+synonym: "pg_stats" RELATED []
+synonym: "selectivity" RELATED []
+synonym: "reltuples" RELATED []
+synonym: "create statistics" RELATED []
+synonym: "n_distinct" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=8; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.data_types.jsonb
+name: PostgreSQL JSONB
+def: "Keep canonical identity in typed columns; use JSONB for bounded metadata and provenance." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.data_types.jsonb" EXACT []
+synonym: "jsonb" RELATED []
+synonym: "jsonb_to_recordset" RELATED []
+synonym: "jsonb_array_length" RELATED []
+synonym: "details_jsonb" RELATED []
+synonym: "role_map" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=9; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.data_types.array
+name: PostgreSQL Arrays
+def: "Pair sorted text[] member columns with GIN indexes for N-ary hyperedge membership queries." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.data_types.array" EXACT []
+synonym: "text[]" RELATED []
+synonym: "uuid[]" RELATED []
+synonym: "array_agg" RELATED []
+synonym: "array_length" RELATED []
+synonym: "any" RELATED []
+synonym: "unnest" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=10; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.data_types.tsvector
+name: PostgreSQL Full-Text Search (tsvector)
+def: "Use GENERATED ALWAYS AS (to_tsvector(...)) STORED + GIN index for deterministic FTS; keep separate from ParadeDB BM25." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.data_types.tsvector" EXACT []
+synonym: "tsvector" RELATED []
+synonym: "tsquery" RELATED []
+synonym: "to_tsvector" RELATED []
+synonym: "websearch_to_tsquery" RELATED []
+synonym: "ts_rank_cd" RELATED []
+synonym: "search_vector" RELATED []
+synonym: "generated always" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=11; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.transactions.mvcc
+name: PostgreSQL MVCC & Isolation
+def: "Run all read-only audits inside REPEATABLE READ READ ONLY transactions; use single atomic transactions for upserts." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.transactions.mvcc" EXACT []
+synonym: "mvcc" RELATED []
+synonym: "repeatable read" RELATED []
+synonym: "read only" RELATED []
+synonym: "isolation level" RELATED []
+synonym: "snapshot" RELATED []
+synonym: "rollback" RELATED []
+synonym: "transaction" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=12; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.transactions.locking
+name: PostgreSQL Locking & Concurrency
+def: "Use CREATE INDEX CONCURRENTLY on live tables to avoid blocking reads/writes." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.transactions.locking" EXACT []
+synonym: "deadlock" RELATED []
+synonym: "lock" RELATED []
+synonym: "concurrently" RELATED []
+synonym: "create index concurrently" RELATED []
+synonym: "share update exclusive" RELATED []
+synonym: "advisory lock" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=13; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.postgresql.extensions
+name: PostgreSQL Extensions (pgvector, ParadeDB, pg_trgm)
+def: "Verify installed extension versions via SELECT extname, extversion FROM pg_extension; prefer HNSW over IVFFlat on PG18." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.postgresql.extensions" EXACT []
+synonym: "pg_extension" RELATED []
+synonym: "pgvector" RELATED []
+synonym: "pg_search" RELATED []
+synonym: "paradedb" RELATED []
+synonym: "pg_trgm" RELATED []
+synonym: "hnsw" RELATED []
+synonym: "ivfflat" RELATED []
+synonym: "bm25" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=14; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:frontend.svelte5.runes
+name: Svelte 5 Runes & Snippets
+def: "Enforce Svelte 5 runes only (no export let, $:, on:click, or <slot>); use child snippets for Bits UI v2." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "frontend.svelte5.runes" EXACT []
+synonym: "$state" RELATED []
+synonym: "$derived" RELATED []
+synonym: "$effect" RELATED []
+synonym: "$props" RELATED []
+synonym: "$bindable" RELATED []
+synonym: "#snippet" RELATED []
+synonym: "@render" RELATED []
+synonym: "onclick" RELATED []
+synonym: "svelte 5" RELATED []
+is_a: ATLASDOM:frontend.sveltekit
+comment: pfb1_bit_index=15; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:frontend.sveltekit.routing_load
+name: SvelteKit 2 Routing & Load Functions
+def: "Validate every request.json() with Zod and keep GET API JSON shapes stable even on failure." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "frontend.sveltekit.routing_load" EXACT []
+synonym: "+page.server.ts" RELATED []
+synonym: "+server.ts" RELATED []
+synonym: "+layout.server.ts" RELATED []
+synonym: "load function" RELATED []
+synonym: "form actions" RELATED []
+synonym: "request.json" RELATED []
+synonym: "zod" RELATED []
+is_a: ATLASDOM:frontend.sveltekit
+comment: pfb1_bit_index=16; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:retrieval.eg2.turbo8
+name: EG2 TensorRT-RTX & Qdrant Turbo8 Projection
+def: "Keep PG18 embedding_fp32 canonical; derive MRL512 from FP32; never mix EG1 and EG2 or use Ollama." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "retrieval.eg2.turbo8" EXACT []
+synonym: "semantic_768_eg2_trt_rtx_v1" RELATED []
+synonym: "embeddinggemma-2" RELATED []
+synonym: "mrl512" RELATED []
+synonym: "turbo8" RELATED []
+synonym: "codebase_chunks_eg2_768_turbo8" RELATED []
+synonym: ":18094" RELATED []
+synonym: ":8094" RELATED []
+is_a: ATLASDOM:retrieval
+comment: pfb1_bit_index=17; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:ontology.oaklib.curie_dag
+name: OAKlib OBO CURIE & DAG Resolution
+def: "Emit OBO/tuple candidates as PROPOSAL_ONLY with exact byte spans; require human review before DB admission." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "ontology.oaklib.curie_dag" EXACT []
+synonym: "oaklib" RELATED []
+synonym: "obo" RELATED []
+synonym: "curie" RELATED []
+synonym: "sparql" RELATED []
+synonym: "dag" RELATED []
+synonym: "is_a" RELATED []
+synonym: "atlas_ontology_concepts" RELATED []
+synonym: "atlas_hyperedges" RELATED []
+synonym: ":8095" RELATED []
+is_a: ATLASDOM:graph
+comment: pfb1_bit_index=18; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:binary.pfb1.nibble
+name: PFB1 Bit/Byte/4+4 Nibble & Arrow IPC Packing
+def: "Enforce 104B PFB1 header, zeroed tail bits/high nibble, SHA-256 verification, and CPU reference parity." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "binary.pfb1.nibble" EXACT []
+synonym: "pfb1" RELATED []
+synonym: "nibble" RELATED []
+synonym: "bitset" RELATED []
+synonym: "lsb0" RELATED []
+synonym: "104b" RELATED []
+synonym: "arrow ipc" RELATED []
+synonym: "msgpack" RELATED []
+synonym: "arpc" RELATED []
+synonym: "radix sort" RELATED []
+is_a: ATLASDOM:compiler
+comment: pfb1_bit_index=19; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:gpu.webgpu.cuda
+name: WebGPU / WGSL & NVIDIA CUDA / RAPIDS
+def: "Check GPU VRAM and /slots idle before GPU jobs; keep CPU NetworkX/reference as the correctness oracle." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "gpu.webgpu.cuda" EXACT []
+synonym: "webgpu" RELATED []
+synonym: "wgsl" RELATED []
+synonym: "compute shader" RELATED []
+synonym: "cuda" RELATED []
+synonym: "tensorrt" RELATED []
+synonym: "rapids" RELATED []
+synonym: "cugraph" RELATED []
+synonym: "pagerank" RELATED []
+synonym: ":8098" RELATED []
+is_a: ATLASDOM:gpu
+comment: pfb1_bit_index=20; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:gpu.cuvs.raft
+name: NVIDIA cuVS & RAFT Vector Search / Clustering
+def: "Use cuVS 26.6.0 (WSL2 atlas-rapids-cu13 / :8098) under an explicit GPU lease for CAGRA/KMeans; keep PG18 FP32 canonical and CPU as oracle." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "gpu.cuvs.raft" EXACT []
+synonym: "cuvs" RELATED []
+synonym: "pylibraft" RELATED []
+synonym: "raft" RELATED []
+synonym: "cagra" RELATED []
+synonym: "ivf-pq" RELATED []
+synonym: "ivf-flat" RELATED []
+synonym: "k-nn graph" RELATED []
+synonym: "soft kmeans" RELATED []
+synonym: "build on gpu" RELATED []
+is_a: ATLASDOM:gpu
+comment: pfb1_bit_index=21; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:protocol.agentic.mcp_acp_a2a
+name: MCP, ACP & A2A Agentic Protocols
+def: "Pass only bounded, revision-qualified ACE ContextManifest packets to the model; never raw retrieval hits." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "protocol.agentic.mcp_acp_a2a" EXACT []
+synonym: "mcp" RELATED []
+synonym: "acp" RELATED []
+synonym: "a2a" RELATED []
+synonym: "json-rpc" RELATED []
+synonym: "grpc" RELATED []
+synonym: "quic" RELATED []
+synonym: "sse" RELATED []
+synonym: "ace context" RELATED []
+synonym: "contextmanifest" RELATED []
+synonym: "ornith" RELATED []
+is_a: ATLASDOM:api
+comment: pfb1_bit_index=22; status=PROPOSAL_ONLY

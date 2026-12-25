@@ -42,7 +42,7 @@ const emptyGemmaStageTimings = (totalMs = 0) => ({
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
-vi.mock('$lib/server/env.server.js', () => ({ ENV: { OLLAMA_BASE_URL: 'http://localhost:11434' } }));
+vi.mock('$lib/server/env.server.js', () => ({ ENV: { ROTORQUANT_MODEL_PATH: 'test-model.gguf', OLLAMA_BASE_URL: 'http://localhost:11434' } }));
 vi.mock('$lib/server/db/client', () => ({ db: {} }));
 
 vi.mock('$lib/server/observability/langfuse.js', () => ({

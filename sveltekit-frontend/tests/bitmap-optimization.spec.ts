@@ -2,17 +2,21 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Redis from 'ioredis';
 import { PacketBitmapCache } from '../src/lib/server/cache/packet-bitmap';
 
-describe('PacketBitmapCache', () => {
+// These tests call FLUSHDB, so they only run against a throwaway Redis named explicitly.
+const disposableRedisUrl = process.env.TEST_DISPOSABLE_REDIS_URL;
+if (disposableRedisUrl) {
+  const { hostname, port } = new URL(disposableRedisUrl);
+  if (!['127.0.0.1', 'localhost'].includes(hostname) || !port || port === '6379') {
+    throw new Error('TEST_DISPOSABLE_REDIS_URL must be a loopback Redis on a port other than 6379');
+  }
+}
+
+describe.skipIf(!disposableRedisUrl)('PacketBitmapCache', () => {
   let redis: Redis;
   let bitmap: PacketBitmapCache;
 
   beforeAll(async () => {
-    redis = new Redis({
-      host: 'localhost',
-      port: 6379,
-      password: 'redis',
-      lazyConnect: true,
-    });
+    redis = new Redis(disposableRedisUrl!, { lazyConnect: true });
     await redis.connect();
     bitmap = new PacketBitmapCache(redis);
   });

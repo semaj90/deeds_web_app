@@ -66,7 +66,7 @@ describe('/api/retrieval/canonical-rerank', () => {
       }),
     });
 
-    const response = await POST({ request } as any);
+    const response = await POST({ request, locals: { user: { id: 'user-1' } } } as any);
     expect(response.status).toBe(200);
     expect(mocks.rerankCanonicalFeatureEnvelopes).toHaveBeenCalledTimes(1);
     expect(mocks.rerankCanonicalFeatureEnvelopes).toHaveBeenCalledWith(

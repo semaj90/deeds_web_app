@@ -17740,6 +17740,13 @@ no changed receipt file was reported. P11, P19, P20, production replay, and the
 P12 revision-write deferral remain open. No model inference, live MCP/RLM call,
 database/cache write, revision-field write, GPU work, or service lifecycle
 action was performed.
+  - 2026-12-25 owner map (import search, not runtime proof; task stays open):
+    - DSPy grounded recommendation: `python/atlas_graph_runtime/dspy_predict_ace_recommender_v1.py`; new `nlp_fact_proposal_bridge_v1.py` reuses its signature, no caller yet.
+    - Tool registry/policy: `ace/atlas-tool-registry.ts`, `retrieval/mcp-tool-policy-classifier-v1.ts`, `agent/patch-tournament.ts`. Not found at the listed paths: `neural-routing/tool-implementation-profile.ts`, `python/low_rank_feature_scorer.py`.
+    - A2A input-required and apply-approval receipts: `packages/parent-atlas/src/core/{a2a-wire-v1,agentic-workflow-control-plane}.ts`; imported by the package index and scripts, no SvelteKit caller.
+    - `atlas/policy/policy-decision-receipt-v1.ts`: imported only by its spec.
+    - `agentic-file-compiler/governed-replay-admission-v1.ts` (uses mutation approval): imported only by its spec.
+    - Ontology tuple admission: `atlas/integration/grounded-ontology-linked-tuple-admission-v1.ts`; its importer `candidate-feature-to-feature-row-v1.ts` is imported only by specs.
 
 ## HANDOFF-2026-12-15-DAILY-GRAPHIFY (BitFrost warming, EG2, daily Graphify apply)
 
@@ -17785,3 +17792,213 @@ The override is valid only on UTC 2026-12-15 (until 16:00 PST). After that it ne
 - Ollama is still the live embedding provider (`:8097` reports `provider: ollama`). Live search stays on EG1 until the corpus is re-embedded with EG2.
 - Flagged, not done: two BitFrost warmers (only the startup one writes); Qdrant tag mirror re-patches ~23k points every run; SOM retrains on unchanged input. Index size review: 8 GB of the 17 GB DB is indexes; `idx_scan` counters are all 0, so they are not evidence for dropping anything.
 - Files touched: `scripts/atlas/{bitfrost-warm-startup,warm-bitfrost-semantic-cache,require-canonical-projection-admission-v1,graphify-daily-ace-packet-step-v1}.mjs`, `scripts/atlas/lib/{bitfrost-summary-admission-v1,canonical-projection-admission-override-v1}{,.test}.mjs`, `scripts/atlas/lib/eg2-write-authority-guard-v1{,.test}.mjs`, `scripts/startup/run-graphify-daily-startup.mjs`. Other modified files in the worktree belong to other sessions.
+
+### EMBED-CALLER-CONVERGENCE-01 inventory, step 1 (2026-12-25, read-only)
+
+- Operator: Ollama is no longer to be used. No embedding caller was changed.
+- Text search of `sveltekit-frontend/src` for Ollama embed URLs, comments and specs excluded: 109 lines in 96 files. Not yet split into query callers, writers and health checks. `scripts/`, `python/` and Go services not searched.
+
+```
+hooks.server.ts
+lib/ai/ollama-config.ts
+lib/gpu/gpu-embedding-bridge.ts
+lib/machines/gpu-process-machine.ts
+lib/server/ace/ace-agent.ts
+lib/server/ace/ace-error-kag.ts
+lib/server/ace/auto-tagger.ts
+lib/server/ace/chat-memory.ts
+lib/server/adapters/service-integrations.ts
+lib/server/ai/langgraph-research.ts
+lib/server/ai/multimodal-fusion.ts
+lib/server/ai/ollama-client.ts
+lib/server/ai/onnx-server.ts
+lib/server/ai/prompt-router.ts
+lib/server/ai/scenario-cache.ts
+lib/server/ai/tool-dispatcher.ts
+lib/server/atlas/docs/semantic-768-client.ts
+lib/server/atlas/embedding/document-embedding-executor-v1.ts
+lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.ts
+lib/server/atlas/embedding/ollama-embedding-runtime-v1.ts
+lib/server/audit/gemma-tool-router.ts
+lib/server/cache/cluster-summary-forest.ts
+lib/server/cache/code-llm-index.ts
+lib/server/cache/semantic-cache.ts
+lib/server/config/ollama.ts
+lib/server/embedding/canonical-embed.ts
+lib/server/embedding/embedding-backend-resolution.ts
+lib/server/embedding/embedding-provider-executor-v1.ts
+lib/server/embedding/ollama-embed.ts
+lib/server/embeddings/ollama.ts
+lib/server/embeddings/representation-contract-validator.ts
+lib/server/error-brain/knowledge-base.ts
+lib/server/evidence/video/vision-service.ts
+lib/server/features/ai/ace/context-assembler.ts
+lib/server/features/ai/ace/error-kag-writer.ts
+lib/server/features/cases/external-research-agent.ts
+lib/server/features/feature-map-store.ts
+lib/server/features/observability/search-analytics.ts
+lib/server/ff1/agent/gemma4-repair-planner.ts
+lib/server/ff1/agent/tool-registry.ts
+lib/server/gpu/mapreduce-worker.mjs
+lib/server/grpc/embedding-client.ts
+lib/server/indexer/gpu-karpathy-tagger.ts
+lib/server/indexer/karpathy-search-loop.ts
+lib/server/memory/claude-mem-ingest.ts
+lib/server/representations/representation-registry-service.ts
+lib/server/retrieval/auto-backfill.ts
+lib/server/retrieval/embedding-models.ts
+lib/server/retrieval/embedding-service.ts
+lib/server/retrieval/go-retrieval-facade.ts
+lib/server/services/error-analysis/OllamaService.ts
+lib/server/services/knowledge-search/KnowledgeIndexer.ts
+lib/server/streaming/chunked-response.ts
+lib/server/tools/handlers/chunkEmbed.ts
+lib/server/tools/handlers/kbSearch.ts
+lib/server/unified/legal-ai-service.ts
+lib/server/vector/image-search.ts
+lib/server/workers/audio-processor.ts
+lib/server/workers/document-embed-consumer.ts
+lib/utils/ollama.ts
+mcp/server.ts
+mcp/tools/legal-skills.tool.ts
+routes/api/ace/health/+server.ts
+routes/api/admin/agent/fix/+server.ts
+routes/api/admin/atlas/cluster-search/+server.ts
+routes/api/admin/atlas/turbovec-prefilter/+server.ts
+routes/api/admin/seed-knowledge/+server.ts
+routes/api/analyze-file/+server.ts
+routes/api/analyze-tag/+server.ts
+routes/api/audio/search/+server.ts
+routes/api/cases/[id]/similar/+server.ts
+routes/api/chat/memory/backfill/+server.ts
+routes/api/chat/memory/search/+server.ts
+routes/api/codebase/analyze/+server.ts
+routes/api/codebase/auto-research/+server.ts
+routes/api/codebase-index/+server.ts
+routes/api/codebase-index/batch-gpu/+server.ts
+routes/api/codebase-index/gpu-pipeline/+server.ts
+routes/api/codebase-index/index-stream/+server.ts
+routes/api/codeintel/clusters/[id]/+server.ts
+routes/api/codeintel/semantic-health/+server.ts
+routes/api/generate-cluster-summaries/+server.ts
+routes/api/glossary/search/+server.ts
+routes/api/health/+server.ts
+routes/api/indexing/+server.ts
+routes/api/knowledge/+server.ts
+routes/api/knowledge/youtube/+server.ts
+routes/api/persons-of-interest/[id]/photos/+server.ts
+routes/api/phase89/node/[id]/docs/+server.ts
+routes/api/phase89/vector-search/+server.ts
+routes/api/precedents/search/+server.ts
+routes/api/recommendations/[userId]/+server.ts
+routes/api/retrieval/reranked-search/+server.ts
+routes/api/statutes/search/+server.ts
+routes/api/tags/search/+server.ts
+routes/api/v1/agentic/tool-loop/+server.ts
+```
+
+Rough split of the list above (keyword heuristic, not read file by file; do not treat as a classification):
+
+- writes data (may also query) (41):
+  - `lib/server/ace/ace-error-kag.ts`
+  - `lib/server/ace/chat-memory.ts`
+  - `lib/server/adapters/service-integrations.ts`
+  - `lib/server/ai/onnx-server.ts`
+  - `lib/server/ai/prompt-router.ts`
+  - `lib/server/ai/scenario-cache.ts`
+  - `lib/server/atlas/embedding/document-embedding-executor-v1.ts`
+  - `lib/server/cache/code-llm-index.ts`
+  - `lib/server/cache/semantic-cache.ts`
+  - `lib/server/error-brain/knowledge-base.ts`
+  - `lib/server/evidence/video/vision-service.ts`
+  - `lib/server/features/ai/ace/context-assembler.ts`
+  - `lib/server/features/ai/ace/error-kag-writer.ts`
+  - `lib/server/features/cases/external-research-agent.ts`
+  - `lib/server/features/feature-map-store.ts`
+  - `lib/server/features/observability/search-analytics.ts`
+  - `lib/server/gpu/mapreduce-worker.mjs`
+  - `lib/server/indexer/karpathy-search-loop.ts`
+  - `lib/server/memory/claude-mem-ingest.ts`
+  - `lib/server/representations/representation-registry-service.ts`
+  - `lib/server/retrieval/auto-backfill.ts`
+  - `lib/server/services/knowledge-search/KnowledgeIndexer.ts`
+  - `lib/server/tools/handlers/chunkEmbed.ts`
+  - `lib/server/unified/legal-ai-service.ts`
+  - `lib/server/vector/image-search.ts`
+  - `lib/server/workers/audio-processor.ts`
+  - `lib/server/workers/document-embed-consumer.ts`
+  - `mcp/server.ts`
+  - `routes/api/admin/seed-knowledge/+server.ts`
+  - `routes/api/analyze-file/+server.ts`
+  - `routes/api/analyze-tag/+server.ts`
+  - `routes/api/chat/memory/backfill/+server.ts`
+  - `routes/api/codebase/auto-research/+server.ts`
+  - `routes/api/codebase-index/index-stream/+server.ts`
+  - `routes/api/codeintel/clusters/[id]/+server.ts`
+  - `routes/api/generate-cluster-summaries/+server.ts`
+  - `routes/api/health/+server.ts`
+  - `routes/api/indexing/+server.ts`
+  - `routes/api/knowledge/+server.ts`
+  - `routes/api/knowledge/youtube/+server.ts`
+  - `routes/api/persons-of-interest/[id]/photos/+server.ts`
+
+- searches, no write seen (22):
+  - `lib/server/ace/ace-agent.ts`
+  - `lib/server/ai/langgraph-research.ts`
+  - `lib/server/ai/tool-dispatcher.ts`
+  - `lib/server/audit/gemma-tool-router.ts`
+  - `lib/server/ff1/agent/gemma4-repair-planner.ts`
+  - `lib/server/ff1/agent/tool-registry.ts`
+  - `lib/server/streaming/chunked-response.ts`
+  - `lib/server/tools/handlers/kbSearch.ts`
+  - `mcp/tools/legal-skills.tool.ts`
+  - `routes/api/ace/health/+server.ts`
+  - `routes/api/admin/agent/fix/+server.ts`
+  - `routes/api/admin/atlas/cluster-search/+server.ts`
+  - `routes/api/audio/search/+server.ts`
+  - `routes/api/cases/[id]/similar/+server.ts`
+  - `routes/api/codebase-index/+server.ts`
+  - `routes/api/codebase-index/gpu-pipeline/+server.ts`
+  - `routes/api/codeintel/semantic-health/+server.ts`
+  - `routes/api/glossary/search/+server.ts`
+  - `routes/api/phase89/node/[id]/docs/+server.ts`
+  - `routes/api/precedents/search/+server.ts`
+  - `routes/api/recommendations/[userId]/+server.ts`
+  - `routes/api/v1/agentic/tool-loop/+server.ts`
+
+- looks like health/config (3):
+  - `lib/ai/ollama-config.ts`
+  - `lib/server/config/ollama.ts`
+  - `lib/server/embeddings/representation-contract-validator.ts`
+
+- unclear (30):
+  - `hooks.server.ts`
+  - `lib/gpu/gpu-embedding-bridge.ts`
+  - `lib/machines/gpu-process-machine.ts`
+  - `lib/server/ace/auto-tagger.ts`
+  - `lib/server/ai/multimodal-fusion.ts`
+  - `lib/server/ai/ollama-client.ts`
+  - `lib/server/atlas/docs/semantic-768-client.ts`
+  - `lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.ts`
+  - `lib/server/atlas/embedding/ollama-embedding-runtime-v1.ts`
+  - `lib/server/cache/cluster-summary-forest.ts`
+  - `lib/server/embedding/canonical-embed.ts`
+  - `lib/server/embedding/embedding-backend-resolution.ts`
+  - `lib/server/embedding/embedding-provider-executor-v1.ts`
+  - `lib/server/embedding/ollama-embed.ts`
+  - `lib/server/embeddings/ollama.ts`
+  - `lib/server/grpc/embedding-client.ts`
+  - `lib/server/indexer/gpu-karpathy-tagger.ts`
+  - `lib/server/retrieval/embedding-models.ts`
+  - `lib/server/retrieval/embedding-service.ts`
+  - `lib/server/retrieval/go-retrieval-facade.ts`
+  - `lib/server/services/error-analysis/OllamaService.ts`
+  - `lib/utils/ollama.ts`
+  - `routes/api/admin/atlas/turbovec-prefilter/+server.ts`
+  - `routes/api/chat/memory/search/+server.ts`
+  - `routes/api/codebase/analyze/+server.ts`
+  - `routes/api/codebase-index/batch-gpu/+server.ts`
+  - `routes/api/phase89/vector-search/+server.ts`
+  - `routes/api/retrieval/reranked-search/+server.ts`
+  - `routes/api/statutes/search/+server.ts`
+  - `routes/api/tags/search/+server.ts`

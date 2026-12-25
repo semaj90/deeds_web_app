@@ -31,6 +31,7 @@ vi.mock('$lib/server/ollama.js', () => ({
 // ── ENV mock ──
 vi.mock('$lib/server/env.server.js', () => ({
 	ENV: {
+		ROTORQUANT_MODEL_PATH: 'legal-test-model.gguf',
 		OLLAMA_BASE_URL: 'http://localhost:11434',
 		QDRANT_URL: 'http://localhost:6333',
 	},

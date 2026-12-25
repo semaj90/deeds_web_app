@@ -99,6 +99,7 @@ Status: `QDRANT_COLLECTION_ROLES_PROVEN`; authority remains unchanged and
 - [x] Confirmed zero declared role violations.
 - [ ] Reconcile the audit's `0` discovered consumers with the repository
       consumer census before any collection retirement or payload change.
+  - PARTIAL (2026-12-25): the 2026-09-27 report (`docs/reports/qdrant-collection-roles-v1.json`) lists 1,344 consumer files, not 0. The script returned an empty list silently when `rg` was unavailable or matched nothing; it now raises `CONSUMER_SCAN_EMPTY_OR_UNAVAILABLE` (`node --check` only, audit not re-run). That this caused the earlier 0 is an inference. Still open: compare the list with the repository consumer census.
 
 Evidence: `docs/reports/qdrant-collection-roles-v1.json`.
 Status: `QDRANT_COLLECTION_ROLES_PROVEN_CONSUMER_CENSUS_OPEN`;

@@ -244,3 +244,69 @@ def test_ast_depth_requires_bound_enclosing_declaration():
     graph['sourceRevision'] = 'stale'
     with pytest.raises(ValueError, match='DEPTH_BINDING_INVALID'):
         project_qualified_lexical_rows_v1([candidate], 'postgres')
+
+
+def test_eight_state_replay_is_deterministic_and_reaches_every_state():
+    from atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
+        HMM_STATES_V1, update_cognitive_hmm_belief_posterior_v1,
+    )
+    base = {'separate_execution_policy': True, 'candidate_count': 5, 'revision_valid': True}
+    observations = {
+        'KNOWN_SYMBOL': {'exact_symbol_hit': True},
+        'KNOWN_DOMAIN': {'top_domain_prob': 0.9},
+        'AMBIGUOUS_DOMAIN': {'top_domain_prob': 0.2},
+        'MISSING_IMPLEMENTATION': {'candidate_count': 0, 'top_domain_prob': 0.5},
+        'INSUFFICIENT_EVIDENCE': {'candidate_count': 0},
+        'STALE_SOURCE': {'revision_valid': False},
+        'BLOCKED': {'grant_authorized': False},
+        'RESOLVED': {'exact_symbol_hit': True, 'evidence_sufficient': True},
+    }
+    assert set(observations) == set(HMM_STATES_V1)
+
+    def replay():
+        prior, trace = None, []
+        for extra in observations.values():
+            belief = update_cognitive_hmm_belief_posterior_v1(prior, {**base, **extra})
+            prior = [belief['posteriorByState'][s] for s in HMM_STATES_V1]
+            assert abs(sum(prior) - 1.0) < 1e-6
+            trace.append(belief)
+        return trace
+
+    assert replay() == replay()
+    tops = {
+        name: update_cognitive_hmm_belief_posterior_v1(None, {**base, **extra})['topState']
+        for name, extra in observations.items()
+    }
+    # A zero candidate count favours INSUFFICIENT_EVIDENCE over MISSING_IMPLEMENTATION.
+    assert tops == {**{s: s for s in observations}, 'MISSING_IMPLEMENTATION': 'INSUFFICIENT_EVIDENCE'}
+
+
+def test_denied_grant_is_not_overridden_by_strong_evidence():
+    from atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
+        update_cognitive_hmm_belief_posterior_v1,
+    )
+    belief = update_cognitive_hmm_belief_posterior_v1(None, {
+        'separate_execution_policy': True, 'grant_authorized': False, 'revision_valid': True,
+        'candidate_count': 5, 'exact_symbol_hit': True, 'evidence_sufficient': True,
+        'top_domain_prob': 0.95,
+    })
+    assert belief['topState'] == 'BLOCKED'
+
+
+@pytest.mark.parametrize('extra,expected', [
+    ({}, 'MISSING_IMPLEMENTATION'),
+    ({'candidate_count': 0}, 'MISSING_IMPLEMENTATION'),
+    ({'exact_symbol_hit': True, 'evidence_sufficient': True}, 'MISSING_IMPLEMENTATION'),
+    ({'revision_valid': False}, 'STALE_SOURCE'),
+    ({'grant_authorized': False}, 'BLOCKED'),
+])
+def test_explicit_missing_implementation_signal(extra, expected):
+    from atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
+        infer_cognitive_hmm_routing_v1, update_cognitive_hmm_belief_posterior_v1,
+    )
+    observation = {'implementation_files_found': False, 'candidate_count': 5,
+                   'revision_valid': True, 'grant_authorized': True, **extra}
+    belief = update_cognitive_hmm_belief_posterior_v1(
+        None, {**observation, 'separate_execution_policy': True})
+    assert belief['topState'] == expected
+    assert infer_cognitive_hmm_routing_v1([observation])['finalState'] == expected

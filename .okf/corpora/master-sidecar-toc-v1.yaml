@@ -1,0 +1,135 @@
+# Version-Pinned Master Sidecar, Corpus & Binary/Schema Alignment TOC (v1)
+# Verified read-only 2026-12-25. Proposal/inventory registry (`canonical_authority: false`).
+
+version: 1
+schema: atlas.master-sidecar-toc.v1
+canonical_authority: false
+verified_at: "2026-12-25"
+handwritten_index_doc: docs/MASTER-SIDECAR-ARCHITECTURE-INDEX.md
+live_version_verifier: scripts/atlas/verify-master-sidecar-toc-versions-v1.py
+
+sidecars:
+  - id: postgres-18
+    port: 5434
+    role: Canonical truth store (chunks, EG2 FP32, symbol registry, ontology, N-ary hyperedges, FTS/ParadeDB)
+    pinned_version: "PostgreSQL 18.4; pgvector 0.8.3; pg_search 0.25.1; pg_trgm 1.6"
+    status_observed: UP
+    canonical_owner: true
+
+  - id: qdrant-v1-20-2
+    port: "6333/6334"
+    role: Rebuildable vector projection (codebase_chunks_eg2_768_turbo8, codebase_chunks_eg2_mrl512_turbo8)
+    pinned_version: "Qdrant v1.20.2 (commit 23065a0b)"
+    status_observed: UP
+    canonical_owner: false
+
+  - id: eg2-cpu-onnx-8094
+    port: 8094
+    role: DEV-qualified EG2 CPU ONNX Q8 query embedder (dims 768/512/256/128, max_tokens 512)
+    pinned_version: "onnx-community/embeddinggemma2-q8; ORT 1.27.0"
+    status_observed: UP
+    canonical_owner: false
+
+  - id: eg2-rtx-18094
+    port: 18094
+    role: Canonical EG2 TensorRT-RTX GPU FP32 embedder (semantic_768_eg2_trt_rtx_v1; requires GPU lease + idle :8090)
+    pinned_version: "google/embeddinggemma-2 FP32 TRT-RTX"
+    status_observed: DOWN_OPERATOR_STARTED
+    canonical_owner: false
+
+  - id: nlp-oak-8095
+    port: 8095
+    role: CPU-only corpus/NLP sidecar (Tree-sitter CST incl. Svelte 5, AST-grep, oaklib 0.7.4 CURIE/OBO/DAG, /step1/pack-pfb1)
+    pinned_version: "Python 3.13.15; oaklib 0.7.4; tree-sitter-language-pack 0.9.0"
+    status_observed: UP
+    canonical_owner: false
+
+  - id: gpu-rapids-8098
+    port: 8098
+    role: Execution-only GPU compute lane (cuVS CAGRA/IVF-PQ/brute-force k-NN/KMeans, cuGraph/nx-cugraph PageRank/PPR; CPU NetworkX = oracle)
+    live_service_observed: "cudaAvailable=true; torchAvailable=false; executionOnly=true"
+    wsl2_env_pinned: "/home/james/miniforge3/envs/atlas-rapids-cu13: cuvs 26.6.0, pylibraft 26.6.0, cuml 26.6.0, cugraph 26.6.0, cudf 26.6.1, polars 1.39.3, torch 2.13.0"
+    pinned_version: "live :8098 (cudaAvailable=true, torchAvailable=false); separate WSL2 atlas-rapids-cu13 (cuvs/pylibraft/cuml/cugraph 26.6.0, cudf 26.6.1, polars 1.39.3, torch 2.13.0)"
+    status_observed: UP_EXECUTION_ONLY
+    canonical_owner: false
+
+  - id: neo4j-gds
+    port: "7474/7687"
+    role: Derived GraphRAG / GDS traversal & DAG/hyperedge projection (never canonical identity)
+    pinned_version: "Neo4j Bolt :7687 / HTTP :7474"
+    status_observed: UP
+    canonical_owner: false
+
+  - id: go-retrieval-8100
+    port: "8100/50053"
+    role: Read-only hybrid retrieval executor (PG18 FTS + Qdrant EG2 Turbo8 -> SearchRuntime single RRF owner)
+    pinned_version: "Go 1.25.0 (go.mod 1.26.0); qdrant/go-client v1.20.2"
+    status_observed: UP
+    canonical_owner: false
+
+  - id: turbovec-8791
+    port: 8791
+    role: 128D INT4 TurboVec challenger index (operator-started; tie-aware Recall@10 + P95 gated)
+    pinned_version: "TurboVec py-3.13 challenger"
+    status_observed: DOWN_OPERATOR_STARTED
+    canonical_owner: false
+
+  - id: trace-mcp-8788
+    port: 8788
+    role: Authenticated MCP/ACP/A2A tool broker (Postgres + Valkey + LangGraph enabled)
+    pinned_version: "TRACE MCP v1.0.0"
+    status_observed: UP
+    canonical_owner: false
+
+  - id: llama-ornith-8090
+    port: 8090
+    role: Local synthesis, summaries, and tool-calling model (Ornith 1.5 9B; verify live via /v1/models & /props)
+    pinned_version: "ornith-1.5-9b (text-only; synthesis role distinct from EG2)"
+    status_observed: DOWN_OPERATOR_STARTED
+    canonical_owner: false
+
+binary_and_schema_alignment:
+  okf_corpus_fetching_and_workboard: .okf/corpora/corpus-wiki-workboard-v1.yaml
+  okf_feature_label_obo_proposals: .okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml
+  pfb1_bit_byte_nibble_packing: python/atlas_graph_runtime/packed_feature_block_v1.py
+  pfb1_int4_cosine_oracle: python/atlas_graph_runtime/pfb1_int4_cosine_reference_v1.py
+  cuvs_cagra_kmeans_registry: python/atlas_cuvs_resident_registry.py
+  arrow_ipc_columnar_stream: python/atlas_corpus_lib/atlas_corpus_lib/arrow_tile_stream.py
+  ace_packet_msgpack_arpc_validator: sveltekit-frontend/src/lib/server/acp/packet-envelope-validator.ts
+  kag_dag_5lane_alignment_engine: scripts/atlas/query-kag-dag-e2e-alignment-v1.py
+  pg18_to_qdrant_turbo8_fanout: scripts/atlas/project-eg2-turbo8-lexical-ast-symbol-fanout-v1.mjs
+  feature_abi_8d_to_13d_and_hmm_crosswalk: scripts/atlas/audit-feature-abi-and-hmm-crosswalk-v1.py
+  tang_768_lowrank_challenger: python/atlas_compute/sparse_feature_svd_recommender_v1.py
+  coord4d_v2_hilbert_hamming_probe: python/atlas_graph_runtime/adaptive_hmm_quaternion_hilbert_v1.py
+
+representation_and_binary_contract:
+  byte_order: little_endian
+  bit_order: LSB0
+  vector_dimension: 768
+  canonical_precision: FP32
+  pfb1_taxonomy_mask_type: uint64
+  rank_13d_presence_mask_type: uint16
+  mask_namespaces_disjoint: true
+  p12_revision_writes_deferred_until: "P20 DSPy closure + GPU sidecar tournament closure"
+  corpus_workboard_totals:
+    total_specs: 26
+    stage_4_local_verified: 13
+    stage_1_pending_capture: 13
+  authority_defaults:
+    source_revision: null
+    workspace_revision: null
+    ordinal_map_sha256: null
+    production_admitted: false
+
+phase_bindings:
+  ace_context_manifest: P11
+  source_authority: P12
+  feature_registry: P13
+  derived_context_cache: P14
+  semantic_and_lexical_retrieval: P15
+  ontology_and_graph_projection: P16
+  structural_features_and_abi: P17
+  learned_ranking: P18
+  deterministic_hmm_policy: P19
+  dspy_workflow_contract: P20
+  gepa_offline_optimization: P21

@@ -2,7 +2,7 @@
 
 ## ⚡ PRIORITY: Parent Atlas Frozen Identity Contract (June 14, 2026)
 
-**Read first**: `../memory/parent-atlas-frozen-identity-contract.md`
+**Read first**: root `CLAUDE.md` § Canonical Lineage Contract (`../memory/parent-atlas-frozen-identity-contract.md` is no longer in the repo).
 
 This project now operates under the **Parent Atlas P0–P7 Roadmap**. All error fixing, packet retrieval, and GPU acceleration work must follow:
 
@@ -12,11 +12,13 @@ This project now operates under the **Parent Atlas P0–P7 Roadmap**. All error 
 4. **Hard Fail Conditions** — no placeholder files, no silent fallbacks
 5. **No Unbounded Traversal** — all graph queries must bound k-hops
 
-See `Parent Atlas Frozen Identity Contract` section in root CLAUDE.md for P0–P7 roadmap + key commands.
+See `PRIORITY: Parent Atlas P0–P7 Roadmap` in root CLAUDE.md for P0–P7 roadmap + key commands.
 
 ---
 
 ## 🔐 Schema Mismatch: atlas_* Tables (June 28, 2026)
+
+> Historical June 2026 snapshot. `materialize-addressable-packets.mjs` now exists in both `scripts/atlas/` and `sveltekit-frontend/scripts/atlas/` (different files); the counts are stale; check the live catalog before acting.
 
 **Issue**: Materialization scripts reference tables that don't exist:
 - ❌ `atlas_higher_hop_index` (missing)
@@ -89,25 +91,26 @@ justified it, and the sweep status of every embeddings call site — the same ev
 file already holds the chat/synthesis model switch (Gemma4 → Ornith 1.5, see `src/lib/ai/model-ids.ts`) to.
 
 Chat/synthesis is separately already off Gemma4 and onto **Ornith 1.5 9B** on llama-server `:8090`
-(live-confirmed via `/props`: `model_alias: "ornith-1.5-9b"`, `modalities: {vision:false}` — text/tool
-lane only, no vision). The table below's model examples are stale on that point; do not treat
-`hforf`/`gemma4-legal-iq4xs-direct.gguf` as what's actually loaded — check `GET :8090/v1/models` or
+(live-confirmed via `/props`: `model_alias: "ornith-1.5-9b"`; vision depends on the launch profile, see root `CLAUDE.md`). Do not
+assume which model is loaded — check `GET :8090/v1/models` or
 `/props` live, per `src/lib/server/ai/llama-server-model-resolver.ts`'s own resolution contract.
 
 ## 🔌 Ollama vs llama-server Boundary (July 30, 2026)
+
+> Current rules: root `CLAUDE.md` § Embedding Rule (no new Ollama embedding callers) and § Local LLM Call Rules (`stream: true` on `:8090`). The sweep list below is dated July 2026; re-scan before using it.
 
 **HARD RULE**: Ollama is ONLY for embeddings. All chat/synthesis goes through llama-server.exe.
 
 | Service | Port | Use Case | Models | Rule |
 |---------|------|----------|--------|------|
 | **Ollama** | 11434 | Embeddings ONLY | `embeddinggemma:latest` (768-dim) | ✅ Use for `/api/embeddings` and `/api/embed` — **slated for removal, see "Ollama Phase-Out" above; replacement not yet decided** |
-| **llama-server** | 8090 | Chat & synthesis | currently Ornith 1.5 9B (was hforf/gemma4-legal-iq4xs-direct.gguf) | ✅ Use for `/v1/chat/completions` — verify actual loaded model live, don't hardcode |
+| **llama-server** | 8090 | Chat & synthesis | Ornith 1.5 9B (`ornith-1.5-9b`) | ✅ Use for `/v1/chat/completions` — verify actual loaded model live, don't hardcode |
 
 **No Ollama model pulls** (e.g., `ollama pull gemma4:e4b-it`, `ollama pull mistral`) — all chat models loaded via llama-server flags (`-m model.gguf`).
 
 **Model fallback pattern** (e.g., research_tools.ts):
 ```typescript
-const MODEL_PREFERENCE = ['hforf', 'gemma4-legal-iq4xs-direct.gguf'];
+const MODEL_PREFERENCE = ['ornith-1.5-9b']; // prefer llama-server-model-resolver.ts
 
 for (const model of MODEL_PREFERENCE) {
   const res = await fetch(`${LLAMA_SERVER_URL}/v1/chat/completions`, {
@@ -160,9 +163,9 @@ const res = await fetch(`${ollamaUrl}/api/generate`, {
 // After
 const res = await fetch(`${LLAMA_SERVER_URL}/v1/chat/completions`, {
   body: JSON.stringify({
-    model: 'hforf',  // or gemma4-legal-iq4xs-direct.gguf as fallback
+    model: 'ornith-1.5-9b',  // resolve via llama-server-model-resolver.ts
     messages: [{ role: 'user', content: prompt }],
-    stream: false
+    stream: true  // assemble the SSE deltas
   })
 });
 ```
@@ -170,6 +173,8 @@ const res = await fetch(`${LLAMA_SERVER_URL}/v1/chat/completions`, {
 ---
 
 ## 🔐 Data Persistence + Retrieval Contract (Session 89 Corrected)
+
+> Counts below are from June 2026. The current embedding owner is `codebase_chunk_index.content_embedding_768` (root `CLAUDE.md` § Embedding Dimensions Policy), not `content_embedding`.
 
 **Verified Architecture (June 28, 2026)**:
 - **Postgres**: 58,304 packets (identity/metadata) + 40,754 chunks with embeddings
@@ -215,6 +220,8 @@ Never claim "production-ready" from dry-run evidence.
 
 ## Current Diagnostics Regression Checkpoint
 
+> The `test:diagnostics*` npm scripts are not in `package.json` (checked 2026-12-25). Run the relevant specs directly with `npx vitest run <spec>`.
+
 - Run `npm run test:diagnostics` from `sveltekit-frontend` after diagnostics-related changes.
 - Unit-only slice: `npm run test:diagnostics:unit`
 - Browser-only slice: `npm run test:diagnostics:e2e`
@@ -223,12 +230,12 @@ Never claim "production-ready" from dry-run evidence.
 
 ## Type-check gate + SvelteKit 2 route-type pitfalls (verified 2026-11-11)
 
-**Which checker is the gate.** Run `npx svelte-kit sync` first (neither script does it).
+**Which checker is the gate.** `npx svelte-check-native --workspace .` (operator rule 2026-12-21, root `CLAUDE.md`). Run `npx svelte-kit sync` first. Name it as the checker used: it covers fewer files than the full check.
 
 | Command | Scope | Time seen | Use |
 |---|---|---|---|
-| `npm run check` | 16,702 files | 220-470 s | **Acceptance gate.** Use a >= 600 s timeout. |
-| `npx svelte-check-native --workspace .` | 2,109 files | 4-124 s (load-sensitive) | Fast pre-check. devDep 1.11.1, uses the project tsgo `7.0.0-dev.20260421.2`, supports SvelteKit 2, no sidecar/GPU. |
+| `npm run check` | 16,702 files | 220-470 s | Full lane, not the gate. Use a >= 600 s timeout. |
+| `npx svelte-check-native --workspace .` | 2,109 files | 4-124 s (load-sensitive) | **Acceptance gate.** devDep 1.11.1, uses the project tsgo `7.0.0-dev.20260421.2`, supports SvelteKit 2, no sidecar/GPU. |
 | `npm run check:fast`, `svelte-check --tsgo` | 2,109 files | 30-130 s | Smoke only. Reported 0 errors while the gate had 13 (cases page). |
 
 **Pitfalls and fixes (each reproduced with a tsgo probe).**
@@ -267,6 +274,8 @@ Never claim "production-ready" from dry-run evidence.
 **HTTP/3.** `protocols h1 h2 h3`, `5178/tcp+udp` published, `Alt-Svc` advertised. The certificate comes from Caddy's own local CA (`CN=Caddy Local Authority - ECC Intermediate`, auto-created in the `caddy_data` volume, short-lived leaf); no custom CA or Caddy build exists. Windows does not trust that root, so Chrome QUIC fails with `ERR_QUIC_CERT_ROOT_NOT_KNOWN`, and `--ignore-certificate-errors` does not apply to QUIC. Verified path: headless Chrome with `--enable-quic --origin-to-force-quic-on=localhost:5178 --ignore-certificate-errors-spki-list=<base64 sha256 of the leaf public key>` produced a Caddy access-log line with `"proto":"HTTP/3.0"`. Not tested: SSE streaming over HTTP/3. The Caddy to SvelteKit hop is HTTP/1.1. The local `curl` build has no HTTP/3.
 
 ## Current Situation (2026-01-11 21:00 PST)
+
+> Everything from here to the service-lifecycle section is mostly a 2026 work log. `gemma3-legal` examples are historical: use `:8090` for chat. Several `scripts/fix-*.mjs` and `phase89-*` files named below are no longer present, and `npx svelte-check` lines are superseded by the gate above.
 
 **Status:** RabbitMQ Integration + RAG/KAG/DAG Knowledge Base Updates
 **XState v5 Migration:** Case machines rebuilt, idle-detection needs cleanup
@@ -827,8 +836,8 @@ const obj = {
 
 ### Always Validate Before Bulk Apply:
 ```bash
-# 1. Commit current state
-git add -A && git commit -m "Pre-fix checkpoint"
+# 1. Save the current state (commit only if the user asks; never `git add -A`)
+git status --short && git diff > ../.tmp/pre-fix.patch
 
 # 2. Dry-run
 node scripts/fix-pattern.mjs --dry-run
@@ -839,8 +848,8 @@ node scripts/fix-pattern.mjs --limit 10
 # 4. Verify improvement
 npx svelte-check --threshold error
 
-# 5. If errors increased, rollback
-git reset --hard HEAD
+# 5. If errors increased, undo only what the fixer changed (compare with pre-fix.patch).
+# Never `git reset --hard`: it is denied and discards other uncommitted work.
 ```
 
 ---
@@ -867,7 +876,7 @@ git reset --hard HEAD
 
 ## 🤖 Phase 66 Agent Capabilities
 
-**Updated Script:** `scripts/phase66_automated_error_fixer.py`
+**Updated Script:** `../scripts/phase66_automated_error_fixer.py`
 
 **New Features:**
 ```python
@@ -1071,7 +1080,7 @@ Go/TS retrieval, embedding, indexer service
 - `tsgo` runs as a fast parallel type audit (10× faster than tsc)
 - Does NOT replace `svelte-check` or `tsc` — both remain in CI
 - JSONB diagnostics (`scripts/tsgo-diagnostics-to-jsonb.mjs`) feed ACE/TRACE as error-relevance signals
-- Protobuf contracts generated from Zod schemas via `npm run proto:from-zod`
+- `npm run proto:from-zod` is not in `package.json` (checked 2026-12-25)
 
 ---
 
@@ -1150,7 +1159,7 @@ Two hard rules added to `docs/architecture/trace-runtime-split.md` Hard Rules af
 
 ## Production hardening: service-lifecycle gates (2026-11-01)
 
-- Service lifecycle is human-only until `ops.*` auth is real: no MCP/TRACE tool may stop/start/restart `:8090`, Ollama, Docker or any datastore (`requireToken` accepts any non-empty string). Agents may add read-only status tools or write a request record for a human. Embedding seed/backfill scripts must fail closed (no placeholder/hash vectors); normalize `OLLAMA_HOST=0.0.0.0` to `127.0.0.1:11434`. Full rule: `CLAUDE.md` § Production hardening.
+- Service lifecycle is human-only until `ops.*` auth is real: no MCP/TRACE tool may stop/start/restart `:8090`, Ollama, Docker or any datastore (`requireToken` now checks `TRACE_MCP_OPERATOR_TOKEN` via `verifyMcpOperatorToken`, which does not by itself authorize lifecycle actions; agent restarts of `:8090`/TRACE are allowed only through the root gates). Agents may add read-only status tools or write a request record for a human. Embedding seed/backfill scripts must fail closed (no placeholder/hash vectors); normalize `OLLAMA_HOST=0.0.0.0` to `127.0.0.1:11434`. Full rule: `CLAUDE.md` § Production hardening.
 
 - Case-specific evidence uploads at src/routes/(app)/cases/[id]/evidence/upload/+page.svelte use the case-authorized /api/cases/{caseId}/evidence/jobs/{jobId}/events stream and shared event-envelope admission. A malformed upload response or missing job ID is an error, never a completed state. This does not replace the legacy user-owned /api/evidence/realtime path for non-case jobs.
 
