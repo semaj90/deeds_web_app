@@ -27,6 +27,8 @@
 		type SceneCameraDepthProjectionInputV1,
 		type ScenePointCloudDataV1
 	} from '$lib/reconstruction/scene-spatial-visuals-three-v1.js';
+	import { createShotStageThreeV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
+	import type { ShotObjectV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 	import { createAnimationClipRegistryV1, type AnimationClipActionV1 } from '$lib/courtroom/animation-clip-registry-v1.js';
 	import { createIndexedPaletteShaderMaterialV1 } from '$lib/splat/indexed-palette-shader-v1.js';
 	import { INDEXED_PALETTE16_V1, quantizeRgbaToIndexed4BppV1 } from '$lib/splat/indexed-palette-texture-v1.js';
@@ -63,6 +65,8 @@
 		cameraTrackClockId?: string | null;
 		cameraTrackSourceTimeUs?: number | null;
 		followCameraTrack?: boolean;
+		/** Illustrative cutscene meshes for the current shot, already budgeted by the caller. */
+		shotObjects?: readonly ShotObjectV1[] | null;
 		onSelectEvidence?: (evidence: any) => void;
 		onSelectMarker?: (markerId: number) => void;
 		onSelectScenePrimitive?: (selection: ScenePrimitiveSnapshot) => void;
@@ -99,6 +103,7 @@
 		cameraTrackClockId = null,
 		cameraTrackSourceTimeUs = null,
 		followCameraTrack = false,
+		shotObjects = null,
 		onSelectEvidence,
 		onSelectMarker,
 		onSelectScenePrimitive,
@@ -597,6 +602,20 @@
 			pointCloudError = cause instanceof Error ? cause.message : 'Point-cloud preview unavailable.';
 			reconstructionGroup.userData.pointCloudStatus = 'REJECTED';
 		}
+	});
+
+	$effect(() => {
+		if (!sceneReady || !scene || !shotObjects) return;
+		const stage = createShotStageThreeV1(shotObjects);
+		scene.add(stage.group);
+		// The built-in footprints are a fixture and are not part of the cutscene script.
+		const footprints = scene.getObjectByName('CyanFootsteps');
+		if (footprints) footprints.visible = false;
+		return () => {
+			if (footprints) footprints.visible = true;
+			stage.group.removeFromParent();
+			stage.dispose();
+		};
 	});
 
 	let isWebGLAvailable = $state(true);
@@ -1682,6 +1701,7 @@
 			}}
 			class="three-crime-canvas"
 			data-guide={guideLoadState}
+			data-shot-objects={sceneReady && shotObjects ? shotObjects.map((object) => object.id).join(' ') : undefined}
 			data-guide-issue={guideLoadIssue ?? undefined}
 			data-guide-rig-diagnostic={guideRigDiagnostic ?? undefined}
 			data-guide-action={activeGuideClip}

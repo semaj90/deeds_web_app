@@ -41,6 +41,9 @@ export type PlaceholderBindingV1 = {
 	scale: { metresPerPixel: number; source: 'CALLER_SUPPLIED' };
 };
 
+/** Scene coordinates are stored to 3 decimals (millimetres). They never identify an object; its ID does. */
+export const roundSceneMetresV1 = (metres: number): number => Math.round(metres * 1000) / 1000 + 0;
+
 const MIN_RADIUS_M = 0.05;
 const MAX_RADIUS_M = 2;
 const PROXY_DEPTH_M = 0.08;
@@ -85,7 +88,12 @@ export function bindObservationToPlaceholderV1(
 		shape: 'hexagonal_prism',
 		radiusM,
 		depthM: PROXY_DEPTH_M,
-		position: { frame: 'camera_illustrative', xM, yM, zM },
+		position: {
+			frame: 'camera_illustrative',
+			xM: roundSceneMetresV1(xM),
+			yM: yM === null ? null : roundSceneMetresV1(yM),
+			zM: roundSceneMetresV1(zM)
+		},
 		alignment,
 		evidenceRef: {
 			sourceSha256: obs.sourceSha256,

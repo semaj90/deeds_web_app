@@ -89,6 +89,15 @@ describe('bindObservationToPlaceholderV1', () => {
 		expect(far.position.zM).toBeCloseTo(1, 6);
 	});
 
+	it('stores 3-decimal coordinates and keeps identity on the observation ID', () => {
+		const bind = (id: string) =>
+			bindObservationToPlaceholderV1({ ...obs(), observationId: id }, { metresPerPixel: 0.0033333, groundContactPxY: 1000 });
+		const other = '55555555-5555-4555-8555-555555555555';
+		expect(bind(OBS).position).toEqual({ frame: 'camera_illustrative', xM: -0.2, yM: -1.533, zM: 0 });
+		expect(bind(other).position).toEqual(bind(OBS).position);
+		expect(bind(other).observationId).toBe(other);
+	});
+
 	it('clamps the radius so one bad box cannot dominate the scene', () => {
 		const tiny = bindObservationToPlaceholderV1(obs([0, 0, 2, 2]), { metresPerPixel: 0.001 });
 		expect(tiny.radiusM).toBeCloseTo(0.05, 6);

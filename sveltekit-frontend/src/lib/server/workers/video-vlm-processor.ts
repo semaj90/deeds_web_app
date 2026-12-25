@@ -14,6 +14,14 @@ import { ENV } from '$lib/server/env.server';
 import { bifrostChat, VLM_MODELS } from '$lib/server/ollama.js';
 import { getLlamaServerUrl } from '$lib/server/config/llama-server.js';
 import { LLM_MODEL_ID } from '$lib/server/llm/runtime-contract.js';
+import { resolveDefaultFfprobePathV1 } from '$lib/server/features/evidence/video/storyboard-manifest-contract-v1.js';
+
+/** ffprobe reports rates as a fraction such as "30000/1001". Unknown rates ("0/0") become 0. */
+export function parseFrameRate(rate: string | undefined): number {
+	const [num, den = 1] = (rate ?? '').split('/').map(Number);
+	const fps = num! / den;
+	return Number.isFinite(fps) ? fps : 0;
+}
 
 interface VideoVLMJob {
 	evidenceId: string;
@@ -111,7 +119,8 @@ export class VideoVLMProcessor {
 				filePath
 			];
 
-			const proc = spawn('ffprobe', args, { shell: false });
+			const proc = spawn(resolveDefaultFfprobePathV1(), args, { shell: false, windowsHide: true });
+			proc.on('error', reject);
 			let output = '';
 
 			proc.stdout.on('data', (data) => {
@@ -132,7 +141,7 @@ export class VideoVLMProcessor {
 						width: videoStream?.width || 0,
 						height: videoStream?.height || 0,
 						codec: videoStream?.codec_name || 'unknown',
-						fps: eval(videoStream?.r_frame_rate || '0') || 0, // e.g., "30/1" → 30
+						fps: parseFrameRate(videoStream?.r_frame_rate),
 						bitrate: parseInt(data.format.bit_rate || 0)
 					});
 				} catch (error) {

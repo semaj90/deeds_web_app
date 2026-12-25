@@ -69,7 +69,7 @@ export interface CutsceneParseResult {
 }
 
 /** RFC 4180-style splitter: quoted fields, doubled quotes, CRLF or LF, optional BOM. Returns rows with source line. */
-function splitCsv(text: string): { fields: string[]; line: number }[] {
+export function splitCsv(text: string): { fields: string[]; line: number }[] {
 	const rows: { fields: string[]; line: number }[] = [];
 	const src = text.replace(/^﻿/, '');
 	let field = '';

@@ -469,7 +469,7 @@ Scope: our own short, synthetic or consented staged clips. No real footage of re
 
 Length recommendation: use **8–12 seconds** for one clear event and **12–15 seconds** for a short sequence with setup and aftermath. Keep source clips at or below 15 seconds for the first perception benchmark. This is separate from the already-decided **20-second storyboard output** (SCENE-DEC-A); do not change that schema parameter.
 
-- [ ] SYN-01 Write a cutscene CSV schema: start_ms, end_ms, actor, action, line, camera, prop. One row per shot. The CSV is the ground truth for transcript and keyframe checks.
+- [x] SYN-01 Write a cutscene CSV schema: start_ms, end_ms, actor, action, line, camera, prop. One row per shot. The CSV is the ground truth for transcript and keyframe checks. Done 2026-12-25: `lib/reconstruction/cutscene-csv-v1.ts` (2 specs). No clip generated (SYN-02 open). Evidence: `lib/reconstruction/cutscene-csv-v1.spec.ts`.
 - [ ] SYN-02 Generate a first clip locally from a fictional Street Law mock-trial script (Windows speech engine + PyAV), target 8–12 s and hard cap 15 s. Verify transcript WER and keyframe hits against the CSV. Keep the separate storyboard render at its decided 20 s.
 - [ ] SYN-03 Stage a varied interaction set at 8–12 s for one event and up to 15 s for setup/event/aftermath, using original assets and actors or animated figures:
   - [ ] a pedestrian crossing mid-block / outside a marked crossing (scenario label only; do not infer a traffic offense from pixels)
@@ -514,7 +514,7 @@ Length recommendation: use **8–12 seconds** for one clear event and **12–15 
 
 Why: the perception models analyse images and cannot generate them. Rendering from the cutscene CSV gives exact ground truth (object positions, camera pose, timing), so YOLOX, SAM 2, and depth can be scored against known answers.
 
-- [ ] RND-01 Read a cutscene CSV (SYN-01) and build a scene: actors as primitives or GLB proxies, props as boxes, a fixed camera per shot.
+- [x] RND-01 Read a cutscene CSV (SYN-01) and build a scene: actors as primitives or GLB proxies, props as boxes, a fixed camera per shot. Done 2026-12-25: optional `actor_pos`/`prop_pos` CSV columns; primitives only, no GLB actor. Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`, `tests/e2e/cutscene-shots.spec.ts`.
 - [ ] RND-02 Render frames at 1280x720, 4 fps, to PNG with a sidecar: frame time, camera pose, and each object's 2D box and 3D position.
 - [ ] RND-03 Run YOLOX, SAM 2, and depth on the rendered frames. Score detections against the sidecar (precision, recall, box IoU).
 - [ ] RND-04 Depth check: compare the relative depth ordering with the rendered depth buffer. Record ordering agreement, not metric error.
@@ -525,11 +525,11 @@ Why: the perception models analyse images and cannot generate them. Rendering fr
 
 ## Two-mesh shots and cutscene UI (added 2026-11-18, NOT STARTED)
 
-- [ ] SHOT-01 Two-mesh shot: each shot holds one actor mesh (the detective GLB, or a placeholder proxy) and one prop mesh (a box or prism), with positions taken from the cutscene CSV.
-- [ ] SHOT-02 Each mesh keeps its own ID, source (GLB or placeholder), and a provenance flag. A placeholder is labelled illustrative in the scene data.
-- [ ] SHOT-03 Cutscene modal: shot list from the CSV, play, pause, step to next shot, and a timeline scrubber. It uses the same Three.js viewer as the evidence views, not a second engine.
-- [ ] SHOT-04 Modal state reads from the shot list only. It doesn't write to evidence or the scene revision until a save is explicitly confirmed.
-- [ ] SHOT-05 Test: each shot renders both meshes at the CSV positions, and the modal steps through all shots without errors.
+- [x] SHOT-01 Two-mesh shot: each shot holds one actor mesh (the detective GLB, or a placeholder proxy) and one prop mesh (a box or prism), with positions taken from the cutscene CSV. Done 2026-12-25: placeholder actor and box prop; the detective GLB is not used. Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`.
+- [x] SHOT-02 Each mesh keeps its own ID, source (GLB or placeholder), and a provenance flag. A placeholder is labelled illustrative in the scene data. Done 2026-12-25: Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`.
+- [x] SHOT-03 Cutscene modal: shot list from the CSV, play, pause, step to next shot, and a timeline scrubber. It uses the same Three.js viewer as the evidence views, not a second engine. Done 2026-12-25: `CutsceneModal.svelte` inside `CrimeSceneViewer3D`; demo `/demos/cutscene-shots`. Evidence: `tests/e2e/cutscene-shots.spec.ts`.
+- [x] SHOT-04 Modal state reads from the shot list only. It doesn't write to evidence or the scene revision until a save is explicitly confirmed. Done 2026-12-25: no save exists and the browser test saw no non-GET request. Evidence: `tests/e2e/cutscene-shots.spec.ts`.
+- [x] SHOT-05 Test: each shot renders both meshes at the CSV positions, and the modal steps through all shots without errors. Done 2026-12-25: headless Chromium, synthetic 3-shot CSV. Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`, `tests/e2e/cutscene-shots.spec.ts`.
 
 ## Puppet-show interaction markers on the detective screen (added 2026-11-18, NOT STARTED)
 
@@ -550,13 +550,14 @@ Why: the perception models analyse images and cannot generate them. Rendering fr
 
 ## Cheap scene population: polygon budgets and coordinates (added 2026-11-18, NOT STARTED)
 
-- [ ] POP-01 Polygon budget per object class, applied before a placeholder is placed: box ≤ 12 triangles, prism ≤ 24, capsule ≤ 96, GLB proxy ≤ 500. Anything over budget is rejected or simplified, and the rejection is recorded.
-- [ ] POP-02 Scene total budget: ≤ 20,000 triangles and ≤ 40 objects per shot. Over budget, the least important objects (smallest box, lowest confidence) are hidden first, not silently dropped.
+- [x] POP-01 Polygon budget per object class, applied before a placeholder is placed: box ≤ 12 triangles, prism ≤ 24, capsule ≤ 96, GLB proxy ≤ 500. Anything over budget is rejected or simplified, and the rejection is recorded. Done 2026-12-25: over budget is rejected and recorded, not simplified. Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`.
+- [x] POP-02 Scene total budget: ≤ 20,000 triangles and ≤ 40 objects per shot. Over budget, the least important objects (smallest box, lowest confidence) are hidden first, not silently dropped. Done 2026-12-25: hidden objects are listed in the modal. Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`.
 - [ ] POP-03 Coordinate frame: one scene frame, metres, Y up, origin on the reviewed ground plane. Until calibration exists, positions are camera-frame and labelled illustrative (as in the placement binding).
-- [ ] POP-04 Coordinates are stored as numbers rounded to 3 decimals. Object identity is the observation ID, not the position.
-- [ ] POP-05 Placement uses instancing for repeated primitives (one geometry, many transforms) so memory stays flat as objects are added.
+- [x] POP-04 Coordinates are stored as numbers rounded to 3 decimals. Object identity is the observation ID, not the position. Done 2026-12-25: the observation binding and cutscene CSV share `roundSceneMetresV1`; CSV props have no observation, so they use shot IDs. Evidence: `src/lib/splat/observation-placeholder-binding-v1.spec.ts`.
+- [x] POP-05 Placement uses instancing for repeated primitives (one geometry, many transforms) so memory stays flat as objects are added. Done 2026-12-25: one InstancedMesh per primitive kind. Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`.
 - [ ] POP-06 Level of detail: distant objects use the box or prism; the GLB proxy only loads when the object is selected or within the viewing distance.
-- [ ] POP-07 Test: a shot that exceeds the object or triangle budget hides the expected objects and records which ones, and repeated primitives share one geometry.
+  - Blocked 2026-12-25: `static/models/detective-actor-v1.glb` has 969 triangles, over the POP-01 GLB limit of 500, so shots would reject it. Needs an operator decision: a simplified model of 500 triangles or fewer, or a separate actor limit.
+- [x] POP-07 Test: a shot that exceeds the object or triangle budget hides the expected objects and records which ones, and repeated primitives share one geometry. Done 2026-12-25: Evidence: `src/lib/reconstruction/cutscene-shots-v1.spec.ts`.
 
 ## Proxy format: OBJ and FBX inputs become GLB (added 2026-11-18, NOT STARTED)
 
@@ -1081,7 +1082,7 @@ Needed:
 - [ ] SCENE-NEED-01: prove one write + readback through `scene-assets-v1.ts` -> object store -> `scene_assets` (needs write approval).
 - [ ] SCENE-NEED-02: metric scale calibration. No ArUco/checkerboard code found; check overlap with `lib/splat/calibration.ts` first.
 - [ ] SCENE-NEED-03: extend `scene-compiler.ts` for forensic primitives (marker, trajectory cone, FOV frustum) as instanced buffers; confirm what it already emits first. LUT colour via `atlas_nes_lut_v1` join, not a new column.
-- [ ] SCENE-NEED-04: `video-vlm-processor.ts` spawns bare `ffprobe`, ignoring `FFMPEG_PATH`; verify it resolves in the app environment, else add `FFPROBE_PATH`.
+- [x] SCENE-NEED-04: `video-vlm-processor.ts` spawns bare `ffprobe`, ignoring `FFMPEG_PATH`; verify it resolves in the app environment, else add `FFPROBE_PATH`. Done 2026-12-25: uses the shared resolver (`FFPROBE_PATH`, then beside `FFMPEG_PATH`, then PATH), handles a missing binary, and no longer evals the frame rate. ffprobe is not on PATH on this host; no real video was probed. Evidence: `src/lib/server/workers/video-vlm-processor.spec.ts`.
 - [ ] SCENE-NEED-05: no SAM2/YOLOX/pyannote model-loading or TRELLIS runner found (Python search only for the first three). Only Depth-Anything has a worker (`:8092`, not checked running); `depth-producer-v1.ts` has no importer found. One-model-at-a-time VRAM queue is required before adding GPU stages.
 - [ ] SCENE-NEED-06: no own-WASM build found; defer until a measured main-thread stall justifies it.
 - Deferred: `scene_evidence_768` Qdrant collection (no admitted image/frame vectors to store yet), GLB LOD/decimation (not confirmed either way), new bytecode compiler, HMM. Go Retrieval's EG2 MRL512→768 Turbo8 lane is for code/task retrieval; it does not retrieve or qualify source images, reconstructed meshes, or scene evidence. Keep mesh/GLB identity and provenance in the case-scoped asset registry and scene-revision writer.

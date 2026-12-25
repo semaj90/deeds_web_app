@@ -1,0 +1,59 @@
+/** Three.js side of the cutscene shots: instanced placeholder meshes and the fixed-camera track. */
+import * as THREE from 'three';
+import type { SceneCameraTrackV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
+import { createScenePrimitiveMeshV1 } from '$lib/splat/scene-primitive-three-v1.js';
+import { SHOT_CAMERAS_V1, type ShotObjectV1, type ShotV1 } from './cutscene-shots-v1.js';
+
+const ACTOR_HEIGHT_M = 1.7;
+const COLORS = { actor: 0x72a7e0, prop: 0xd8b14d } as const;
+
+/** One InstancedMesh per primitive kind, so repeated placeholders share one geometry. */
+export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
+	const group = new THREE.Group();
+	group.name = 'cutscene-shot-stage';
+	const meshes = [...Map.groupBy(objects, (object) => object.kind)].map(([kind, items]) => {
+		const { geometry, material } = createScenePrimitiveMeshV1(kind);
+		geometry.computeBoundingBox();
+		const { min, max } = geometry.boundingBox!;
+		const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+		items.forEach((item, index) => {
+			// The hexagon is extruded along Z: stand it up and stretch it to a person's height.
+			const matrix = item.role === 'actor'
+				? new THREE.Matrix4().makeRotationX(-Math.PI / 2).scale(new THREE.Vector3(1, 1, ACTOR_HEIGHT_M / (max.z - min.z)))
+				: new THREE.Matrix4().makeTranslation(0, -min.y, 0);
+			mesh.setMatrixAt(index, matrix.premultiply(new THREE.Matrix4().makeTranslation(...item.position)));
+			mesh.setColorAt(index, new THREE.Color(COLORS[item.role]));
+		});
+		mesh.name = `shot:${kind}`;
+		mesh.userData = { objectIds: items.map(({ id }) => id), provenance: 'illustrative-placeholder' };
+		group.add(mesh);
+		return mesh;
+	});
+	return {
+		group,
+		dispose() {
+			for (const mesh of meshes) {
+				mesh.geometry.dispose();
+				(mesh.material as THREE.Material).dispose();
+				mesh.dispose();
+			}
+		}
+	};
+}
+
+/** Hold each shot's camera until the next shot starts, then cut. Times are microseconds. */
+export function buildShotCameraTrackV1(shots: readonly ShotV1[], clockId: string, sourceRevision: string): SceneCameraTrackV1 {
+	const probe = new THREE.PerspectiveCamera();
+	return {
+		clockId,
+		sourceRevision,
+		keyframes: shots.flatMap((shot, index) => {
+			const { position, lookAt, fov } = SHOT_CAMERAS_V1[shot.camera];
+			probe.position.set(...position);
+			probe.lookAt(...lookAt);
+			const pose = { position, quaternion: probe.quaternion.toArray(), fovDeg: fov };
+			const until = (shots[index + 1]?.startMs ?? shot.endMs) * 1000;
+			return [{ sourceTimeUs: shot.startMs * 1000, ...pose }, { sourceTimeUs: until - 1, ...pose }];
+		})
+	};
+}
