@@ -3,6 +3,8 @@
  * Nothing here performs I/O, and no function returns a request that writes.
  */
 import { createHash } from 'node:crypto';
+import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1 } from './chunk-source-span-v1.mjs';
+import { classifyChunkTextInFileV1 } from './chunk-text-in-file-v1.mjs';
 import { formatEg2DocumentInputV1 } from './eg2-rechunk-plan-v1.mjs';
 import { validateEg2Fp32ProjectionInputV1 } from './eg2-qdrant-projection-payload-v1.mjs';
 import {
@@ -45,6 +47,30 @@ export function verifyReuseRowV1(row) {
     || sha256Hex(formatEg2DocumentInputV1(row.relative_path, row.content)) !== row.input_sha256) return 'INPUT_HASH_MISMATCH';
   try { validateEg2Fp32ProjectionInputV1(row); } catch (error) { return error.message; }
   return null;
+}
+
+/** Only text found byte for byte in the bound file may be planned. Near matches keep their own reason. */
+export function verifyReuseTextV1(row, file) {
+  const found = classifyChunkTextInFileV1({ sourceRef: row.source_ref, content: row.content, file });
+  return found === 'EXACT' ? null : found;
+}
+
+/**
+ * Operator decision 2026-12-24 (task 2.3a): text that differs from its file only in CRLF/LF may be planned.
+ * It needs one unambiguous source span, and is always reported as CRLF_TO_LF, never as EXACT.
+ */
+export function qualifyReuseTextV1(row, file) {
+  const refused = verifyReuseTextV1(row, file);
+  if (!refused) return { match: 'EXACT' };
+  if (refused !== 'TEXT_LINE_ENDINGS_DIFFER') return { refused };
+  const input = { sourceBytes: file.bytes, chunkContent: row.content, sourceRef: row.source_ref };
+  const span = qualifyNormalizedLineEndingSpanV1(input);
+  if (span.method !== 'UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH') return { refused: `LINE_ENDINGS_${span.reason ?? 'SPAN_METHOD_UNEXPECTED'}` };
+  const readback = verifyNormalizedLineEndingSpanReadbackV1({ descriptor: span, sourceBytes: file.bytes, chunkBytes: Buffer.from(row.content, 'utf8'),
+    expectedSourceRef: row.source_ref, expectedSourceRevision: row.source_revision });
+  if (readback.verified !== true) return { refused: `LINE_ENDINGS_${readback.reason}` };
+  const { startByte, endByte, rawSpanSha256, chunkContentSha256, chunkRecipeRevision } = span;
+  return { match: 'CRLF_TO_LF', span: { startByte, endByte, rawSpanSha256, chunkContentSha256, chunkRecipeRevision } };
 }
 
 export function mrl512PrefixV1(vector) {

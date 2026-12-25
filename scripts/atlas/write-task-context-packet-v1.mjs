@@ -12,6 +12,10 @@
  * --from=<report.json> stores recommendations already reviewed in an earlier run
  * (only if the request is unchanged; --withhold=<id,..> stores those packets without one).
  * --related=<task-related.ndjson> adds sequenceId, summary, stated dependencies and related tasks to the row. --recommend asks the DSPy recommendation signature (llama-server :8090).
+ * --recommend uses request v2: files, symbols and gates resolved from the task text, its tasks.md section as context, and a
+ * RECOMMEND or ABSTAIN decision checked in code. --recipe=v1 keeps the earlier request, as does any run without --recommend;
+ * --propose-create (off by default, policy not yet decided) lets code propose creating an item it confirmed is missing.
+ * --from follows the recipe of the reviewed report.
  * Packets and recommendations are proposals: not an admitted ContextManifest, tuples unreviewed.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -21,8 +25,11 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
-import { buildTaskContextPacket, loadTask, mentionedReads, openSpecContext, readExcerpts, readProposals, taskKeywords, verifyExcerpts, EXCERPT_RECIPE_REVISION } from './build-task-context-packet-v1.mjs';
-import { sha256 } from './lib/wfu-metadata.mjs';
+import {
+  acceptanceCommandProblem, acceptanceCommands, asksPersonToDecide, buildTaskContextPacket, decisionMarkers, loadTask, mentionedReads, missingImplementation, npmScripts, openSpecContext, readExcerpts, readProposals,
+  repoIndex, resolveTaskText, sectionContext, statedGates, taskDoneState, taskKeywords, verifyExcerpts, EXCERPT_RECIPE_REVISION,
+} from './build-task-context-packet-v1.mjs';
+import { sha256, stripWfuComment, taskBlock } from './lib/wfu-metadata.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const MAX_EXTRACTOR_TUPLES = 64;
@@ -346,10 +353,118 @@ async function writeProposals(client, { workboard, change, out, related, tasksFi
   };
 }
 
+/**
+ * Builds one task's packet, excerpts and measured prompt. `v2` ({repo, scripts}) adds what the task text itself resolves
+ * to; without it the result is what stored rows were built from. Reads only.
+ */
+export async function prepareTask(client, { root, loaded, mentioned = [], openspec = false, substitutes = {}, v2 = null, measure = promptTokens }) {
+  const { task, lines } = loaded;
+  const id = task.stableKey;
+  const declared = task.declared ?? {};
+  const base = [...(declared.reads ?? []), ...(declared.writes ?? []), ...mentioned];
+  const extraTuples = await extractorTuples(client, base);
+  const block = taskBlock(lines, task.line - 1).join('\n');
+  let resolution = null;
+  let files = base;
+  if (v2) {
+    const found = resolveTaskText(v2.repo, stripWfuComment(block));
+    // The declared scope always wins: resolved files are read only when the task declares none.
+    if (!declared.reads && !declared.writes) files = [...new Set([...mentioned, ...found.files.map((f) => f.path)])];
+    resolution = {
+      ...found, gates: statedGates(lines, block), exists: (p) => v2.repo.tracked.has(p) || existsSync(path.resolve(root, p)),
+      commands: acceptanceCommands(v2.repo, v2.scripts, files.filter((f) => v2.repo.tracked.has(f))),
+    };
+  }
+  const focus = Object.fromEntries((resolution?.symbols ?? []).map((s) => [s.path, s.line]).reverse());
+  const keywords = taskKeywords({ text: task.text, params: declared.params ?? {}, paths: base });
+  const recordKey = `${id.split('#')[0]}:${task.line}`;
+  const tables = await tableEvidence(client, readExcerpts(root, base, keywords, { total: 0, substitutes }).omitted
+    .filter((o) => o.reason === 'NOT_FOUND').map((o) => o.path));
+  const reserved = tables.reduce((sum, t) => sum + t.text.length, 0);
+  const fitted = await fitPacket((total) => {
+    // --openspec takes a quarter of the excerpt budget at most, so the task's own files keep the rest.
+    const spec = openspec || v2 ? openSpecContext(root, task, lines, keywords, { total: Math.min(v2 ? 1500 : 3000, Math.floor(total / 4)) }) : null;
+    const near = v2 && total ? sectionContext(root, task, lines, total < 3500 ? { before: 300, after: 900 } : {}) : [];
+    const specs = [...near, ...(spec?.excerpts ?? [])];
+    const used = specs.reduce((sum, e) => sum + e.text.length, 0);
+    const read = readExcerpts(root, files, keywords, { total: Math.max(0, total - reserved - used), recordKey, substitutes, taskKey: id, focus });
+    const all = [...[...(total ? tables : []), ...read.excerpts].slice(0, 8 - specs.length), ...specs];
+    return { packet: buildTaskContextPacket({ ...loaded, extraTuples, excerpts: all, mentioned, openspec: spec, resolution }), excerpts: all,
+      omitted: [...read.omitted.filter((o) => !tables.some((t) => t.declaredPath === o.path)), ...(spec?.omitted ?? [])] };
+  // v2 keeps room for the one retry instruction.
+  }, measure, v2 ? PROMPT_TOKEN_BUDGET - RETRY_TOKENS : PROMPT_TOKEN_BUDGET);
+  return { ...fitted, extraTuples, resolution, block };
+}
+
+const RETRY_TOKENS = 140;
+const RETRY = 'second request: the first answer abstained, but neither the task nor its neighbours ask for a person\'s decision. ' +
+  'Name the smallest read-only check or test run that moves this task forward, with an owner from allowed_targets and a command from ' +
+  'acceptance_candidates. If neighbouring entries show the work is finished, the step is to run their test and then reconcile this entry; that needs no person. ' +
+  'Never repeat finished work. ABSTAIN only if no such step exists.';
+
+/**
+ * The decision for one prepared v2 task. Code abstains before any model call when the task is done, blocked, a person's
+ * choice or has no file evidence, and again afterwards when the owner, a target or the acceptance command does not check
+ * out. A model abstention without a quoted decision marker gets one retry. Every result says what was found and searched.
+ */
+export function decideTask({ task, packet, excerpts, tokenStatus, resolution, block }, { repo, scripts, ask = recommend, proposeCreate = false }) {
+  const request = packet.recommendRequest;
+  const blockers = resolution.gates.map((g) => `${g.id} ${g.state}`);
+  const markers = decisionMarkers(task, block, excerpts.filter((e) => e.qualification === 'TASK_SECTION_NEIGHBOURS'));
+  const found = {
+    files: resolution.files.map((f) => f.path), symbols: resolution.symbols.map((s) => `${s.name} ${s.path}:${s.line}`), blockers,
+    unresolved: resolution.ambiguities.map((a) => `${a.kind} ${a.name}: ${a.matches === null ? 'not searched' : `${a.matches} matches`}`),
+    decisionMarkers: markers,
+    searched: ['tracked file paths', 'definitions in tracked code files', ...excerpts.map((e) => `${e.path}#L${e.startLine}-L${e.endLine}`)],
+  };
+  const base = {
+    schema: 'atlas.task-decision.v1', authority: 'PROPOSAL_ONLY', taskId: packet.taskId, contextManifestChecksum: request?.contextManifestChecksum ?? null,
+    abstainReason: null, recommendation: null, nextValidationStep: null, blockers, ownerFile: null, acceptanceCommand: null,
+    targetCandidates: [], evidenceRefs: [], decidedBy: 'CODE', rejectedOutput: null, found,
+  };
+  const abstain = (abstainReason, extra = {}) => ({ ...base, decision: 'ABSTAIN', abstainReason, ...extra });
+  const done = taskDoneState(task, block);
+  if (done) return abstain(`TASK_ALREADY_${done}`);
+  if (blockers.length) return abstain('BLOCKED_BY_STATED_GATE');
+  if (asksPersonToDecide(block)) return abstain('PERSON_DECISION_REQUIRED');
+  if (!request || !taskEvidence(excerpts).length) {
+    const reason = request ? 'NO_FILE_EVIDENCE' : packet.recommendRequestOmitted;
+    const missing = proposeCreate && reason === 'NO_FILE_EVIDENCE' && !markers.some((m) => m.inTask) ? missingImplementation(repo, block, resolution.ambiguities) : null;
+    if (!missing) return abstain(reason);
+    if (!missing.place || !resolution.exists(missing.place)) return abstain('MISSING_IMPLEMENTATION_NO_EXISTING_PLACE', { found: { ...found, searched: [...found.searched, ...missing.searches] } });
+    const near = missing.nearMatches.map((m) => m.path);
+    return {
+      ...base, decision: 'PROPOSE_CREATE', place: missing.place, nearMatchOwners: missing.nearMatches,
+      recommendation: `${missing.name} has no definition and no mention in tracked code. First read the near-match owners (${near.join(', ')}): ` +
+        `if one already covers this, extend it instead, because a second owner is not allowed. Otherwise propose ${missing.name} in ${missing.place}/.`,
+      nextValidationStep: `Record which near match was ruled out and why, then add a focused test for ${missing.name} beside it. No acceptance test exists yet.`,
+      targetCandidates: near, evidenceRefs: [packet.sourceRef], found: { ...found, searched: [...found.searched, ...missing.searches] },
+    };
+  }
+  if (tokenStatus !== 'WITHIN_BUDGET') return abstain(tokenStatus);
+  let { output, error } = ask(request);
+  let retry = null;
+  if (output?.decision === 'ABSTAIN' && !output.rejectedOutput && !markers.length) {
+    const { contextManifestChecksum, ...body } = request;
+    const again = { ...body, taskContext: `${request.taskContext}\n${RETRY}` };
+    const second = { ...again, contextManifestChecksum: sha256(JSON.stringify(again)) };
+    retry = { firstAbstainReason: output.abstainReason, requestChecksum: second.contextManifestChecksum };
+    ({ output, error } = ask(second));
+  }
+  if (!output) return abstain(`RECOMMENDER_FAILED: ${error}`, { retry });
+  // The stored answer stays bound to the packet's own request; the retry request is recorded beside it.
+  const kept = { ...output, contextManifestChecksum: request.contextManifestChecksum, found, retry };
+  if (output.decision !== 'RECOMMEND') return { ...kept, decidedBy: output.rejectedOutput ? 'CODE' : 'MODEL' };
+  const gone = [output.ownerFile, ...output.targetCandidates].find((p) => !resolution.exists(p));
+  const problem = gone ? `TARGET_NOT_FOUND:${gone}` : acceptanceCommandProblem(repo, scripts, output.acceptanceCommand);
+  if (problem) return abstain(problem, { promptRevision: output.promptRevision, blockers: output.blockers, rejectedOutput: output, retry });
+  return { ...kept, decidedBy: 'MODEL', unsupportedClaims: unsupportedClaims(output, request) };
+}
+
 /** Change-level proposal and spec text is background; only the task's own files count as evidence. */
 export const taskEvidence = (excerpts) => excerpts.filter((e) => e.section !== 'openspec');
 
-export function toRow(packet, recommendation) {
+export function toRow(packet, recommendation, decision) {
   const context = {
     schema: packet.schema, canonicalAuthority: false, sourceRef: packet.sourceRef,
     reads: packet.reads, writes: packet.writes, excerpts: packet.excerpts,
@@ -359,6 +474,9 @@ export function toRow(packet, recommendation) {
     recommendRequestChecksum: packet.recommendRequest?.contextManifestChecksum ?? null,
   };
   if (recommendation) context.recommendation = recommendation;
+  // An abstention is never stored as a recommendation, so existing readers cannot take it for one.
+  if (decision) context.recommendDecision = { decision: decision.decision, abstainReason: decision.abstainReason, blockers: decision.blockers, decidedBy: decision.decidedBy, found: decision.found ?? null };
+  if (packet.taskTextResolution) context.taskTextResolution = packet.taskTextResolution;
   if (packet.openspec) context.openspec = packet.openspec;
   if (packet.related) Object.assign(context, packet.related);
   return [packet.taskId, packet.taskRevision, packet.contextChecksum, packet.dspyRequest?.query ?? packet.recommendRequest?.query ?? '',
@@ -414,6 +532,11 @@ async function main(args) {
   const related = value('--related') ? readRelated(path.resolve(ROOT, value('--related'))) : null;
   const withheld = new Set((value('--withhold') ?? '').split(',').filter(Boolean));
   if (reviewed && args.includes('--recommend')) throw new Error('USE_EITHER_FROM_OR_RECOMMEND');
+  // A changed request changes its checksum, so v2 is used only where it is asked for or where a reviewed v2 answer came from.
+  const reviewedV2 = reviewed?.packets.some((p) => p.recommendation?.schema === 'atlas.dspy-recommend-output.v2');
+  const recipe = value('--recipe') ?? (args.includes('--recommend') || reviewedV2 ? 'v2' : 'v1');
+  if (!['v1', 'v2'].includes(recipe)) throw new Error('UNKNOWN_RECIPE');
+  const v2 = recipe === 'v2' ? { repo: repoIndex(ROOT), scripts: npmScripts(ROOT), proposeCreate: args.includes('--propose-create') } : null;
   const workboard = JSON.parse(readFileSync(path.join(ROOT, 'docs/reports/openspec-workboard-v1.json')));
   const proposals = value('--mentioned') ? readProposals(path.resolve(ROOT, value('--mentioned'))) : [];
   const ids = taskArg ? [taskArg] : [...new Set([...declaredTaskIds(workboard), ...mentionedTaskIds(ROOT, workboard, proposals)])];
@@ -427,26 +550,9 @@ async function main(args) {
     for (const id of ids) {
       try {
         const loaded = loadTask(ROOT, workboard, id);
-        const declared = loaded.task.declared ?? {};
         const mentioned = mentionedReads(proposals, loaded.task, loaded.lines);
-        const files = [...(declared.reads ?? []), ...(declared.writes ?? []), ...mentioned];
-        const extraTuples = await extractorTuples(client, files);
-        const keywords = taskKeywords({ text: loaded.task.text, params: declared.params ?? {}, paths: files });
-        const recordKey = `${id.split('#')[0]}:${loaded.task.line}`;
-        const tables = await tableEvidence(client, readExcerpts(ROOT, files, keywords, { total: 0, substitutes }).omitted
-          .filter((o) => o.reason === 'NOT_FOUND').map((o) => o.path));
-        const reserved = tables.reduce((sum, t) => sum + t.text.length, 0);
-        const { packet, excerpts, omitted, promptTokens: measured, tokenStatus } = await fitPacket((total) => {
-          // --openspec takes a quarter of the excerpt budget at most, so the task's own files keep the rest.
-          const spec = args.includes('--openspec')
-            ? openSpecContext(ROOT, loaded.task, loaded.lines, keywords, { total: Math.min(3000, Math.floor(total / 4)) }) : null;
-          const specs = spec?.excerpts ?? [];
-          const used = specs.reduce((sum, e) => sum + e.text.length, 0);
-          const read = readExcerpts(ROOT, files, keywords, { total: Math.max(0, total - reserved - used), recordKey, substitutes, taskKey: id });
-          const all = [...[...(total ? tables : []), ...read.excerpts].slice(0, 8 - specs.length), ...specs];
-          return { packet: buildTaskContextPacket({ ...loaded, extraTuples, excerpts: all, mentioned, openspec: spec }), excerpts: all,
-            omitted: [...read.omitted.filter((o) => !tables.some((t) => t.declaredPath === o.path)), ...(spec?.omitted ?? [])] };
-        }, promptTokens);
+        const prepared = await prepareTask(client, { root: ROOT, loaded, mentioned, openspec: args.includes('--openspec'), substitutes, v2 });
+        const { packet, excerpts, omitted, extraTuples, promptTokens: measured, tokenStatus } = prepared;
         const stale = verifyExcerpts(ROOT, excerpts);
         if (stale.length) throw new Error(`EXCERPT_CHANGED_DURING_BUILD:${stale[0].path}`);
         if (measured !== null) {
@@ -461,7 +567,12 @@ async function main(args) {
           excerptsOmitted: omitted, promptTokens: measured, tokenStatus,
         };
         let recommendation;
-        if (args.includes('--recommend')) {
+        let decision;
+        if (args.includes('--recommend') && v2) {
+          decision = decideTask({ task: loaded.task, ...prepared }, v2);
+          if (decision.decision === 'RECOMMEND') recommendation = decision;
+          summary.recommendation = decision;
+        } else if (args.includes('--recommend')) {
           if (!packet.recommendRequest) summary.recommendation = { omitted: packet.recommendRequestOmitted };
           else if (!taskEvidence(excerpts).length) summary.recommendation = { omitted: 'ABSTAIN_NO_EVIDENCE' };
           else if (tokenStatus !== 'WITHIN_BUDGET') summary.recommendation = { omitted: tokenStatus };
@@ -486,7 +597,7 @@ async function main(args) {
             : { omitted: 'NO_MATCHING_TASK_HASH' };
         }
         report.packets.push(summary);
-        rows.push(toRow(packet, recommendation));
+        rows.push(toRow(packet, recommendation, decision));
       } catch (error) {
         report.skipped.push({ taskId: id, reason: String(error.message).slice(0, 200) });
       }

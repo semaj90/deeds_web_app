@@ -111,17 +111,21 @@ def test_all_shared_domain_labels_and_related_aliases() -> None:
         entry = receipt["register"][tid]
         assert entry["sourceFile"] == drv.TAXONOMY_FILE
         assert entry["label"] == taxonomy[tid].name
-        assert {"text": other[tid].name, "scope": "RELATED"} in entry["synonyms"]
         audited = next(row for row in audit["entries"] if row["id"] == tid)
         assert audited["canonicalLabel"] == taxonomy[tid].name
         assert audited["alternateLabel"] == other[tid].name
-        assert audited["alternateSynonymScope"] == "RELATED"
+        if other[tid].name != taxonomy[tid].name:
+            assert {"text": other[tid].name, "scope": "RELATED"} in entry["synonyms"]
+            assert audited["alternateSynonymScope"] == "RELATED"
+        else:
+            assert audited["alternateSynonymScope"] is None
         assert audited["resolutionSha256"].startswith("sha256:") and len(audited["resolutionSha256"]) == 71
 
 
 def test_duplicate_resolution_audit_fails_closed_if_related_synonym_is_removed() -> None:
     receipt = drv.run("readback")
     duplicate = next(d for d in receipt["duplicateTermIds"] if d["id"].startswith("ATLASDOM:"))
+    duplicate["ignoredName"] = f"{duplicate['keptName']} (Legacy Alternate)"
     entry = receipt["register"][duplicate["id"]]
     entry["synonyms"] = [s for s in entry["synonyms"] if s["text"] != duplicate["ignoredName"]]
     with pytest.raises(ValueError, match="DUPLICATE_AUDIT_RELATED_SYNONYM_MISSING"):

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { CHUNK_TEXT_CLASSES_V1, chunkTextGroupV1, openBoundFileV1 } from './chunk-text-in-file-v1.mjs';
 import {
   assessServingV1, buildReusePayloadV1, classifyRebindPointV1, classifyReuseMetadataV1, EG2_TURBO8_TARGETS_V1, mrl512PrefixV1,
-  planBatchesV1, sha256Hex, verifyReuseRowV1,
+  planBatchesV1, qualifyReuseTextV1, sha256Hex, verifyReuseRowV1, verifyReuseTextV1,
 } from './eg2-turbo8-vector-reuse-plan-v1.mjs';
 
 const rev = (c) => `sha256:${c.repeat(64)}`;
@@ -36,6 +37,63 @@ test('verifies the input hash with JavaScript trim rules and rejects bad vectors
   assert.equal(verifyReuseRowV1(row({ embedding_text: JSON.stringify(vector.map((v) => v * 2)) })), 'EG2_FP32_VECTOR_NOT_NORMALIZED');
   assert.equal(verifyReuseRowV1(row({ embedding_text: JSON.stringify(vector.slice(1)) })), 'EG2_FP32_VECTOR_SHAPE_OR_VALUE_INVALID');
   assert.equal(verifyReuseRowV1(row({ embedding_text: '[NaN]' })), 'EG2_FP32_VECTOR_ENCODING_INVALID');
+});
+
+const fileOf = (value) => { const bytes = Buffer.from(value); return openBoundFileV1(bytes, `sha256:${sha256Hex(bytes)}`); };
+const textCheck = (content, file, source_ref = 'a.ts') => verifyReuseTextV1(row({ content, source_ref }), typeof file === 'string' ? fileOf(file) : file);
+
+for (const [name, content, file, expected, ref] of [
+  ['exact text', 'b\n  c', 'a\nb\n  c\nd\n', null],
+  ['exact CRLF text', 'a\r\nb', 'a\r\nb\r\n', null],
+  ['a chunk without the BOM of its file', 'a\nb', '\uFEFFa\nb\n', null],
+  ['a chunk that keeps the BOM of its file', '\uFEFFa', '\uFEFFa\n', null],
+  ['overlapping and repeated text', 'x\ny', 'x\ny\nx\ny\n', null],
+  ['multi-byte text', 'é😀', 'aé😀b', null],
+  ['LF chunk of a CRLF file', 'a\nb', 'a\r\nb\r\n', 'TEXT_LINE_ENDINGS_DIFFER'],
+  ['added outer whitespace', 'a\n\n', 'a', 'TEXT_EDGE_WHITESPACE_DIFFERS'],
+  ['a BOM the file does not have', '\uFEFFa', 'a', 'TEXT_EDGE_WHITESPACE_DIFFERS'],
+  ['reindented text', 'a\nb', 'a\n    b', 'TEXT_INNER_WHITESPACE_DIFFERS'],
+  ['a built JSON section', '[a.json] .k:\n{}', '{"k":{}}', 'TEXT_IS_FORMATTED_JSON_SECTION', 'a.json'],
+  ['the same header outside JSON', '[a.ts] .k:\n{}', '{"k":{}}', 'TEXT_NOT_IN_FILE'],
+  ['joined lines that are apart in the file', 'a\nc', 'a\nb\nc', 'TEXT_LINES_IN_FILE_BUT_NOT_TOGETHER'],
+  ['text of another version', 'old()', 'new()', 'TEXT_NOT_IN_FILE'],
+  ['blank text', ' \n', 'a', 'TEXT_MISSING'],
+]) test(`text check: ${name} -> ${expected ?? 'planned'}`, () => assert.equal(textCheck(content, file, ref), expected));
+
+test('file bytes must match the bound digest before any text is compared', () => {
+  assert.equal(textCheck('a', openBoundFileV1(Buffer.from('a'), rev('0'))), 'FILE_BYTES_DIFFER_FROM_BOUND_DIGEST');
+  assert.equal(textCheck('a', openBoundFileV1(null, rev('0'))), 'FILE_UNREADABLE');
+  assert.equal(textCheck('a', fileOf(Uint8Array.of(0x61, 0xff))), 'FILE_NOT_UTF8');
+});
+
+const qualify = (content, file) => qualifyReuseTextV1(row({ content, source_revision: `sha256:${sha256Hex(Buffer.from(file))}` }), fileOf(file));
+
+test('a line-ending-only match is accepted with its raw span, and never as exact', () => {
+  const found = qualify('b\nc', 'a\r\nb\r\nc\r\n');
+  assert.equal(found.match, 'CRLF_TO_LF');
+  assert.deepEqual([found.span.startByte, found.span.endByte, found.span.chunkRecipeRevision], [3, 7, 'crlf_to_lf_v1']);
+  assert.equal(found.span.rawSpanSha256, `sha256:${sha256Hex('b\r\nc')}`);
+  assert.equal(found.span.chunkContentSha256, `sha256:${sha256Hex('b\nc')}`);
+  assert.deepEqual(qualify('a\r\nb', 'a\r\nb'), { match: 'EXACT' });
+});
+
+test('line-ending matches the span owner cannot place stay refused with its reason', () => {
+  assert.deepEqual(qualify('a\nb', 'a\r\nb\r\na\r\nb'), { refused: 'LINE_ENDINGS_CHUNK_CONTENT_AMBIGUOUS_IN_SOURCE' });
+  assert.deepEqual(qualify('a\r\nb\nc', 'a\r\nb\r\nc'), { refused: 'LINE_ENDINGS_CHUNK_CONTENT_NOT_FOUND_IN_SOURCE' });
+  // The row is bound to another digest than the file, so the span readback refuses it.
+  assert.match(qualifyReuseTextV1(row({ content: 'a\nb' }), fileOf('a\r\nb')).refused, /^LINE_ENDINGS_SPAN_/);
+});
+
+test('no other refusal is loosened', () => {
+  for (const [content, file, refused] of [['a\n\n', 'a', 'TEXT_EDGE_WHITESPACE_DIFFERS'], ['a\nb', 'a\n    b', 'TEXT_INNER_WHITESPACE_DIFFERS'],
+    ['a\nc', 'a\nb\nc', 'TEXT_LINES_IN_FILE_BUT_NOT_TOGETHER'], ['old()', 'new()', 'TEXT_NOT_IN_FILE']]) assert.deepEqual(qualify(content, file), { refused });
+});
+
+test('every text class has one audit group, and unreadable or changed files are never called wrong', () => {
+  const groups = Object.groupBy(CHUNK_TEXT_CLASSES_V1, chunkTextGroupV1);
+  assert.deepEqual(groups.WRONG, ['TEXT_LINES_IN_FILE_BUT_NOT_TOGETHER', 'TEXT_NOT_IN_FILE']);
+  assert.deepEqual(groups.NOT_CHECKABLE, ['TEXT_MISSING', 'FILE_NOT_UTF8', 'FILE_UNREADABLE', 'FILE_BYTES_DIFFER_FROM_BOUND_DIGEST']);
+  assert.equal(groups.NEAR.length, 4);
 });
 
 test('the 512 prefix is renormalized', () => {

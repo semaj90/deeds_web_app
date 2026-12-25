@@ -206,3 +206,133 @@ test('openspec context reports dependency states and does not count as task evid
   assert.match(packet.recommendRequest.taskContext, /depends AB-02 state=NOT_CHECKED/);
   assert.equal(openSpecContext(root, { ...task, line: 4 }, lines, ['alpha']).dependencies, null);
 });
+
+// --- request v2: task-text resolution and code-checked decisions ---
+const fakeRepo = (files, hits = []) => ({ files, tracked: new Set(files), grep: () => hits });
+const v2Resolution = { files: [], symbols: [], ambiguities: [], gates: [], commands: [], exists: () => true };
+
+test('backticked paths and symbols resolve only when exact and unique', async () => {
+  const { resolveTaskText } = await import('./build-task-context-packet-v1.mjs');
+  const repo = fakeRepo(['a/one.ts', 'a/dup.ts', 'b/dup.ts', 'c/def.ts', 'c/def.test.ts'], [
+    { path: 'c/def.ts', line: 7, text: 'export function loadThing(x) {' }, { path: 'c/def.test.ts', line: 1, text: 'function loadThing() {' },
+    { path: 'a/dup.ts', line: 1, text: 'export class TwoOwners {' }, { path: 'b/dup.ts', line: 2, text: 'export class TwoOwners {' },
+  ]);
+  const got = resolveTaskText(repo, 'Fix `a/one.ts:12`, `dup.ts`, `gone/none.ts`, `loadThing()`, `TwoOwners`, `NotThereV1` and `plain`');
+  assert.deepEqual(got.files, [{ path: 'a/one.ts', basis: 'EXACT_PATH' }, { path: 'c/def.ts', basis: 'SYMBOL_DEFINITION' }]);
+  assert.deepEqual(got.symbols, [{ name: 'loadThing', path: 'c/def.ts', line: 7 }]);
+  assert.deepEqual(got.ambiguities.map((a) => [a.name, a.matches]), [['dup.ts', 2], ['gone/none.ts', 0], ['TwoOwners', 2], ['NotThereV1', 0]]);
+});
+
+test('stated gates are followed and only unmet ones are reported', async () => {
+  const { statedGates, taskDoneState } = await import('./build-task-context-packet-v1.mjs');
+  const doc = ['- [ ] AB-01 Decide.', '- [ ] AB-02 Export, blocked on AB-01.', '- [x] AB-03 Done.', '- [ ] AB-04 Write, blocked until AB-02 and AB-03 pass.'];
+  assert.deepEqual(statedGates(doc, doc[3]), [{ id: 'AB-02', state: 'NOT_CHECKED' }, { id: 'AB-01', state: 'NOT_CHECKED' }]);
+  assert.deepEqual(statedGates(doc, '- [ ] mentions AB-01 only'), []);
+  assert.equal(taskDoneState({ state: 'OPEN' }, '- [ ] AB-05 = DONE, tests pass'), 'STATED_DONE');
+  assert.equal(taskDoneState({ state: 'OPEN' }, '- [ ] AB-05 DONE for v1; the reader remains open'), null);
+});
+
+test('section context has exact spans, stays under its own heading and is not file evidence', async () => {
+  const { sectionContext } = await import('./build-task-context-packet-v1.mjs');
+  const root = mkdtempSync(path.join(tmpdir(), 'section-'));
+  const text = `# A\n- [ ] other\n## B\n- [x] before é\n- [ ] target\n  detail\n- [x] ${'after ✓ '.repeat(400)}\n## C\n- [ ] outside\n`;
+  writeFileSync(path.join(root, 'tasks.md'), text);
+  const found = sectionContext(root, { source: 'tasks.md', line: 5 }, text.split('\n'));
+  assert.deepEqual(found.map((e) => [e.startLine, e.endLine]), [[3, 4], [7, 7]]);
+  assert.deepEqual(verifyExcerpts(root, found), []);
+  assert.ok(!found.some((e) => /outside|other|\uFFFD/.test(e.text)));
+  assert.equal(taskEvidence(found).length, 0);
+});
+
+test('v2 changes only the request, and drops unresolved extractor tuples from it', () => {
+  const extraTuples = [{ subject: 's', predicate: 'p', object: 'o', reviewed: false, basis: 'feature_ontology_tuples' }];
+  const v1 = buildTaskContextPacket({ task, lines, extraTuples });
+  const v2 = buildTaskContextPacket({ task, lines, extraTuples, resolution: v2Resolution });
+  assert.equal(v1.contextChecksum, v2.contextChecksum);
+  assert.deepEqual(v1.tuples, v2.tuples);
+  assert.equal(v1.recommendRequest.schema, 'atlas.dspy-recommend-request.v1');
+  assert.equal(v2.recommendRequest.schema, 'atlas.dspy-recommend-request.v2');
+  assert.equal(v1.recommendRequest.tuples.length - v2.recommendRequest.tuples.length, 1);
+  assert.equal(buildTaskContextPacket({ task, lines, resolution: { ...v2Resolution, exists: () => false } }).recommendRequestOmitted, 'NO_FILE_EVIDENCE');
+});
+
+test('acceptance commands must run a real script or a tracked test and never apply', async () => {
+  const { acceptanceCommandProblem, acceptanceCommands } = await import('./build-task-context-packet-v1.mjs');
+  const repo = fakeRepo(['scripts/worker.mjs', 'scripts/worker.test.mjs', 'sveltekit-frontend/src/a.spec.ts']);
+  const scripts = [{ name: 'x:test', command: 'node --test scripts/worker.test.mjs', dir: '', run: 'npm run x:test' },
+    { name: 'x:go', command: 'node w.mjs --apply', dir: '', run: 'npm run x:go' }, { name: 'test', command: 'vitest', dir: 'sveltekit-frontend/', run: 'npm --prefix sveltekit-frontend run test' }];
+  const check = (c) => acceptanceCommandProblem(repo, scripts, c);
+  assert.deepEqual(acceptanceCommands(repo, scripts, ['scripts/worker.mjs']), ['npm run x:test']);
+  for (const ok of ['npm run x:test', 'node --test scripts/worker.test.mjs', 'npm --prefix sveltekit-frontend run test -- run src/a.spec.ts']) assert.equal(check(ok), null, ok);
+  for (const bad of ['', null, 'npm run nope', 'npm run x:go', 'node --test gone.test.mjs', 'npm run x:test && rm -rf .', 'node scripts/worker.mjs',
+    'npm --prefix sveltekit-frontend run test -- run src/gone.spec.ts']) assert.ok(check(bad), String(bad));
+});
+
+test('code decides done, blocked, no-file and failed checks; the model cannot overrule them', async () => {
+  const { decideTask } = await import('./write-task-context-packet-v1.mjs');
+  const repo = fakeRepo(['a.mjs', 'a.test.mjs']);
+  const excerpts = [{ section: 'window' }];
+  const packet = { taskId: 't', recommendRequest: { contextManifestChecksum: 'c', taskContext: '', excerpts: [], allowedEvidenceRefs: [], allowedTargetCandidateIds: [] } };
+  const good = { decision: 'RECOMMEND', recommendation: 'Do it', nextValidationStep: 'Test', blockers: [], ownerFile: 'a.mjs', acceptanceCommand: 'node --test a.test.mjs', targetCandidates: ['a.mjs'] };
+  let asked = 0;
+  const run = (over = {}, output = good) => decideTask({ task: { state: 'OPEN' }, packet, excerpts, tokenStatus: 'WITHIN_BUDGET', block: '- [ ] x',
+    resolution: { ...v2Resolution, exists: (p) => repo.tracked.has(p) }, ...over }, { repo, scripts: [], ask: () => { asked += 1; return { output }; } });
+  assert.equal(run({ task: { state: 'DONE' } }).abstainReason, 'TASK_ALREADY_CHECKED');
+  assert.equal(run({ resolution: { ...v2Resolution, gates: [{ id: 'G-1', state: 'NOT_CHECKED' }] } }).abstainReason, 'BLOCKED_BY_STATED_GATE');
+  assert.equal(run({ excerpts: [{ section: 'openspec' }] }).abstainReason, 'NO_FILE_EVIDENCE');
+  assert.equal(asked, 0);
+  assert.equal(run().decision, 'RECOMMEND');
+  assert.equal(run({}, { ...good, ownerFile: 'gone.mjs' }).abstainReason, 'TARGET_NOT_FOUND:gone.mjs');
+  const failed = run({}, { ...good, acceptanceCommand: 'npm run invented' });
+  assert.deepEqual([failed.decision, failed.recommendation, failed.rejectedOutput.recommendation], ['ABSTAIN', null, 'Do it']);
+  const row = JSON.parse(toRow(buildTaskContextPacket({ task, lines }), undefined, failed)[4]);
+  assert.equal(row.recommendation, undefined);
+  assert.equal(row.recommendDecision.decision, 'ABSTAIN');
+});
+
+test('a definition in a CRLF file is found by the real git search', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { repoIndex, resolveTaskText } = await import('./build-task-context-packet-v1.mjs');
+  const root = mkdtempSync(path.join(tmpdir(), 'crlf-'));
+  writeFileSync(path.join(root, 'ids.ts'), "// ids\r\nexport const CHAT_MODEL_ID = 'x';\r\n");
+  for (const args of [['init', '-q'], ['-c', 'core.autocrlf=false', 'add', 'ids.ts']]) assert.equal(spawnSync('git', args, { cwd: root }).status, 0);
+  assert.deepEqual(resolveTaskText(repoIndex(root), 'use `CHAT_MODEL_ID`').symbols, [{ name: 'CHAT_MODEL_ID', path: 'ids.ts', line: 2 }]);
+});
+
+test('PROPOSE_CREATE is off by default, needs proof of absence, and names near-match owners', async () => {
+  const { decideTask } = await import('./write-task-context-packet-v1.mjs');
+  const files = ['pkg/rerank/crossencoder-rerank.ts', 'pkg/old-backups/crossencoder-rerank.ts', 'pkg/other.ts'];
+  const make = (repo, block, on) => decideTask({ task: { state: 'OPEN', source: 't.md', line: 1 }, packet: { taskId: 't', sourceRef: 't.md#L1', recommendRequest: null, recommendRequestOmitted: 'NO_FILE_EVIDENCE' },
+    excerpts: [], tokenStatus: 'NO_REQUEST', block, resolution: { ...v2Resolution, ambiguities: [{ name: 'CrossencoderRerankV1', kind: 'symbol', matches: 0, candidates: [] }] } },
+  { repo, scripts: [], proposeCreate: on, ask: () => assert.fail('no model call') });
+  const block = '- [ ] CE-02 Implement `CrossencoderRerankV1`.';
+  assert.equal(make(fakeRepo(files), block, undefined).decision, 'ABSTAIN');
+  const on = make(fakeRepo(files), block, true);
+  assert.deepEqual([on.decision, on.authority, on.place, on.nearMatchOwners[0].path], ['PROPOSE_CREATE', 'PROPOSAL_ONLY', 'pkg/rerank', files[0]]);
+  assert.ok(on.found.searched.some((s) => s.includes('any mention')) && on.recommendation.includes(files[0]));
+  assert.equal(make(fakeRepo(files, [{ path: 'x.ts', line: 1, text: 'CrossencoderRerankV1' }]), block, true).decision, 'ABSTAIN');
+  assert.equal(make(fakeRepo(files), '- [ ] CE-02 Do not add `CrossencoderRerankV1`.', true).decision, 'ABSTAIN');
+  assert.equal(make(fakeRepo(['zzz.ts']), block, true).abstainReason, 'MISSING_IMPLEMENTATION_NO_EXISTING_PLACE');
+});
+
+test('a model abstention is retried once unless a decision marker is quoted', async () => {
+  const { decideTask } = await import('./write-task-context-packet-v1.mjs');
+  const request = { contextManifestChecksum: 'c1', taskContext: 'x', excerpts: [], allowedEvidenceRefs: [], allowedTargetCandidateIds: ['a.mjs'] };
+  const no = { decision: 'ABSTAIN', abstainReason: 'MODEL: a person must decide', rejectedOutput: null };
+  const yes = { decision: 'RECOMMEND', recommendation: 'Run it', nextValidationStep: 'Read it', blockers: [], ownerFile: 'a.mjs', acceptanceCommand: 'node --test a.test.mjs', targetCandidates: ['a.mjs'] };
+  const run = (block, answers) => {
+    const seen = [];
+    const result = decideTask({ task: { state: 'OPEN', source: 't.md', line: 1 }, packet: { taskId: 't', recommendRequest: request }, excerpts: [{ section: 'window', path: 'a.mjs', startLine: 1, endLine: 2 }],
+      tokenStatus: 'WITHIN_BUDGET', block, resolution: v2Resolution }, { repo: fakeRepo(['a.mjs', 'a.test.mjs']), scripts: [], ask: (q) => { seen.push(q); return { output: answers[seen.length - 1] }; } });
+    return { result, seen };
+  };
+  const once = run('- [ ] Wire the reader', [no, yes]);
+  assert.deepEqual([once.seen.length, once.result.decision, once.result.contextManifestChecksum], [2, 'RECOMMEND', 'c1']);
+  assert.notEqual(once.seen[1].contextManifestChecksum, 'c1');
+  assert.deepEqual([run('- [ ] Wire', [no, no, yes]).seen.length, run('- [ ] Wire', [no, no]).result.decision], [2, 'ABSTAIN']);
+  const marked = run('- [ ] Wire it; needs operator approval first', [no, yes]);
+  assert.equal(marked.seen.length, 1);
+  assert.match(marked.result.found.decisionMarkers[0].quote, /needs operator approval/);
+  const choice = run('- [ ] **AB-01** Decide the name', [yes]);
+  assert.deepEqual([choice.seen.length, choice.result.abstainReason], [0, 'PERSON_DECISION_REQUIRED']);
+});

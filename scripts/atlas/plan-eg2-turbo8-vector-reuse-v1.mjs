@@ -2,6 +2,9 @@
 /**
  * Read-only plan for adding stored EG2 vectors to the paired turbo8 collections without re-embedding.
  * It has no apply mode and refuses unknown arguments. The cohort is recomputed from live data each run.
+ * A chunk is planned only when its stored text occurs in its bound file (rules: lib/chunk-text-in-file-v1.mjs): byte for byte,
+ * or after CRLF becomes LF with one unambiguous span. The second group is listed apart in <new-name>.normalized-text.ndjson.
+ * Chunks refused for that reason are listed in <new-name>.text-excluded.ndjson.
  * Usage: node scripts/atlas/plan-eg2-turbo8-vector-reuse-v1.mjs --out=.tmp/review/<new-name>.json [--batch-size=128]
  */
 import { createRequire } from 'node:module';
@@ -9,11 +12,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadRepoEnv, REPO_ROOT, resolveDatabaseUrl } from './connection-config.mjs';
 import { eg2Turbo8Mrl512RecipeRevisionV1, proposeEg2RegistryRepresentationRevisionV1 } from './lib/eg2-turbo8-projection-input-contract-v1.mjs';
+import { openBoundFileV1 } from './lib/chunk-text-in-file-v1.mjs';
 import { fetchWithRetryV1, parseBatchSizeV1 } from './lib/qdrant-batch-recovery-v1.mjs';
 import { reconcileSelectedSourceManifestV1 } from './lib/source-selection-manifest-reconciliation-v1.mjs';
 import {
   assessServingV1, buildReusePayloadV1, classifyRebindPointV1, classifyReuseMetadataV1, EG2_TURBO8_TARGETS_V1, mrl512PrefixV1,
-  planBatchesV1, sha256Hex, verifyReuseRowV1,
+  planBatchesV1, qualifyReuseTextV1, sha256Hex, verifyReuseRowV1, verifyReuseTextV1,
 } from './lib/eg2-turbo8-vector-reuse-plan-v1.mjs';
 
 const started = Date.now();
@@ -26,7 +30,9 @@ const reviewDir = path.join(REPO_ROOT, '.tmp', 'review');
 const out = path.resolve(REPO_ROOT, arg('out') ?? '');
 if (path.dirname(out) !== reviewDir || !out.endsWith('.json')) throw new Error('OUT_MUST_BE_A_JSON_FILE_IN_TMP_REVIEW');
 const idsPath = out.replace(/\.json$/, '.point-ids.txt');
-for (const file of [out, idsPath]) if (existsSync(file)) throw new Error(`OUTPUT_EXISTS:${file}`);
+const textExcludedPath = out.replace(/\.json$/, '.text-excluded.ndjson');
+const normalizedPath = out.replace(/\.json$/, '.normalized-text.ndjson');
+for (const file of [out, idsPath, textExcludedPath, normalizedPath]) if (existsSync(file)) throw new Error(`OUTPUT_EXISTS:${file}`);
 
 const env = loadRepoEnv();
 const qdrant = (env.QDRANT_URL || 'http://127.0.0.1:6333').replace(/\/+$/, '');
@@ -163,9 +169,24 @@ try {
     }));
     return done.flat();
   };
+  const boundFiles = new Map();
+  const boundFile = (row) => {
+    if (!boundFiles.has(row.source_ref)) {
+      let bytes = null;
+      try { bytes = readFileSync(path.join(REPO_ROOT, row.source_ref)); } catch { /* reported as FILE_UNREADABLE */ }
+      boundFiles.set(row.source_ref, openBoundFileV1(bytes, today.get(row.source_ref)));
+    }
+    return boundFiles.get(row.source_ref);
+  };
+  const text = { checked: 0, exact: 0, normalizedLineEndings: 0, refusedByReason: {} }, textExcluded = [], normalized = [];
   const checked = await readPages(eligible, (row) => {
       const failure = verifyReuseRowV1(row);
       if (failure) { tally(excluded, failure); return null; }
+      text.checked++;
+      const { refused, match, span } = qualifyReuseTextV1(row, boundFile(row));
+      if (refused) { tally(excluded, refused); tally(text.refusedByReason, refused); textExcluded.push({ id: row.id, reason: refused, source_ref: row.source_ref }); return null; }
+      if (match === 'EXACT') text.exact++;
+      else { text.normalizedLineEndings++; normalized.push({ id: row.id, match, source_ref: row.source_ref, source_revision: row.source_revision, ...span }); }
       const vector = JSON.parse(row.embedding_text);
       const norm = Math.sqrt(vector.reduce((s, v) => s + v * v, 0));
       minNorm = Math.min(minNorm, norm); maxNorm = Math.max(maxNorm, norm);
@@ -194,7 +215,7 @@ try {
   const sample = new Set([...unscoped.candidates].sort((a, b) => sha256Hex(a).localeCompare(sha256Hex(b))).slice(0, 500));
   const sampleVectors = new Map(), rebind = [];
   for (const item of await readPages(unscoped.candidates, (row) => {
-    const failure = verifyReuseRowV1(row);
+    const failure = verifyReuseRowV1(row) ?? verifyReuseTextV1(row, boundFile(row));
     if (failure) { tally(unscoped.excludedByReason, failure); return null; }
     if (sample.has(row.id)) sampleVectors.set(row.id, JSON.parse(row.embedding_text));
     return row.id;
@@ -213,6 +234,7 @@ try {
     });
     vectorSample.push({ collection: target.collection, compared: cosines.length, minCosine: cosines.length ? Math.min(...cosines) : null, meanCosine: cosines.length ? cosines.reduce((a, b) => a + b, 0) / cosines.length : null });
   }
+  normalized.sort((a, b) => (a.id < b.id ? -1 : 1));
   const returnable = (ids) => ids.filter((id) => byId.get(id).go_lineages === 1).length;
   const missingTotal = metadata.filter((r) => !full.points.has(r.id)).length;
   const excludedTotal = Object.values(excluded).reduce((a, b) => a + b, 0);
@@ -221,6 +243,7 @@ try {
     ...(full.idDiffers + mrl.idDiffers ? ['EXISTING_POINT_ID_DIFFERS_FROM_PG_ID'] : []),
     ...(fieldDiffs.size ? ['PAYLOAD_FIELDS_DIFFER_FROM_LIVE_POINTS'] : []),
     ...(ready.length + excludedTotal !== missingTotal ? ['COUNTS_DO_NOT_ADD_UP'] : []),
+    ...(text.checked !== ready.length + textExcluded.length || ready.length !== text.exact + normalized.length ? ['TEXT_CHECK_COUNTS_DO_NOT_ADD_UP'] : []),
     ...(ready.some((id) => mrl.points.has(id)) ? ['PLANNED_POINT_ALREADY_IN_MRL512'] : []),
   ];
   result = {
@@ -228,7 +251,7 @@ try {
     writesPerformed: false, writeAuthorized: false, canonicalAuthority: false, identity,
     workspace: { workspaceId, workspaceRevision, snapshotRevision: admission.snapshotRevision, selectedSources: today.size },
     counts: { storedVectors: metadata.length, inQdrant: metadata.length - missingTotal, missingFromQdrant: missingTotal, planned: ready.length, excluded: excludedTotal },
-    excludedByReason: excluded, plannedModelRevisions: models, plannedNormRange: ready.length ? [minNorm, maxNorm] : null,
+    excludedByReason: excluded, textInFile: { ...text, normalizedIdsSha256: sha256Hex(normalized.map((r) => r.id).join('\n')), normalizedFile: path.relative(REPO_ROOT, normalizedPath).replaceAll('\\', '/'), refusedFile: path.relative(REPO_ROOT, textExcludedPath).replaceAll('\\', '/') }, plannedModelRevisions: models, plannedNormRange: ready.length ? [minNorm, maxNorm] : null,
     goSearch: {
       rule: 'The Go service returns a turbo8 chunk only when exactly one proven packet lineage row matches it in PostgreSQL.',
       plannedReturnable: returnable(ready), plannedNotReturnable: ready.length - returnable(ready),
@@ -252,6 +275,9 @@ try {
     status: addBlockers.length ? 'BLOCKED' : 'PLAN_READY_NEEDS_WRITE_APPROVAL',
   };
   mkdirSync(reviewDir, { recursive: true });
+  textExcluded.sort((a, b) => (a.id < b.id ? -1 : 1));
+  writeFileSync(normalizedPath, normalized.map((r) => `${JSON.stringify(r)}\n`).join(''), { flag: 'wx' });
+  writeFileSync(textExcludedPath, textExcluded.map((r) => `${JSON.stringify(r)}\n`).join(''), { flag: 'wx' });
   writeFileSync(idsPath, ready.join('\n'), { flag: 'wx' });
 } finally {
   await Promise.all([...readers, db].map(async (c) => { await c.query('ROLLBACK').catch(() => {}); await c.end(); }));

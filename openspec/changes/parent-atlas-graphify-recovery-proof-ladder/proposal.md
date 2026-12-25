@@ -126,3 +126,11 @@ pass (carried over, not re-checked): historical baseline `GRAPHIFY_DAILY: FAIL`,
 Do not proceed into: RAPIDS installation, cuVS/cuGraph PageRank consolidation, KMeans/SOM/Neo4j
 GDS changes, Qdrant collection rebuilds, symbol identity migration, packet/tree-node identity
 changes, Kafka integration, automatic agent recommendations.
+
+## Addition 2026-12-24: daily pass order
+
+A 22-pass daily plan was checked against the code. It maps to existing owners, so no scheduler is added. `tasks.md` ("Daily pass mapping") holds the table, the order and tasks `DAILY-PASS-01` to `-11`.
+
+- Main finding: the apply chain cannot finish, because a phase8 step that always refuses is treated as critical
+- Passes that produce gate evidence have to run before the gate that checks it
+- No code, store or service changed

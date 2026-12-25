@@ -86,3 +86,65 @@ def test_rendered_prompt_is_plain_json_messages():
     json.dumps(messages)
     assert [m["role"] for m in messages] == ["system", "user"]
     assert "code" in messages[-1]["content"]
+
+
+REQUEST_V2 = {
+    **REQUEST,
+    "schema": "atlas.dspy-recommend-request.v2",
+    "recipeRevision": "r1",
+    "acceptanceCommandCandidates": ["npm run x:test"],
+    "blockers": [],
+}
+
+
+def decide(**changes):
+    from types import SimpleNamespace
+
+    fields = {
+        "decision": "RECOMMEND", "abstain_reason": "", "recommendation": "Raise the cap.", "next_validation_step": "Run the test.",
+        "blockers": [], "owner_file": "out", "acceptance_command": "npm run x:test", "target_candidates": ["out"], "evidence_refs": ["tasks.md#L1"],
+    }
+    return run_recommend_request_v1(REQUEST_V2, program(SimpleNamespace(**{**fields, **changes})))
+
+
+def test_v2_recommendation_keeps_the_new_fields():
+    out = decide()
+    assert (out["decision"], out["ownerFile"], out["acceptanceCommand"]) == ("RECOMMEND", "out", "npm run x:test")
+    assert out["schema"] == "atlas.dspy-recommend-output.v2" and out["authority"] == "PROPOSAL_ONLY"
+
+
+@pytest.mark.parametrize("changes,reason", [
+    ({"decision": "MAYBE"}, "INVALID_DECISION"),
+    ({"recommendation": " "}, "EMPTY_RECOMMENDATION"),
+    ({"owner_file": "elsewhere"}, "UNAUTHORIZED_OWNER_FILE"),
+    ({"target_candidates": []}, "UNAUTHORIZED_TARGET_ID"),
+    ({"evidence_refs": ["made-up"]}, "UNAUTHORIZED_EVIDENCE_REF"),
+    ({"recommendation": "Delete the agent copy."}, "DELETION_ADVISED"),
+    ({"recommendation": "Remove the duplicate agent/adapter.ts file."}, "DELETION_ADVISED"),
+])
+def test_v2_failed_check_abstains_and_sets_the_answer_apart(changes, reason):
+    out = decide(**changes)
+    assert (out["decision"], out["abstainReason"], out["recommendation"], out["targetCandidates"]) == ("ABSTAIN", reason, None, [])
+    assert out["rejectedOutput"] is not None
+
+
+def test_v2_model_abstention_needs_no_targets():
+    out = decide(decision="ABSTAIN", abstain_reason="A person must choose.", target_candidates=[], evidence_refs=[], owner_file="")
+    assert out["abstainReason"] == "MODEL: A person must choose." and out["rejectedOutput"] is None
+
+
+def test_deletion_check_allows_negation_and_code_edits():
+    from parent_atlas_dspy_repair import deletion_advice_v1
+
+    for text in ("Archive the copy; do not delete it.", "Remove the hard-coded zero return.", "Never drop the table.", "Do not touch the 5 GB weight file or delete anything."):
+        assert deletion_advice_v1(text) == [], text
+    for text in ("git rm agent/a.ts", "Drop the table.", "Prune old snapshots.", "Removing both copies is safe.", "Do not keep both; delete the copy.", "Do not archive but delete it."):
+        assert deletion_advice_v1(text), text
+
+
+def test_v2_prompt_has_the_new_fields_and_v1_prompt_does_not():
+    v2 = render_recommend_messages_v1(REQUEST_V2)
+    v1 = render_recommend_messages_v1(REQUEST)
+    assert "acceptance_command" in str(v2) and "acceptance_command" not in str(v1)
+    with pytest.raises(ValueError, match="exactly"):
+        validate_dspy_recommend_request_v1({**REQUEST_V2, "schema": "atlas.dspy-recommend-request.v1"})

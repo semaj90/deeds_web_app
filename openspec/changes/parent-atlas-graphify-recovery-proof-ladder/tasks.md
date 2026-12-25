@@ -743,3 +743,111 @@ Receipt: `docs/reports/graphify-daily-contract-reconciliation-02-20261016.json` 
 - [ ] **Why the daily run "errors":** by design it stops at projection admission (`NOT_SAFE_TO_PROJECT`, 7/11 predicates below PASS in the 11:37 PDT audit; that audit predates the 15:24 ordinal-map PASS, so rerun the read-only audit). The 11:28 receipt (run `c2dd8f24-ae69-4283-ab91-caf2cff46971`, revision `c9ef99d42c`) predates these fixes and is still the authoritative daily receipt (hash embedder, PARTIAL).
 - [ ] **MTP launcher preflight:** real GGUF headers: Ornith `qwen35` width 4096 vocab 248,320; E2B `gemma4` 1536 vocab 262,144; E4B assistant `gemma4-assistant` width 256, `embedding_length_out` 2560, vocab 262,144. The launcher's byte scan returns the same widths and would reject both pairings, but it takes the first `.embedding_length` match (order-dependent; Gemma 4 also has `embedding_length_per_layer_input`) and has no tokenizer check. No E4B target exists locally; `.env` `MTP_DRAFT_MODEL` (`.tmp/atomic-mtp/...Q4_K_M.gguf`) does not exist and `ENABLE_MTP_DRAFTER=true` appears twice. Launcher not executed (its success path restarts :8090).
 - [ ] Next gate unchanged: `GRAPHIFY_RUN_WRITER_AND_SOURCE_BINDING_READBACK` (source-binding observation: 25,468 enumerated = 25,361 bound + 107 skipped; receipt `sourceCount` 25,542 is 74 higher, cause not established). Safe next command: `GRAPHIFY_LIVE_EMBEDDER=1 npm run atlas:phase109b:workflow:dry -- --output-dir=<scratch>`.
+
+## Daily pass mapping (2026-12-24, code reading only; nothing was run)
+
+The plan's 22 passes are logical names for existing steps. `run-graphify-daily-startup.mjs` and `graphify:daily:chain` stay the only daily scheduler. Status is from code and callers; no live store was read. "Not in chain" means no call from the wrapper, the chain or the phase8 fanout.
+
+| Pass | Existing owner | Runs daily today | Live write | Status | Owning change | Gap |
+|---|---|---|---|---|---|---|
+| 00 Preflight | `scripts/validate-graphify-startup.mjs`; startup lock | Lock only; validation is a separate npm script | None | PRESENT | this change | No disk, RAM or VRAM receipt before the chain |
+| 01 Workspace capture | `scripts/atlas/capture-workspace-source-snapshot-v1.mts`; the wrapper materializes the admitted snapshot (`:345`) | Materialize yes; capture is manual | `.tmp` files | PARTIAL_PROVEN | `parent-atlas-workspace-snapshot-runtime` | New files are not picked up until a new capture is admitted |
+| 02 Source reconciliation | Revision guard in the wrapper (`:405`); `graphify-dedup-validation.mjs`; `materialize-addressable-packets.mjs` | Yes; the last two are behind the gate | Local files seen; full write surface not traced | PARTIAL_PROVEN | `parent-atlas-retrieval-lineage-dag-convergence` | Packets not yet on the admitted revision |
+| 03 AST/CST | `sveltekit-frontend/scripts/atlas/ast-treesitter-facts.mjs` | Yes, behind the gate | `codebase_chunk_index` | STATICALLY_REFERENCED | `parent-atlas-code-ingestion-pipeline` | Has `--stage`; the chain does not use it |
+| 04 Symbol key-values | `scripts/atlas/graphify-symbol-extractor-v1.mts` | No; npm `graphify:symbols:extract` only | Its own apply mode | PRESENT | `parent-atlas-unified-symbol-ranking` | Not in chain; parameter and modifier tuples absent |
+| 05 Summaries | `summary-index-ranker`, `build-summary-envelopes-from-tuples`, `publish-summary-envelopes-to-rabbitmq` | Yes, phase8 steps 2 to 4 | Valkey, files, RabbitMQ | STATICALLY_REFERENCED | `parent-atlas-ast-summary-lineage-pipeline` | Ranks and queues; levels L0 to L5 not found as one contract |
+| 06 EG2 reconciliation | `readback-eg2-population-census-v1.mjs --daily` | Yes, after phase8 | Receipt only | STATICALLY_REFERENCED | `parent-atlas-eg2-turbo8-projection-reuse` | Counts only; makes no reuse or embed manifest |
+| 07 EG2 embedding | `scripts/atlas/build-eg2-index-batch-v1.mts` | No | `codebase_chunk_eg2_embeddings`, grant required | PRESENT | `parent-atlas-eg2-turbo8-projection-reuse` | Needs grant and GPU lease; not a daily step |
+| 08 BM25, byte n-gram | `plan-graphify-bm25-index.mjs`; `eg2_obo_byte_ngram_8k_upsert_pipeline_v1.py` | BM25 plan only (wrapper `:700`) | None | PARTIAL_PROVEN | `parent-atlas-retrieval-fusion-reachability` | n-gram scorer has evaluation callers only |
+| 09 LangExtract, OAK/OBO | `phase8-step3-langextract-entities.mjs`; `python/atlas_oak_kernel.py` | LangExtract yes (phase8 step 1, 200 rows); OAK no | `atlas_packets`, Valkey | STATICALLY_REFERENCED | `parent-atlas-ontology-kernel` | No OAK step |
+| 10 K-means, E-means | `cluster_softmax.py`; `unsupervised_topology_tang_pipeline_v1.py` | No; the chain runs SOM (`train-som-20x20.mjs`) and a centroid cache | SOM: `atlas_packets`, eval table, Valkey | PRESENT | `parent-atlas-graph-runtime-enhancement` | No clustering run; SOM reads legacy `latent_64` |
+| 11 Graph construction | `graphify-structural-materializer.ts`; `neo4j-graph-enrich.mjs` | Native step in wrapper is flag-gated; Neo4j yes (phase8 step 8) | Neo4j, Valkey | STATICALLY_REFERENCED | `parent-atlas-graph-runtime-enhancement` | Enrichment only; no daily CSR/CSC export |
+| 12 GraphSAGE, PPR | `gnn04_graphsage_challenger_v1.py`, `real_graph_sage_fusion_v3.py` | No; daily GDS writes PageRank and Louvain, not PPR | None | PRESENT, challenger | `parent-atlas-graph-runtime-enhancement` | Needs a sealed graph snapshot |
+| 13 Projection | `qdrant-tag-mirror.mjs`, `sync-atlas-feature-map-from-qdrant.mjs` | Yes, after phase8 | Qdrant payloads, `atlas_feature_map` | STATICALLY_REFERENCED | `parent-atlas-eg2-turbo8-projection-reuse` | Neither builds Turbo8 or TurboVec vectors |
+| 14 Serving admission | `require-canonical-projection-admission-v1.mjs`; `promote-daily-staged-output-v1.mjs` | Gate yes, at the start; promoter no | Promoter only | PARTIAL_PROVEN | `parent-atlas-projection-admission-gate-split` | One 11-check gate; phase8 has no staged mode |
+| 15 Go Retrieval sync | `services/go-retrieval-service/eg2_turbo8_binding.go` | No | None | PRESENT | `parent-atlas-eg2-turbo8-projection-reuse` | Reads the binding; needs a promoted projection |
+| 16 BitFrost | `warm-bitfrost-semantic-cache.mjs`, `warm-centroid-cache.mjs` | First always refuses; second not reached | Valkey centroid vectors | BLOCKED | `parent-atlas-ace-rlm-bitfrost-integration` | See findings 1 and 3 |
+| 17 Task retrieval | `write-task-context-packet-v1.mjs`; `lookup_task_packets` | Rehearse only, through `atlas:kanban:daily` | None when rehearsing | PARTIAL_PROVEN | `parent-atlas-openspec-workstation-synthesis` | No six-lane request per task |
+| 18 13D rank, HMM | `tree_node_ppr_hmm_multihead_ranker_v1.py` | No | None | FIXTURE_PROVEN | `parent-atlas-eg2-mrl-symbol-reranker-pipeline` | Shadow endpoint and evaluations only |
+| 19 ACE packet | `graphify-daily-ace-packet-step-v1.mjs`; `write-task-context-packet-v1.mjs` | First yes, after phase8 | Receipt; second `ace_context_packets` on apply | PARTIAL_PROVEN | `parent-atlas-ace-rlm-bitfrost-integration` | Daily step reports `PACKET_COMPOSITION_NOT_WIRED` |
+| 20 DSPy evaluation | `python/parent_atlas_dspy_repair.py` | No | None | PRESENT | `parent-atlas-compute-rank-cache-eval-dspy-gepa` | No daily recommendation evaluation |
+| 21 Kanban, A2A | `atlas:kanban:daily` | Yes, but first, before any gate | Kanban tables | STATICALLY_REFERENCED | `parent-atlas-openspec-workstation-synthesis` | Publishes board state, not ranked actions; no A2A step found |
+
+### Findings
+
+1. **The apply chain cannot finish as wired.** Phase8 step 9, `atlas:bitfrost-semantic-cache:warm:apply`, always refuses and exits 2 (`warm-bitfrost-semantic-cache.mjs:638,653`). It is critical by default (`run-atlas-phase8-fanout.mjs:66,201`), so the fanout stops there. The centroid cache, draft, Qdrant mirror, feature map, ACE step and EG2 census never run, after steps 1 to 8 have already written live.
+2. **The gate is circular.** Admission is the first chain step but requires symbols, a sealed graph manifest and a sealed ordinal map. Their producers (04, 11) must run before it, under their own write approvals.
+3. **The centroid cache stores vectors in Valkey** (`warm-centroid-cache.mjs:9,151`). `AGENTS.md` forbids caching vectors.
+4. `atlas:centroids:cache:warm` has database and cache passwords written in `sveltekit-frontend/package.json`.
+
+### Claims checked
+
+| Claim | Result |
+|---|---|
+| 13D order | Matches. Owner: `ATLAS_RANK_FEATURE_NAMES_V1` (`tree_node_ppr_hmm_multihead_ranker_v1.py:835`): `eg2_768_cos, eg2_512_cos, eg2_256_cos, eg2_128_cos, bm25_csr_norm, byte_ngram_csr_norm, obo_overlap, tree_graphsage_cos, ppr_score, explicit_symbol_hit, user_term_weight_norm, ast_depth_norm, byte_span_log_norm` |
+| One 13D definition | No. The same order is repeated in `contextual_25_to_rank_13_v1.py`, `contextual-25-to-rank-13-v1.ts`, `audit-embedding-contextual-mlp-aten-v1.mjs:154`, `atlas-feature-definitions-v1.ts:35`, `retrieval-diagnostic-readback-v1.ts:67`, `mixed-replay-ui-summary-v1.mjs:4`, `verify-wave48-postgres-pdf-features-v1.py:22` and `eval_frozen_symbol_oak_corpus_v1.py:63`. No order mismatch found |
+| Four heads | Yes: domain, relevance, `unknown_head` (abstention), recommendation (`:659-670`) |
+| E-means is softmax plus entropy | Not in the E-means code; see below. Softmax and entropy are in `cluster_softmax.py`, a separate soft K-means |
+| K2 clusters task embeddings | Not today. `openspec-taxonomy-card-binding-v1.mjs:42` names the method `tfidf-svd64-existing-emeans-v1` |
+| Over 14,000 tasks | Yes: 14,949 checkbox tasks in `openspec/changes` (6,604 open, 8,345 done), excluding archive. 16,944 with the frontend and legal roots. Counted lines matching `- [ ]` or `- [x]` in each change's top-level `tasks.md` |
+| Go lanes with RRF | Conflicts if Go fuses the final list: `search-runtime.ts` owns RRF. Go already asks Qdrant for RRF inside its own query (`main.go:1455`, `eg2_mrl_query.go:482`); that result must count as one lane |
+| Tuples `HAS_PARAMETER`, `HAS_MODIFIER` | ABSENT in tracked TS, JS and Python |
+| EG2 with Turbo8 per task | Allowed only against EG2 vectors, never the EG1 column |
+
+E-means as coded, on L2-normalized rows `x` and centers `c`:
+
+- Assignment (hard): `label(x) = argmax_j [ x.c_j - 0.05 * mean_{i != j}(c_j.c_i) ]`
+- Update: `c_j = normalize( sum w*x / sum w )`, with `w = 1 / sqrt(||x - c_j|| + e)`
+- `fit_kmeans_and_emeans_v1` uses `e = 1e-6`. `fit_emeans_bounded_v1` uses `e = 0.1`, because the first form lets a seed point hold its own center in place
+
+It returns labels, not probabilities, so passes E1 to E4 have no uncertainty value from it.
+
+### Real order
+
+| Stage | Passes | Needs |
+|---|---|---|
+| A. Bind | 00, 01, 02 | A captured, admitted snapshot. Every later pass reads its materialized copy, not the worktree |
+| B. Build evidence | 03, then 04, 05, 09; 08 after 02; 06, then 07; 11 after 04 and 09 | Canonical write approvals, not the projection gate |
+| C. Derive | 10 after 07; 12 after 11 | Sealed graph and ordinal maps |
+| D. Project | 13, staged | Projection gate |
+| E. Promote | 14, then 15 and 16 | Promotion gate, all 11 checks today |
+| F. Recommend | 17, 18, 19, 20, 21 | Promoted, revision-matched evidence. 21 comes last |
+
+**Stale snapshots:** files edited during a run do not change the bound snapshot, but steps that read the worktree can mix revisions. Results describe the admitted revision only.
+
+**Phase8 steps needing staged mode:** langextract, summary rank, summary queue, feature envelopes, latent (its wrapper's writes were not traced), SOM, Neo4j GDS and centroid cache. Envelope build writes files. The staged library covers only PostgreSQL and Qdrant targets, so Valkey, RabbitMQ and Neo4j steps need a hold or a new target.
+
+### Tasks, in order
+
+- [x] `DAILY-PASS-01` Stop the refused BitFrost step from aborting phase8. Owner: `run-atlas-phase8-fanout.mjs`. Test: a fanout test where that step exits 2 and later steps still run, with the refusal reported. Approval: yes, to change a step's criticality (the file's own rule needs an audit first). **Done 2026-12-24 (operator: "update graphify"):** `phase8` holds this step (until `ACE-BITFROST-CALLER-01`) and `atlas:centroids:cache:warm` (until `DAILY-PASS-05`, because it caches vectors). Held steps are never started and are listed in `heldSteps`. No step's criticality changed. Tests use fake steps: `scripts/startup/run-atlas-phase8-fanout-held.test.mjs` 2/2, `phase8-fanout.spec.ts` 6/6. No live run
+- [ ] `DAILY-PASS-02` Hold the live phase8 writers until each has a staged mode. Owner: `daily-staged-output-v1.mjs`; tracked with gate-split task 2.1a. Test: extend `promote-daily-staged-output-v1.test.mjs` to prove zero live writes. Approval: no for code, yes to promote
+- [ ] `DAILY-PASS-03` Move producers of gate evidence (04, 11, ordinal map) ahead of the gate. Owner: `run-graphify-daily-startup.mjs`. Test: `run-graphify-daily-admission-order.spec.mjs`. Approval: yes, for the canonical writes
+- [ ] `DAILY-PASS-04` Bind 03, 04 and 05 to the materialized snapshot and refuse worktree bytes that differ. Owner: each pass's script. Test: edit a file mid-run; the row is rejected. Approval: no
+- [ ] `DAILY-PASS-05` Remove vectors from the centroid cache, or record an operator exception, and take the passwords out of its npm script. Owner: `warm-centroid-cache.mjs`. Test: cached JSON has no `vec`. Approval: yes; check who reads `centroid:kmeans:*` first
+- [ ] `DAILY-PASS-06` Emit parameter, call, return and modifier tuples with source revision, byte span, parser revision and evidence type. Owner: `graphify-symbol-extractor-v1.mts`. Test: fixture for the `retrieveEG2` example. Approval: yes, to write rows
+- [ ] `DAILY-PASS-07` Make pass 06 emit reuse and embed lists by input hash. Owner: `parent-atlas-eg2-turbo8-projection-reuse`. Test: unchanged input is reused; EG1 rows are never matched. Approval: no
+- [ ] `DAILY-PASS-08` Test that all 13D copies equal the owner's list. Owner: `test_tree_node_ppr_hmm_multihead_ranker_v1.py`. Test: fails when any copy is reordered. Approval: no
+- [ ] `DAILY-PASS-09` Bind task cluster IDs to a corpus revision and `task_id`; choose an uncertainty measure for E1 to E4 without changing E-means. Owner: `organize-openspec-task-clusters-v1.py`. Test: a changed corpus gives a new revision. Approval: yes, for the measure
+- [ ] `DAILY-PASS-10` Define the per-task retrieval request. Go returns ranked lanes; `SearchRuntime` fuses. Test: one logical lane gives one vote. Approval: no
+- [ ] `DAILY-PASS-11` Publish ranked actions to Kanban only after 19 and 20 have receipts. Owner: `atlas:kanban:daily`. Test: missing receipt means no publish. Approval: yes, to write the board
+
+## Evidence gaps behind weak task recommendations (2026-12-24)
+
+Eight-task trial: 0 correct, 5 partly correct, 3 wrong (`.tmp/review/eight-task-trial-20261224/trial-results.json`). Recommender v2 retest on eight unseen tasks: 0 wrong, 4 rightly abstained, 4 wrongly abstained, 0 recommendations (old: 1 wrong, 4, 3, 0). Safer, not yet useful (`retest/new-owner.new-eight.json` in the same folder). A Windows line-ending bug found afterwards is fixed; that rerun gave one correct recommendation and isn't counted. Open decision: may a task whose code confirms zero definitions get a "create it" recommendation?
+
+Corrections from the parsing check (ticket text is left alone so its kanban link holds):
+- EVID-GAP-01: not worth doing as written. 119 files would add about 23,107 chunks, the recommender now reads task lines from disk, and `openspec_task_source_index_v1` already holds task rows.
+- EVID-GAP-02: the 7,643 count was too low, because stored paths are lower-cased; 858 more files have rows. Of the 13,130 listed, 6,400 can be parsed now, 2,105 need a parser the writer lacks (Python, Svelte, Go, Rust), 3,156 have nothing to store and 373 are archived or generated. The writer now takes `--paths-from=` with `--snapshot=`. A one-file test (9 rows, `telemetry-ranking-bridge.ts`) is ready and needs approval.
+- EVID-GAP-03: the registry writer reads `graphify_symbols`, not `atlas_ast_nodes`, so EVID-GAP-02 alone won't register symbols. Its keys depend on the file revision, so an edited file could register the same function twice. Decide that first.
+
+Rule: if evidence is not found, record `UNRESOLVED` with the places searched. Never fill a gap with a guess. Each database write below needs its own approval.
+
+- [ ] `EVID-GAP-01` Index the 122 root `openspec/changes/*/tasks.md` files through the existing chunk owner; they have 0 chunks. Test: a query for the ARC-384-03 task returns its own section. <!-- wfu: reads=scripts/index-codebase-fast.mjs -->
+- [ ] `EVID-GAP-02` Parse code files that have no `atlas_ast_nodes` rows, starting with `telemetry-ranking-bridge.ts`. Only 7,643 of 20,773 code files have any (ts 4,302 of 10,310; mjs 2,713 of 6,435; svelte 200 of 1,031; Python 0 of 1,888; Go 0 of 69). Work list: `.tmp/review/evidence-gaps-20261224/files-without-ast.txt`. Test: `getCacheWarmth` has an AST node with a byte span and file revision. <!-- wfu: reads=sveltekit-frontend/src/lib/server/router/telemetry-ranking-bridge.ts -->
+- [ ] `EVID-GAP-03` Register symbols from those AST nodes through the existing nomination and reconciliation writer. Zero or several definitions stays `UNRESOLVED`. Test: `getCacheWarmth` resolves to exactly one registry row. <!-- wfu: depends=EVID-GAP-02 -->
+- [ ] `EVID-GAP-04` Load reviewed OBO terms into `atlas_ontology_concepts` (0 rows). Source: the three `.okf/ontologies/*.obo` files, 143 terms before removing duplicates. Quarantine OAK-08 conflicts by `termId`. Needs a decision on which file is authoritative. <!-- wfu: reads=.okf/ontologies/atlas-domain-taxonomy-v1.obo,.okf/ontologies/atlas-domain-and-language-terms-v1.obo,.okf/ontologies/atlas-codebase-semantic-terms-v1.obo -->
+- [ ] `EVID-GAP-05` Propose typed links between a symbol, its file, domain topic, language and library version, each with a byte span and revisions. Use the existing `atlas_hyperedges` and `atlas_hyperedge_members` tables, not a new one: today 62,802 of 62,827 edges join only two members. Extends DOCPIPE-07. <!-- wfu: depends=EVID-GAP-03,EVID-GAP-04 -->
+- [ ] `EVID-GAP-06` Match docs to the installed library version: compare `package-lock.json` and pip versions (`library-registry-scan.mjs`, `library_identities`) with the version of each captured page. Exact version, same major or `UNKNOWN`; never treat `UNKNOWN` as current. Uses DOCPIPE-02 and DOCPIPE-03. <!-- wfu: reads=scripts/atlas/library-registry-scan.mjs,docs/.okf/registry.yaml -->
+- [ ] `EVID-GAP-07` Rebuild clusters from EG2 vectors as a new artifact, keeping the EG1 one. Wait for EG2 coverage: 83,993 chunks still need a vector. Test: the artifact names its representation, member list checksum and seed.
+- [ ] `EVID-GAP-08` Admit one graph revision that names its source and workspace revision. Until then the graph lane stays null. Test: an independent readback of nodes and edges matches the sealed manifest. Related: LIVE-GRAPH-09, GRAPH-CPU-01.
+- [ ] `EVID-GAP-09` Rerun both frozen eight-task sets after each gap closes and record correct, partly correct, wrong and abstained counts. Keep a lane only if it improves them.

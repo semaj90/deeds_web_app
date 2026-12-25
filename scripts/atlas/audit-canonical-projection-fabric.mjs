@@ -27,6 +27,8 @@ import { fileURLToPath } from 'node:url';
 import { loadAtlasEnv } from './load-atlas-env.mjs';
 import { readSubmodulePaths, classifyRepositoryId } from './lib/gitmodules-registry.mjs';
 import { GRAPHIFY_SYMBOL_EXCLUDED_ARTIFACT_REGEX_V2 } from './lib/graphify-symbol-candidate-selection-v1.mjs';
+import { verifyAdmittedWorkspaceSnapshotV1 } from './lib/admitted-workspace-snapshot-v1.mjs';
+import { applyProjectionGateEvidenceV1 } from './lib/projection-gate-live-evidence-v1.mjs';
 import { evaluateProjectionGatesV1, summarizeCanonicalProjectionAuditPredicatesV1 } from './canonical-projection-admission-summary-v1.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -600,7 +602,6 @@ async function main() {
     let ordinalCorpus = null;
     try { ordinalCorpus = JSON.parse(rf(new URL('../../docs/reports/candidate-ordinal-corpus-v1.json', import.meta.url), 'utf8')); } catch { /* absent */ }
     const lineageOrdinalCandidates = ordinalCorpus?.candidates ?? [];
-    const sha256Json = (value) => `sha256:${crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
     const canonicalJson = (value) => {
       if (value === null || typeof value !== 'object') return JSON.stringify(value);
       if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -704,55 +705,12 @@ async function main() {
     }
     const ordinalCandidates = ordinalCandidateMapEvidence?.packetMap?.candidates ?? lineageOrdinalCandidates;
 
-    let ordinalAdmission = null;
-    let rootSnapshotVerified = false;
-    let rootSnapshotError = null;
-    let rootSourceRevisionByRef = new Map();
-    try {
-      ordinalAdmission = JSON.parse(readFileSync(new URL('../../docs/reports/workspace-revision-tournament-admission-v1.json', import.meta.url), 'utf8'));
-      if (ordinalAdmission.status !== 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED'
-        || ordinalAdmission.authority !== true
-        || ordinalAdmission.workspaceRevision !== admittedWorkspaceRevision
-        || typeof ordinalAdmission.manifestPath !== 'string') throw new Error('ADMISSION_BINDING_INVALID');
-      const snapshotRoot = resolve(REPO_ROOT, 'docs/reports/workspace-source-snapshots');
-      const manifestPath = resolve(REPO_ROOT, ordinalAdmission.manifestPath);
-      const relativeManifestPath = relative(snapshotRoot, manifestPath);
-      if (!relativeManifestPath || relativeManifestPath.startsWith('..') || relativeManifestPath.includes(`..${process.platform === 'win32' ? '\\' : '/'}`)) {
-        throw new Error('MANIFEST_OUTSIDE_SNAPSHOT_ROOT');
-      }
-      const snapshot = JSON.parse(readFileSync(manifestPath, 'utf8'));
-      const { schema, snapshotRevision, workspaceRevision: snapshotWorkspaceRevision, status, canonicalAuthority, datastoreWritesPerformed, ...body } = snapshot;
-      if (schema !== 'atlas.workspace-source-snapshot-capture.v1'
-        || snapshotRevision !== ordinalAdmission.snapshotRevision
-        || sha256Json(body) !== snapshotRevision
-        || snapshot.sourceMembershipChecksum !== ordinalAdmission.snapshotMembershipChecksum
-        || snapshot.workspaceRevision !== null
-        || status !== 'CAPTURE_VERIFIED_REQUIRES_PROCESSING_READBACK'
-        || canonicalAuthority !== false
-        || datastoreWritesPerformed !== false
-        || !Array.isArray(snapshot.sources)
-        || (snapshot.violations?.length ?? 0) !== 0) throw new Error('ADMITTED_SNAPSHOT_INVALID');
-      const sourceIdentityKeys = snapshot.sources.map((s) => s.sourceIdentityKey ?? `${s.repositoryId}:${s.repositoryRelativePath}`);
-      if (sha256Json([...sourceIdentityKeys].sort()) !== snapshot.sourceMembershipChecksum
-        || new Set(sourceIdentityKeys).size !== sourceIdentityKeys.length) throw new Error('SOURCE_MEMBERSHIP_CHECKSUM_INVALID');
-      const sourceContentRows = snapshot.sources.map((s) => [
-        s.sourceIdentityKey ?? `${s.repositoryId}:${s.repositoryRelativePath}`, s.sourceRevision, s.byteLength,
-      ]);
-      if (sha256Json(sourceContentRows) !== snapshot.sourceContentChecksum) throw new Error('SOURCE_CONTENT_CHECKSUM_INVALID');
-      for (const source of snapshot.sources.filter((s) => s.repositoryId === 'repo:root')) {
-        if (typeof source.sourceRef !== 'string' || !source.sourceRef
-          || source.sourceRef !== source.repositoryRelativePath
-          || source.sourceIdentityKey !== `repo:root:${source.sourceRef}`
-          || !/^sha256:[0-9a-f]{64}$/i.test(source.sourceRevision ?? '')
-          || rootSourceRevisionByRef.has(source.sourceRef)) throw new Error('ROOT_SOURCE_ENTRY_INVALID');
-        rootSourceRevisionByRef.set(source.sourceRef, source.sourceRevision);
-      }
-      if (rootSourceRevisionByRef.size === 0) throw new Error('ROOT_SOURCE_COHORT_EMPTY');
-      rootSnapshotVerified = true;
-    } catch (error) {
-      rootSnapshotError = String(error?.message ?? error);
-      rootSourceRevisionByRef = new Map();
-    }
+    const admittedSnapshot = verifyAdmittedWorkspaceSnapshotV1(REPO_ROOT);
+    const ordinalAdmission = admittedSnapshot.admission;
+    const rootSourceRevisionByRef = admittedSnapshot.rootSourceRevisionByRef;
+    // The admission is re-read here, so it must still name the revision the checks above used.
+    const rootSnapshotVerified = admittedSnapshot.verified && ordinalAdmission.workspaceRevision === admittedWorkspaceRevision;
+    const rootSnapshotError = admittedSnapshot.error ?? (rootSnapshotVerified ? null : 'ADMISSION_BINDING_INVALID');
 
     const ordinalSnapshotMatchesAdmitted = Boolean(
       ordinalCandidateMapEvidence && ordinalAdmission && rootSnapshotVerified
@@ -987,8 +945,8 @@ async function main() {
     // ── Predicate 10: BITFROST_KEYS_DERIVABLE ──
     console.log('[fabric-audit] 11/11b BITFROST_KEYS_DERIVABLE');
     let bitfrostKeysDerivable;
-    try {
-      const redis = new Redis({
+    const createRedis = () => {
+      const client = new Redis({
         host: REDIS_HOST,
         port: REDIS_PORT,
         password: REDIS_PASSWORD,
@@ -997,7 +955,11 @@ async function main() {
         enableOfflineQueue: false,
         retryStrategy: () => null,
       });
-      redis.on('error', () => {});
+      client.on('error', () => {});
+      return client;
+    };
+    try {
+      const redis = createRedis();
       await redis.connect();
       const scanCount = async (pattern) => {
         let cursor = '0';
@@ -1045,6 +1007,33 @@ async function main() {
       };
     }
 
+    // Sealed evidence receipts can raise these five checks to PASS. With none on disk, verdicts are unchanged.
+    const evidencedPredicates = await applyProjectionGateEvidenceV1({
+      repoRoot: REPO_ROOT,
+      predicates: {
+        SEMANTIC_OWNER_PROVEN: semanticOwnerProven,
+        LATENT_FAMILY_PROVEN: latentFamilyProven,
+        PROJECTIONS_CHECKSUM_ALIGNED: projectionsChecksumAligned,
+        BITFROST_KEYS_DERIVABLE: bitfrostKeysDerivable,
+        ACE_EVIDENCE_GROUNDED: aceEvidenceGrounded,
+      },
+      admission: rootSnapshotVerified ? {
+        workspaceRevision: admittedWorkspaceRevision,
+        snapshotRevision: ordinalAdmission.snapshotRevision,
+        generatedAt: ordinalAdmission.generatedAt,
+      } : null,
+      ordinalMap: {
+        sealed: ordinalMapFullySealed,
+        checksum: ordinalMapSealed.ordinal_map_checksum,
+        candidateSnapshotRevision: ordinalMapSealed.candidate_snapshot_revision,
+        candidates: ordinalCandidates,
+      },
+      packetsByKey: rootByPacketKey,
+      q,
+      createRedis,
+      qdrantUrl: (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\/+$/, ''),
+    });
+
     await client.query('ROLLBACK');
     console.log('[fabric-audit] transaction rolled back — confirmed zero production mutations');
 
@@ -1052,14 +1041,14 @@ async function main() {
       IDENTITY_ALIGNED: identityAligned,
       REVISION_QUALIFIED: revisionQualified,
       SYMBOLS_RESOLVED: symbolsResolved,
-      SEMANTIC_OWNER_PROVEN: semanticOwnerProven,
-      LATENT_FAMILY_PROVEN: latentFamilyProven,
+      SEMANTIC_OWNER_PROVEN: evidencedPredicates.SEMANTIC_OWNER_PROVEN,
+      LATENT_FAMILY_PROVEN: evidencedPredicates.LATENT_FAMILY_PROVEN,
       GRAPH_MANIFEST_SEALED: graphManifestSealed,
       ONTOLOGY_COHORT_NONEMPTY: ontologyCohortNonempty,
       ORDINAL_MAP_SEALED: ordinalMapSealed,
-      PROJECTIONS_CHECKSUM_ALIGNED: projectionsChecksumAligned,
-      BITFROST_KEYS_DERIVABLE: bitfrostKeysDerivable,
-      ACE_EVIDENCE_GROUNDED: aceEvidenceGrounded,
+      PROJECTIONS_CHECKSUM_ALIGNED: evidencedPredicates.PROJECTIONS_CHECKSUM_ALIGNED,
+      BITFROST_KEYS_DERIVABLE: evidencedPredicates.BITFROST_KEYS_DERIVABLE,
+      ACE_EVIDENCE_GROUNDED: evidencedPredicates.ACE_EVIDENCE_GROUNDED,
     };
 
     const predicateSummary = summarizeCanonicalProjectionAuditPredicatesV1(report.predicates);

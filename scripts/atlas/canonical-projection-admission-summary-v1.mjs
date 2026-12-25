@@ -22,9 +22,10 @@ export const PROJECTION_GATE_PREDICATES_V1 = Object.freeze(
 export function evaluateProjectionGatesV1(predicates, { representationId = null, lanes = null } = {}) {
 	const verdictOf = (gateId) => {
 		const predicate = predicates?.[gateId];
-		if (gateId !== 'SEMANTIC_OWNER_PROVEN') return predicate?.verdict ?? 'MISSING';
-		if (!representationId) return 'REPRESENTATION_NOT_DECLARED';
 		const owners = predicate?.by_representation;
+		// Any check reported per representation is read for the declared one only.
+		if (gateId !== 'SEMANTIC_OWNER_PROVEN' && !owners) return predicate?.verdict ?? 'MISSING';
+		if (!representationId) return 'REPRESENTATION_NOT_DECLARED';
 		return owners && Object.hasOwn(owners, representationId)
 			? owners[representationId]?.verdict ?? 'MISSING'
 			: 'REPRESENTATION_NOT_ASSESSED';
@@ -64,7 +65,12 @@ export function summarizeCanonicalProjectionAuditPredicatesV1(predicates) {
 	};
 }
 
-export function summarizeCanonicalProjectionAdmissionV1(report) {
+/**
+ * Live-write admission. By default all 11 checks must pass for every representation.
+ * A caller that writes one representation can declare it (operator decision 2026-12-24): both gates
+ * must then be open for that representation, and proof is never borrowed from another one.
+ */
+export function summarizeCanonicalProjectionAdmissionV1(report, { representationId = null, lanes = null } = {}) {
 	const predicates = report?.predicates;
 	if (!predicates || typeof predicates !== 'object' || Array.isArray(predicates)) {
 		return {
@@ -76,6 +82,21 @@ export function summarizeCanonicalProjectionAdmissionV1(report) {
 				blockingReason: 'Admission report has no valid predicate collection.',
 				details: null,
 			}],
+		};
+	}
+
+	if (representationId) {
+		const gates = evaluateProjectionGatesV1(predicates, { representationId, lanes });
+		return {
+			verdict: gates.mayPromote ? 'SAFE_TO_PROJECT' : 'NOT_SAFE_TO_PROJECT',
+			admitted: gates.mayPromote,
+			representationId,
+			blockingPredicates: [...gates.projection.blocking, ...gates.promotion.blocking].map(({ gateId, status }) => ({
+				gateId,
+				status,
+				blockingReason: predicates[gateId]?.note ?? 'Predicate did not pass for the declared representation.',
+				details: predicates[gateId] ?? null,
+			})),
 		};
 	}
 

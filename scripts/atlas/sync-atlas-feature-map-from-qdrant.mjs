@@ -12,6 +12,7 @@
  * Usage:
  *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs
  *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs --dry-run
+ *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs --stage [--run-id=<id>]   (unpromoted files only)
  *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs --eg2 --dry-run
  *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs --collection=codebase_chunks_eg2_768_turbo8 --limit=5000
  */
@@ -20,16 +21,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import {
+  assertStageModeExclusive, createStagedStepWriterV1, defaultStagedRoot, readAdmittedRevisionV1, resolveRunId, stageFeatureMapV1,
+} from './lib/daily-staged-output-v1.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT  = path.resolve(__dir, '../..');
 
 const DRY_RUN   = process.argv.includes('--dry-run');
+const STAGE     = process.argv.includes('--stage');
 const USE_EG2   = process.argv.includes('--eg2');
 const COL_ARG   = process.argv.find(a => a.startsWith('--collection='));
 const LIMIT_ARG = process.argv.find(a => a.startsWith('--limit='));
 const LIMIT     = LIMIT_ARG ? parseInt(LIMIT_ARG.split('=')[1]) : null;
 const BATCH     = 250;
+
+if (STAGE) assertStageModeExclusive(process.argv);
 
 // ── Env loader ────────────────────────────────────────────────────────────────
 function loadEnv() {
@@ -76,6 +83,7 @@ const fileMap = new Map();
 let offset = null;
 let scanned = 0;
 let guard = 0;
+let scanComplete = false;
 
 process.stdout.write(`Pass 1: scrolling ${COLLECTION}${LIMIT ? ` (limit ${LIMIT})` : ''}...\n`);
 
@@ -91,10 +99,13 @@ while (guard < 600) {
     signal: AbortSignal.timeout(20_000),
   });
 
-  if (!res.ok) { console.error('Qdrant scroll error', res.status); break; }
+  if (!res.ok) {
+    if (STAGE) throw new Error(`STAGED_SOURCE_SCAN_FAILED:${res.status}`);
+    console.error('Qdrant scroll error', res.status); break;
+  }
   const data = await res.json();
   const points = data?.result?.points ?? [];
-  if (!points.length) break;
+  if (!points.length) { scanComplete = true; break; }
 
   for (const point of points) {
     scanned++;
@@ -177,7 +188,7 @@ while (guard < 600) {
   if (LIMIT && scanned >= LIMIT) break;
 
   const next = data?.result?.next_page_offset;
-  if (next === null || next === undefined) break;
+  if (next === null || next === undefined) { scanComplete = true; break; }
   offset = next;
 }
 
@@ -195,6 +206,28 @@ const withSom     = [...fileMap.values()].filter(e => e.somCluster).length;
 const withFeature = [...fileMap.values()].filter(e => e.featureId).length;
 console.log(`Files with som_cluster : ${withSom} / ${fileMap.size} (${Math.round(withSom/fileMap.size*100)}%)`);
 console.log(`Files with feature_id  : ${withFeature} / ${fileMap.size} (${Math.round(withFeature/fileMap.size*100)}%)\n`);
+
+if (STAGE) {
+  const admitted = readAdmittedRevisionV1(ROOT);
+  const runId = resolveRunId(process.argv, process.env);
+  const writer = createStagedStepWriterV1({ stagedRoot: defaultStagedRoot(ROOT), runId, step: 'atlas-feature-map', ...admitted });
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  try {
+    await client.connect();
+    const { target, counts } = await stageFeatureMapV1({ client, writer, entries: [...fileMap.values()] });
+    const manifest = writer.finish({
+      target, counts,
+      // The scan stops after 600 pages, so a large collection can be only partly covered.
+      scope: { limit: LIMIT, scannedPoints: scanned, scanComplete },
+      input: { collection: COLLECTION, origin: new URL(QDRANT_URL).origin, revisionBinding: 'LIVE_QDRANT_NOT_REVISION_BOUND' },
+    });
+    console.log(JSON.stringify({ status: 'STAGED_UNPROMOTED', runId, step: manifest.step, rowCount: manifest.rowCount, sha256: manifest.sha256, scope: manifest.scope, counts }, null, 2));
+  } finally {
+    writer.abandon();
+    await client.end();
+  }
+  process.exit(0);
+}
 
 if (DRY_RUN) {
   // Sample 5 entries

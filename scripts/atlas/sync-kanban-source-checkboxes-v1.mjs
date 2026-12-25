@@ -11,6 +11,7 @@
  *   ... --receipt                                                        # retitled tickets: proof + rolled-back rehearsal
  *   ... --apply --approved-receipt=<file> --approved-sha256=sha256:<hex> # close exactly that receipt's tickets
  *   ... --create [--rehearse|--apply]                                    # tickets for ACTIONABLE tasks without one
+ *   ... --create --only=<ID>[,<ID>]                                    # just the tasks whose title starts with these IDs
  *   ... --rank                                                           # read-only completion ranking per change
  *   ... --restore=<receipt.json> [--rehearse|--apply]                    # undo an apply; rolls back without --apply
  * Build the workboard first: node scripts/atlas/build-openspec-workboard-v1.mjs
@@ -131,6 +132,14 @@ async function runCreate() {
   const actionable = new Map();
   for (const t of workboard.taskInventory) {
     if (t.state === 'OPEN' && t.sourceCheckboxState === 'OPEN' && t.kind === 'WORK_ITEM' && t.executionState === 'ACTIONABLE') actionable.set(t.stableKey, t);
+  }
+  const only = args.find((a) => a.startsWith('--only='))?.slice('--only='.length).split(',').map((id) => id.trim()).filter(Boolean);
+  if (only) {
+    if (!only.length) throw new Error('KANBAN_CREATE_ONLY_EMPTY');
+    const leadingId = (task) => String(task.title ?? task.text ?? '').match(/^[`*\s]*([A-Za-z0-9][\w.-]*)/)?.[1];
+    for (const [key, task] of actionable) if (!only.includes(leadingId(task))) actionable.delete(key);
+    const found = new Set([...actionable.values()].map(leadingId));
+    console.log(`--only: actionable ${[...found].join(', ') || 'none'} | not actionable now ${only.filter((id) => !found.has(id)).join(', ') || 'none'}`);
   }
   const appliedAt = new Date().toISOString();
   const receiptPath = path.join(ROOT, '.tmp', 'atlas', `kanban-source-create-v1-${Date.now()}.json`);

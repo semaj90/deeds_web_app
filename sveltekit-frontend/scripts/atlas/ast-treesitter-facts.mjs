@@ -14,16 +14,21 @@
  *
  * Usage:
  *   node scripts/atlas/ast-treesitter-facts.mjs [--dry-run] [--limit N] [--apply]
+ *   node scripts/atlas/ast-treesitter-facts.mjs --stage [--run-id=<id>] [--limit=N]   (unpromoted files only)
  *   node scripts/atlas/ast-treesitter-facts.mjs --source-ref src/lib/server/auth.ts
  */
 
 import { createRequire } from 'module';
-import { resolve, join } from 'path';
+import { resolve, join, relative } from 'path';
 import { readFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import pg from 'pg';
+import {
+  assertStageModeExclusive, createStagedStepWriterV1, defaultStagedRoot, loadAdmittedSourceRevisionsV1,
+  readAdmittedRevisionV1, resolveRunId, stageAstFactsV1,
+} from '../../../scripts/atlas/lib/daily-staged-output-v1.mjs';
 
 const require = createRequire(import.meta.url);
 const TreeSitter = require('web-tree-sitter');
@@ -39,12 +44,14 @@ const SVELTEKIT_ROOT = resolve(__dirname, '../..');
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
 const APPLY   = args.includes('--apply');
+const STAGE   = args.includes('--stage');
 const VERBOSE  = args.includes('--verbose');
 const LIMIT    = parseInt(args.find(a => a.startsWith('--limit='))?.split('=')[1] ?? '0') || 0;
 const BATCH    = parseInt(args.find(a => a.startsWith('--batch='))?.split('=')[1] ?? '200') || 200;
 const SOURCE_REF = args.find(a => a.startsWith('--source-ref='))?.split('=').slice(1).join('=') ?? null;
 
-if (!DRY_RUN && !APPLY) {
+if (STAGE) assertStageModeExclusive(args);
+if (!DRY_RUN && !APPLY && !STAGE) {
   console.error('Pass --dry-run or --apply');
   process.exit(1);
 }
@@ -163,6 +170,91 @@ const pool = new pg.Pool({
   max: 4,
 });
 
+// ── Parse one file into facts, with Svelte line offsets applied ───────────────
+function parseFileFacts(src, language, filePath) {
+  const lang = language ?? (filePath.endsWith('.svelte') ? 'svelte' : 'typescript');
+  let parseSource = src;
+  let lineOffset = 0;
+  if (lang === 'svelte') {
+    const { script, offset: off } = extractSvelteScript(src);
+    parseSource = script;
+    lineOffset = src.slice(0, off).split('\n').length - 1;
+  }
+  const parser = parserFor(lang, filePath);
+  const tree = parser.parse(parseSource);
+  const { symbols, imports, exports } = extractFacts(tree, filePath, lang, filePath);
+  // Adjust line numbers if svelte offset
+  if (lineOffset > 0) {
+    for (const s of symbols) {
+      s.line_start += lineOffset;
+      s.line_end   += lineOffset;
+    }
+  }
+  if (STAGE) tree.delete();
+  return { symbols, imports, exports };
+}
+
+// Symbols overlapping a chunk's line range
+function symbolsForChunk(symbols, row) {
+  return symbols.filter(s => {
+    if (!row.line_start || !row.line_end) return true; // no line info, include all
+    return s.line_start <= (row.line_end ?? Infinity) && s.line_end >= (row.line_start ?? 0);
+  });
+}
+
+// ── Stage mode: record the intended UPDATEs as unpromoted output ──────────────
+// Read-only on PostgreSQL: it skips ensureColumns() and runs in a READ ONLY transaction.
+async function stage() {
+  const admitted = readAdmittedRevisionV1(REPO_ROOT);
+  const admittedSources = loadAdmittedSourceRevisionsV1(admitted);
+  const runId = resolveRunId(args, process.env);
+  // Rows arrive ordered by source_ref, so only the current file needs to stay in memory.
+  let current = { filePath: null };
+  async function fileFacts(filePath, language) {
+    if (current.filePath === filePath) return current;
+    const absPath = [join(REPO_ROOT, filePath), join(SVELTEKIT_ROOT, filePath)].find(p => existsSync(p));
+    current = { filePath };
+    if (!absPath) return (current = { filePath, skip: 'SOURCE_FILE_MISSING' });
+    try {
+      const bytes = await readFile(absPath);
+      current = {
+        filePath, ...parseFileFacts(bytes.toString('utf8'), language, filePath),
+        repoPath: relative(REPO_ROOT, absPath).replace(/\\/g, '/'),
+        sourceSha256: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+      };
+    } catch (err) {
+      if (VERBOSE) console.error(`  parse error ${filePath}: ${err.message}`);
+      current = { filePath, skip: 'SOURCE_PARSE_FAILED' };
+    }
+    return current;
+  }
+  const writer = createStagedStepWriterV1({ stagedRoot: defaultStagedRoot(REPO_ROOT), runId, step: 'ast-treesitter-facts', ...admitted });
+  const client = await pool.connect();
+  try {
+    const { target, counts } = await stageAstFactsV1({
+      client, writer, admittedSources, sourceRef: SOURCE_REF, limit: LIMIT, batch: BATCH,
+      async deriveFacts(row) {
+        const facts = await fileFacts(row.source_ref ?? row.relative_path, row.language);
+        return facts.skip ? facts : { ...facts, symbols: symbolsForChunk(facts.symbols, row) };
+      },
+    });
+    const manifest = writer.finish({
+      target, counts, scope: { limit: LIMIT || null, sourceRef: SOURCE_REF },
+      input: { snapshotSha256: admitted.snapshotSha256, revisionBinding: 'SOURCE_BYTES_MATCH_ADMITTED_SNAPSHOT' },
+    });
+    console.log(JSON.stringify({ status: 'STAGED_UNPROMOTED', runId, step: manifest.step, rowCount: manifest.rowCount, sha256: manifest.sha256, counts }, null, 2));
+  } finally {
+    writer.abandon();
+    client.release();
+    await pool.end();
+  }
+}
+
+if (STAGE) {
+  await stage();
+  process.exit(0);
+}
+
 // Ensure ast_symbols + imports + exports columns exist
 async function ensureColumns(client) {
   await client.query(`
@@ -253,26 +345,8 @@ try {
       // Parse file once per source_ref, cache results
       if (!fileFactsCache.has(filePath)) {
         try {
-          let src = await readFile(absPath, 'utf8');
-          const lang = row.language ?? (filePath.endsWith('.svelte') ? 'svelte' : 'typescript');
-          let parseSource = src;
-          let lineOffset = 0;
-          if (lang === 'svelte') {
-            const { script, offset: off } = extractSvelteScript(src);
-            parseSource = script;
-            lineOffset = src.slice(0, off).split('\n').length - 1;
-          }
-          const parser = parserFor(lang, filePath);
-          const tree = parser.parse(parseSource);
-          const { symbols, imports, exports } = extractFacts(tree, filePath, lang, filePath);
-          // Adjust line numbers if svelte offset
-          if (lineOffset > 0) {
-            for (const s of symbols) {
-              s.line_start += lineOffset;
-              s.line_end   += lineOffset;
-            }
-          }
-          fileFactsCache.set(filePath, { symbols, imports, exports });
+          const src = await readFile(absPath, 'utf8');
+          fileFactsCache.set(filePath, parseFileFacts(src, row.language, filePath));
         } catch (err) {
           fileFactsCache.set(filePath, { symbols: [], imports: [], exports: [] });
           if (VERBOSE) console.error(`  parse error ${filePath}: ${err.message}`);
@@ -282,10 +356,7 @@ try {
       const facts = fileFactsCache.get(filePath);
 
       // Filter symbols to those overlapping this chunk's line range
-      const chunkSymbols = facts.symbols.filter(s => {
-        if (!row.line_start || !row.line_end) return true; // no line info, include all
-        return s.line_start <= (row.line_end ?? Infinity) && s.line_end >= (row.line_start ?? 0);
-      });
+      const chunkSymbols = symbolsForChunk(facts.symbols, row);
 
       // Canonical tree_node_id for this chunk: first overlapping symbol, or file-level
       const primarySymbol = chunkSymbols[0] ?? facts.symbols[0];

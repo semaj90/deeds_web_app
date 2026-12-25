@@ -3,6 +3,7 @@
  * Add AST declaration rows for TS/JS files that have EG2 chunk vectors, so chunks can bind to code.
  * Reuses the existing writer (writeAtlasAstNodes): insert-only, ON CONFLICT DO NOTHING, nothing overwritten.
  * A file is used only if its bytes hash to the chunk's source_revision and it has no declaration rows yet.
+ * --paths-from=<json array> with --snapshot=<snapshot json> replaces the EG2 selection with exact snapshot members.
  * Default is a rehearsal that ROLLS BACK; --apply commits. Rows are checksum-proven, NOT workspace-admitted.
  * Rollback of committed rows is by superseded_by (never DELETE); inserted ids are written to the ids file.
  */
@@ -14,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import { writeAtlasAstNodes } from './lib/atlas-ast-nodes-writer.mjs';
+import { selectSnapshotPathsV1 } from './lib/ast-declaration-path-selection-v1.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(path.join(ROOT, 'sveltekit-frontend', 'package.json'));
@@ -21,6 +23,14 @@ const { parse, Lang } = require('@ast-grep/napi');
 const PARSER_VERSION = JSON.parse(readFileSync(path.join(path.dirname(require.resolve('@ast-grep/napi')), 'package.json'), 'utf8')).version;
 const WORKSPACE_ID = '625743d2-092b-4fa8-abe0-9dc094920c80';
 const APPLY = process.argv.includes('--apply');
+const optionValue = (name) => process.argv.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
+const PATHS_FROM = optionValue('--paths-from');
+const SNAPSHOT_PATH = optionValue('--snapshot');
+if (Boolean(PATHS_FROM) !== Boolean(SNAPSHOT_PATH) || process.argv.some((a) => a === '--paths-from' || a === '--snapshot')) {
+  throw new Error('PATHS_FROM_AND_SNAPSHOT_REQUIRED_TOGETHER_AS_NAME=VALUE');
+}
+const snapshot = SNAPSHOT_PATH ? JSON.parse(readFileSync(path.resolve(ROOT, SNAPSHOT_PATH), 'utf8')) : null;
+const explicitPaths = snapshot ? selectSnapshotPathsV1({ paths: JSON.parse(readFileSync(path.resolve(ROOT, PATHS_FROM), 'utf8')), snapshot }) : null;
 const KINDS = {
   function_declaration: 'function', generator_function_declaration: 'function',
   class_declaration: 'class', abstract_class_declaration: 'class', method_definition: 'method',
@@ -86,7 +96,7 @@ let committed = false;
 try {
   await client.query('BEGIN');
   await client.query("SET LOCAL statement_timeout = '600s'");
-  const wanted = await client.query(
+  const wanted = explicitPaths ? { rows: explicitPaths } : await client.query(
     `select c.relative_path as p, array_agg(distinct c.source_revision) as revisions
        from codebase_chunk_eg2_embeddings g join codebase_chunk_index c on c.id = g.source_id
       where g.representation_id = 'semantic_768_eg2_trt_rtx_v1' and c.source_revision is not null
@@ -148,6 +158,7 @@ try {
   const receipt = { schema: 'atlas.eg2-ast-declaration-upsert.v1', generatedAt: new Date().toISOString(), mode: APPLY ? 'APPLY' : 'REHEARSAL_ROLLBACK',
     parser: `ast-grep-napi@${PARSER_VERSION}`, workspaceId: WORKSPACE_ID, counts, rowsPresentAfterTransaction: after.rows[0].n,
     idsFile, idsSha256: createHash('sha256').update(JSON.stringify(insertedIds)).digest('hex'),
+    selection: explicitPaths ? { kind: 'EXPLICIT_SNAPSHOT_PATHS', snapshotRevision: snapshot.snapshotRevision, paths: explicitPaths.length } : { kind: 'EG2_CHUNK_VECTORS' },
     identity: 'per-file sha256 match only; no admitted workspace snapshot', canonicalAuthority: false, writesPerformed: committed };
   writeFileSync(path.join(ROOT, `docs/reports/eg2-ast-declaration-upsert-${APPLY ? 'apply' : 'rehearsal'}-${stamp}.json`), `${JSON.stringify(receipt, null, 2)}\n`, { flag: 'wx' });
   console.log(JSON.stringify(receipt, null, 1));

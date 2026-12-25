@@ -54,6 +54,9 @@ const PHASE8_DRY_PLAN = [
   ['atlas:graphify-draft:dry', 'dry'],
 ];
 
+// A fourth element holds a step: it is never started and is reported in `heldSteps`, not as passed
+// or failed. Remove the reason only when the task it names is done
+// (ACE-* in parent-atlas-ace-rlm-bitfrost-integration, DAILY-PASS-* in parent-atlas-graphify-recovery-proof-ladder).
 const PHASE8_APPLY_PLAN = [
   ['atlas:phase8:step3:langextract:apply', 'apply'],
   ['atlas:summary:index:rank:apply', 'apply'],
@@ -63,8 +66,8 @@ const PHASE8_APPLY_PLAN = [
   ['atlas:phase16:latent:apply', 'apply', false],
   ['atlas:phase16:som:apply', 'apply'],
   ['atlas:phase16:gds:apply', 'apply'],
-  ['atlas:bitfrost-semantic-cache:warm:apply', 'apply'],
-  ['atlas:centroids:cache:warm', 'apply'],
+  ['atlas:bitfrost-semantic-cache:warm:apply', 'apply', true, 'REVISION_BOUND_ACE_PACKET_IDENTITY_REQUIRED (ACE-BITFROST-CALLER-01)'],
+  ['atlas:centroids:cache:warm', 'apply', true, 'CACHES_VECTORS_IN_VALKEY (DAILY-PASS-05)'],
   ['atlas:graphify-draft:apply', 'apply'],
 ];
 
@@ -207,20 +210,27 @@ export async function runPhase8Fanout({
     critical,
   }));
   const optionalFailures = [];
+  const heldSteps = [];
 
   logger(`starting [dry-run=${dryRun}] [apply-through=${applyThrough}] [step-timeout=${stepTimeoutMs}ms] [overall-timeout=${overallTimeoutMs}ms] [run-id=${runId}]`);
   tracker.writeEvent(createStepSnapshot(tracker, runId, stepStates, 1, stepStates.length, 'STARTING', overallStartedAt, 'phase8', stepPlan[0]?.[0] ?? 'phase8'));
 
   for (let i = 0; i < stepPlan.length; i++) {
-    const [script] = stepPlan[i];
+    const [script, , , heldReason] = stepPlan[i];
     const stepState = stepStates[i];
+
+    if (heldReason) {
+      logger(`[${i + 1}/${stepPlan.length}] ⏸ ${script} held, not run: ${heldReason}`);
+      heldSteps.push({ script, reason: heldReason });
+      continue;
+    }
 
     if (Date.now() - overallStartedAt > overallTimeoutMs) {
       logger(`✗ overall timeout reached before ${script}`);
       stepState.completed = 0;
       tracker.writeEvent(createStepSnapshot(tracker, runId, stepStates, i + 1, stepStates.length, 'TIMED_OUT', overallStartedAt, 'phase8', script));
       process.exitCode = 1;
-      return { ok: false, reason: 'overall-timeout', runId, optionalFailures };
+      return { ok: false, reason: 'overall-timeout', runId, optionalFailures, heldSteps };
     }
 
     const elapsed = ((Date.now() - overallStartedAt) / 1000).toFixed(1);
@@ -240,7 +250,7 @@ export async function runPhase8Fanout({
       }
       logger(`[${i + 1}/${stepPlan.length}] ✗ ${script} failed after ${result.elapsed}s`);
       process.exitCode = result.timedOut ? 124 : 1;
-      return { ok: false, reason: result.timedOut ? 'step-timeout' : 'step-failed', runId, optionalFailures };
+      return { ok: false, reason: result.timedOut ? 'step-timeout' : 'step-failed', runId, optionalFailures, heldSteps };
     }
 
     if (verbose) {
@@ -262,9 +272,10 @@ export async function runPhase8Fanout({
     finalState,
     overallStartedAt,
     'phase8',
-    optionalFailures.length > 0
-      ? `optional-derived failures: ${optionalFailures.map((failure) => failure.script).join(', ')}`
-      : 'fanout complete',
+    [
+      optionalFailures.length > 0 ? `optional-derived failures: ${optionalFailures.map((failure) => failure.script).join(', ')}` : '',
+      heldSteps.length > 0 ? `held, not run: ${heldSteps.map((step) => step.script).join(', ')}` : '',
+    ].filter(Boolean).join('; ') || 'fanout complete',
   ));
 
   if (optionalFailures.length > 0) {
@@ -272,7 +283,8 @@ export async function runPhase8Fanout({
   } else {
     logger(`complete in ${elapsedSec}s`);
   }
-  return { ok: true, runId, optionalFailures };
+  if (heldSteps.length > 0) logger(`${heldSteps.length} step(s) held, not run: ${heldSteps.map((step) => `${step.script} [${step.reason}]`).join(', ')}`);
+  return { ok: true, runId, optionalFailures, heldSteps };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

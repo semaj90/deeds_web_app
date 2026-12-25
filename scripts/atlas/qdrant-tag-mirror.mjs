@@ -1,8 +1,15 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import {
+  assertStageModeExclusive, createQdrantPayloadClientV1, createStagedStepWriterV1, defaultStagedRoot,
+  readAdmittedRevisionV1, resolveRunId, stageQdrantTagMirrorV1,
+} from './lib/daily-staged-output-v1.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -14,6 +21,7 @@ const QDRANT_URL = String(process.env.QDRANT_URL || 'http://127.0.0.1:6333').rep
 const argv = process.argv.slice(2);
 const APPLY_REQUESTED = argv.includes('--apply');
 const VERIFY_REQUESTED = argv.includes('--verify');
+const STAGE_REQUESTED = argv.includes('--stage');
 const LIMIT = parseIntFlag(argv, '--limit', 0);
 const SAMPLE = parseIntFlag(argv, '--sample', 8);
 
@@ -121,17 +129,56 @@ function buildPatch(packet) {
   return Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0)));
 }
 
-async function updateQdrantPayload(collection, pointId, patch) {
-  const point = /^\d+$/.test(String(pointId)) ? Number(pointId) : pointId;
-  const response = await qdrantJson('POST', `/collections/${encodeURIComponent(collection)}/points/payload`, {
-    points: [point],
-    payload: patch,
-    wait: true,
-  });
-  return response;
+export function createQdrantTagMirrorClientV1(opts) {
+  return createQdrantPayloadClientV1(opts);
+}
+
+export async function applySingleQdrantPatchV1({ client, collection, pointId, patch }) {
+  const normalizedPointId = normalizeText(pointId);
+  const existing = await client.read(collection, [normalizedPointId], Object.keys(patch));
+  if (!existing.has(normalizedPointId)) {
+    return { status: 'POINT_MISSING', pointId: normalizedPointId };
+  }
+  await client.setPayload(collection, normalizedPointId, patch);
+  return { status: 'PATCHED', pointId: normalizedPointId };
+}
+
+/** Record the intended payload changes as unpromoted output. Reads Qdrant, writes only the staged files. */
+async function stage() {
+  assertStageModeExclusive(argv);
+  const admitted = readAdmittedRevisionV1(REPO_ROOT);
+  const runId = resolveRunId(argv, process.env);
+  const digest = async () => {
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(INPUT_NDJSON)) hash.update(chunk);
+    return `sha256:${hash.digest('hex')}`;
+  };
+  const inputSha256 = await digest();
+  const modifiedAt = (await fs.stat(INPUT_NDJSON)).mtime.toISOString();
+  async function* packets() {
+    for await (const line of createInterface({ input: createReadStream(INPUT_NDJSON), crlfDelay: Infinity })) {
+      if (line.trim()) yield JSON.parse(line);
+    }
+  }
+  const writer = createStagedStepWriterV1({ stagedRoot: defaultStagedRoot(REPO_ROOT), runId, step: 'qdrant-tag-mirror', ...admitted });
+  try {
+    const { target, counts } = await stageQdrantTagMirrorV1({
+      packets, buildPatch, client: createQdrantPayloadClientV1({ url: QDRANT_URL }), writer, limit: LIMIT,
+    });
+    if (await digest() !== inputSha256) throw new Error('STAGED_INPUT_CHANGED_DURING_STAGE');
+    const manifest = writer.finish({
+      target, counts, scope: { limit: LIMIT || null },
+      input: {
+        path: path.relative(REPO_ROOT, INPUT_NDJSON).replace(/\\/g, '/'), sha256: inputSha256, modifiedAt,
+        revisionBinding: 'INPUT_FILE_NOT_REVISION_BOUND',
+      },
+    });
+    console.log(JSON.stringify({ status: 'STAGED_UNPROMOTED', runId, step: manifest.step, rowCount: manifest.rowCount, sha256: manifest.sha256, counts }, null, 2));
+  } finally { writer.abandon(); }
 }
 
 async function main() {
+  if (STAGE_REQUESTED) return stage();
   const raw = await fs.readFile(INPUT_NDJSON, 'utf8').catch(() => '');
   const packets = parseNdjson(raw).filter((row) => row && !row.__invalid);
   const selected = LIMIT > 0 ? packets.slice(0, LIMIT) : packets;
@@ -144,9 +191,11 @@ async function main() {
     skippedNoQdrantPointId: 0,
     skippedNoQdrantCollection: 0,
     skippedNoChanges: 0,
+    skippedPointMissing: 0,
     failures: 0,
     qdrantReachable: false,
   };
+  const qdrantClient = APPLY_REQUESTED ? createQdrantPayloadClientV1({ url: QDRANT_URL }) : null;
 
   const samples = [];
 
@@ -187,9 +236,14 @@ async function main() {
 
     if (APPLY_REQUESTED) {
       try {
-        const result = await updateQdrantPayload(packet.qdrant_collection, packet.qdrant_point_id, patch);
-        if (!result.ok) {
-          summary.failures += 1;
+        const result = await applySingleQdrantPatchV1({
+          client: qdrantClient,
+          collection: packet.qdrant_collection,
+          pointId: packet.qdrant_point_id,
+          patch,
+        });
+        if (result.status === 'POINT_MISSING') {
+          summary.skippedPointMissing += 1;
           continue;
         }
         summary.patchedRows += 1;
@@ -234,6 +288,7 @@ async function main() {
     `- skipped no qdrant_point_id: ${summary.skippedNoQdrantPointId}`,
     `- skipped no qdrant_collection: ${summary.skippedNoQdrantCollection}`,
     `- skipped no changes: ${summary.skippedNoChanges}`,
+    `- skipped point missing: ${summary.skippedPointMissing}`,
     `- failures: ${summary.failures}`,
     `- patch rate: ${report.summary.patchRatePct}%`,
     '',
@@ -255,12 +310,15 @@ async function main() {
     status: report.status,
     eligibleRows: summary.eligibleRows,
     patchedRows: summary.patchedRows,
+    skippedPointMissing: summary.skippedPointMissing,
     failures: summary.failures,
     qdrantReachable: summary.qdrantReachable,
   }, null, 2));
 }
 
-main().catch((error) => {
-  console.error('[qdrant-tag-mirror] failed:', error?.stack || error?.message || String(error));
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error('[qdrant-tag-mirror] failed:', error?.stack || error?.message || String(error));
+    process.exit(1);
+  });
+}
