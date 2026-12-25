@@ -27,8 +27,8 @@
 		type SceneCameraDepthProjectionInputV1,
 		type ScenePointCloudDataV1
 	} from '$lib/reconstruction/scene-spatial-visuals-three-v1.js';
-	import { createShotStageThreeV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
-	import type { ShotObjectV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
+	import { createShotStageThreeV1, modelTriangleCountV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
+	import { applyShotBudgetV1, shotActorNeedsDetailV1, type ShotObjectV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 	import { createAnimationClipRegistryV1, type AnimationClipActionV1 } from '$lib/courtroom/animation-clip-registry-v1.js';
 	import { createIndexedPaletteShaderMaterialV1 } from '$lib/splat/indexed-palette-shader-v1.js';
 	import { INDEXED_PALETTE16_V1, quantizeRgbaToIndexed4BppV1 } from '$lib/splat/indexed-palette-texture-v1.js';
@@ -67,6 +67,7 @@
 		followCameraTrack?: boolean;
 		/** Illustrative cutscene meshes for the current shot, already budgeted by the caller. */
 		shotObjects?: readonly ShotObjectV1[] | null;
+		selectedShotObjectId?: string | null;
 		onSelectEvidence?: (evidence: any) => void;
 		onSelectMarker?: (markerId: number) => void;
 		onSelectScenePrimitive?: (selection: ScenePrimitiveSnapshot) => void;
@@ -104,6 +105,7 @@
 		cameraTrackSourceTimeUs = null,
 		followCameraTrack = false,
 		shotObjects = null,
+		selectedShotObjectId = null,
 		onSelectEvidence,
 		onSelectMarker,
 		onSelectScenePrimitive,
@@ -607,16 +609,57 @@
 	$effect(() => {
 		if (!sceneReady || !scene || !shotObjects) return;
 		const stage = createShotStageThreeV1(shotObjects);
+		shotStage = stage;
 		scene.add(stage.group);
 		// The built-in footprints are a fixture and are not part of the cutscene script.
 		const footprints = scene.getObjectByName('CyanFootsteps');
 		if (footprints) footprints.visible = false;
 		return () => {
 			if (footprints) footprints.visible = true;
+			shotStage = null;
+			shotActorModel?.removeFromParent();
 			stage.group.removeFromParent();
 			stage.dispose();
 		};
 	});
+
+	let shotStage: ReturnType<typeof createShotStageThreeV1> | null = null;
+	let shotActorModel: THREE.Object3D | null = null;
+	let shotActorRequested = false;
+	let shotActorState = $state<'prism' | 'model' | 'over-budget' | 'unavailable'>('prism');
+
+	/** Load the actor model the first time a shot needs it. A failure keeps the prism. */
+	async function loadShotActor() {
+		shotActorRequested = true;
+		try {
+			const gltf = await new GLTFLoader().loadAsync('/models/detective-actor-v1.glb');
+			const { rejected } = applyShotBudgetV1([{ id: 'actor', meshClass: 'actor-glb', triangles: modelTriangleCountV1(gltf.scene) }]);
+			if (!renderer || rejected.length) {
+				disposeGuideModel(gltf.scene);
+				if (rejected.length) shotActorState = 'over-budget';
+				return;
+			}
+			const idle = gltf.animations.find((clip) => clip.name === 'Idle');
+			if (idle) {
+				const mixer = new THREE.AnimationMixer(gltf.scene);
+				mixer.clipAction(idle).play();
+				mixer.update(0);
+			}
+			shotActorModel = gltf.scene;
+		} catch {
+			shotActorState = 'unavailable';
+		}
+	}
+
+	function updateShotActor() {
+		if (!shotStage?.actor || !camera) return;
+		const needed = shotActorNeedsDetailV1(shotStage.actor, camera.position.toArray(), selectedShotObjectId);
+		if (needed && !shotActorRequested) void loadShotActor();
+		if (!shotActorModel) return;
+		shotStage.showActorModel(needed ? shotActorModel : null);
+		if (!needed) shotActorModel.removeFromParent();
+		shotActorState = needed ? 'model' : 'prism';
+	}
 
 	let isWebGLAvailable = $state(true);
 	let isHoveringObject = $state(false);
@@ -1338,6 +1381,7 @@
 					sceneCameraDirector.applyTimelineQuaternionPose(camera!, evaluatedCameraPose);
 					controls!.enabled = false;
 				}
+				updateShotActor();
 				renderer?.render(scene!, camera!);
 			};
 			animate();
@@ -1660,6 +1704,8 @@
 			disposeGuideModel(riggedGuide.model);
 			riggedGuide = null;
 		}
+		if (shotActorModel) disposeGuideModel(shotActorModel);
+		shotActorModel = null;
 		detectiveActor = null;
 		caseMarkerMeshes.clear();
 		renderer?.dispose();
@@ -1701,6 +1747,7 @@
 			}}
 			class="three-crime-canvas"
 			data-guide={guideLoadState}
+			data-shot-actor={shotObjects ? shotActorState : undefined}
 			data-shot-objects={sceneReady && shotObjects ? shotObjects.map((object) => object.id).join(' ') : undefined}
 			data-guide-issue={guideLoadIssue ?? undefined}
 			data-guide-rig-diagnostic={guideRigDiagnostic ?? undefined}

@@ -11,6 +11,7 @@
 	const LAYERS = { evidence: false, markers: false, measurements: false, reconstruction: false, environment: true };
 	let timeMs = $state(0);
 	let playing = $state(false);
+	let actorSelected = $state(false);
 
 	const endMs = $derived(shots.at(-1)?.endMs ?? 0);
 	const index = $derived(shotIndexAtV1(shots, timeMs));
@@ -59,13 +60,14 @@
 				<Dialog.Title>{title}</Dialog.Title>
 				<Dialog.Close aria-label="Close cutscene">Close</Dialog.Close>
 			</header>
-			<Dialog.Description>Demonstrative reconstruction, not original footage. The meshes are placeholders.</Dialog.Description>
+			<Dialog.Description>Demonstrative reconstruction, not original footage. The figures and objects are placeholders.</Dialog.Description>
 			{#if shot}
 				<div class="viewer-frame">
 					<CrimeSceneViewer3D
 						sceneLayers={LAYERS}
 						guideVisible={false}
 						shotObjects={budget.visible}
+						selectedShotObjectId={actorSelected ? (shot.objects[0]?.id ?? null) : null}
 						cameraTrack={track}
 						cameraTrackClockId={CLOCK}
 						cameraTrackSourceTimeUs={Math.round(timeMs * 1000)}
@@ -83,6 +85,7 @@
 					<button type="button" onclick={() => goTo(index - 1)} disabled={index === 0}>Previous shot</button>
 					<button type="button" onclick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
 					<button type="button" onclick={() => goTo(index + 1)} disabled={index === shots.length - 1}>Next shot</button>
+					<button type="button" aria-pressed={actorSelected} onclick={() => (actorSelected = !actorSelected)}>Show actor detail</button>
 					<input type="range" min="0" max={endMs} step="10" aria-label="Cutscene time" aria-valuetext={`${(timeMs / 1000).toFixed(1)} seconds`} bind:value={timeMs} />
 					<output>{(timeMs / 1000).toFixed(1)} / {(endMs / 1000).toFixed(1)} s</output>
 				</div>

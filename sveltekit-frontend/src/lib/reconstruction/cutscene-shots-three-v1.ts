@@ -29,8 +29,19 @@ export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
 		group.add(mesh);
 		return mesh;
 	});
+	const actor = objects.find((object) => object.role === 'actor');
+	const actorMesh = actor && meshes.find((mesh) => mesh.name === `shot:${actor.kind}`);
 	return {
 		group,
+		actor,
+		/** Swap the actor prism for a caller-owned model, or back again with null. */
+		showActorModel(model: THREE.Object3D | null) {
+			if (!actor || !actorMesh) return;
+			actorMesh.visible = !model;
+			if (!model) return;
+			model.position.set(...actor.position);
+			if (model.parent !== group) group.add(model);
+		},
 		dispose() {
 			for (const mesh of meshes) {
 				mesh.geometry.dispose();
@@ -39,6 +50,15 @@ export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
 			}
 		}
 	};
+}
+
+/** Triangles in a loaded model, for the budget check before it is shown. */
+export function modelTriangleCountV1(model: THREE.Object3D): number {
+	let count = 0;
+	model.traverse((object) => {
+		if (object instanceof THREE.Mesh) count += (object.geometry.index ?? object.geometry.getAttribute('position')).count / 3;
+	});
+	return count;
 }
 
 /** Hold each shot's camera until the next shot starts, then cut. Times are microseconds. */

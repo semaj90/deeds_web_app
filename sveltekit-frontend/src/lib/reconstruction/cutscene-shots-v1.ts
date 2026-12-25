@@ -7,10 +7,10 @@ import { placeholderTriangleCountV1 } from '$lib/splat/scene-optimization-regist
 import type { CutsceneShotV1 } from './cutscene-csv-v1.js';
 
 type Vec3 = readonly [number, number, number];
-export type ShotMeshClassV1 = 'box' | 'prism' | 'capsule' | 'glb';
+export type ShotMeshClassV1 = 'box' | 'prism' | 'capsule' | 'glb' | 'actor-glb';
 
-/** Triangle limits per object class, and totals per shot. */
-export const SHOT_CLASS_TRIANGLE_BUDGET_V1: Readonly<Record<ShotMeshClassV1, number>> = { box: 12, prism: 24, capsule: 96, glb: 500 };
+/** Triangle limits per object class, and totals per shot. Actor models get a higher limit (operator decision 2026-12-25). */
+export const SHOT_CLASS_TRIANGLE_BUDGET_V1: Readonly<Record<ShotMeshClassV1, number>> = { box: 12, prism: 24, capsule: 96, glb: 500, 'actor-glb': 1_000 };
 export const SHOT_BUDGET_V1 = { maxTriangles: 20_000, maxObjects: 40 } as const;
 
 export type ShotObjectV1 = {
@@ -58,6 +58,12 @@ export function buildCutsceneShotsV1(rows: readonly CutsceneShotV1[]): ShotV1[] 
 /** The shot on screen at `timeMs`. A gap keeps the previous shot; the end keeps the last one. */
 export function shotIndexAtV1(shots: readonly ShotV1[], timeMs: number): number {
 	return Math.max(0, shots.findLastIndex((shot) => shot.startMs <= timeMs));
+}
+
+/** An actor within this camera distance, or selected, shows its model; otherwise it stays a prism. */
+export const SHOT_ACTOR_DETAIL_DISTANCE_M = 4;
+export function shotActorNeedsDetailV1(actor: Pick<ShotObjectV1, 'id' | 'position'>, camera: Vec3, selectedId: string | null): boolean {
+	return actor.id === selectedId || Math.hypot(...actor.position.map((v, i) => v - camera[i]!)) <= SHOT_ACTOR_DETAIL_DISTANCE_M;
 }
 
 type Budgeted = { id: string; meshClass: ShotMeshClassV1; triangles: number; boxArea?: number; confidence?: number };

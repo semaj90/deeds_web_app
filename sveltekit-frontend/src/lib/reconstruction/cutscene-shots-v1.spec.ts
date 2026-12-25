@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { evaluateSceneCameraTrackAtSourceTimeV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
 import { parseCutsceneCsvV1 } from './cutscene-csv-v1.js';
 import { buildShotCameraTrackV1, createShotStageThreeV1 } from './cutscene-shots-three-v1.js';
-import { applyShotBudgetV1, buildCutsceneShotsV1, shotIndexAtV1, SHOT_CAMERAS_V1 } from './cutscene-shots-v1.js';
+import { applyShotBudgetV1, buildCutsceneShotsV1, shotActorNeedsDetailV1, shotIndexAtV1, SHOT_CAMERAS_V1 } from './cutscene-shots-v1.js';
 
 const header = 'start_ms,end_ms,actor,action,line,camera,prop,actor_pos,prop_pos';
 const csv = `${header}\n0,2000,clerk,enters,,wide,case file,-1 0 0,1 0 0.5\n2500,4000,clerk,points,Here,close,case file,0 0 0,1 0 0.5\n`;
@@ -58,6 +58,23 @@ describe('cutscene shots v1', () => {
 		dispose();
 	});
 
+	it('needs the actor model only near the camera or when selected', () => {
+		const need = (n: number, selected: string | null = null) =>
+			shotActorNeedsDetailV1(shots[n]!.objects[0]!, SHOT_CAMERAS_V1[shots[n]!.camera].position, selected);
+		expect([need(0), need(1), need(0, 'shot-1:actor')]).toEqual([false, true, true]);
+	});
+
+	it('swaps the prism for the model at the actor position and back', () => {
+		const stage = createShotStageThreeV1(shots[0]!.objects);
+		const model = new THREE.Group();
+		const prism = stage.group.getObjectByName('shot:hexagon')!;
+		stage.showActorModel(model);
+		expect([prism.visible, model.parent === stage.group, model.position.toArray()]).toEqual([false, true, [-1, 0, 0]]);
+		stage.showActorModel(null);
+		expect(prism.visible).toBe(true);
+		stage.dispose();
+	});
+
 	it('shares one geometry between repeated primitives', () => {
 		const prop = shots[0]!.objects[1]!;
 		const { group, dispose } = createShotStageThreeV1(Array.from({ length: 30 }, (_, i) => ({ ...prop, id: `p${i}` })));
@@ -83,7 +100,14 @@ describe('shot budget v1', () => {
 		expect(result.triangles).toBe(12);
 	});
 
-	it('keeps 40 objects at the largest class limit within the triangle total', () => {
+	it('admits the 969-triangle detective as an actor but not as a prop', () => {
+		const detective = (meshClass: 'actor-glb' | 'glb') => ({ id: meshClass, meshClass, triangles: 969 });
+		const result = applyShotBudgetV1([detective('actor-glb'), detective('glb')]);
+		expect(result.visible.map(({ id }) => id)).toEqual(['actor-glb']);
+		expect(result.rejected).toEqual([{ id: 'glb', reason: 'CLASS_TRIANGLE_BUDGET' }]);
+	});
+
+	it('keeps 40 props at the GLB class limit within the triangle total', () => {
 		const glb = Array.from({ length: 40 }, (_, i) => ({ id: `g${i}`, meshClass: 'glb' as const, triangles: 500 }));
 		expect(applyShotBudgetV1(glb)).toMatchObject({ hidden: [], triangles: 20_000 });
 	});
