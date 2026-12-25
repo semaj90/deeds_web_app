@@ -297,3 +297,15 @@ TOC owners (extend, do not duplicate): `.okf/corpora/master-sidecar-toc-v1.yaml`
 - [ ] OKF-H3 `project-eg2-turbo8-lexical-ast-symbol-fanout-v1.mjs --limit=50` hits the 20 s statement timeout twice (join and sort before LIMIT). Confirm target collection before `--apply`.
 - [ ] OKF-H4 TOC `:8098` entry mixes WSL2 RAPIDS versions (torch 2.13.0) with the container, which reports no torch. Split into two entries.
 - [ ] OKF-H5 `docs/llms/generated/sveltekit.llms-full.txt` has 3 sections and no runes/snippets; rebuild from a fuller source.
+
+## Review 2026-12-25: pasted KAG / DAG / HyperGraphRAG / OBO alignment blueprint
+
+External text, reviewed only where noted. Web and literature claims are NOT verified here (including PG release dates, Qdrant version behavior, benchmark figures and `oaklib` 0.7.5; this repo pins 0.7.4).
+
+Local check of `atlas-feature-label-terms-v1.proposal.obo`: 23 terms (the paste says 22), 186 synonym lines, 0 deprecated synonym tags, 0 unscoped synonyms. DAG closure and CURIE prefixes not checked.
+
+- [ ] **OKF-L1** Validate the proposal OBO with OAKlib 0.7.4: acyclic `is_a`, prefix maps, metadata. Stays a proposal.
+- [ ] **OKF-L2** Evaluate the four lanes on a reviewed query set: controlled answer length, ties allowed, per-lane ablation, latency. No quality claim before this.
+- [ ] **OKF-L3** Check word-boundary behavior of `match_keywords_to_feature_labels_v1` for short keywords (negative fixtures). Aho-Corasick only if a measured need appears.
+- [ ] **OKF-L4** Capture primary docs for Node.js, Drizzle ORM and CUDA before adding EXACT keywords for them.
+- [ ] **OKF-L5** Deferred: Roaring bitmap prefilter (no owner found in code; `PFB1` already packs bitsets) and Qdrant `update_only` for metadata patches. Confirm the need and server version first; Qdrant writes need approval.
