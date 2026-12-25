@@ -49,10 +49,11 @@ export interface NodeTransformSample {
 	scale?: [number, number, number];
 }
 
-const COMPONENT_SIZE: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5126: 4 };
-const TYPE_COUNT: Record<string, number> = { SCALAR: 1, VEC3: 3, VEC4: 4 };
+const COMPONENT_SIZE: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+const TYPE_COUNT: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 
-function readAccessor(gltf: any, bin: DataView, index: number): Float32Array {
+/** Accessor values as floats. Unsigned 32-bit integers are exact up to 2^24. */
+export function readAccessor(gltf: any, bin: DataView, index: number): Float32Array {
 	const acc = gltf.accessors[index];
 	const view = gltf.bufferViews[acc.bufferView];
 	const n = TYPE_COUNT[acc.type];
@@ -67,6 +68,7 @@ function readAccessor(gltf: any, bin: DataView, index: number): Float32Array {
 			let v: number;
 			switch (acc.componentType) {
 				case 5126: v = bin.getFloat32(o, true); break;
+				case 5125: v = bin.getUint32(o, true); break;
 				case 5122: v = acc.normalized ? Math.max(bin.getInt16(o, true) / 32767, -1) : bin.getInt16(o, true); break;
 				case 5123: v = acc.normalized ? bin.getUint16(o, true) / 65535 : bin.getUint16(o, true); break;
 				case 5120: v = acc.normalized ? Math.max(bin.getInt8(o) / 127, -1) : bin.getInt8(o); break;
@@ -78,7 +80,8 @@ function readAccessor(gltf: any, bin: DataView, index: number): Float32Array {
 	return out;
 }
 
-export function parseGlb(input: ArrayBuffer | Uint8Array): ParsedGlb {
+/** The JSON and binary chunks of a GLB v2 file. */
+export function readGlbChunks(input: ArrayBuffer | Uint8Array): { gltf: any; bin: DataView | null } {
 	const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
 	const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	if (dv.getUint32(0, true) !== 0x46546c67 || dv.getUint32(4, true) !== 2) throw new Error('not a GLB v2 file');
@@ -94,6 +97,11 @@ export function parseGlb(input: ArrayBuffer | Uint8Array): ParsedGlb {
 		off += 8 + len;
 	}
 	if (!gltf) throw new Error('GLB has no JSON chunk');
+	return { gltf, bin };
+}
+
+export function parseGlb(input: ArrayBuffer | Uint8Array): ParsedGlb {
+	const { gltf, bin } = readGlbChunks(input);
 	const nodes: any[] = gltf.nodes ?? [];
 	const parent = new Array<number>(nodes.length).fill(-1);
 	nodes.forEach((n, i) => (n.children ?? []).forEach((c: number) => (parent[c] = i)));

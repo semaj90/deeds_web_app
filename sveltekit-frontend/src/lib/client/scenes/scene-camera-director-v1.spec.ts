@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+	evaluateSceneCameraTrackAtSourceTimeV1,
 	makeBillboard,
 	SceneCameraDirectorV1,
 	typewriterAtSourceTime,
@@ -38,5 +39,29 @@ describe('scene-camera-director-v1', () => {
 		expect(sprite.scale.x).toBeCloseTo(1.2);
 		expect(sprite.scale.y).toBeCloseTo(1.6);
 		expect(sprite.center.y).toBe(0);
+	});
+});
+
+describe('camera position path (MAT-02)', () => {
+	const pose = { quaternion: [0, 0, 0, 1] as const, fovDeg: 50 };
+	const keyframes = [
+		{ sourceTimeUs: 1_000_000, position: [0, 2, 0] as const, ...pose },
+		{ sourceTimeUs: 2_000_000, position: [4, 2, 0] as const, ...pose },
+		{ sourceTimeUs: 5_000_000, position: [4, 2, 6] as const, ...pose }
+	];
+	const at = (time: number, positionPath?: 'linear' | 'catmull-rom') =>
+		evaluateSceneCameraTrackAtSourceTimeV1({ clockId: 'c', sourceRevision: 'r', keyframes, positionPath }, 'c', time).position;
+
+	it('keeps straight lines when a track does not ask for a curve', () => {
+		expect(at(1_500_000)).toEqual([2, 2, 0]);
+		expect(at(1_500_000, 'linear')).toEqual([2, 2, 0]);
+	});
+
+	it('curves through every keyframe at its own time with no speed jump at uneven gaps', () => {
+		for (const frame of keyframes) at(frame.sourceTimeUs, 'catmull-rom').forEach((v, i) => expect(v).toBeCloseTo(frame.position[i]!, 9));
+		expect(at(1_500_000, 'catmull-rom')[2]).not.toBeCloseTo(0, 3);
+		const [before, middle, after] = [1_999_000, 2_000_000, 2_001_000].map((time) => at(time, 'catmull-rom'));
+		for (const axis of [0, 1, 2]) expect(after![axis]! - middle![axis]!).toBeCloseTo(middle![axis]! - before![axis]!, 4);
+		expect(at(1_500_000, 'catmull-rom')).toEqual(at(1_500_000, 'catmull-rom'));
 	});
 });

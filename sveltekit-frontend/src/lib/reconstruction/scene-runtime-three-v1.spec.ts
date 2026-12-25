@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
 import { buildSceneGenerationPlanV1 } from '$lib/server/reconstruction/scene-generation-plan-v1.js';
 import { compileSceneRuntimeRecipeV1 } from './scene-runtime-recipe-v1.js';
 import { createSceneRuntimeThreeV1 } from './scene-runtime-three-v1.js';
@@ -10,7 +11,8 @@ const evidenceB = '22222222-2222-4222-8222-222222222222';
 const hashA = 'a'.repeat(64);
 const hashB = 'b'.repeat(64);
 
-function makeRuntime(kind: 'beach' | 'four-bedroom-house' = 'beach', calibrated = false, withMovementConflict = false, withRotationConflict = false) {
+function makeRuntime(kind: 'beach' | 'four-bedroom-house' = 'beach', calibrated = false, withMovementConflict = false, withRotationConflict = false,
+	propTransform = { rotationQuaternion: [0, 0, 0, 1], scale: [1, 1, 1] }) {
 	const plan = buildSceneGenerationPlanV1({
 		schema: 'parent-atlas.scene-generation-plan/v1', caseId, sceneId, expectedSceneRevision: 2, generator: 'procedural-three-scene-v1',
 		caseIntake: null, narrative: { why: { status: 'unknown' }, how: { status: 'unknown' } },
@@ -22,7 +24,7 @@ function makeRuntime(kind: 'beach' | 'four-bedroom-house' = 'beach', calibrated 
 		primitives: [{ objectId: 'OBJECT-01', registryId: 'cone' }], assets: [],
 		placements: [
 			{ placementId: 'PLACEMENT-ACTOR', targetKind: 'actor', targetId: 'ACTOR-01', positionMeters: [-1, 0, 0], rotationQuaternion: [0, 0, 0, 1], scale: [1, 1, 1] },
-			{ placementId: 'PLACEMENT-PROP', targetKind: 'primitive', targetId: 'OBJECT-01', positionMeters: [2, 0, 1], rotationQuaternion: [0, 0, 0, 1], scale: [1, 1, 1] }
+			{ placementId: 'PLACEMENT-PROP', targetKind: 'primitive', targetId: 'OBJECT-01', positionMeters: [2, 0, 1], ...propTransform }
 		],
 		events: [
 			{ eventId: 'EVENT-MOVE-01', cueType: 'move', label: 'Illustrative movement path', status: 'hypothesis', reviewStatus: 'unreviewed', evidenceIds: [evidenceA], actorIds: ['ACTOR-01'], targetRefs: [{ kind: 'actor', targetId: 'ACTOR-01' }],
@@ -58,6 +60,25 @@ function makeRuntime(kind: 'beach' | 'four-bedroom-house' = 'beach', calibrated 
 }
 
 describe('SceneRuntimeThreeV1', () => {
+	it('composes a placement as translation, then rotation, then scale (MAT-01)', () => {
+		// +90 degrees about Y with a different scale per axis, so any other order gives another matrix.
+		const runtime = makeRuntime('beach', false, false, false, { rotationQuaternion: [0, Math.SQRT1_2, 0, Math.SQRT1_2], scale: [2, 3, 4] });
+		try {
+			const prop = runtime.targetNodes.get('primitive:OBJECT-01')!;
+			const expected = [0, 0, -2, 0, 0, 3, 0, 0, 4, 0, 0, 0, 2, 0, 1, 1]; // column-major
+			const check = () => prop.matrix.elements.forEach((value, index) => expect(value).toBeCloseTo(expected[index]!, 6));
+			expect(prop.matrix.elements).toHaveLength(16);
+			check();
+			// Local (1,1,1): scale (2,3,4), rotate (4,3,-2), translate (6,3,-1).
+			const moved = new Vector3(1, 1, 1).applyMatrix4(prop.matrix);
+			[6, 3, -1].forEach((value, axis) => expect(moved.getComponent(axis)).toBeCloseTo(value, 6));
+			runtime.setSourceTime(`camera:${evidenceB}`, 6_000);
+			runtime.setSourceTime(`camera:${evidenceB}`, 7_000);
+			prop.updateMatrix();
+			check();
+		} finally { runtime.dispose(); }
+	});
+
 	it('seeks local prop rotation alongside visibility and restores placement outside its clock and interval', () => {
 		const runtime = makeRuntime();
 		try {

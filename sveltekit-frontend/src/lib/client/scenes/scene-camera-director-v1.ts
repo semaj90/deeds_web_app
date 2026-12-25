@@ -44,9 +44,28 @@ export interface SceneCameraTrackV1 {
 	clockId: string;
 	sourceRevision: string;
 	keyframes: readonly SceneCameraTrackKeyframeV1[];
+	/** Position path between keyframes. Omitted means straight lines, as before; rotation always slerps. */
+	positionPath?: 'linear' | 'catmull-rom';
 }
 export interface EvaluatedSceneCameraPoseV1 extends SceneCameraTrackKeyframeV1 {
 	interpolationAlpha: number;
+}
+
+/** Cubic through the keyframes with tangents in metres per microsecond, so uneven time gaps stay smooth. */
+function catmullRomPosition(frames: readonly SceneCameraTrackKeyframeV1[], low: number, alpha: number): THREE.Vector3 {
+	const a = frames[low]!;
+	const b = frames[low + 1]!;
+	const span = b.sourceTimeUs - a.sourceTimeUs;
+	const tangent = (index: number, axis: number) => {
+		const before = frames[Math.max(0, index - 1)]!;
+		const after = frames[Math.min(frames.length - 1, index + 1)]!;
+		return (after.position[axis]! - before.position[axis]!) / (after.sourceTimeUs - before.sourceTimeUs) * span;
+	};
+	const t2 = alpha * alpha;
+	const t3 = t2 * alpha;
+	const at = (axis: number) => (2 * t3 - 3 * t2 + 1) * a.position[axis]! + (t3 - 2 * t2 + alpha) * tangent(low, axis) +
+		(3 * t2 - 2 * t3) * b.position[axis]! + (t3 - t2) * tangent(low + 1, axis);
+	return new THREE.Vector3(at(0), at(1), at(2));
 }
 
 /** Evaluate an explicitly clock-bound camera track; no camera path is inferred from image content. */
@@ -83,7 +102,9 @@ export function evaluateSceneCameraTrackAtSourceTimeV1(
 	const a = frames[low]!;
 	const b = frames[high]!;
 	const alpha = (sourceTimeUs - a.sourceTimeUs) / (b.sourceTimeUs - a.sourceTimeUs);
-	const position = new THREE.Vector3(...a.position).lerp(new THREE.Vector3(...b.position), alpha);
+	const position = track.positionPath === 'catmull-rom'
+		? catmullRomPosition(frames, low, alpha)
+		: new THREE.Vector3(...a.position).lerp(new THREE.Vector3(...b.position), alpha);
 	const quaternion = new THREE.Quaternion(...a.quaternion).normalize()
 		.slerp(new THREE.Quaternion(...b.quaternion).normalize(), alpha).normalize();
 	return {
