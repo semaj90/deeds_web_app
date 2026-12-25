@@ -2,10 +2,14 @@
 	import { Dialog } from 'bits-ui';
 	import CrimeSceneViewer3D from '$lib/components/evidence/CrimeSceneViewer3D.svelte';
 	import { applyShotBudgetV1, shotIndexAtV1, type ShotV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
+	import { citedCutsceneTipsV1, type CutsceneTipV1, type TipChoiceV1 } from '$lib/reconstruction/cutscene-markers-v1.js';
 	import { buildShotCameraTrackV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
 
 	// Reads the shot list only: nothing here writes to evidence or a scene revision.
-	let { open = $bindable(false), title, shots, sourceRevision }: { open?: boolean; title: string; shots: readonly ShotV1[]; sourceRevision: string } = $props();
+	let { open = $bindable(false), title, shots, sourceRevision, tips = [], tipChoices = {}, onTipChoice }: {
+		open?: boolean; title: string; shots: readonly ShotV1[]; sourceRevision: string;
+		tips?: readonly CutsceneTipV1[]; tipChoices?: Readonly<Record<string, TipChoiceV1>>; onTipChoice?: (tipId: string, choice: TipChoiceV1) => void;
+	} = $props();
 
 	const CLOCK = 'cutscene-csv';
 	const LAYERS = { evidence: false, markers: false, measurements: false, reconstruction: false, environment: true };
@@ -18,6 +22,7 @@
 	const shot = $derived(shots[index]);
 	const budget = $derived(applyShotBudgetV1(shot?.objects ?? []));
 	const removed = $derived([...budget.rejected, ...budget.hidden]);
+	const checkedTips = $derived(citedCutsceneTipsV1(tips, shots));
 	const track = $derived(buildShotCameraTrackV1(shots, CLOCK, sourceRevision));
 
 	$effect(() => {
@@ -89,6 +94,23 @@
 					<input type="range" min="0" max={endMs} step="10" aria-label="Cutscene time" aria-valuetext={`${(timeMs / 1000).toFixed(1)} seconds`} bind:value={timeMs} />
 					<output>{(timeMs / 1000).toFixed(1)} / {(endMs / 1000).toFixed(1)} s</output>
 				</div>
+				{#if tips.length}
+					<section aria-label="AI suggestions">
+						<h3>AI suggestions, not findings</h3>
+						<ul>
+							{#each checkedTips.accepted as tip (tip.id)}
+								<li data-tip={tip.id}>
+									{tip.text} <small>Based on {tip.factIds.join(', ')}</small>
+									<button type="button" aria-pressed={tipChoices[tip.id] === 'kept'} onclick={() => onTipChoice?.(tip.id, 'kept')}>Keep</button>
+									<button type="button" aria-pressed={tipChoices[tip.id] === 'dismissed'} onclick={() => onTipChoice?.(tip.id, 'dismissed')}>Dismiss</button>
+								</li>
+							{/each}
+						</ul>
+						{#if checkedTips.rejectedIds.length}
+							<p role="status">{checkedTips.rejectedIds.length} not shown: no valid source cited.</p>
+						{/if}
+					</section>
+				{/if}
 			{:else}
 				<p>This cutscene has no shots.</p>
 			{/if}
@@ -107,7 +129,9 @@
 	/* Not "stage": the global badge rule matches any class containing "tag". */
 	.viewer-frame { height: min(52vh, 520px); margin: 0.75rem 0; }
 	.controls input { flex: 1; min-width: 8rem; }
-	.controls button { min-height: 2.5rem; padding: 0 0.9rem; border: 1px solid currentColor; border-radius: 6px; }
+	button[aria-pressed='true'] { outline: 2px solid currentColor; font-weight: 700; }
+	li { margin: 0.5rem 0; }
+	.controls button, li button { min-height: 2.5rem; padding: 0 0.9rem; border: 1px solid currentColor; border-radius: 6px; }
 	.controls button:disabled { opacity: 0.45; }
 	output { font-variant-numeric: tabular-nums; }
 </style>

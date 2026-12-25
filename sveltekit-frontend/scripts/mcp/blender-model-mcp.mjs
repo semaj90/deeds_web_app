@@ -352,23 +352,41 @@ server.tool('blender_import_gltf', 'Import a local GLB from the isolated Blender
 	return { content: [{ type: 'text', text: JSON.stringify(result) }] };
 });
 
+// Same limit as SHOT_CLASS_TRIANGLE_BUDGET_V1.glb in src/lib/reconstruction/cutscene-shots-v1.ts.
+const SCENE_PROXY_MAX_TRIANGLES = 500;
+
 server.tool('blender_import_model', 'Import a workspace-local GLB, glTF, FBX, or OBJ with Blender, then write a new editable .blend and a Three.js-ready .glb copy. Source assets are read-only; both outputs must be new. Enforces a 64 MiB source cap, triangle ceiling, and 8 MiB GLB byte target. Rig/clip preservation depends on the input format and Blender exporter; this does not retarget Mixamo animations or establish evidence provenance.', {
 	inputPath: z.string().min(1).max(240).describe('Relative source .glb, .gltf, .fbx, or .obj inside BLENDER_MCP_WORKSPACE'),
 	outputPath: z.string().min(1).max(240).regex(/\.blend$/i).describe('New .blend output path; matching .glb is also created'),
 	maxTriangles: z.number().int().min(1).max(1_000_000).default(100_000),
-	maxGlbBytes: z.number().int().min(1).max(64 * 1024 * 1024).default(8 * 1024 * 1024)
-}, async ({ inputPath, outputPath, maxTriangles, maxGlbBytes }) => {
-	const extensions = ['.glb', '.gltf', '.fbx', '.obj'];
+	maxGlbBytes: z.number().int().min(1).max(64 * 1024 * 1024).default(8 * 1024 * 1024),
+	sceneProxy: z.boolean().default(false).describe('Convert a crime-scene proxy: OBJ or FBX only, at most 500 triangles, with a .proxy.json record beside the output for accepted and rejected models')
+}, async ({ inputPath, outputPath, maxTriangles, maxGlbBytes, sceneProxy }) => {
+	const extensions = sceneProxy ? ['.fbx', '.obj'] : ['.glb', '.gltf', '.fbx', '.obj'];
 	const input = workspacePath(inputPath, { extensions });
 	await assertInputFile(input, { maxBytes: 64 * 1024 * 1024, description: extensions.join('/') });
 	const blendOutput = await newOutputPath(outputPath, '.blend');
 	const glbOutput = await newOutputPath(outputPath.replace(/\.blend$/i, '.glb'), '.glb');
+	const recordOutput = sceneProxy ? await newOutputPath(outputPath.replace(/\.blend$/i, '.proxy.json'), '.json') : null;
 	const sourceFormat = path.extname(input).slice(1).toUpperCase();
-	const result = await runBlender({ operation: 'import_model', outputPath: blendOutput, payload: { sourcePath: input, sourceFormat, glbOutputPath: glbOutput, maxTriangles, maxGlbBytes } });
+	const sourceSha256 = await sha256File(input);
+	const triangleLimit = sceneProxy ? Math.min(maxTriangles, SCENE_PROXY_MAX_TRIANGLES) : maxTriangles;
+	const origin = { source_sha256: sourceSha256, provenance: `source-${sourceFormat.toLowerCase()}` };
+	const record = (fields) => recordOutput && writeFile(recordOutput, `${JSON.stringify({ schema: 'atlas.scene-proxy-conversion.v1', sourceFormat, sourceSha256, provenance: origin.provenance, triangleLimit, ...fields }, null, 2)}\n`, { flag: 'wx' });
+	let result;
+	try {
+		result = await runBlender({ operation: 'import_model', outputPath: blendOutput, payload: { sourcePath: input, sourceFormat, glbOutputPath: glbOutput, maxTriangles: triangleLimit, maxGlbBytes, origin } });
+	} catch (error) {
+		const measured = /triangle ceiling: measured (\d+)/.exec(error.message)?.[1];
+		await record({ status: 'REJECTED', reason: measured ? 'TRIANGLE_BUDGET' : 'CONVERSION_FAILED', triangleCount: measured ? Number(measured) : null });
+		throw error;
+	}
+	if (await sha256File(input) !== sourceSha256) throw new Error('The source model changed during conversion.');
 	const glbInfo = await stat(glbOutput).catch(() => null);
 	if (!glbInfo?.isFile() || glbInfo.size === 0) throw new Error('Blender did not produce a non-empty imported-model GLB.');
 	const glbSha256 = await sha256File(glbOutput);
-	return { content: [{ type: 'text', text: JSON.stringify({ ...result, sourceFormat, exportedGlbPath: glbOutput, exportedGlbBytes: glbInfo.size, glbSha256, provenance: 'USER_SUPPLIED_LOCAL_MODEL' }) }] };
+	await record({ status: 'ACCEPTED', triangleCount: result.triangleCount, converter: result.converter, converterVersion: result.converterVersion, glbSha256 });
+	return { content: [{ type: 'text', text: JSON.stringify({ ...result, sourceFormat, sourceSha256, exportedGlbPath: glbOutput, exportedGlbBytes: glbInfo.size, glbSha256, provenance: 'USER_SUPPLIED_LOCAL_MODEL' }) }] };
 });
 
 server.tool('blender_generate_mesh_lod', 'Create a new derived Blender/GLB copy with a bounded Decimate modifier applied to mesh objects. Reports measured triangle and GLB byte counts against explicit budgets; it does not modify the source or claim visual quality.', {

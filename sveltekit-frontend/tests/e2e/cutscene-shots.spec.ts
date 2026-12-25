@@ -11,7 +11,7 @@ test('cutscene modal steps, scrubs and plays every shot without writing', async 
 
 	await page.goto('/demos/cutscene-shots', { waitUntil: 'networkidle' });
 	await page.getByRole('button', { name: 'Open cutscene' }).click();
-	const canvas = page.locator('canvas.three-crime-canvas');
+	const canvas = page.getByRole('dialog').locator('canvas.three-crime-canvas');
 	const pictures: string[] = [];
 	for (const n of [1, 2, 3]) {
 		await expect(canvas).toHaveAttribute('data-shot-objects', `shot-${n}:actor shot-${n}:prop`);
@@ -39,6 +39,46 @@ test('cutscene modal steps, scrubs and plays every shot without writing', async 
 	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15_000 });
 	await page.getByRole('button', { name: 'Close cutscene' }).click();
 	await expect(canvas).toHaveCount(0);
+
+	expect(problems).toEqual([]);
+	expect(writes).toEqual([]);
+});
+
+test('scene markers open and close cutscenes by walking and by click', async ({ page }) => {
+	const problems: string[] = [];
+	const writes: string[] = [];
+	page.on('pageerror', (error) => problems.push(error.message));
+	page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
+	page.on('request', (request) => { if (request.method() !== 'GET') writes.push(`${request.method()} ${request.url()}`); });
+
+	await page.goto('/demos/cutscene-shots', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Show marker scene' }).click();
+	await expect(page.locator('canvas.three-crime-canvas').first()).toHaveAttribute('data-guide', 'rigged', { timeout: 20_000 });
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toHaveCount(0);
+
+	// Walking in opens at the first shot, and walking on closes it.
+	await page.getByRole('button', { name: 'Walk the scene' }).click();
+	await expect(dialog.getByRole('heading', { name: 'The desk' })).toBeVisible({ timeout: 15_000 });
+	await expect(dialog.locator('[data-shot]')).toHaveAttribute('data-shot', 'shot-1');
+	await expect(dialog.getByRole('heading', { name: 'The desk' })).toHaveCount(0, { timeout: 15_000 });
+
+	// The far marker has no cutscene.
+	await expect(dialog.getByText('This cutscene has no shots.')).toBeVisible({ timeout: 15_000 });
+	await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+	await page.getByRole('button', { name: 'Walk the scene' }).click({ timeout: 15_000 });
+
+	// A click keeps it open; only the cited tip shows, and the choice survives reopening.
+	await page.getByRole('button', { name: 'The desk' }).click();
+	await expect(dialog.getByText('AI suggestions, not findings')).toBeVisible();
+	await expect(dialog.locator('[data-tip]')).toHaveCount(1);
+	await expect(dialog.getByText('The clerk took the file.')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Keep' }).click();
+	await page.screenshot({ path: `${test.info().outputDir}/marker.png` });
+	await dialog.getByRole('button', { name: 'Close cutscene' }).click();
+	await expect(dialog).toHaveCount(0);
+	await page.getByRole('button', { name: 'The desk' }).click();
+	await expect(dialog.getByRole('button', { name: 'Keep' })).toHaveAttribute('aria-pressed', 'true');
 
 	expect(problems).toEqual([]);
 	expect(writes).toEqual([]);

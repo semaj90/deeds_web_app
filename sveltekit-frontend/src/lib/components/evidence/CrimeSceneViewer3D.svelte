@@ -81,6 +81,8 @@
 		onGuideClipsReady?: (durations: Record<DetectiveGuideAction, number>) => void;
 		placementPreview?: Vec3 | null;
 		onCaseMarkerSelect?: (id: string) => void;
+		/** Ground position of the visible rigged guide, once per rendered frame. */
+		onGuideMove?: (x: number, z: number) => void;
 		onCaseGroundPoint?: (point: Vec3, evidenceId?: string) => void;
 	}
 
@@ -119,6 +121,7 @@
 		onGuideClipsReady,
 		placementPreview = null,
 		onCaseMarkerSelect,
+		onGuideMove,
 		onCaseGroundPoint
 	}: Props = $props();
 
@@ -1300,6 +1303,7 @@
 
 				if (detectiveActor && riggedGuide && detectiveActor.visible) {
 					stepCaseGuide(detectiveActor, dt);
+					onGuideMove?.(detectiveActor.position.x, detectiveActor.position.z);
 					detectiveActor.updateWorldMatrix(true, false);
 					scenePrimitiveManager.writeMatrixToArena(4, detectiveActor.matrixWorld);
 				} else if (detectiveActor && !riggedGuide && reviewedWalkPath && reviewedWalkPtsUs !== undefined) {

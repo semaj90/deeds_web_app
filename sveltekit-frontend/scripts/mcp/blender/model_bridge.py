@@ -1167,13 +1167,18 @@ def main():
             raise ValueError("The model import produced an empty Blender scene")
         geometry = scene_geometry_stats()
         if geometry["triangleCount"] > max_triangles:
-            raise ValueError("Imported model exceeds its declared triangle ceiling")
+            raise ValueError("Imported model exceeds its declared triangle ceiling: measured " + str(geometry["triangleCount"]) + ", maximum " + str(max_triangles))
+        # Scene properties are exported as GLB extras, so the converted file keeps its origin.
+        for key, value in (payload.get("origin") or {}).items():
+            bpy.context.scene[key] = value
         bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_selection=False, export_extras=True, export_animations=True)
         glb_bytes = os.path.getsize(glb_path)
         result = {
             "operation": operation,
             "sourcePath": source_path,
             "sourceFormat": source_format,
+            "converter": "blender",
+            "converterVersion": bpy.app.version_string,
             "objectCount": len(imported),
             "objects": [object_record(obj) for obj in imported],
             **geometry,
