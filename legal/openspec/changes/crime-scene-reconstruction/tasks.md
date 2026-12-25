@@ -520,7 +520,7 @@ Why: the perception models analyse images and cannot generate them. Rendering fr
 - [ ] RND-04 Depth check: compare the relative depth ordering with the rendered depth buffer. Record ordering agreement, not metric error.
 - [ ] RND-05 Alignment check: project a known 3D object into the frame and compare with its detected box. Record the pixel offset.
 - [ ] RND-06 Three.js viewer test: load the rendered scene's GLB, place placeholders from the observations, and verify picking and BVH against the ground truth.
-- [ ] RND-07 Multi-view splat (later): render from several known cameras, then check whether the 2.5D relief and a multi-view splat agree. Not started until RND-01 to RND-06 pass.
+- [ ] RND-07 Multi-view splat (later): render from several known cameras, then check whether the 2.5D relief and a multi-view splat agree. Not started until RND-01 to RND-06 pass. Input ready 2026-12-25, splat not started: 48 views (42 train, 6 held out) of a still synthetic scene at 800x600 with `transforms.json`; box error at most 1.83 px. Evidence: `scripts/reconstruction/render-multi-view-scene.mjs`, `src/lib/reconstruction/multi-view-scene-three-v1.spec.ts`.
 - [ ] RND-08 Text-to-image model (only if needed later): evaluate the image-synthesis service separately. It needs its own GPU budget and cannot share the card with the summary model.
 
 ## Two-mesh shots and cutscene UI (added 2026-11-18, NOT STARTED)

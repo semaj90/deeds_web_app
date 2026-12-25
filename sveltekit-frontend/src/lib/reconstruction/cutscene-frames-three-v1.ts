@@ -17,7 +17,7 @@ export function projectBoxV1(points: readonly THREE.Vector3[], camera: THREE.Per
 	return box.isEmpty() || box.min.x === box.max.x || box.min.y === box.max.y ? null : [box.min.x, box.min.y, box.max.x, box.max.y];
 }
 
-function worldVertices(mesh: THREE.Mesh, instance?: THREE.Matrix4): THREE.Vector3[] {
+export function worldVerticesV1(mesh: THREE.Mesh, instance?: THREE.Matrix4): THREE.Vector3[] {
 	return Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, i) => {
 		const point = mesh.getVertexPosition(i, new THREE.Vector3());
 		if (instance) point.applyMatrix4(instance);
@@ -49,12 +49,12 @@ export function buildCutsceneFrameTruthV1(shots: readonly ShotV1[], options: { f
 			(child.userData.objectIds as string[]).forEach((id, index) => {
 				const matrix = new THREE.Matrix4();
 				child.getMatrixAt(index, matrix);
-				points.set(id, worldVertices(child, matrix));
+				points.set(id, worldVerticesV1(child, matrix));
 			});
 		}
 		if (useModel) {
 			const vertices: THREE.Vector3[] = [];
-			actorModel!.traverse((node) => { if (node instanceof THREE.Mesh) vertices.push(...worldVertices(node)); });
+			actorModel!.traverse((node) => { if (node instanceof THREE.Mesh) vertices.push(...worldVerticesV1(node)); });
 			points.set(stage.actor!.id, vertices);
 			actorModel!.removeFromParent();
 		}

@@ -4,11 +4,13 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
+import { writeVlmJpegV1 } from './vlm-jpeg.mjs';
 
 const [out, base = 'http://127.0.0.1:5173'] = process.argv.slice(2);
 if (!out) throw new Error('Give a new output folder.');
 await mkdir(path.dirname(path.resolve(out)), { recursive: true });
 await mkdir(out); // Fails if it exists, so earlier frames are never overwritten.
+await mkdir(path.join(out, 'vlm'));
 const [fps, width, height] = [4, 1280, 720];
 const browser = await chromium.launch();
 try {
@@ -54,12 +56,13 @@ try {
 		frame.file = `frame-${String(frame.frame).padStart(4, '0')}.png`;
 		frame.sha256 = createHash('sha256').update(png).digest('hex');
 		await writeFile(path.join(out, frame.file), png, { flag: 'wx' });
+		frame.vlm = await writeVlmJpegV1(png, out, frame.file);
 	}
 	const label = 'SYNTHETIC_FIXTURE';
 	await writeFile(path.join(out, 'frames.json'), `${JSON.stringify({ schema: 'atlas.cutscene-frames.v1', label, fps, width, height, csvSha256: createHash('sha256').update(csv).digest('hex'), frames }, null, 2)}\n`, { flag: 'wx' });
 	const offBy = frames.map(({ objects, propPixelBox }) => Math.max(...objects.find(({ role }) => role === 'prop').box.map((v, i) => Math.abs(v - propPixelBox[i]))));
 	const worst = Math.max(...offBy);
-	console.log(`${frames.length} frames in ${path.resolve(out)}; largest prop box error ${worst.toFixed(1)} px`);
+	console.log(`${frames.length} frames in ${path.resolve(out)}; largest prop box error ${worst.toFixed(1)} px; vision JPGs at most ${Math.ceil(Math.max(...frames.map(({ vlm }) => vlm.bytes)) / 1024)} KB`);
 	if (!(worst <= 2)) throw new Error(`FRAME_BOX_MISMATCH:frame ${offBy.indexOf(worst)}`);
 } finally {
 	await browser.close();
