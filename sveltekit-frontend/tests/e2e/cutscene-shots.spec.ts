@@ -83,3 +83,33 @@ test('scene markers open and close cutscenes by walking and by click', async ({ 
 	expect(problems).toEqual([]);
 	expect(writes).toEqual([]);
 });
+
+test('an actor and camera with CSV paths move on screen', async ({ page }) => {
+	const problems: string[] = [];
+	page.on('pageerror', (error) => problems.push(error.message));
+	// Give only the first shot paths; the shared demo fixture stays still.
+	await page.route(/cutscene-demo-fixture-v1\.ts/, async (route) => {
+		const response = await route.fetch();
+		const body = (await response.text())
+			.replace('actor_pos,prop_pos', 'actor_pos,prop_pos,actor_path,camera_path')
+			.replace('-2 0 0,1 0 0', '-2 0 0,1 0 0,0 0 1;2 0 0,2 2.6 7;4 2.6 5')
+			.replace('close,case file,0 0 0,1 0 0', 'close,case file,0 0 0,1 0 0,,')
+			.replace('0 0 -2,1 0 0', '0 0 -2,1 0 0,,');
+		await route.fulfill({ response, body });
+	});
+	await page.goto('/demos/cutscene-shots', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Open cutscene' }).click();
+	const canvas = page.getByRole('dialog').locator('canvas.three-crime-canvas');
+	const pictures: string[] = [];
+	for (const [time, at] of [['0', '-2.00 0.00 0.00'], ['750', '0.00 0.00 1.00'], ['1490', /^1\.9\d 0\.00 0\.0\d$/]] as const) {
+		await page.getByLabel('Cutscene time').fill(time);
+		await expect(canvas).toHaveAttribute('data-shot-actor-at', at);
+		await page.waitForTimeout(300);
+		pictures.push((await canvas.screenshot({ path: `${test.info().outputDir}/moving-${time}.png` })).toString('base64'));
+	}
+	expect(new Set(pictures).size).toBe(3);
+	await page.getByRole('button', { name: 'Next shot' }).click();
+	await expect(canvas).not.toHaveAttribute('data-shot-actor-at');
+	await expect(page.getByText('Camera track not applied')).toHaveCount(0);
+	expect(problems).toEqual([]);
+});

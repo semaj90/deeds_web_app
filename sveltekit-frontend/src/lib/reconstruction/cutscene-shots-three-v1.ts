@@ -1,12 +1,26 @@
 /** Three.js side of the cutscene shots: instanced placeholder meshes and the fixed-camera track. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { SceneCameraTrackV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
+import { evaluateSceneCameraTrackAtSourceTimeV1, type SceneCameraTrackV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
 import { createScenePrimitiveMeshV1 } from '$lib/splat/scene-primitive-three-v1.js';
-import { SHOT_CAMERAS_V1, type ShotObjectV1, type ShotV1 } from './cutscene-shots-v1.js';
+import { SHOT_CAMERA_STEP_MS, SHOT_CAMERAS_V1, type ShotObjectV1, type ShotV1 } from './cutscene-shots-v1.js';
 
 const ACTOR_HEIGHT_M = 1.7;
 const COLORS = { actor: 0x72a7e0, prop: 0xd8b14d } as const;
+
+type Vec3 = readonly [number, number, number];
+
+/** Point on a smooth curve through `points`, spaced evenly over the shot. Uses the scene camera's own curve. */
+export function shotPathPositionV1(points: readonly Vec3[], { startMs, endMs }: Pick<ShotV1, 'startMs' | 'endMs'>, timeMs: number): Vec3 {
+	const keyframes = points.map((position, i) => ({ sourceTimeUs: Math.round(((endMs - startMs) * 1000 * i) / (points.length - 1)), position, quaternion: [0, 0, 0, 1] as const, fovDeg: 45 }));
+	const at = Math.round(Math.min(endMs - startMs, Math.max(0, timeMs - startMs)) * 1000);
+	return evaluateSceneCameraTrackAtSourceTimeV1({ clockId: 'shot', sourceRevision: 'csv', keyframes, positionPath: 'catmull-rom' }, 'shot', at).position;
+}
+
+/** Where the shot's actor stands at `timeMs`, or null when it does not move. */
+export function shotActorPositionV1(shot: ShotV1, timeMs: number): Vec3 | null {
+	return shot.actorPath ? shotPathPositionV1(shot.actorPath, shot, timeMs) : null;
+}
 
 /** One InstancedMesh per primitive kind, so repeated placeholders share one geometry. */
 export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
@@ -31,16 +45,32 @@ export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
 		return mesh;
 	});
 	const actor = objects.find((object) => object.role === 'actor');
+	let actorPosition: Vec3 | undefined = actor?.position;
+	let shownModel: THREE.Object3D | null = null;
 	const actorMesh = actor && meshes.find((mesh) => mesh.name === `shot:${actor.kind}`);
 	return {
 		group,
-		actor,
+		get actor() { return actor && { ...actor, position: actorPosition! }; },
+		/** Slide the actor, prism or model, to a new ground position. */
+		moveActor(position: Vec3) {
+			if (!actor || !actorMesh || !actorPosition) return;
+			const index = (actorMesh.userData.objectIds as string[]).indexOf(actor.id);
+			const matrix = new THREE.Matrix4();
+			actorMesh.getMatrixAt(index, matrix);
+			const step = position.map((value, axis) => value - actorPosition![axis]!) as [number, number, number];
+			actorMesh.setMatrixAt(index, matrix.premultiply(new THREE.Matrix4().makeTranslation(...step)));
+			actorMesh.instanceMatrix.needsUpdate = true;
+			actorMesh.boundingBox = actorMesh.boundingSphere = null;
+			actorPosition = position;
+			shownModel?.position.set(...position);
+		},
 		/** Swap the actor prism for a caller-owned model, or back again with null. */
 		showActorModel(model: THREE.Object3D | null) {
 			if (!actor || !actorMesh) return;
 			actorMesh.visible = !model;
+			shownModel = model;
 			if (!model) return;
-			model.position.set(...actor.position);
+			model.position.set(...actorPosition!);
 			if (model.parent !== group) group.add(model);
 		},
 		dispose() {
@@ -74,7 +104,7 @@ export async function loadShotActorModelV1(): Promise<THREE.Group> {
 	return gltf.scene;
 }
 
-/** Hold each shot's camera until the next shot starts, then cut. Times are microseconds. */
+/** A camera with a path moves along it, looking at the shot's fixed point. The others hold. Hold each shot's last pose until the next shot starts, then cut. Times are microseconds. */
 export function buildShotCameraTrackV1(shots: readonly ShotV1[], clockId: string, sourceRevision: string): SceneCameraTrackV1 {
 	const probe = new THREE.PerspectiveCamera();
 	return {
@@ -82,11 +112,22 @@ export function buildShotCameraTrackV1(shots: readonly ShotV1[], clockId: string
 		sourceRevision,
 		keyframes: shots.flatMap((shot, index) => {
 			const { position, lookAt, fov } = SHOT_CAMERAS_V1[shot.camera];
-			probe.position.set(...position);
-			probe.lookAt(...lookAt);
-			const pose = { position, quaternion: probe.quaternion.toArray(), fovDeg: fov };
+			const poseAt = (from: Vec3) => {
+				probe.position.set(...from);
+				probe.lookAt(...lookAt);
+				return { position: from, quaternion: probe.quaternion.toArray(), fovDeg: fov };
+			};
 			const until = (shots[index + 1]?.startMs ?? shot.endMs) * 1000;
-			return [{ sourceTimeUs: shot.startMs * 1000, ...pose }, { sourceTimeUs: until - 1, ...pose }];
+			const path = shot.cameraPath;
+			if (!path) return [{ sourceTimeUs: shot.startMs * 1000, ...poseAt(position) }, { sourceTimeUs: until - 1, ...poseAt(position) }];
+			const count = Math.ceil((shot.endMs - shot.startMs) / SHOT_CAMERA_STEP_MS);
+			const moving = Array.from({ length: count }, (_, i) => {
+				const timeMs = shot.startMs + i * SHOT_CAMERA_STEP_MS;
+				return { sourceTimeUs: timeMs * 1000, ...poseAt(shotPathPositionV1(path, shot, timeMs)) };
+			});
+			// The end pose comes 1 µs early so the next shot can start on time; a gap before that shot holds it.
+			const end = poseAt(path.at(-1)!);
+			return [...moving, { sourceTimeUs: shot.endMs * 1000 - 1, ...end }, ...(until > shot.endMs * 1000 ? [{ sourceTimeUs: until - 1, ...end }] : [])];
 		})
 	};
 }

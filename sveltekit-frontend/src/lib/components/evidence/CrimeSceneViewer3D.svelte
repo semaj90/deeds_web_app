@@ -67,6 +67,8 @@
 		followCameraTrack?: boolean;
 		/** Illustrative cutscene meshes for the current shot, already budgeted by the caller. */
 		shotObjects?: readonly ShotObjectV1[] | null;
+		/** Where the shot's actor is now, when it moves. */
+		shotActorPosition?: readonly [number, number, number] | null;
 		selectedShotObjectId?: string | null;
 		onSelectEvidence?: (evidence: any) => void;
 		onSelectMarker?: (markerId: number) => void;
@@ -107,6 +109,7 @@
 		cameraTrackSourceTimeUs = null,
 		followCameraTrack = false,
 		shotObjects = null,
+		shotActorPosition = null,
 		selectedShotObjectId = null,
 		onSelectEvidence,
 		onSelectMarker,
@@ -624,6 +627,11 @@
 			stage.group.removeFromParent();
 			stage.dispose();
 		};
+	});
+
+	// After the stage effect, so a new shot starts with its actor in the right place.
+	$effect(() => {
+		if (sceneReady && shotObjects && shotActorPosition) shotStage?.moveActor(shotActorPosition);
 	});
 
 	let shotStage: ReturnType<typeof createShotStageThreeV1> | null = null;
@@ -1746,6 +1754,7 @@
 			class="three-crime-canvas"
 			data-guide={guideLoadState}
 			data-shot-actor={shotObjects ? shotActorState : undefined}
+			data-shot-actor-at={shotActorPosition?.map((value) => value.toFixed(2)).join(' ')}
 			data-shot-objects={sceneReady && shotObjects ? shotObjects.map((object) => object.id).join(' ') : undefined}
 			data-guide-issue={guideLoadIssue ?? undefined}
 			data-guide-rig-diagnostic={guideRigDiagnostic ?? undefined}

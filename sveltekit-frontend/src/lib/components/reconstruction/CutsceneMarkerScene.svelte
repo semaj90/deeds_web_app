@@ -2,10 +2,12 @@
 	import CrimeSceneViewer3D from '$lib/components/evidence/CrimeSceneViewer3D.svelte';
 	import CutsceneModal from './CutsceneModal.svelte';
 	import { clickMarkerV1, closeMarkerV1, NO_MARKER_VISIT_V1, walkMarkersV1, type CutsceneMarkerV1, type CutsceneTipV1, type TipChoiceV1 } from '$lib/reconstruction/cutscene-markers-v1.js';
-	import type { ShotV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
+	import { applyShotBudgetV1, type ShotObjectV1, type ShotV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 
 	type Cutscene = { shots: readonly ShotV1[]; tips?: readonly CutsceneTipV1[] };
-	let { markers, cutscenes, sourceRevision }: { markers: readonly CutsceneMarkerV1[]; cutscenes: Readonly<Record<string, Cutscene>>; sourceRevision: string } = $props();
+	let { markers, cutscenes, sourceRevision, objects = [] }: {
+		markers: readonly CutsceneMarkerV1[]; cutscenes: Readonly<Record<string, Cutscene>>; sourceRevision: string; objects?: readonly ShotObjectV1[];
+	} = $props();
 
 	const LAYERS = { evidence: false, markers: true, measurements: false, reconstruction: false, environment: true };
 	let visit = $state.raw(NO_MARKER_VISIT_V1);
@@ -14,6 +16,7 @@
 	let tipChoices = $state<Record<string, Record<string, TipChoiceV1>>>({});
 
 	const sceneMarkers = $derived(markers.map(({ marker_id, pos }) => ({ id: marker_id, posX: pos[0], posY: pos[1], posZ: pos[2] })));
+	const placed = $derived(applyShotBudgetV1(objects));
 	const active = $derived(markers.find(({ marker_id }) => marker_id === visit.openId));
 	const cutscene = $derived(active ? cutscenes[active.cutscene_id] : undefined);
 	const open = (id: string) => (visit = clickMarkerV1(visit, id));
@@ -23,6 +26,7 @@
 	<CrimeSceneViewer3D
 		sceneLayers={LAYERS}
 		caseMarkers={sceneMarkers}
+		shotObjects={objects.length ? placed.visible : null}
 		guideAction={walking ? 'Walk' : 'Idle'}
 		onCaseMarkerSelect={open}
 		onGuideMove={(x, z) => (visit = walkMarkersV1(visit, markers, x, z))}
@@ -34,6 +38,16 @@
 		<li><button type="button" onclick={() => open(marker.marker_id)}>{marker.label}</button> {marker.description}</li>
 	{/each}
 </ul>
+
+{#if objects.length}
+	<h3>Objects in this scene</h3>
+	<ul>
+		{#each placed.visible as object (object.id)}
+			<li data-scene-object={object.id}>{object.label} <small>Illustrative placeholder box at the saved position</small></li>
+		{/each}
+	</ul>
+	{#if placed.hidden.length}<p role="status">{placed.hidden.length} more not drawn, over budget.</p>{/if}
+{/if}
 
 {#if active}
 	{#key active.marker_id}

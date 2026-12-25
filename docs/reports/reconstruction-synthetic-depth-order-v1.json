@@ -1,0 +1,555 @@
+{
+  "schema": "atlas.synthetic-depth-order-score.v1",
+  "label": "SYNTHETIC_FIXTURE",
+  "device": "cpu",
+  "model": {
+    "id": "depth-anything/Depth-Anything-V2-Small-hf",
+    "revision": "5426e4f0f36572d16453bbda7a8389317b1bef99",
+    "weightsSha256": "sha256:3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70"
+  },
+  "csvSha256": "076b09ed3620abc9e0e4adcd69d8b08723a066ccdaf9e13f2280ca60633a07a7",
+  "minRelativeGap": 0.05,
+  "views": 48,
+  "anyPair": {
+    "pairs": 857615,
+    "agreement": 0.9975420206036508,
+    "lowerIsNearerBaseline": 0.9546241611912105,
+    "worstView": "images/view-0008.png"
+  },
+  "sameRow": {
+    "pairs": 83378,
+    "agreement": 0.9977092278538703,
+    "lowerIsNearerBaseline": null,
+    "worstView": "images/view-0011.png"
+  },
+  "perView": [
+    {
+      "file": "images/view-0000.png",
+      "anyPair": {
+        "pairs": 18456,
+        "agreement": 0.9994581707845687
+      },
+      "sameRow": {
+        "pairs": 1624,
+        "agreement": 1.0
+      }
+    },
+    {
+      "file": "images/view-0001.png",
+      "anyPair": {
+        "pairs": 18437,
+        "agreement": 0.9968541519770028
+      },
+      "sameRow": {
+        "pairs": 1892,
+        "agreement": 0.9947145877378436
+      }
+    },
+    {
+      "file": "images/view-0002.png",
+      "anyPair": {
+        "pairs": 18422,
+        "agreement": 0.9985886440125936
+      },
+      "sameRow": {
+        "pairs": 1714,
+        "agreement": 0.9976662777129521
+      }
+    },
+    {
+      "file": "images/view-0003.png",
+      "anyPair": {
+        "pairs": 18489,
+        "agreement": 0.9974579479690627
+      },
+      "sameRow": {
+        "pairs": 1389,
+        "agreement": 0.9992800575953924
+      }
+    },
+    {
+      "file": "images/view-0004.png",
+      "anyPair": {
+        "pairs": 18376,
+        "agreement": 0.998693948628646
+      },
+      "sameRow": {
+        "pairs": 1224,
+        "agreement": 1.0
+      }
+    },
+    {
+      "file": "images/view-0005.png",
+      "anyPair": {
+        "pairs": 18350,
+        "agreement": 0.9967847411444142
+      },
+      "sameRow": {
+        "pairs": 1397,
+        "agreement": 0.9971367215461704
+      }
+    },
+    {
+      "file": "images/view-0006.png",
+      "anyPair": {
+        "pairs": 18149,
+        "agreement": 0.99724502727423
+      },
+      "sameRow": {
+        "pairs": 1816,
+        "agreement": 0.998898678414097
+      }
+    },
+    {
+      "file": "images/view-0007.png",
+      "anyPair": {
+        "pairs": 18145,
+        "agreement": 0.9970239735464316
+      },
+      "sameRow": {
+        "pairs": 1945,
+        "agreement": 0.9938303341902314
+      }
+    },
+    {
+      "file": "images/view-0008.png",
+      "anyPair": {
+        "pairs": 18288,
+        "agreement": 0.981408573928259
+      },
+      "sameRow": {
+        "pairs": 1263,
+        "agreement": 0.9960411718131433
+      }
+    },
+    {
+      "file": "images/view-0009.png",
+      "anyPair": {
+        "pairs": 18216,
+        "agreement": 0.9931927975406236
+      },
+      "sameRow": {
+        "pairs": 1994,
+        "agreement": 0.9949849548645938
+      }
+    },
+    {
+      "file": "images/view-0010.png",
+      "anyPair": {
+        "pairs": 18210,
+        "agreement": 0.999231191652938
+      },
+      "sameRow": {
+        "pairs": 1686,
+        "agreement": 0.9994068801897983
+      }
+    },
+    {
+      "file": "images/view-0011.png",
+      "anyPair": {
+        "pairs": 18287,
+        "agreement": 0.9975392355225023
+      },
+      "sameRow": {
+        "pairs": 1373,
+        "agreement": 0.9839766933721777
+      }
+    },
+    {
+      "file": "images/view-0012.png",
+      "anyPair": {
+        "pairs": 18356,
+        "agreement": 0.9990738723033341
+      },
+      "sameRow": {
+        "pairs": 1255,
+        "agreement": 0.998406374501992
+      }
+    },
+    {
+      "file": "images/view-0013.png",
+      "anyPair": {
+        "pairs": 18434,
+        "agreement": 0.9979385917326679
+      },
+      "sameRow": {
+        "pairs": 1318,
+        "agreement": 1.0
+      }
+    },
+    {
+      "file": "images/view-0014.png",
+      "anyPair": {
+        "pairs": 18417,
+        "agreement": 0.9985882608459575
+      },
+      "sameRow": {
+        "pairs": 1619,
+        "agreement": 0.9969116738727609
+      }
+    },
+    {
+      "file": "images/view-0015.png",
+      "anyPair": {
+        "pairs": 18420,
+        "agreement": 0.9969598262757872
+      },
+      "sameRow": {
+        "pairs": 1888,
+        "agreement": 0.996292372881356
+      }
+    },
+    {
+      "file": "images/view-0016.png",
+      "anyPair": {
+        "pairs": 17977,
+        "agreement": 0.9986093341491906
+      },
+      "sameRow": {
+        "pairs": 1168,
+        "agreement": 0.997431506849315
+      }
+    },
+    {
+      "file": "images/view-0017.png",
+      "anyPair": {
+        "pairs": 17931,
+        "agreement": 0.9994423066198205
+      },
+      "sameRow": {
+        "pairs": 1419,
+        "agreement": 0.9971811134601832
+      }
+    },
+    {
+      "file": "images/view-0018.png",
+      "anyPair": {
+        "pairs": 17887,
+        "agreement": 0.9994409347570862
+      },
+      "sameRow": {
+        "pairs": 1362,
+        "agreement": 0.9992657856093979
+      }
+    },
+    {
+      "file": "images/view-0019.png",
+      "anyPair": {
+        "pairs": 17880,
+        "agreement": 0.9986017897091722
+      },
+      "sameRow": {
+        "pairs": 1438,
+        "agreement": 0.9972183588317107
+      }
+    },
+    {
+      "file": "images/view-0020.png",
+      "anyPair": {
+        "pairs": 17855,
+        "agreement": 0.9969196303556427
+      },
+      "sameRow": {
+        "pairs": 2005,
+        "agreement": 0.9995012468827931
+      }
+    },
+    {
+      "file": "images/view-0021.png",
+      "anyPair": {
+        "pairs": 17716,
+        "agreement": 0.9957100925716866
+      },
+      "sameRow": {
+        "pairs": 2739,
+        "agreement": 0.9981745162468054
+      }
+    },
+    {
+      "file": "images/view-0022.png",
+      "anyPair": {
+        "pairs": 17656,
+        "agreement": 0.9943362029904849
+      },
+      "sameRow": {
+        "pairs": 3526,
+        "agreement": 0.9988655700510494
+      }
+    },
+    {
+      "file": "images/view-0023.png",
+      "anyPair": {
+        "pairs": 18114,
+        "agreement": 0.9980677928673953
+      },
+      "sameRow": {
+        "pairs": 3108,
+        "agreement": 0.999034749034749
+      }
+    },
+    {
+      "file": "images/view-0024.png",
+      "anyPair": {
+        "pairs": 18161,
+        "agreement": 0.9827652662298332
+      },
+      "sameRow": {
+        "pairs": 2803,
+        "agreement": 0.9992864787727435
+      }
+    },
+    {
+      "file": "images/view-0025.png",
+      "anyPair": {
+        "pairs": 17950,
+        "agreement": 0.998050139275766
+      },
+      "sameRow": {
+        "pairs": 3492,
+        "agreement": 0.9997136311569301
+      }
+    },
+    {
+      "file": "images/view-0026.png",
+      "anyPair": {
+        "pairs": 17784,
+        "agreement": 0.9962887989203779
+      },
+      "sameRow": {
+        "pairs": 3099,
+        "agreement": 0.9983865763149403
+      }
+    },
+    {
+      "file": "images/view-0027.png",
+      "anyPair": {
+        "pairs": 17778,
+        "agreement": 0.9983125210934863
+      },
+      "sameRow": {
+        "pairs": 2250,
+        "agreement": 0.9977777777777778
+      }
+    },
+    {
+      "file": "images/view-0028.png",
+      "anyPair": {
+        "pairs": 17874,
+        "agreement": 0.9991607922121517
+      },
+      "sameRow": {
+        "pairs": 1622,
+        "agreement": 0.998766954377312
+      }
+    },
+    {
+      "file": "images/view-0029.png",
+      "anyPair": {
+        "pairs": 17986,
+        "agreement": 0.9994996108084065
+      },
+      "sameRow": {
+        "pairs": 1324,
+        "agreement": 1.0
+      }
+    },
+    {
+      "file": "images/view-0030.png",
+      "anyPair": {
+        "pairs": 17906,
+        "agreement": 0.9994415279794482
+      },
+      "sameRow": {
+        "pairs": 1333,
+        "agreement": 0.9969992498124531
+      }
+    },
+    {
+      "file": "images/view-0031.png",
+      "anyPair": {
+        "pairs": 18004,
+        "agreement": 0.9990002221728504
+      },
+      "sameRow": {
+        "pairs": 1313,
+        "agreement": 0.9977151561309977
+      }
+    },
+    {
+      "file": "images/view-0032.png",
+      "anyPair": {
+        "pairs": 17270,
+        "agreement": 0.9990735379270411
+      },
+      "sameRow": {
+        "pairs": 951,
+        "agreement": 0.9989484752891693
+      }
+    },
+    {
+      "file": "images/view-0033.png",
+      "anyPair": {
+        "pairs": 17290,
+        "agreement": 0.9998264893001735
+      },
+      "sameRow": {
+        "pairs": 1036,
+        "agreement": 0.9980694980694981
+      }
+    },
+    {
+      "file": "images/view-0034.png",
+      "anyPair": {
+        "pairs": 17285,
+        "agreement": 0.9995950245877929
+      },
+      "sameRow": {
+        "pairs": 1321,
+        "agreement": 0.9977289931869796
+      }
+    },
+    {
+      "file": "images/view-0035.png",
+      "anyPair": {
+        "pairs": 17226,
+        "agreement": 0.9968071519795658
+      },
+      "sameRow": {
+        "pairs": 1633,
+        "agreement": 0.9993876301285977
+      }
+    },
+    {
+      "file": "images/view-0036.png",
+      "anyPair": {
+        "pairs": 17282,
+        "agreement": 0.9949658604328203
+      },
+      "sameRow": {
+        "pairs": 1770,
+        "agreement": 0.9983050847457627
+      }
+    },
+    {
+      "file": "images/view-0037.png",
+      "anyPair": {
+        "pairs": 17482,
+        "agreement": 0.999027571216108
+      },
+      "sameRow": {
+        "pairs": 2151,
+        "agreement": 0.9962807996280799
+      }
+    },
+    {
+      "file": "images/view-0038.png",
+      "anyPair": {
+        "pairs": 17606,
+        "agreement": 0.9994888106327389
+      },
+      "sameRow": {
+        "pairs": 2082,
+        "agreement": 0.9956772334293948
+      }
+    },
+    {
+      "file": "images/view-0039.png",
+      "anyPair": {
+        "pairs": 17494,
+        "agreement": 0.9997713501772036
+      },
+      "sameRow": {
+        "pairs": 1306,
+        "agreement": 0.9946401225114855
+      }
+    },
+    {
+      "file": "images/view-0040.png",
+      "anyPair": {
+        "pairs": 17538,
+        "agreement": 0.9996008666894742
+      },
+      "sameRow": {
+        "pairs": 1602,
+        "agreement": 0.9975031210986267
+      }
+    },
+    {
+      "file": "images/view-0041.png",
+      "anyPair": {
+        "pairs": 17567,
+        "agreement": 0.9994876757556782
+      },
+      "sameRow": {
+        "pairs": 2054,
+        "agreement": 0.9990262901655307
+      }
+    },
+    {
+      "file": "images/view-0042.png",
+      "anyPair": {
+        "pairs": 17453,
+        "agreement": 0.9989113619435054
+      },
+      "sameRow": {
+        "pairs": 1929,
+        "agreement": 0.9974079834110938
+      }
+    },
+    {
+      "file": "images/view-0043.png",
+      "anyPair": {
+        "pairs": 17197,
+        "agreement": 0.9987788567773449
+      },
+      "sameRow": {
+        "pairs": 1617,
+        "agreement": 0.9925788497217068
+      }
+    },
+    {
+      "file": "images/view-0044.png",
+      "anyPair": {
+        "pairs": 17172,
+        "agreement": 0.9994176566503611
+      },
+      "sameRow": {
+        "pairs": 1467,
+        "agreement": 0.9986366734832992
+      }
+    },
+    {
+      "file": "images/view-0045.png",
+      "anyPair": {
+        "pairs": 17249,
+        "agreement": 0.9997681024986955
+      },
+      "sameRow": {
+        "pairs": 1137,
+        "agreement": 1.0
+      }
+    },
+    {
+      "file": "images/view-0046.png",
+      "anyPair": {
+        "pairs": 17327,
+        "agreement": 0.9995382928377676
+      },
+      "sameRow": {
+        "pairs": 1036,
+        "agreement": 1.0
+      }
+    },
+    {
+      "file": "images/view-0047.png",
+      "anyPair": {
+        "pairs": 17266,
+        "agreement": 0.9993049924707518
+      },
+      "sameRow": {
+        "pairs": 888,
+        "agreement": 1.0
+      }
+    }
+  ]
+}

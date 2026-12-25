@@ -3,7 +3,7 @@
 	import CrimeSceneViewer3D from '$lib/components/evidence/CrimeSceneViewer3D.svelte';
 	import { applyShotBudgetV1, shotIndexAtV1, type ShotV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 	import { citedCutsceneTipsV1, type CutsceneTipV1, type TipChoiceV1 } from '$lib/reconstruction/cutscene-markers-v1.js';
-	import { buildShotCameraTrackV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
+	import { buildShotCameraTrackV1, shotActorPositionV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
 
 	// Reads the shot list only: nothing here writes to evidence or a scene revision.
 	let { open = $bindable(false), title, shots, sourceRevision, tips = [], tipChoices = {}, onTipChoice }: {
@@ -72,6 +72,7 @@
 						sceneLayers={LAYERS}
 						guideVisible={false}
 						shotObjects={budget.visible}
+						shotActorPosition={shotActorPositionV1(shot, timeMs)}
 						selectedShotObjectId={actorSelected ? (shot.objects[0]?.id ?? null) : null}
 						cameraTrack={track}
 						cameraTrackClockId={CLOCK}

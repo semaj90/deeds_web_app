@@ -1,0 +1,952 @@
+{
+  "schema": "atlas.synthetic-detection-score.v1",
+  "label": "SYNTHETIC_FIXTURE",
+  "device": "cpu",
+  "modelSha256": "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
+  "csvSha256": "076b09ed3620abc9e0e4adcd69d8b08723a066ccdaf9e13f2280ca60633a07a7",
+  "iouThreshold": 0.5,
+  "frames": 48,
+  "actorAsPerson": {
+    "known": 48,
+    "detected": 29,
+    "matched": 29,
+    "precision": 1.0,
+    "recall": 0.6041666666666666,
+    "meanIou": 0.8951134499455752,
+    "centreOffsetPx": {
+      "mean": 6.834836453226499,
+      "max": 84.47858061683968
+    }
+  },
+  "anyObjectAnyClass": {
+    "known": 96,
+    "detected": 68,
+    "matched": 38,
+    "precision": 0.5588235294117647,
+    "recall": 0.3958333333333333,
+    "meanIou": 0.885197944887946,
+    "centreOffsetPx": {
+      "mean": 6.568961137821411,
+      "max": 84.47858061683968
+    }
+  },
+  "perFrame": [
+    {
+      "file": "images/view-0000.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.5787,
+          "bboxXYXY": [
+            7.42,
+            348.02,
+            800.0,
+            596.19
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0001.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.3531,
+          "bboxXYXY": [
+            2.24,
+            345.33,
+            799.26,
+            595.65
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0002.png",
+      "detections": []
+    },
+    {
+      "file": "images/view-0003.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.7077,
+          "bboxXYXY": [
+            126.48,
+            176.94,
+            207.75,
+            401.41
+          ]
+        },
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.2558,
+          "bboxXYXY": [
+            0.0,
+            343.92,
+            800.0,
+            595.47
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0004.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8566,
+          "bboxXYXY": [
+            53.48,
+            160.48,
+            161.87,
+            428.39
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0005.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.7582,
+          "bboxXYXY": [
+            15.45,
+            143.81,
+            150.6,
+            448.85
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0006.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.5982,
+          "bboxXYXY": [
+            36.2,
+            108.92,
+            190.65,
+            483.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0007.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.4477,
+          "bboxXYXY": [
+            164.06,
+            88.03,
+            268.63,
+            330.28
+          ]
+        },
+        {
+          "classLabel": "vase",
+          "detectionConfidence": 0.3003,
+          "bboxXYXY": [
+            186.14,
+            301.39,
+            281.13,
+            503.67
+          ]
+        },
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.2854,
+          "bboxXYXY": [
+            0.0,
+            329.73,
+            800.0,
+            590.72
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0008.png",
+      "detections": []
+    },
+    {
+      "file": "images/view-0009.png",
+      "detections": [
+        {
+          "classLabel": "parking_meter",
+          "detectionConfidence": 0.3398,
+          "bboxXYXY": [
+            523.23,
+            116.59,
+            641.74,
+            490.73
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0010.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.9043,
+          "bboxXYXY": [
+            620.45,
+            114.92,
+            762.21,
+            478.66
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0011.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8903,
+          "bboxXYXY": [
+            655.09,
+            130.15,
+            781.37,
+            447.59
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0012.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.7918,
+          "bboxXYXY": [
+            634.01,
+            155.61,
+            746.1,
+            423.85
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0013.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8678,
+          "bboxXYXY": [
+            591.08,
+            176.83,
+            669.47,
+            403.45
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0014.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.7982,
+          "bboxXYXY": [
+            0.0,
+            344.67,
+            800.0,
+            594.73
+          ]
+        },
+        {
+          "classLabel": "bottle",
+          "detectionConfidence": 0.4959,
+          "bboxXYXY": [
+            530.2,
+            186.23,
+            585.94,
+            389.71
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0015.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.6435,
+          "bboxXYXY": [
+            0.0,
+            348.58,
+            800.0,
+            596.05
+          ]
+        },
+        {
+          "classLabel": "bottle",
+          "detectionConfidence": 0.2985,
+          "bboxXYXY": [
+            458.44,
+            190.04,
+            501.94,
+            383.8
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0016.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.3467,
+          "bboxXYXY": [
+            5.1,
+            238.49,
+            797.78,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0017.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.3975,
+          "bboxXYXY": [
+            0.0,
+            220.68,
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "classLabel": "bottle",
+          "detectionConfidence": 0.2729,
+          "bboxXYXY": [
+            269.56,
+            143.1,
+            315.66,
+            331.75
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0018.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.711,
+          "bboxXYXY": [
+            0.0,
+            219.44,
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "classLabel": "vase",
+          "detectionConfidence": 0.6005,
+          "bboxXYXY": [
+            194.59,
+            154.0,
+            251.17,
+            353.47
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0019.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8268,
+          "bboxXYXY": [
+            116.3,
+            156.7,
+            195.53,
+            387.92
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0020.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8708,
+          "bboxXYXY": [
+            54.77,
+            169.16,
+            166.55,
+            437.41
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0021.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8889,
+          "bboxXYXY": [
+            35.5,
+            184.38,
+            175.39,
+            488.41
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0022.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.5408,
+          "bboxXYXY": [
+            91.38,
+            207.32,
+            233.2,
+            549.78
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0023.png",
+      "detections": [
+        {
+          "classLabel": "bottle",
+          "detectionConfidence": 0.2863,
+          "bboxXYXY": [
+            240.44,
+            220.39,
+            329.22,
+            580.16
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0024.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8087,
+          "bboxXYXY": [
+            401.62,
+            230.62,
+            506.67,
+            597.92
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0025.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.4164,
+          "bboxXYXY": [
+            0.0,
+            225.5,
+            778.74,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0026.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8854,
+          "bboxXYXY": [
+            616.58,
+            194.48,
+            756.87,
+            505.05
+          ]
+        },
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.5542,
+          "bboxXYXY": [
+            2.71,
+            223.84,
+            734.32,
+            596.12
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0027.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.882,
+          "bboxXYXY": [
+            638.31,
+            173.25,
+            759.44,
+            446.73
+          ]
+        },
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.5466,
+          "bboxXYXY": [
+            0.0,
+            240.8,
+            787.15,
+            594.04
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0028.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8523,
+          "bboxXYXY": [
+            614.0,
+            161.13,
+            711.63,
+            395.18
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0029.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.858,
+          "bboxXYXY": [
+            567.25,
+            146.47,
+            641.03,
+            360.71
+          ]
+        },
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.73,
+          "bboxXYXY": [
+            0.0,
+            228.39,
+            800.0,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0030.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.8344,
+          "bboxXYXY": [
+            0.0,
+            223.75,
+            800.0,
+            596.94
+          ]
+        },
+        {
+          "classLabel": "bottle",
+          "detectionConfidence": 0.6856,
+          "bboxXYXY": [
+            507.27,
+            142.55,
+            557.05,
+            340.07
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0031.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.6511,
+          "bboxXYXY": [
+            0.0,
+            239.51,
+            797.66,
+            598.57
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0032.png",
+      "detections": []
+    },
+    {
+      "file": "images/view-0033.png",
+      "detections": [
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.7246,
+          "bboxXYXY": [
+            9.03,
+            60.14,
+            800.0,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0034.png",
+      "detections": [
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.5928,
+          "bboxXYXY": [
+            97.24,
+            60.2,
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.5049,
+          "bboxXYXY": [
+            142.25,
+            125.35,
+            231.51,
+            314.25
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0035.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8188,
+          "bboxXYXY": [
+            74.9,
+            157.23,
+            185.71,
+            379.07
+          ]
+        },
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.2821,
+          "bboxXYXY": [
+            15.32,
+            90.92,
+            800.0,
+            596.95
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0036.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8678,
+          "bboxXYXY": [
+            35.8,
+            219.41,
+            175.63,
+            453.45
+          ]
+        },
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.3718,
+          "bboxXYXY": [
+            26.32,
+            77.02,
+            800.0,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0037.png",
+      "detections": [
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.8969,
+          "bboxXYXY": [
+            0.0,
+            63.35,
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8603,
+          "bboxXYXY": [
+            54.57,
+            295.73,
+            204.62,
+            542.87
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0038.png",
+      "detections": [
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.6961,
+          "bboxXYXY": [
+            0.0,
+            68.09,
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.6825,
+          "bboxXYXY": [
+            147.89,
+            367.24,
+            274.53,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0039.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.7666,
+          "bboxXYXY": [
+            311.21,
+            406.32,
+            381.95,
+            599.73
+          ]
+        },
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.4992,
+          "bboxXYXY": [
+            0.0,
+            94.15,
+            800.0,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0040.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.552,
+          "bboxXYXY": [
+            464.85,
+            398.84,
+            556.97,
+            599.24
+          ]
+        },
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.3455,
+          "bboxXYXY": [
+            0.0,
+            74.77,
+            800.0,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0041.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8784,
+          "bboxXYXY": [
+            562.02,
+            351.1,
+            696.07,
+            589.1
+          ]
+        },
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.6739,
+          "bboxXYXY": [
+            0.0,
+            61.24,
+            799.97,
+            593.36
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0042.png",
+      "detections": [
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.7771,
+          "bboxXYXY": [
+            0.0,
+            63.43,
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.3742,
+          "bboxXYXY": [
+            616.69,
+            283.32,
+            758.92,
+            504.5
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0043.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.6403,
+          "bboxXYXY": [
+            628.51,
+            203.88,
+            761.3,
+            418.46
+          ]
+        },
+        {
+          "classLabel": "giraffe",
+          "detectionConfidence": 0.2735,
+          "bboxXYXY": [
+            0.0,
+            99.04,
+            800.0,
+            600.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0044.png",
+      "detections": [
+        {
+          "classLabel": "person",
+          "detectionConfidence": 0.8091,
+          "bboxXYXY": [
+            599.21,
+            141.02,
+            709.14,
+            345.24
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0045.png",
+      "detections": [
+        {
+          "classLabel": "bird",
+          "detectionConfidence": 0.6971,
+          "bboxXYXY": [
+            553.1,
+            100.35,
+            627.18,
+            292.54
+          ]
+        },
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.6355,
+          "bboxXYXY": [
+            0.84,
+            60.44,
+            618.17,
+            588.75
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0046.png",
+      "detections": [
+        {
+          "classLabel": "umbrella",
+          "detectionConfidence": 0.5705,
+          "bboxXYXY": [
+            0.0,
+            67.16,
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "classLabel": "toothbrush",
+          "detectionConfidence": 0.3128,
+          "bboxXYXY": [
+            481.96,
+            71.35,
+            541.95,
+            260.51
+          ]
+        }
+      ]
+    },
+    {
+      "file": "images/view-0047.png",
+      "detections": [
+        {
+          "classLabel": "bed",
+          "detectionConfidence": 0.3521,
+          "bboxXYXY": [
+            0.0,
+            86.11,
+            800.0,
+            600.0
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import { scenePreviewDraftV1Schema } from '$lib/reconstruction/scene-preview-dra
 import { applyScenePolygonEditV1, collectSceneReviewedPolygonsV1, matchesSceneContourBindingV1 } from '$lib/reconstruction/scene-reviewed-polygons-v1.js';
 import { sceneLinkedTupleV1Schema, validateSceneOntologyGraphV1 } from '$lib/reconstruction/scene-ontology-bridge-v1.js';
 import { sceneGeometryRecipeV1Schema, sceneObjectInstanceV1Schema } from '$lib/reconstruction/scene-object-contract-v1.js';
+import { sceneCutscenesV1Schema } from '$lib/reconstruction/scene-cutscenes-v1.js';
 import { sceneDynamicsV1Schema, sceneDynamicsObjectRefsV1 } from '$lib/reconstruction/scene-dynamics-v1.js';
 
 const finite = z.number().finite();
@@ -297,6 +298,8 @@ export const sceneDocumentV1Schema = z.object({
 	sceneTimelineCues: z.array(sceneTimelineCueV1Schema).max(10_000).optional(),
 	// Optional deterministic authoring dynamics (moon, movers, actors, triggers, destructibles).
 	sceneDynamics: sceneDynamicsV1Schema.optional(),
+	// Optional illustrative markers and shot lists; absent in earlier v1 scenes, so their hashes hold.
+	cutscenes: sceneCutscenesV1Schema.optional(),
 	proceduralPreviewDraft: scenePreviewDraftV1Schema.optional(),
 	imageStorybookChapter: storybookImageChapterV1Schema.optional(),
 	// Case-level storyboards can contain multiple still-image chapters. Each chapter

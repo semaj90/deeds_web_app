@@ -24,7 +24,11 @@ export type ShotObjectV1 = {
 	triangles: number;
 	position: Vec3;
 };
-export type ShotV1 = { id: string; startMs: number; endMs: number; action: string; line: string; camera: ShotCameraV1; objects: ShotObjectV1[] };
+export type ShotV1 = { id: string; startMs: number; endMs: number; action: string; line: string; camera: ShotCameraV1; objects: ShotObjectV1[]; actorPath?: Vec3[]; cameraPath?: Vec3[] };
+
+/** A moving camera is saved as one pose every 50 ms. The camera track holds 600 poses in all. */
+export const SHOT_CAMERA_STEP_MS = 50;
+const CAMERA_TRACK_POSES = 600;
 
 /** One fixed camera per shot. */
 export type ShotCameraV1 = 'wide' | 'close' | 'side';
@@ -35,6 +39,8 @@ export const SHOT_CAMERAS_V1: Readonly<Record<ShotCameraV1, { position: Vec3; lo
 };
 
 export function buildCutsceneShotsV1(rows: readonly CutsceneShotV1[]): ShotV1[] {
+	const poses = rows.reduce((sum, row) => sum + 2 + (row.camera_path?.length ? Math.ceil((row.end_ms - row.start_ms) / SHOT_CAMERA_STEP_MS) : 0), 0);
+	if (poses > CAMERA_TRACK_POSES) throw new Error('CUTSCENE_CAMERA_PATHS_TOO_LONG');
 	return rows.map((row, index) => {
 		const id = `shot-${index + 1}`;
 		if (index > 0 && row.start_ms < rows[index - 1]!.end_ms) throw new Error(`CUTSCENE_SHOT_OVERLAP:${id}`);
@@ -50,9 +56,19 @@ export function buildCutsceneShotsV1(rows: readonly CutsceneShotV1[]): ShotV1[] 
 		};
 		return {
 			id, startMs: row.start_ms, endMs: row.end_ms, action: row.action, line: row.line, camera: row.camera as ShotCameraV1,
-			objects: [object('actor', row.actor, row.actor_pos), object('prop', row.prop, row.prop_pos)]
+			objects: [object('actor', row.actor, row.actor_pos), object('prop', row.prop, row.prop_pos)],
+			...(row.actor_path?.length ? { actorPath: [row.actor_pos!, ...row.actor_path] } : {}),
+			...(row.camera_path?.length ? { cameraPath: [SHOT_CAMERAS_V1[row.camera as ShotCameraV1].position, ...row.camera_path] } : {})
 		};
 	});
+}
+
+/** Stand-in boxes for a saved scene's own objects. Only the saved position is used, not its size or rotation. */
+export function savedObjectPlaceholdersV1(objects: readonly { objectId: string; name: string; position: Vec3 }[]): ShotObjectV1[] {
+	return objects.map(({ objectId, name, position }) => ({
+		id: objectId, label: name, role: 'prop', source: 'placeholder', provenance: 'illustrative-placeholder',
+		meshClass: 'box', kind: 'box', triangles: placeholderTriangleCountV1('box', 'retro'), position
+	}));
 }
 
 /** The shot on screen at `timeMs`. A gap keeps the previous shot; the end keeps the last one. */

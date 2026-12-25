@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { evaluateSceneCameraTrackAtSourceTimeV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
 import { parseCutsceneCsvV1 } from './cutscene-csv-v1.js';
-import { buildShotCameraTrackV1, createShotStageThreeV1 } from './cutscene-shots-three-v1.js';
+import { buildCutsceneFrameTruthV1 } from './cutscene-frames-three-v1.js';
+import { buildShotCameraTrackV1, createShotStageThreeV1, shotActorPositionV1 } from './cutscene-shots-three-v1.js';
 import { applyShotBudgetV1, buildCutsceneShotsV1, shotActorNeedsDetailV1, shotIndexAtV1, SHOT_CAMERAS_V1 } from './cutscene-shots-v1.js';
 
 const header = 'start_ms,end_ms,actor,action,line,camera,prop,actor_pos,prop_pos';
@@ -110,5 +111,54 @@ describe('shot budget v1', () => {
 	it('keeps 40 props at the GLB class limit within the triangle total', () => {
 		const glb = Array.from({ length: 40 }, (_, i) => ({ id: `g${i}`, meshClass: 'glb' as const, triangles: 500 }));
 		expect(applyShotBudgetV1(glb)).toMatchObject({ hidden: [], triangles: 20_000 });
+	});
+
+	describe('moving shots', () => {
+		const moving = `${header},actor_path,camera_path\n0,2000,a,walks,,wide,box,-2 0 0,1 0 0,0 0 1;2 0 0,2 2.6 7;4 2.6 5\n2500,4000,a,stops,,close,box,2 0 0,1 0 0,,\n`;
+		const paths = buildCutsceneShotsV1(parseCutsceneCsvV1(moving));
+		const track = buildShotCameraTrackV1(paths, 'c', 'r');
+		const camera = (ms: number) => evaluateSceneCameraTrackAtSourceTimeV1(track, 'c', Math.round(ms * 1000));
+
+		it('passes through every CSV point on a curve, not straight lines', () => {
+			const at = (ms: number) => shotActorPositionV1(paths[0]!, ms)!;
+			([[0, [-2, 0, 0]], [1000, [0, 0, 1]], [2000, [2, 0, 0]]] as const).forEach(([ms, point]) => point.forEach((v, i) => expect(at(ms)[i]).toBeCloseTo(v, 9)));
+			expect(at(500)[2]).toBeGreaterThan(0.55);
+			expect(shotActorPositionV1(paths[1]!, 3000)).toBeNull();
+		});
+
+		it('moves the camera, holds its last pose in the gap, then cuts without bending the path', () => {
+			([[0, [0, 2.6, 7]], [1000, [2, 2.6, 7]], [2000, [4, 2.6, 5]], [2499, [4, 2.6, 5]], [2500, SHOT_CAMERAS_V1.close.position]] as const)
+				.forEach(([ms, point]) => point.forEach((v, i) => expect(camera(ms).position[i]).toBeCloseTo(v, 4)));
+			const probe = new THREE.PerspectiveCamera();
+			probe.position.set(2, 2.6, 7);
+			probe.lookAt(...SHOT_CAMERAS_V1.wide.lookAt);
+			expect(new THREE.Quaternion(...camera(1000).quaternion).angleTo(probe.quaternion)).toBeLessThan(1e-6);
+		});
+
+		it('moves the drawn prism and model together', () => {
+			const stage = createShotStageThreeV1(paths[0]!.objects);
+			const model = new THREE.Object3D();
+			stage.showActorModel(model);
+			stage.moveActor([0, 0, 1]);
+			const prism = stage.group.getObjectByName('shot:hexagon') as THREE.InstancedMesh;
+			prism.computeBoundingBox();
+			const centre = prism.boundingBox!.getCenter(new THREE.Vector3());
+			expect([centre.x, centre.z]).toEqual([expect.closeTo(0), expect.closeTo(1)]);
+			expect(model.position.toArray()).toEqual([0, 0, 1]);
+			expect(stage.actor!.position).toEqual([0, 0, 1]);
+			stage.dispose();
+		});
+
+		it('records the moved actor and camera in the frame answers', () => {
+			const frame = buildCutsceneFrameTruthV1(paths, { fps: 4, width: 1280, height: 720, actorModel: null })[4]!;
+			expect(frame.objects[0]!.position.map((v) => +v.toFixed(6))).toEqual([0, 0, 1]);
+			expect(frame.camera.position[0]).toBeCloseTo(2, 6);
+		});
+
+		it('rejects a bad point and camera paths too long to store', () => {
+			const row = (end: number, path: string) => `${header},actor_path,camera_path\n0,${end},a,b,,wide,box,0 0 0,0 0 0,,${path}\n`;
+			expect(() => parseCutsceneCsvV1(row(10, '1 2'))).toThrow('CUTSCENE_CSV_ROW_INVALID');
+			expect(() => buildCutsceneShotsV1(parseCutsceneCsvV1(row(60_000, '1 2 3')))).toThrow('CUTSCENE_CAMERA_PATHS_TOO_LONG');
+		});
 	});
 });

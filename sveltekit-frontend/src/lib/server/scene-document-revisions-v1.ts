@@ -422,6 +422,9 @@ export async function listLatestSceneDocumentSourceProjectionsV1(input: {
 		imageStorybookChapters: Array<Pick<StorybookImageChapterV1, 'chapterId' | 'evidenceId' | 'title'>>;
 		groundPlaneTrackProposals: NonNullable<SceneDocumentV1['groundPlaneTrackProposals']>;
 		sceneAnimationBindings: NonNullable<SceneDocumentV1['sceneAnimationBindings']>;
+		cutscenes?: SceneDocumentV1['cutscenes'];
+		/** Only sent with cutscenes, to stand placeholders where the saved objects are. */
+		cutsceneObjects?: Array<{ objectId: string; name: string; position: [number, number, number] }>;
 	}>;
 	unavailableRevisionCount: number;
 }> {
@@ -467,7 +470,11 @@ export async function listLatestSceneDocumentSourceProjectionsV1(input: {
 				...(imageChapters[0] ? { imageStorybookChapter: { chapterId: imageChapters[0].chapterId, evidenceId: imageChapters[0].evidenceId, title: imageChapters[0].title } } : {}),
 				imageStorybookChapters: imageChapters.map(({ chapterId, evidenceId, title }) => ({ chapterId, evidenceId, title })),
 				groundPlaneTrackProposals: verified.manifest.groundPlaneTrackProposals ?? [],
-				sceneAnimationBindings: verified.manifest.sceneAnimationBindings ?? []
+				sceneAnimationBindings: verified.manifest.sceneAnimationBindings ?? [],
+				...(verified.manifest.cutscenes ? {
+					cutscenes: verified.manifest.cutscenes,
+					cutsceneObjects: verified.manifest.objects.filter(({ kind }) => kind === 'MESH').map(({ objectId, name, transform }) => ({ objectId, name, position: transform.translation }))
+				} : {})
 			};
 		} catch (cause) {
 			unavailableRevisionCount += 1;

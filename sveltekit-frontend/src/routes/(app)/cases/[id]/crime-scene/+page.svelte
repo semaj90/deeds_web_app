@@ -7,6 +7,8 @@
 	import { STORYBOOK_REGION_GRID_SIZE } from '$lib/shared/storybook-region-review-v1.js';
 	import StorybookAuthorities from '$lib/components/evidence/StorybookAuthorities.svelte';
 	import StorybookScenePalette from '$lib/components/evidence/StorybookScenePalette.svelte';
+	import { readSceneCutscenesV1 } from '$lib/reconstruction/scene-cutscenes-v1.js';
+	import { savedObjectPlaceholdersV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 	import CaseScenePlanBuilder from '$lib/components/reconstruction/CaseScenePlanBuilder.svelte';
 	import type { ScenePalettePreviewV1 } from '$lib/splat/indexed-palette-artifact-v1.js';
 	import type { StorybookVideoCitationV1 } from '$lib/shared/storybook-video-chapter-v1.js';
@@ -417,6 +419,16 @@
 			{/if}
 		{/if}
 	</section>
+
+	{#each data.sceneSources.filter((scene) => scene.cutscenes) as scene (scene.sceneId)}
+		<details class="scene-source-revision" data-testid="scene-cutscenes">
+			<summary>Cutscenes in scene revision {scene.revision}</summary>
+			<p class="note">Illustrative placeholders, not evidence. The room and the walking figure are stock scenery, not part of the saved scene.</p>
+			{#await import('$lib/components/reconstruction/CutsceneMarkerScene.svelte') then { default: CutsceneMarkerScene }}
+				<CutsceneMarkerScene {...readSceneCutscenesV1(scene.cutscenes!)} objects={savedObjectPlaceholdersV1(scene.cutsceneObjects ?? [])} sourceRevision={`scene:${scene.sceneId}@${scene.revision}`} />
+			{/await}
+		</details>
+	{/each}
 
 	<p class="evidence-count">{linkedEvidenceIds.size} evidence item(s) linked to facets.</p>
 </main>

@@ -8,6 +8,7 @@ export interface PinholeV1 { w: number; h: number; fl_x: number; fl_y: number; c
 export interface OrbitViewV1 { file_path: string; split: 'train' | 'test'; transform_matrix: number[][] }
 
 const TARGET = new THREE.Vector3(0, 0.8, 0);
+const FLOOR_SIZE = 9;
 const RINGS = [{ height: 0.9, radius: 5 }, { height: 2.4, radius: 5 }, { height: 4.2, radius: 4 }];
 
 export function pinholeV1(w: number, h: number, fovDeg: number): PinholeV1 {
@@ -45,6 +46,15 @@ export function projectWithSavedCameraV1(points: readonly THREE.Vector3[], view:
 	return [box.min.x, box.min.y, box.max.x, box.max.y];
 }
 
+/** Distance along the camera axis to the floor (y = 0) through a pixel centre, or null outside the floor. `margin` leaves out that many metres at its border. */
+export function floorDepthV1(column: number, row: number, view: OrbitViewV1, { fl_x, fl_y, cx, cy }: PinholeV1, margin = 0.05): number | null {
+	const direction = [(column + 0.5 - cx) / fl_x, -(row + 0.5 - cy) / fl_y, -1];
+	const [x, y, z] = view.transform_matrix.slice(0, 3).map((m) => ({ step: m[0]! * direction[0]! + m[1]! * direction[1]! + m[2]! * direction[2]!, from: m[3]! }));
+	const depth = -y!.from / y!.step;
+	const inside = ({ step, from }: { step: number; from: number }) => Math.abs(from + step * depth) < FLOOR_SIZE / 2 - margin;
+	return depth > 0 && inside(x!) && inside(z!) ? depth : null;
+}
+
 /** Seeded coloured tiles: a plain floor gives a splat trainer nothing to match between views. */
 function createFloor(): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
 	const size = 64;
@@ -60,12 +70,21 @@ function createFloor(): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
 	map.minFilter = THREE.LinearMipmapLinearFilter;
 	map.generateMipmaps = true;
 	map.needsUpdate = true;
-	const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map }));
+	const floor = new THREE.Mesh(new THREE.PlaneGeometry(FLOOR_SIZE, FLOOR_SIZE), new THREE.MeshBasicMaterial({ map }));
 	floor.rotation.x = -Math.PI / 2;
 	return floor;
 }
 
-/** Browser only. Returns PNG data URLs plus, per object, the box from the saved camera and the box seen in a mask render. */
+/** Writes distance along the camera axis in metres. MeshDepthMaterial already handles skinned and instanced meshes. */
+function createDistanceMaterial(): THREE.MeshDepthMaterial {
+	const material = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+	material.onBeforeCompile = (shader) => {
+		shader.fragmentShader = shader.fragmentShader.replace(/\}\s*$/, 'gl_FragColor = vec4(1.0 / gl_FragCoord.w, 0.0, 0.0, 1.0);\n}');
+	};
+	return material;
+}
+
+/** Browser only. Returns PNG data URLs, depth in whole millimetres (base64 uint16 little-endian, top row first, 0 = nothing there) plus, per object, the box from the saved camera and the box seen in a mask render. */
 export function renderMultiViewSceneV1(shot: ShotV1, actorModel: THREE.Object3D, options: { width: number; height: number; fovDeg: number; perRing: number }) {
 	const { width, height, fovDeg, perRing } = options;
 	const intrinsics = pinholeV1(width, height, fovDeg);
@@ -93,6 +112,25 @@ export function renderMultiViewSceneV1(shot: ShotV1, actorModel: THREE.Object3D,
 	const camera = new THREE.PerspectiveCamera(fovDeg, width / height, 0.1, 100);
 	const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
 	const pixels = new Uint8Array(width * height * 4);
+	const distance = createDistanceMaterial();
+	// No antialiasing: a blended edge would be a distance that exists nowhere in the scene.
+	const depthTarget = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+	const metres = new Float32Array(width * height * 4);
+	const readDepth = (): string => {
+		scene.background = null;
+		scene.overrideMaterial = distance;
+		renderer.setClearColor(0, 0);
+		renderer.setRenderTarget(depthTarget);
+		renderer.render(scene, camera);
+		renderer.readRenderTargetPixels(depthTarget, 0, 0, width, height, metres);
+		renderer.setRenderTarget(null);
+		const bytes = new DataView(new ArrayBuffer(width * height * 2));
+		for (let row = 0; row < height; row++) for (let column = 0; column < width; column++)
+			bytes.setUint16((row * width + column) * 2, Math.round(metres[((height - 1 - row) * width + column) * 4]! * 1000), true);
+		let text = '';
+		for (let i = 0; i < bytes.byteLength; i += 0x8000) text += String.fromCharCode(...new Uint8Array(bytes.buffer, i, Math.min(0x8000, bytes.byteLength - i)));
+		return btoa(text);
+	};
 	const seenBox = (): FrameBoxV1 => {
 		const gl = renderer.getContext();
 		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
@@ -112,6 +150,7 @@ export function renderMultiViewSceneV1(shot: ShotV1, actorModel: THREE.Object3D,
 			scene.overrideMaterial = null;
 			renderer.render(scene, camera);
 			const png = renderer.domElement.toDataURL('image/png');
+			const depthMm = readDepth();
 			scene.background = new THREE.Color(0);
 			scene.overrideMaterial = white;
 			floor.visible = false;
@@ -122,13 +161,13 @@ export function renderMultiViewSceneV1(shot: ShotV1, actorModel: THREE.Object3D,
 			});
 			floor.visible = true;
 			for (const target of targets) target.object.visible = true;
-			return { ...view, png, boxes };
+			return { ...view, png, depthMm, boxes };
 		});
 		return { intrinsics, actorTriangles: modelTriangleCountV1(actorModel), views };
 	} finally {
 		actorModel.removeFromParent();
 		stage.dispose();
-		floor.geometry.dispose(); floor.material.map?.dispose(); floor.material.dispose(); white.dispose();
+		floor.geometry.dispose(); floor.material.map?.dispose(); floor.material.dispose(); white.dispose(); distance.dispose(); depthTarget.dispose();
 		renderer.dispose();
 	}
 }
