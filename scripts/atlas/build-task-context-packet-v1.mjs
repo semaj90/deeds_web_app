@@ -12,6 +12,7 @@
  *
  * Run build-openspec-workboard-v1.mjs first so the workboard matches tasks.md.
  */
+import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +49,9 @@ const WINDOW = 60;
 const MAX_FILE = 2_000_000;
 const MAX_RECORD_FILE = 16_000_000;
 export const EXCERPT_RECIPE_REVISION = 'atlas.task-excerpt.v2:window60-keyword|json-record|dir3-content|redact1';
+
+/** Version 2 of the recommend request: files, symbols and gates resolved from the task text, plus its tasks.md section. */
+export const TASK_TEXT_RECIPE_REVISION = 'atlas.task-text.v1:backtick-path|exact-definition|stated-gates|section-neighbours';
 
 // A second line of defence behind the path filter: credential-shaped content never leaves the file.
 const SECRET_CONTENT = [
@@ -89,6 +93,16 @@ const lineOf = (bytes, offset) => {
   let line = 1;
   for (let i = bytes.indexOf(10); i >= 0 && i < offset; i = bytes.indexOf(10, i + 1)) line += 1;
   return line;
+};
+
+const offsetOfLine = (bytes, line) => {
+  let at = 0;
+  for (let n = 1; n < line; n += 1) {
+    const next = bytes.indexOf(10, at);
+    if (next < 0) return at;
+    at = next + 1;
+  }
+  return at;
 };
 
 /** Whole lines of bytes[start, end) that fit the character budget, as an exact byte span. */
@@ -147,10 +161,11 @@ function listDirectory(dir, keywords, { depth = 3, scan = 400, take = 3 } = {}) 
 /**
  * Bounded evidence from declared files: exact byte spans, file and span digests, content redaction.
  * Anything not read is reported. `recordKey` selects one record of an oversized JSON report.
+ * `focus` maps a path to the line its window must start near (a resolved definition) instead of the keyword window.
  * `substitutes` reads a newer file in place of a declared one; its records are keyed by `taskKey`.
  * The workspace revision is not admitted here, so it stays null.
  */
-export function readExcerpts(root, paths, keywords, { perFile = 3000, total = 12000, recordKey = null, substitutes = {}, taskKey = null } = {}) {
+export function readExcerpts(root, paths, keywords, { perFile = 3000, total = 12000, recordKey = null, substitutes = {}, taskKey = null, focus = {} } = {}) {
   const excerpts = [];
   const omitted = [];
   let used = 0;
@@ -202,8 +217,9 @@ export function readExcerpts(root, paths, keywords, { perFile = 3000, total = 12
         qualification = 'NO_EXACT_RECORD_REPORT_HEADER_ONLY';
       } else { skip('TOO_LARGE'); continue; }
     } else {
-      span = takeLines(bytes, bestWindow(bytes, keywords), bytes.length, budget, WINDOW);
-      section = 'window';
+      const start = focus[ref] ? offsetOfLine(bytes, Math.max(1, focus[ref] - 4)) : bestWindow(bytes, keywords);
+      span = takeLines(bytes, start, bytes.length, budget, WINDOW);
+      section = focus[ref] ? 'definition' : 'window';
     }
     const raw = bytes.subarray(span.start, span.end);
     const { text, redactions } = redactSecrets(raw.toString('utf8').replace(/\r\n/g, '\n'));
@@ -214,7 +230,8 @@ export function readExcerpts(root, paths, keywords, { perFile = 3000, total = 12
     excerpts.push({
       path: ref, sourceRef: relative, declaredPath: declared, sha256: digest, sourceRevision: digest, workspaceRevision: null,
       startLine, endLine: startLine + text.split('\n').length - 1, startByte: span.start, endByte: span.end,
-      excerptSha256: sha256(raw), redactions, section, qualification, recipeRevision: EXCERPT_RECIPE_REVISION, tokens: null, text,
+      excerptSha256: sha256(raw), redactions, section, qualification,
+      recipeRevision: section === 'definition' ? TASK_TEXT_RECIPE_REVISION : EXCERPT_RECIPE_REVISION, tokens: null, text,
     });
   }
   return { excerpts, omitted };
@@ -277,10 +294,252 @@ export function openSpecContext(root, task, lines, keywords, { total = 3000 } = 
   };
 }
 
+const CODE_FILES = ['*.ts', '*.mts', '*.tsx', '*.js', '*.mjs', '*.cjs', '*.svelte', '*.py', '*.go', '*.rs'];
+const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?|(^|\/)test_[^/]+\.py|_test\.(go|py))$/;
+
+/** Tracked files and one bounded exact search. Injected in tests. */
+export function repoIndex(root) {
+  const git = (args) => spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  const listed = git(['ls-files']);
+  if (listed.status !== 0) throw new Error('GIT_LS_FILES_FAILED');
+  const files = listed.stdout.split('\n').filter(Boolean);
+  return {
+    files, tracked: new Set(files),
+    /** [{path, line, text}] for an extended regex over code files; a failed search throws instead of reading as "none". */
+    grep(pattern, specs = CODE_FILES) {
+      const run = git(['grep', '-nIE', '-e', pattern, '--', ...specs, ':!docs', ':!openspec', ':!.archive', ':!*/openspec/*']);
+      if (run.status !== 0 && run.status !== 1) throw new Error('GIT_GREP_FAILED');
+      return run.stdout.split(/\r?\n/).flatMap((l) => { const m = /^(.*?):(\d+):(.*)$/.exec(l); return m ? [{ path: m[1], line: Number(m[2]), text: m[3] }] : []; });
+    },
+  };
+}
+
+const definitionPattern = (names) => {
+  const any = `(${names.map((n) => n.replace(/\$/g, '\\$')).join('|')})`;
+  return [
+    `^(export )?(default )?(declare )?(abstract )?(async )?(function\\*?|class|interface|type|enum|const|let|var) ${any}([^A-Za-z0-9_$]|$)`,
+    `^[[:space:]]*(async )?(def|class) ${any}[(:]`,
+    `^func (\\([^)]*\\) )?${any}\\(`,
+    `^[[:space:]]+(public |private |protected |static |async )*${any}\\([^>]*\\{[[:space:]]*$`,
+  ].join('|');
+};
+
+/**
+ * Files and symbols the task's own text names in backticks. A path must be tracked, either exactly or as the only file
+ * with that suffix. A symbol must have exactly one definition. Everything else is a recorded ambiguity, never a guess.
+ */
+export function resolveTaskText(repo, text, { maxNames = 16 } = {}) {
+  const spans = [...new Set([...text.matchAll(/`([^`\n]{3,200})`/g)].map((m) => m[1].trim()))];
+  const files = new Map();
+  const symbols = [];
+  const ambiguities = [];
+  const names = [];
+  for (const span of spans) {
+    const bare = span.replace(/(:~?L?\d+.*|#L\d+.*)$/, '').replace(/^\.\//, '');
+    if (/^[\w.@()[\]+-]+(\/[\w.@()[\]+-]+)*\.[a-z]{2,6}$/i.test(bare) && !/\(\)$/.test(bare)) {
+      const hits = repo.tracked.has(bare) ? [bare] : repo.files.filter((f) => f.endsWith(`/${bare}`));
+      if (hits.length === 1) files.set(hits[0], repo.tracked.has(bare) ? 'EXACT_PATH' : 'UNIQUE_PATH_SUFFIX');
+      else ambiguities.push({ name: bare, kind: 'path', matches: hits.length, candidates: hits.slice(0, 5) });
+      continue;
+    }
+    const symbol = /^([A-Za-z_$][\w$]{3,})(\(.*\))?$/.exec(span);
+    // A plain lowercase word is prose or a value, not an identifier.
+    if (symbol && (symbol[2] || /[a-z][A-Z]|_|\d/.test(symbol[1]))) names.push(symbol[1]);
+  }
+  const wanted = [...new Set(names)];
+  for (const name of wanted.slice(maxNames)) ambiguities.push({ name, kind: 'symbol', matches: null, candidates: [], reason: 'NOT_SEARCHED_LIMIT' });
+  const searched = wanted.slice(0, maxNames);
+  if (searched.length) {
+    const hits = repo.grep(definitionPattern(searched));
+    for (const name of searched) {
+      const mine = hits.filter((h) => !TEST_FILE.test(h.path)
+        && new RegExp(definitionPattern([name]).replaceAll('[[:space:]]', '\\s')).test(h.text));
+      if (mine.length === 1) symbols.push({ name, path: mine[0].path, line: mine[0].line });
+      else ambiguities.push({ name, kind: 'symbol', matches: mine.length, candidates: mine.slice(0, 5).map((h) => `${h.path}:${h.line}`) });
+    }
+  }
+  for (const s of symbols) if (!files.has(s.path)) files.set(s.path, 'SYMBOL_DEFINITION');
+  return { files: [...files].map(([file, basis]) => ({ path: file, basis })), symbols, ambiguities };
+}
+
+const DECISION_MARKER = new RegExp([
+  /\b(?:decide|choose|pick)\s+(?:whether|between|if|which|how|one|a|an|the|N)\b/,
+  /\b(?:needs?|requires?|awaits?|awaiting|pending|for|without|until)\s+(?:\w+\s+){0,3}(?:decision|approval|sign-?off|authori[sz]ation)\b/,
+  /\b(?:your|operator|human|user)(?:'s)?\s+(?:decision|approval|sign-?off|choice|call)\b(?!\s+(?:recorded|made|\())/,
+  /\b(?:design (?:call|decision)|human-gated|operator-gated)\b/,
+].map((x) => x.source).join('|'), 'i');
+
+/** Lines that explicitly ask for a person's decision or approval, quoted with their place. Only these justify that abstention. */
+export function decisionMarkers(task, block, neighbours = []) {
+  const from = (text, file, start) => text.split('\n').flatMap((line, i) => {
+    const m = DECISION_MARKER.exec(line);
+    return m ? [{ ref: `${file}#L${start + i}`, quote: line.slice(Math.max(0, m.index - 60), m.index + 100).trim(), inTask: start === task.line && file === task.source }] : [];
+  });
+  return [...from(stripWfuComment(block), task.source, task.line), ...neighbours.flatMap((e) => from(e.text, e.path, e.startLine).map((x) => ({ ...x, inTask: false })))].slice(0, 5);
+}
+
+/** A task that opens with "Decide", "Choose" or "Pick" (after its id) is itself a person's choice. */
+export const asksPersonToDecide = (block) => /^\s*[-*] \[.\]\s*(?:\*\*)?(?:[A-Z0-9][\w.-]*\d[\w.]*[a-z]?:?\s*(?:\*\*)?\s*(?:[-\u2014]\s*)?)?(?:\*\*)?(?:decide|choose|pick)\b/i.test(block);
+
+// A backup or generated copy is never an owner or a place for new code.
+const RETIRED_DIR = /(^|\/)(docs|openspec|deeds_labs|dist|build[^/]*|generated|scratch|te?mp|[^/]*(backup|archive|legacy|deprecated)[^/]*)\//i;
+
+const words = (name) => [...new Set(name.replace(/\.[a-z.]+$/i, '').replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/)
+  .filter((w) => w.length > 3))];
+
+/**
+ * For "add/build/implement X" where X has no definition, no mention in code and no file of that name: where it could go
+ * and which existing owners look close. Null when the item is not proven missing. Reads the index only.
+ */
+export function missingImplementation(repo, block, ambiguities) {
+  const title = stripWfuComment(block).split('\n')[0].replace(/^\s*[-*] \[.\]\s*/, '').replace(/^(\*\*)?[A-Z0-9][\w.-]*\d[\w.]*[a-z]?:?(\*\*)?\s*/, '');
+  const verb = /^(?:\*\*)?(?:define and )?(add|create|build|implement|define|emit|introduce|materialize|produce|generate|write)\b/i.exec(title);
+  if (!verb) return null;
+  const item = ambiguities.find((a) => a.kind === 'symbol' && a.matches === 0 && title.includes(`\`${a.name}`));
+  if (!item) return null;
+  const mentions = repo.grep(`(^|[^A-Za-z0-9_$])${item.name.replace(/\$/g, '\\$')}([^A-Za-z0-9_$]|$)`);
+  if (mentions.length) return null;
+  const wanted = words(item.name);
+  const code = repo.files.filter((f) => /\.(ts|mts|mjs|py|go|rs|svelte)$/.test(f) && !TEST_FILE.test(f) && !RETIRED_DIR.test(f));
+  const near = code.map((f) => {
+    const have = words(f.split('/').pop());
+    const shared = wanted.filter((w) => have.some((h) => h === w || (Math.min(h.length, w.length) > 4 && (h.startsWith(w) || w.startsWith(h))) || h === w.replace(/r$/, '')));
+    return { path: f, shared, score: shared.length / wanted.length + shared.length / (have.length || 1) / 10 };
+  }).filter((x) => x.shared.length >= Math.min(2, wanted.length)).sort((a, b) => b.score - a.score || a.path.localeCompare(b.path)).slice(0, 5);
+  return {
+    name: item.name, place: near.length ? path.posix.dirname(near[0].path) : null, nearMatches: near.map(({ path: file, shared }) => ({ path: file, shared })),
+    searches: [`definition of ${item.name} in code files: 0`, `any mention of ${item.name} in code files: 0`, `tracked code file names compared by word (untracked files are not covered): ${near.length} near matches`],
+  };
+}
+
+const GATE_ID = /(?:^|[^\w-])((?=[A-Z0-9-]*\d)[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+[a-z]?|\d+(?:\.\d+)+[a-z]?)(?![\w-])/g;
+
+/** Unmet gates the text itself states ("blocked on X", "blocked until X"), followed through X's own stated gates. */
+export function statedGates(lines, text, { depth = 5 } = {}) {
+  const boxes = lines.flatMap((line, i) => {
+    const m = /^\s*[-*] \[(.)\]\s+(.*)$/.exec(line);
+    const id = m && WFU_ID.exec(m[2])?.[1];
+    return id ? [{ id, checked: /x/i.test(m[1]), line: i }] : [];
+  });
+  const named = (body) => [...stripWfuComment(body).matchAll(/\bblocked\s+(?:on|by|until|behind)\b([^.;]*(?:\.\d[^.;]*)*)/gi)]
+    .flatMap((m) => [...m[1].matchAll(GATE_ID)].map((g) => g[1]));
+  const gates = [];
+  const visit = (body, level) => {
+    for (const id of named(body)) {
+      if (gates.some((g) => g.id === id) || level > depth) continue;
+      const hits = boxes.filter((b) => b.id === id);
+      const state = !hits.length ? 'NOT_FOUND' : hits.length > 1 ? 'AMBIGUOUS' : hits[0].checked ? 'CHECKED' : 'NOT_CHECKED';
+      gates.push({ id, state });
+      if (state === 'NOT_CHECKED') visit(taskBlock(lines, hits[0].line).join('\n'), level + 1);
+    }
+  };
+  visit(text, 1);
+  return gates.filter((g) => g.state !== 'CHECKED');
+}
+
+/** A checked box, or an open one whose opening words say the work is finished and that nothing remains. */
+export function taskDoneState(task, block) {
+  if (task.state === 'DONE' || /^\s*[-*] \[x\]/i.test(block)) return 'CHECKED';
+  return /\b(DONE|COMPLETED|IMPLEMENTED|CLOSED|RESOLVED)\b/.test(block.slice(0, 200))
+    && !/\b(partial\w*|remain\w*|still|open|pending|not|un\w+)\b/i.test(block.replace(/^\s*[-*] \[.\]/, '')) ? 'STATED_DONE' : null;
+}
+
+/** The entries just before and after the task in the same tasks.md section: exact bytes, digests and line ranges. */
+export function sectionContext(root, task, lines, { before = 700, after = 1800 } = {}) {
+  const bytes = readFileSync(path.resolve(root, task.source));
+  const first = task.line - 1;
+  const last = first + taskBlock(lines, first).length;
+  const heading = /^#{1,6}\s/;
+  let top = first;
+  while (top > 0 && !heading.test(lines[top])) top -= 1;
+  let bottom = last;
+  while (bottom < lines.length && !heading.test(lines[bottom])) bottom += 1;
+  let from = first;
+  for (let size = 0; from > top && size + lines[from - 1].length + 1 <= before; from -= 1) size += lines[from - 1].length + 1;
+  const digest = sha256(bytes);
+  const spans = [[from, first, before], [last, bottom, after]].flatMap(([a, b, budget]) => {
+    if (a >= b || budget < 1) return [];
+    const start = offsetOfLine(bytes, a + 1);
+    const limit = b >= lines.length ? bytes.length : offsetOfLine(bytes, b + 1);
+    let { end } = takeLines(bytes, start, limit, budget);
+    // One entry can be longer than the budget: cut it at a character boundary and keep the exact span.
+    if (end === start) for (end = Math.min(limit, start + budget); end > start && (bytes[end] & 0xc0) === 0x80;) end -= 1;
+    return [[start, end]];
+  });
+  return spans.flatMap(([start, end]) => {
+    const raw = bytes.subarray(start, end);
+    const { text, redactions } = redactSecrets(raw.toString('utf8').replace(/\r\n/g, '\n'));
+    if (!text.trim()) return [];
+    const startLine = lineOf(bytes, start);
+    return [{
+      path: task.source, sourceRef: task.source, declaredPath: task.source, sha256: digest, sourceRevision: digest, workspaceRevision: null,
+      startLine, endLine: startLine + text.replace(/\n$/, '').split('\n').length - 1, startByte: start, endByte: end, excerptSha256: sha256(raw), redactions,
+      section: 'openspec', qualification: 'TASK_SECTION_NEIGHBOURS', recipeRevision: TASK_TEXT_RECIPE_REVISION, tokens: null, text,
+    }];
+  });
+}
+
+/** Real test commands for the given files: named or sibling tests, tests that name the file, and npm scripts running them. */
+export function acceptanceCommands(repo, scripts, files, { limit = 8 } = {}) {
+  const stems = [...new Set(files.filter((f) => !TEST_FILE.test(f)).map((f) => f.split('/').pop().replace(/\.[^.]+$/, '')))]
+    .filter((s) => s.length > 5);
+  const tests = new Set(files.filter((f) => TEST_FILE.test(f)));
+  const tested = (f) => f.split('/').pop().replace(/^test_|\.(test|spec)\.[^.]+$|(_test)?\.(py|go)$/g, '');
+  for (const f of repo.files) if (TEST_FILE.test(f) && stems.includes(tested(f))) tests.add(f);
+  if (stems.length && tests.size < limit) {
+    const escaped = stems.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    for (const h of repo.grep(`(${escaped})`, ['*.test.*', '*.spec.*', '*/test_*.py', '*_test.go'])) if (tests.size < limit) tests.add(h.path);
+  }
+  const out = [];
+  for (const test of [...tests].slice(0, limit)) {
+    const script = scripts.find((s) => s.command.includes(test.replace(s.dir, '')) && !/--apply\b/.test(s.command));
+    if (script) out.push(script.run);
+    else if (/\.py$/.test(test)) out.push(`py -3.13 -m pytest ${test}`);
+    else if (/\.mjs$/.test(test) && test.includes('.test.')) out.push(`node --test ${test}`);
+    else if (/_test\.go$/.test(test)) out.push(`go test ./${path.posix.dirname(test)}/...`);
+    else if (test.startsWith('sveltekit-frontend/')) out.push(`npm --prefix sveltekit-frontend run test -- run ${test.slice('sveltekit-frontend/'.length)}`);
+    else out.push(`npx vitest run ${test}`);
+  }
+  return [...new Set(out)];
+}
+
+/** npm scripts of the root and frontend packages. */
+export function npmScripts(root) {
+  return [['', 'npm run '], ['sveltekit-frontend/', 'npm --prefix sveltekit-frontend run ']].flatMap(([dir, run]) => {
+    let pkg;
+    try { pkg = JSON.parse(readFileSync(path.resolve(root, dir, 'package.json'), 'utf8')); } catch { return []; }
+    return Object.entries(pkg.scripts ?? {}).map(([name, command]) => ({ name, command, dir, run: `${run}${name}` }));
+  });
+}
+
+/** Null when the command runs a real npm script or a tracked test file, else the reason it does not. */
+export function acceptanceCommandProblem(repo, scripts, command) {
+  if (typeof command !== 'string' || !command.trim()) return 'ACCEPTANCE_COMMAND_MISSING';
+  if (/[;&|<>`$\n]/.test(command)) return 'ACCEPTANCE_COMMAND_NOT_SINGLE';
+  const script = /^npm (?:--prefix (\S+?)\/? )?(?:run |(?=test\b))(\S+)/.exec(command.trim());
+  if (script) {
+    const dir = script[1] ? `${script[1]}/` : '';
+    const found = scripts.find((s) => s.name === script[2] && s.dir === dir);
+    if (!found) return 'ACCEPTANCE_COMMAND_UNKNOWN_SCRIPT';
+    if (command.split(/\s+/).some((w) => TEST_FILE.test(w) && !repo.tracked.has(`${dir}${w}`))) return 'ACCEPTANCE_COMMAND_NO_TEST_FILE';
+    return /--apply\b/.test(`${found.command} ${command}`) ? 'ACCEPTANCE_COMMAND_WRITES' : null;
+  }
+  if (/--apply\b/.test(command)) return 'ACCEPTANCE_COMMAND_WRITES';
+  const go = /^go test \.\/(\S+?)\/\.\.\.$/.exec(command.trim());
+  if (go) return repo.files.some((f) => f.startsWith(`${go[1]}/`) && f.endsWith('_test.go')) ? null : 'ACCEPTANCE_COMMAND_NO_TEST_FILE';
+  if (!/^(npx vitest|node --test|py |python |[\w./-]+$)/.test(command.trim())) return 'ACCEPTANCE_COMMAND_NOT_A_TEST_RUN';
+  return command.trim().split(/\s+/).some((w) => TEST_FILE.test(w) && (repo.tracked.has(w) || repo.tracked.has(`sveltekit-frontend/${w}`)))
+    ? null : 'ACCEPTANCE_COMMAND_NO_TEST_FILE';
+}
+
 const dependencyLines = ({ dependencies }) => (dependencies === null ? ['depends UNKNOWN (not declared)']
   : dependencies.length ? dependencies.map((d) => `depends ${d.id} state=${d.state}`) : ['depends none (declared)']);
 
-export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts = [], mentioned = [], openspec = null }) {
+/**
+ * `resolution` ({files, symbols, ambiguities, gates, commands, exists}) switches the recommend request to v2. Without it
+ * the packet and its checksums are exactly what stored rows and reviewed reports were built from.
+ */
+export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts = [], mentioned = [], openspec = null, resolution = null }) {
   const sourceRef = `${task.source}#L${task.line}`;
   const params = task.declared?.params ?? {};
   const reads = task.declared?.reads ?? [];
@@ -337,6 +596,7 @@ export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts
       allowedEvidenceRefs: [...new Set([sourceRef, ...reads])],
     };
   }
+  if (resolution) return recommendRequestV2({ packet, task, context, excerpts, params, declared: [...writes, ...reads], mentions, resolution, sourceRef });
   // Recommendation targets are the declared writes, else the declared reads, else the mentioned files. Never invented.
   const recommendTargets = [...new Set(writes.length ? writes : reads.length ? reads : mentions)];
   if (!recommendTargets.length) packet.recommendRequestOmitted = 'NO_DECLARED_FILES';
@@ -357,6 +617,48 @@ export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts
       allowedEvidenceRefs: [...new Set([sourceRef, ...reads, ...mentions, ...excerpts.map((e) => `${e.path}#L${e.startLine}-L${e.endLine}`)])],
     };
     // Covers everything sent to the model, so changed tuples invalidate a stored recommendation.
+    packet.recommendRequest = { ...body, contextManifestChecksum: sha256(JSON.stringify(body)) };
+  }
+  return packet;
+}
+
+/**
+ * Same packet and upsert key as v1; only the request differs. Resolved files join only when the task declares none, so
+ * the declared scope still wins. Unresolved extractor tuples stay in the packet but are not sent to the model.
+ */
+function recommendRequestV2({ packet, task, context, excerpts, params, declared, mentions, resolution, sourceRef }) {
+  const { symbols, ambiguities, gates, commands, exists } = resolution;
+  const files = declared.length ? [] : resolution.files.map((f) => f.path);
+  const targets = [...new Set([...declared, ...mentions, ...files])].filter(exists);
+  packet.taskTextResolution = { recipeRevision: TASK_TEXT_RECIPE_REVISION, files: resolution.files, symbols, ambiguities, unmetGates: gates };
+  const taskContext = [
+    context,
+    `task box: ${/^\s*[-*] \[x\]/i.test(context) ? 'checked' : 'NOT checked, so work or reconciliation remains'}`,
+    ...files.filter((f) => !mentions.includes(f)).map((f) => `mentions ${f} (unreviewed, from task text)`),
+    ...symbols.map((s) => `symbol ${s.name} defined once at ${s.path}:${s.line}`),
+    ...ambiguities.map((a) => `${a.kind} ${a.name} NOT RESOLVED (${a.matches === null ? 'not searched' : `${a.matches} matches`})`),
+    ...gates.map((g) => `gate ${g.id} state=${g.state}`),
+  ].join('\n');
+  if (!targets.length) packet.recommendRequestOmitted = 'NO_FILE_EVIDENCE';
+  else if (taskContext.length > 32_000) packet.recommendRequestOmitted = 'CONTEXT_TOO_LARGE';
+  else {
+    const body = {
+      schema: 'atlas.dspy-recommend-request.v2',
+      authority: 'PROPOSAL_ONLY',
+      recipeRevision: TASK_TEXT_RECIPE_REVISION,
+      taskId: packet.taskId,
+      query: task.text,
+      taskContext,
+      params,
+      keywords: packet.keywords,
+      tuples: packet.tuples.filter((t) => t.basis !== 'feature_ontology_tuples')
+        .map(({ subject, predicate, object, reviewed }) => ({ subject, predicate, object, reviewed })),
+      excerpts: excerpts.map((e) => ({ path: e.path, sha256: e.sha256, startLine: e.startLine, endLine: e.endLine, text: e.text })),
+      allowedTargetCandidateIds: targets,
+      allowedEvidenceRefs: [...new Set([sourceRef, ...targets, ...excerpts.map((e) => `${e.path}#L${e.startLine}-L${e.endLine}`)])],
+      acceptanceCommandCandidates: commands,
+      blockers: gates.map((g) => `${g.id} ${g.state}`),
+    };
     packet.recommendRequest = { ...body, contextManifestChecksum: sha256(JSON.stringify(body)) };
   }
   return packet;
