@@ -54,7 +54,7 @@ const GEMMA4_ENDPOINT = VIA_BIFROST
   ? (process.env.BIFROST_CHAT_ENDPOINT ?? 'http://127.0.0.1:3040/v1/chat/completions')
   : (process.env.GEMMA4_CHAT_ENDPOINT ?? 'http://127.0.0.1:8090/v1/chat/completions');
 const EG2_ONNX_HEALTH_ENDPOINT = `${(process.env.GEMMA2_ONNX_URL ?? 'http://127.0.0.1:8094').replace(/\/+$/, '')}/health`;
-const BASE_MODEL = process.env.LLAMA_SERVER_MODEL || 'gemma4-legal-iq4xs-direct.gguf';
+const BASE_MODEL = process.env.LLAMA_SERVER_MODEL || 'ornith-1.5-9b';
 const ACTIVE_SYNTHESIS_MODEL = VIA_BIFROST ? `openai/${BASE_MODEL}` : BASE_MODEL;
 const BATCH_SIZE = Math.max(1, Math.min(50, parseInt(BATCH_ARG ?? '25', 10) || 25));
 const CONCURRENCY_ARG = process.argv.find(a => a.startsWith('--concurrency='))?.split('=')[1] || null;
