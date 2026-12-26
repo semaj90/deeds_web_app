@@ -238,13 +238,9 @@ export async function claimBatch(
       result: normalizeAnalysisJobPayload(item.result ?? {}, item.job_type),
     }));
   } catch (err: any) {
-    // Throw specific errors for backoff logic in worker.ts
-    if (
-      err.code === 'ECONNREFUSED' ||
-      err.message?.includes('57P03') ||
-      err.message?.includes('starting up') ||
-      classifyPostgresError(err).state === 'starting'
-    ) {
+    // Delegate startup/recovery and connection backoff classification to readiness.ts.
+    const readiness = classifyPostgresError(err);
+    if (readiness.state === 'starting' || readiness.retryable) {
       throw err; // Let caller handle backoff
     }
 
@@ -252,7 +248,6 @@ export async function claimBatch(
     const detailsText = `${details.drizzleMessage ?? ''} ${details.postgresMessage ?? ''}`.toLowerCase();
 
     if (
-      classifyPostgresError(err).retryable ||
       classifyPostgresError(details.postgresMessage).retryable ||
       /timeout|timed out|connection terminated/.test(detailsText)
     ) {
