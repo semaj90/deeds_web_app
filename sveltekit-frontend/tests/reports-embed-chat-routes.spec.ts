@@ -63,7 +63,11 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 vi.mock('$lib/server/env.server.js', () => ({
-	ENV: { ROTORQUANT_MODEL_PATH: 'test-model.gguf', OLLAMA_BASE_URL: 'http://ollama.test' },
+	ENV: {
+		ROTORQUANT_MODEL_PATH: 'test-model.gguf',
+		OLLAMA_BASE_URL: 'http://ollama.test',
+		LLAMA_SERVER_URL: 'http://llama.test',
+	},
 }));
 
 vi.mock('$lib/config/env.server.js', () => ({
@@ -71,6 +75,7 @@ vi.mock('$lib/config/env.server.js', () => ({
 }));
 
 const mockOllamaFetch = vi.fn();
+const mockLlamaFetch = vi.fn();
 vi.mock('$lib/server/ollama.js', () => ({
 	getChatModelKeepAlive: () => '2m',
 	getEmbeddingModelKeepAlive: () => '24h',
@@ -170,7 +175,17 @@ vi.mock('$lib/server/inference/gpu-arbiter.js', () => ({
 }));
 
 vi.mock('$lib/server/embedding/embed.js', () => ({
-	embedText: vi.fn(async () => Array.from({ length: 768 }, (_, i) => Math.sin(i / 100) * 0.5)),
+	embedTextWithResult: vi.fn(async () => ({
+		vectors: [Array.from({ length: 768 }, (_, i) => Math.sin(i / 100) * 0.5)],
+		source: 'ollama',
+		model: 'embeddinggemma:latest',
+		dimension: 768,
+		cacheHit: false,
+	})),
+}));
+
+vi.mock('$lib/server/queue/dispatch-inline.js', () => ({
+	dispatchOrExecuteInline: vi.fn(),
 }));
 
 vi.mock('$lib/server/observability/langfuse.js', () => ({
@@ -211,6 +226,7 @@ const anonLocals = { user: null } as any;
 beforeEach(() => {
 	vi.clearAllMocks();
 	mockOllamaFetch.mockReset();
+	mockLlamaFetch.mockReset();
 });
 
 // ════════════════════════════════════════════════════════════════
@@ -789,14 +805,13 @@ describe('/api/embed (POST)', () => {
 		expect(data.embedding).toHaveLength(384);
 	});
 
-	it('truncates embedding to requested dimensions', async () => {
+	it('rejects truncated dimensions for EmbeddingGemma (MRL is derived separately)', async () => {
 		const res = await POST({
 			request: mkRequest({ text: 'Legal doc', dimensions: 256 }),
 			locals: authedLocals,
 		});
-		const data = await res.json();
-		expect(data.embedding).toHaveLength(256);
-		expect(data.dimensions).toBe(256);
+		expect(res.status).toBe(400);
+		expect(await res.json()).not.toHaveProperty('embedding');
 	});
 
 	it('rate limits excessive requests', async () => {
@@ -822,7 +837,13 @@ describe('/api/embed (POST)', () => {
 describe('/api/chat (POST)', () => {
 	let POST: Function;
 
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
 	beforeEach(async () => {
+		// route calls llama-server directly with fetch
+		vi.stubGlobal('fetch', mockLlamaFetch);
 		const mod = await import('../src/routes/api/chat/+server');
 		POST = mod.POST;
 	});
@@ -846,10 +867,10 @@ describe('/api/chat (POST)', () => {
 	});
 
 	it('returns chat response for simple message', async () => {
-		mockOllamaFetch.mockResolvedValueOnce({
+		mockLlamaFetch.mockResolvedValueOnce({
 			ok: true,
 			json: async () => ({
-				message: { content: 'In tort law, negligence requires duty, breach, causation, and damages.' },
+				choices: [{ message: { content: 'In tort law, negligence requires duty, breach, causation, and damages.' } }],
 				model: 'ornith-1.5-9b',
 			}),
 		});
@@ -862,13 +883,14 @@ describe('/api/chat (POST)', () => {
 		expect(res.status).toBe(200);
 		expect(data.response).toContain('negligence');
 		expect(data.model).toBe('ornith-1.5-9b');
+		expect(mockLlamaFetch.mock.calls[0][0]).toBe('http://llama.test/v1/chat/completions');
 	});
 
 	it('supports messages array format', async () => {
-		mockOllamaFetch.mockResolvedValueOnce({
+		mockLlamaFetch.mockResolvedValueOnce({
 			ok: true,
 			json: async () => ({
-				message: { content: 'Yes, that is correct.' },
+				choices: [{ message: { content: 'Yes, that is correct.' } }],
 				model: 'ornith-1.5-9b',
 			}),
 		});
@@ -889,10 +911,10 @@ describe('/api/chat (POST)', () => {
 	});
 
 	it('supports prompt alias for message', async () => {
-		mockOllamaFetch.mockResolvedValueOnce({
+		mockLlamaFetch.mockResolvedValueOnce({
 			ok: true,
 			json: async () => ({
-				message: { content: 'Legal response here.' },
+				choices: [{ message: { content: 'Legal response here.' } }],
 				model: 'ornith-1.5-9b',
 			}),
 		});
@@ -908,9 +930,9 @@ describe('/api/chat (POST)', () => {
 
 	it('tracks token usage', async () => {
 		const { trackTokenUsage } = await import('$lib/server/ai/token-tracker.js');
-		mockOllamaFetch.mockResolvedValueOnce({
+		mockLlamaFetch.mockResolvedValueOnce({
 			ok: true,
-			json: async () => ({ message: { content: 'Response' }, model: 'ornith-1.5-9b' }),
+			json: async () => ({ choices: [{ message: { content: 'Response' } }], model: 'ornith-1.5-9b' }),
 		});
 
 		await POST({
@@ -926,7 +948,7 @@ describe('/api/chat (POST)', () => {
 	});
 
 	it('returns 502 when Ollama is unavailable', async () => {
-		mockOllamaFetch.mockResolvedValueOnce({ ok: false, status: 503 });
+		mockLlamaFetch.mockResolvedValueOnce({ ok: false, status: 503 });
 
 		const res = await POST({
 			request: mkRequest({ message: 'Hello?' }),
@@ -936,7 +958,7 @@ describe('/api/chat (POST)', () => {
 	});
 
 	it('returns 503 on unexpected error', async () => {
-		mockOllamaFetch.mockRejectedValueOnce(new Error('Connection reset'));
+		mockLlamaFetch.mockRejectedValueOnce(new Error('Connection reset'));
 
 		const res = await POST({
 			request: mkRequest({ message: 'Hello?' }),

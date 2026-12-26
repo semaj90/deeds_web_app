@@ -5,7 +5,7 @@
  *
  * 16 routes covered (all under /api/ai/*).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ── UUIDs ──
 const TEST_USER_ID = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
@@ -27,6 +27,22 @@ vi.mock('$lib/server/ollama.js', () => ({
 	getEmbedModel: () => 'embeddinggemma:latest',
 	embedOrChatFetch: (...args: any[]) => mockOllamaFetch(...args),
 }));
+
+// ── llama-server boundary ──
+// Routes call `${LLAMA_SERVER_BASE_URL}/chat/completions` with global fetch.
+const LLAMA_TEST_BASE_URL = 'http://llama.test/v1';
+vi.mock('$lib/server/ai/local-llama-provider.js', () => ({
+	LLAMA_SERVER_BASE_URL: 'http://llama.test/v1',
+	LOCAL_VLM_MODEL: 'ornith-1.5-9b',
+}));
+
+function llmReply(content: string) {
+	return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+		status: 200, headers: { 'Content-Type': 'application/json' },
+	});
+}
+const mockLlamaFetch = vi.fn(async (_url: string, _init?: RequestInit) => llmReply('Mock LLM response'));
+const realFetch = globalThis.fetch;
 
 // ── ENV mock ──
 vi.mock('$lib/server/env.server.js', () => ({
@@ -179,6 +195,16 @@ function jsonBody(r: Response) { return r.json(); }
 beforeEach(() => {
 	vi.clearAllMocks();
 	mockDbRows.length = 0;
+	mockLlamaFetch.mockReset();
+	mockLlamaFetch.mockImplementation(async () => llmReply('Mock LLM response'));
+	vi.stubGlobal('fetch', (input: any, init?: RequestInit) =>
+		String(input) === `${LLAMA_TEST_BASE_URL}/chat/completions`
+			? mockLlamaFetch(String(input), init)
+			: realFetch(input, init));
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
 });
 
 // ─────────────────────────────────────────────────────────
@@ -186,10 +212,7 @@ beforeEach(() => {
 // ─────────────────────────────────────────────────────────
 describe('/api/ai/ask (POST)', () => {
 	it('returns answer for question', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			message: { content: 'Contract law requires consideration.' },
-			model: 'ornith-1.5-9b',
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		mockLlamaFetch.mockResolvedValueOnce(llmReply('Contract law requires consideration.'));
 		const { POST } = await import('../src/routes/api/ai/ask/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/ask', {
 			body: { question: 'What is contract law?' },
@@ -226,7 +249,7 @@ describe('/api/ai/ask (POST)', () => {
 	});
 
 	it('returns 502 when Ollama fails', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
+		mockLlamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
 		const { POST } = await import('../src/routes/api/ai/ask/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/ask', {
 			body: { question: 'anything' },
@@ -240,10 +263,7 @@ describe('/api/ai/ask (POST)', () => {
 // ─────────────────────────────────────────────────────────
 describe('/api/ai/summarize (POST)', () => {
 	it('summarizes text', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			message: { content: 'The contract establishes obligations between parties.' },
-			model: 'ornith-1.5-9b',
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		mockLlamaFetch.mockResolvedValueOnce(llmReply('The contract establishes obligations between parties.'));
 		const { POST } = await import('../src/routes/api/ai/summarize/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/summarize', {
 			body: { text: 'Long legal document text here...' },
@@ -371,10 +391,7 @@ describe('/api/ai/personas (GET)', () => {
 // ─────────────────────────────────────────────────────────
 describe('/api/ai/legal-research (POST)', () => {
 	it('returns research results', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			message: { content: 'Summary of contract law research...' },
-			model: 'ornith-1.5-9b',
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		mockLlamaFetch.mockResolvedValueOnce(llmReply('Summary of contract law research...'));
 		const { POST } = await import('../src/routes/api/ai/legal-research/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/legal-research', {
 			body: { topic: 'contract breach remedies' },
@@ -410,7 +427,7 @@ describe('/api/ai/legal-research (POST)', () => {
 	});
 
 	it('returns 502 when Ollama fails', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
+		mockLlamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
 		const { POST } = await import('../src/routes/api/ai/legal-research/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/legal-research', {
 			body: { topic: 'test' },
@@ -514,9 +531,7 @@ describe('/api/ai/case-prediction (POST)', () => {
 			return makeFakeChain([{ count: 2 }]);
 		});
 
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			message: { content: '70% likely favorable outcome.' },
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		mockLlamaFetch.mockResolvedValueOnce(llmReply('70% likely favorable outcome.'));
 
 		const { POST } = await import('../src/routes/api/ai/case-prediction/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/case-prediction', {
@@ -550,9 +565,7 @@ describe('/api/ai/case-prediction (POST)', () => {
 // ─────────────────────────────────────────────────────────
 describe('/api/ai/generate-image (POST)', () => {
 	it('generates image descriptor', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			response: '{"description":"A courtroom scene","dominantColors":["#2c3e50"],"elements":["gavel"],"mood":"serious"}',
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		mockLlamaFetch.mockResolvedValueOnce(llmReply('{"description":"A courtroom scene","dominantColors":["#2c3e50"],"elements":["gavel"],"mood":"serious"}'));
 		const { POST } = await import('../src/routes/api/ai/generate-image/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/generate-image', {
 			body: { prompt: 'courtroom scene' },
@@ -563,7 +576,7 @@ describe('/api/ai/generate-image (POST)', () => {
 	});
 
 	it('returns placeholder when Ollama unavailable', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
+		mockLlamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
 		const { POST } = await import('../src/routes/api/ai/generate-image/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/generate-image', {
 			body: { prompt: 'test image' },
@@ -596,8 +609,7 @@ describe('/api/ai/generate-image (POST)', () => {
 // ─────────────────────────────────────────────────────────
 describe('/api/ai/analyze-evidence (POST)', () => {
 	it('returns structured analysis', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			message: { content: JSON.stringify({
+		mockLlamaFetch.mockResolvedValueOnce(llmReply(JSON.stringify({
 				summary: 'Contract evidence analysis',
 				keyTerms: ['breach', 'liability'],
 				sentiment: 0.3,
@@ -605,8 +617,7 @@ describe('/api/ai/analyze-evidence (POST)', () => {
 				confidence: 0.9,
 				legalRelevance: 'Relevant to breach claim',
 				suggestedTags: ['contract', 'breach'],
-			}) },
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+			})));
 		const { POST } = await import('../src/routes/api/ai/analyze-evidence/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/analyze-evidence', {
 			body: { text: 'The defendant breached the contract on March 15.', evidenceId: 'ev-1' },
@@ -635,7 +646,7 @@ describe('/api/ai/analyze-evidence (POST)', () => {
 	});
 
 	it('returns 502 when Ollama fails', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
+		mockLlamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
 		const { POST } = await import('../src/routes/api/ai/analyze-evidence/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/analyze-evidence', {
 			body: { text: 'some evidence text' },
@@ -658,9 +669,7 @@ describe('/api/ai/cross-exam (POST)', () => {
 				generatedAt: new Date().toISOString(),
 			},
 		});
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			message: { content: sessionResult },
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		mockLlamaFetch.mockResolvedValueOnce(llmReply(sessionResult));
 		const { POST } = await import('../src/routes/api/ai/cross-exam/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/cross-exam', {
 			body: { witness: { name: 'John Doe', statement: 'I saw the defendant at noon.' }, caseContext: 'Robbery case' },
@@ -680,7 +689,7 @@ describe('/api/ai/cross-exam (POST)', () => {
 	});
 
 	it('returns 502 when Ollama fails', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
+		mockLlamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
 		const { POST } = await import('../src/routes/api/ai/cross-exam/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/cross-exam', {
 			body: { witness: { name: 'Jane' } },
@@ -771,9 +780,7 @@ describe('/api/ai/judge (POST)', () => {
 				risks: ['Witness availability'],
 			},
 		};
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			message: { content: JSON.stringify(analysis) },
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		mockLlamaFetch.mockResolvedValueOnce(llmReply(JSON.stringify(analysis)));
 		const { POST } = await import('../src/routes/api/ai/judge/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/ai/judge', {
 			body: {
@@ -808,15 +815,15 @@ describe('/api/ai/judge (POST)', () => {
 // ─────────────────────────────────────────────────────────
 describe('/api/ai/route-intent (POST)', () => {
 	it('returns SSE stream for statute analysis', async () => {
-		// Mock embedOrChatFetch returning a stream body
+		// Mock llama-server returning an SSE stream body
 		const encoder = new TextEncoder();
 		const stream = new ReadableStream({
 			start(controller) {
-				controller.enqueue(encoder.encode('{"message":{"content":"Analysis"}}\n'));
+				controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Analysis"}}]}\n\n'));
 				controller.close();
 			},
 		});
-		mockOllamaFetch.mockResolvedValueOnce(new Response(stream, {
+		mockLlamaFetch.mockResolvedValueOnce(new Response(stream, {
 			status: 200,
 			headers: { 'Content-Type': 'text/event-stream' },
 		}));
@@ -826,6 +833,7 @@ describe('/api/ai/route-intent (POST)', () => {
 		}) as any);
 		expect(res.status).toBe(200);
 		expect(res.headers.get('Content-Type')).toBe('text/event-stream');
+		expect(await res.text()).toContain('Analysis');
 	});
 
 	it('returns 400 for no query', async () => {
@@ -854,11 +862,11 @@ describe('/api/ai/memo-skeleton (POST)', () => {
 		const encoder = new TextEncoder();
 		const stream = new ReadableStream({
 			start(controller) {
-				controller.enqueue(encoder.encode('{"message":{"content":"IRAC Analysis:"}}\n'));
+				controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"IRAC Analysis:"}}]}\n\n'));
 				controller.close();
 			},
 		});
-		mockOllamaFetch.mockResolvedValueOnce(new Response(stream, {
+		mockLlamaFetch.mockResolvedValueOnce(new Response(stream, {
 			status: 200,
 			headers: { 'Content-Type': 'text/event-stream' },
 		}));
@@ -868,6 +876,7 @@ describe('/api/ai/memo-skeleton (POST)', () => {
 		}) as any);
 		expect(res.status).toBe(200);
 		expect(res.headers.get('Content-Type')).toBe('text/event-stream');
+		expect(await res.text()).toContain('IRAC Analysis:');
 	});
 
 	it('returns 400 for empty facts and statutes', async () => {

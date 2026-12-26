@@ -19,7 +19,7 @@
  *   - /api/v1/ai/cache-result (POST)
  *   - /api/v1/ai/generate-layout (POST)
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ── UUIDs ──
 const TEST_USER_ID = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
@@ -189,6 +189,27 @@ vi.mock('$lib/server/validation.js', () => ({
 	isUuid: vi.fn((s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s)),
 }));
 
+// ── llama-server boundary ──
+// evidence/analyze calls `${LLAMA_SERVER_BASE_URL}/chat/completions` with global fetch.
+vi.mock('$lib/server/ai/local-llama-provider.js', () => ({
+	LLAMA_SERVER_BASE_URL: 'http://llama.test/v1',
+	LOCAL_VLM_MODEL: 'ornith-1.5-9b',
+}));
+function llmReply(content: string) {
+	return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+		status: 200, headers: { 'Content-Type': 'application/json' },
+	});
+}
+const mockLlamaFetch = vi.fn(async (_url: string, _init?: RequestInit) => llmReply('Mock LLM response'));
+const realFetch = globalThis.fetch;
+
+// Chat routes require a positive-integer actor id (users.id is serial).
+const CHAT_USER_ID = '42';
+const chatLocals = { user: { id: CHAT_USER_ID, role: 'admin' } };
+vi.mock('$lib/server/ace/chat-memory.js', () => ({
+	recordChatMessageForRecall: vi.fn(async () => {}),
+}));
+
 // ── Helpers ──
 function makeEvent(
 	method: string,
@@ -222,6 +243,16 @@ beforeEach(() => {
 	mockDbRows.length = 0;
 	mockInsertReturning.length = 0;
 	mockRedis.get.mockResolvedValue(null);
+	mockLlamaFetch.mockReset();
+	mockLlamaFetch.mockImplementation(async () => llmReply('Mock LLM response'));
+	vi.stubGlobal('fetch', (input: any, init?: RequestInit) =>
+		String(input) === 'http://llama.test/v1/chat/completions'
+			? mockLlamaFetch(String(input), init)
+			: realFetch(input, init));
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
 });
 
 // ═════════════════════════════════════════════════════════
@@ -448,9 +479,7 @@ describe('/api/v1/evidence/canvas (POST)', () => {
 // ─────────────────────────────────────────────────────────
 describe('/api/v1/evidence/analyze (POST)', () => {
 	it('returns analysis for content', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response(JSON.stringify({
-			message: { content: 'Entities: John Doe, Corp Inc. Relevance: high.' },
-		}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+		mockLlamaFetch.mockResolvedValueOnce(llmReply('Entities: John Doe, Corp Inc. Relevance: high.'));
 		const { POST } = await import('../src/routes/api/v1/evidence/analyze/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/v1/evidence/analyze', {
 			body: { content: 'The defendant John Doe violated the contract with Corp Inc.' },
@@ -469,7 +498,7 @@ describe('/api/v1/evidence/analyze (POST)', () => {
 	});
 
 	it('returns 502 when Ollama fails', async () => {
-		mockOllamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
+		mockLlamaFetch.mockResolvedValueOnce(new Response('', { status: 500 }));
 		const { POST } = await import('../src/routes/api/v1/evidence/analyze/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/v1/evidence/analyze', {
 			body: { content: 'test' },
@@ -539,7 +568,8 @@ describe('/api/v1/chat/sessions (POST)', () => {
 	it('creates a chat session', async () => {
 		const { POST } = await import('../src/routes/api/v1/chat/sessions/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/v1/chat/sessions', {
-			body: { userId: TEST_USER_ID, title: 'Legal Research Chat' },
+			body: { userId: CHAT_USER_ID, title: 'Legal Research Chat' },
+			locals: chatLocals,
 		}) as any);
 		expect(res.status).toBe(201);
 		const data = await jsonBody(res);
@@ -551,6 +581,7 @@ describe('/api/v1/chat/sessions (POST)', () => {
 		const { POST } = await import('../src/routes/api/v1/chat/sessions/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/v1/chat/sessions', {
 			body: { title: 'no user' },
+			locals: chatLocals,
 		}) as any);
 		expect(res.status).toBe(400);
 	});
@@ -602,9 +633,12 @@ describe('/api/v1/chat/search (POST)', () => {
 // ─────────────────────────────────────────────────────────
 describe('/api/v1/chat/messages (POST)', () => {
 	it('saves a chat message', async () => {
+		// The session must exist and belong to the actor.
+		mockDbRows.push({ userId: Number(CHAT_USER_ID), caseId: null });
 		const { POST } = await import('../src/routes/api/v1/chat/messages/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/v1/chat/messages', {
 			body: { sessionId: 'chat_123', role: 'user', content: 'What is contract law?' },
+			locals: chatLocals,
 		}) as any);
 		expect(res.status).toBe(201);
 		const data = await jsonBody(res);
@@ -616,6 +650,7 @@ describe('/api/v1/chat/messages (POST)', () => {
 		const { POST } = await import('../src/routes/api/v1/chat/messages/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/v1/chat/messages', {
 			body: { sessionId: 'ch-1', role: 'invalid', content: 'test' },
+			locals: chatLocals,
 		}) as any);
 		expect(res.status).toBe(400);
 	});
@@ -624,6 +659,7 @@ describe('/api/v1/chat/messages (POST)', () => {
 		const { POST } = await import('../src/routes/api/v1/chat/messages/+server.js');
 		const res = await POST(makeEvent('POST', 'http://localhost/api/v1/chat/messages', {
 			body: { sessionId: 'ch-1', role: 'user' },
+			locals: chatLocals,
 		}) as any);
 		expect(res.status).toBe(400);
 	});

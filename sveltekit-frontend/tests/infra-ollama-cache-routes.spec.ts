@@ -29,6 +29,7 @@ vi.mock('$lib/server/env.server.js', () => ({
   ENV: {
     ROTORQUANT_MODEL_PATH: 'test-model.gguf',
     OLLAMA_BASE_URL: 'http://ollama.test',
+    LLAMA_SERVER_MODEL: 'ornith-1.5-9b',
     QDRANT_URL: 'http://qdrant.test:6333',
     TENSORRT_URL: 'http://trt.test:8001',
     TRITON_URL: 'http://triton.test:8000',
@@ -52,6 +53,11 @@ vi.mock('$lib/server/ollama.js', () => ({
 	getChatModel: () => 'ornith-1.5-9b',
 	getEmbedModel: () => 'embeddinggemma:latest',
   embedOrChatFetch: (...args: unknown[]) => mockOllamaFetch(...args),
+}));
+
+vi.mock('$lib/server/utils/ollama-endpoint.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getOllamaEmbeddingEndpoint: () => 'http://ollama.test',
 }));
 
 // ── DB mock ────────────────────────────────────────────────────
@@ -209,21 +215,23 @@ vi.mock('$lib/server/middleware/rate-limit.js', () => ({
 vi.mock('$lib/types/case-theory.js', () => ({}));
 
 // ── Qdrant mock (for vector-search) ───────────────────────────
-vi.mock('@qdrant/js-client-rest', () => ({
-  QdrantClient: vi.fn().mockImplementation(() => ({
-    search: vi.fn(async (collection: string) => {
+vi.mock('$lib/server/vector/qdrant-singleton.js', () => ({
+  getQdrantClient: () => ({
+    query: vi.fn(async (collection: string) => {
       if (collection === 'evidence_items') {
-        return [
-          { id: 'ev-1', score: 0.92, payload: { title: 'Evidence A', tags: ['fraud'] } },
-          { id: 'ev-2', score: 0.85, payload: { title: 'Evidence B', tags: [] } },
-        ];
+        return {
+          points: [
+            { id: 'ev-1', score: 0.92, payload: { title: 'Evidence A', tags: ['fraud'] } },
+            { id: 'ev-2', score: 0.85, payload: { title: 'Evidence B', tags: [] } },
+          ],
+        };
       }
       if (collection === 'legal_documents') {
-        return [{ id: 'doc-1', score: 0.88, payload: { title: 'Legal Doc A' } }];
+        return { points: [{ id: 'doc-1', score: 0.88, payload: { title: 'Legal Doc A' } }] };
       }
-      return [];
+      return { points: [] };
     }),
-  })),
+  }),
 }));
 
 // ── Helpers ────────────────────────────────────────────────────
@@ -500,8 +508,16 @@ describe('/api/ollama/pull (GET/POST)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('POST pulls model successfully', async () => {
+  it('POST rejects non-EmbeddingGemma models without calling Ollama', async () => {
     const res = await POST({ request: mkRequest({ model: 'ornith-1.5-9b' }), locals: authedLocals });
+    const data = await res.json();
+    expect(res.status).toBe(400);
+    expect(data.error).toBe('ONLY_EMBEDDINGGEMMA_ALLOWED');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('POST pulls model successfully', async () => {
+    const res = await POST({ request: mkRequest({ model: 'embeddinggemma:latest' }), locals: authedLocals });
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.ok).toBe(true);
@@ -520,7 +536,7 @@ describe('/api/ollama/pull (GET/POST)', () => {
     );
 
     const res = await POST({
-      request: mkRequest({ model: 'nonexistent-model' }),
+      request: mkRequest({ model: 'embeddinggemma:nonexistent' }),
       locals: authedLocals,
     });
     const data = await res.json();
@@ -536,7 +552,7 @@ describe('/api/ollama/pull (GET/POST)', () => {
       })
     );
 
-    const res = await POST({ request: mkRequest({ model: 'ornith-1.5-9b' }), locals: authedLocals });
+    const res = await POST({ request: mkRequest({ model: 'embeddinggemma:latest' }), locals: authedLocals });
     const data = await res.json();
     expect(res.status).toBe(500);
     expect(data.ok).toBe(false);
@@ -548,8 +564,15 @@ describe('/api/ollama/pull (GET/POST)', () => {
 // ════════════════════════════════════════════════════════════════
 describe('/api/ollama/generate (POST)', () => {
   let POST: Function;
+  const mockLlamaFetch = vi.fn();
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
   beforeEach(async () => {
+    mockLlamaFetch.mockReset();
+    vi.stubGlobal('fetch', mockLlamaFetch);
     const mod = await import('../src/routes/api/ollama/generate/+server');
     POST = mod.POST;
   });
@@ -570,13 +593,11 @@ describe('/api/ollama/generate (POST)', () => {
   });
 
   it('returns non-streaming response', async () => {
-    mockOllamaFetch.mockResolvedValueOnce({
+    mockLlamaFetch.mockResolvedValueOnce({
       ok: true,
       body: null,
       json: async () => ({
-        response: 'Legal analysis complete.',
-        model: 'ornith-1.5-9b',
-        done: true,
+        choices: [{ message: { content: 'Legal analysis complete.' } }],
       }),
     });
 
@@ -592,11 +613,11 @@ describe('/api/ollama/generate (POST)', () => {
   it('returns streaming response', async () => {
     const mockBody = new ReadableStream({
       start(controller) {
-        controller.enqueue(new TextEncoder().encode('{"response":"Hello"}\n'));
+        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: [DONE]\n'));
         controller.close();
       },
     });
-    mockOllamaFetch.mockResolvedValueOnce({ ok: true, body: mockBody });
+    mockLlamaFetch.mockResolvedValueOnce({ ok: true, body: mockBody });
 
     const res = await POST({
       request: mkRequest({ prompt: 'Hello', stream: true }),
@@ -604,13 +625,14 @@ describe('/api/ollama/generate (POST)', () => {
     });
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('application/x-ndjson');
+    expect(await res.text()).toContain('"response":"Hello"');
   });
 
   it('appends :latest to model without tag', async () => {
-    mockOllamaFetch.mockResolvedValueOnce({
+    mockLlamaFetch.mockResolvedValueOnce({
       ok: true,
       body: null,
-      json: async () => ({ response: 'done', model: 'ornith-1.5-9b' }),
+      json: async () => ({ choices: [{ message: { content: 'done' } }] }),
     });
 
     await POST({
@@ -618,13 +640,14 @@ describe('/api/ollama/generate (POST)', () => {
       locals: authedLocals,
     });
 
-    expect(mockOllamaFetch).toHaveBeenCalledOnce();
-    const callBody = JSON.parse((mockOllamaFetch.mock.calls[0] as any[])[1].body);
+    expect(mockLlamaFetch).toHaveBeenCalledOnce();
+    expect(String(mockLlamaFetch.mock.calls[0][0])).toMatch(/\/v1\/chat\/completions$/);
+    const callBody = JSON.parse((mockLlamaFetch.mock.calls[0] as any[])[1].body);
     expect(callBody.model).toBe('ornith-1.5-9b');
   });
 
   it('returns 503 when Ollama fails', async () => {
-    mockOllamaFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    mockLlamaFetch.mockResolvedValueOnce({ ok: false, status: 500 });
 
     const res = await POST({
       request: mkRequest({ prompt: 'test', stream: false }),
@@ -634,7 +657,7 @@ describe('/api/ollama/generate (POST)', () => {
   });
 
   it('returns 503 on connection error', async () => {
-    mockOllamaFetch.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    mockLlamaFetch.mockRejectedValueOnce(new Error('ECONNREFUSED'));
 
     const res = await POST({
       request: mkRequest({ prompt: 'test', stream: false }),
@@ -664,12 +687,14 @@ describe('/api/cache/stats (GET)', () => {
   });
 
   it('returns 401 when unauthenticated', async () => {
-    const res = await GET({ request: new Request('http://localhost'), locals: anonLocals });
-    expect(res.status).toBe(401);
+    // requireUser() throws SvelteKit's HttpError; the framework turns it into the 401 response
+    await expect(
+      GET({ request: new Request('http://localhost'), url: new URL('http://localhost/api/cache/stats'), locals: anonLocals })
+    ).rejects.toMatchObject({ status: 401 });
   });
 
   it('returns cache statistics', async () => {
-    const res = await GET({ request: new Request('http://localhost'), locals: authedLocals });
+    const res = await GET({ request: new Request('http://localhost'), url: new URL('http://localhost/api/cache/stats'), locals: authedLocals });
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.success).toBe(true);
@@ -683,7 +708,7 @@ describe('/api/cache/stats (GET)', () => {
   });
 
   it('returns LLM hit rate', async () => {
-    const res = await GET({ request: new Request('http://localhost'), locals: authedLocals });
+    const res = await GET({ request: new Request('http://localhost'), url: new URL('http://localhost/api/cache/stats'), locals: authedLocals });
     const data = await res.json();
     expect(data.data.llm.hits).toBe(1000);
     expect(data.data.llm.misses).toBe(200);
@@ -707,7 +732,7 @@ describe('/api/cache/stats (GET)', () => {
     const redisMod = await import('$lib/server/redis.js');
     vi.spyOn(redisMod, 'getRedis').mockReturnValue(failingRedis as any);
 
-    const res = await GET({ request: new Request('http://localhost'), locals: authedLocals });
+    const res = await GET({ request: new Request('http://localhost'), url: new URL('http://localhost/api/cache/stats'), locals: authedLocals });
     const data = await res.json();
     // Route returns fallback data with connected: false
     expect(data.data.redis.connected).toBe(false);
