@@ -15,11 +15,13 @@ import {
 	MarkerConflictError,
 	MarkerNotFoundError,
 	MarkerSourceMismatchError,
+	MeshAssetMismatchError,
 	deleteMarker,
 	moveMarker
 } from '$lib/server/scene-markers/move-marker.js';
 import { authorizeSceneAccess } from '$lib/server/scene-markers/scene-access-v1.js';
 import { anchorProvenanceSchema, markerAnchorSchema } from '$lib/server/scene-markers/marker-anchor-v1.js';
+import { meshAssetRefV1Schema, videoFrameRefV1Schema } from '$lib/server/scene/marker-anchor-binding-v1.js';
 import type { RequestHandler } from './$types';
 
 const uuid = z.uuid();
@@ -31,6 +33,8 @@ const moveBody = z
 		expectedRevision: z.number().int().min(1),
 		position: z.object({ x: z.number(), y: z.number(), z: z.number() }),
 		anchor: markerAnchorSchema.nullable().optional(),
+		meshAsset: meshAssetRefV1Schema.optional(),
+		videoFrame: videoFrameRefV1Schema.optional(),
 		provenance: anchorProvenanceSchema.optional()
 	})
 	.strict();
@@ -81,6 +85,8 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 			expectedRevision: parsed.data.expectedRevision,
 			position: parsed.data.position,
 			...(parsed.data.anchor !== undefined ? { anchor: parsed.data.anchor } : {}),
+			...(parsed.data.meshAsset ? { meshAsset: parsed.data.meshAsset } : {}),
+			...(parsed.data.videoFrame ? { videoFrame: parsed.data.videoFrame } : {}),
 			...(parsed.data.provenance ? {
 				sourceRevision: parsed.data.provenance.sourceRevision,
 				sourceSha256: parsed.data.provenance.sourceSha256
@@ -101,7 +107,7 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 		if (err instanceof EvidenceMismatchError || err instanceof EvidenceNotInCaseError) {
 			return json({ success: false, data: null, message: 'Evidence does not match marker' }, { status: 422 });
 		}
-		if (err instanceof MarkerSourceMismatchError) {
+		if (err instanceof MarkerSourceMismatchError || err instanceof MeshAssetMismatchError) {
 			return json({ success: false, data: null, message: err.message }, { status: 422 });
 		}
 		if (err instanceof CommandReuseError) {

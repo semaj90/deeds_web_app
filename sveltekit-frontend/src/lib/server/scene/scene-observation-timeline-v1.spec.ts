@@ -102,7 +102,7 @@ describe('scene observation timeline', () => {
 		value.scene.sceneTimelineCues = [];
 		const timeline = compileSceneObservationTimelineV1(value);
 		expect(timeline.lanes[0]!.events).toEqual([]);
-		expect(timeline.excludedEvents).toEqual([{ eventId: EVENT, evidenceId: EVIDENCE, reason: 'NO_SOURCE_CLOCK' }]);
+		expect(timeline.excludedEvents).toEqual([{ eventId: EVENT, evidenceId: EVIDENCE, reason: 'NO_SOURCE_CLOCK', startMs: 100, endMs: 300, timeBasis: null, clockId: null }]);
 	});
 
 	it.each<[string, (v: SceneObservationTimelineInputV1) => void, string]>([

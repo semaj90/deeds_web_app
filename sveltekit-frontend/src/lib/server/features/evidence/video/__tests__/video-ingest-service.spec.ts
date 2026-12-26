@@ -50,6 +50,11 @@ vi.mock('../transcript-service.js', () => ({
 vi.mock('../video-summary-service.js', () => ({ summarizeVideoTranscript: mocks.summarizeVideoTranscript }));
 vi.mock('$lib/server/analysis/summarizer.js', () => ({ summarizeDocument: vi.fn() }));
 vi.mock('../storyboard-manifest-contract-v1', () => ({ detectVideoAndAudioStreamsV1: mocks.probe }));
+vi.mock('$lib/server/yolo.js', () => ({
+	YOLOService: class {
+		analyzeDocument = async () => ({ objects: [] });
+	},
+}));
 vi.mock('$lib/server/evidence/video/vision-service.js', () => ({
 	VisionService: class {
 		extractFrames = mocks.extractFrames;
@@ -215,6 +220,25 @@ describe('video ingestion stream guard', () => {
 
 		expect(result.transcriptCount).toBe(0);
 		expect(result.summary).toContain('transcription binary/model is unavailable');
+	});
+
+	it.each([
+		['records the failed stages on the completed job', new Error('TRANSCRIPTION_BINARY_UNAVAILABLE: faster_whisper not found'), /^STAGE_FAILURES: .*transcription TRANSCRIPTION_BINARY_UNAVAILABLE: TRANSCRIPTION_BINARY_UNAVAILABLE/],
+		['clears the job error when no stage failed', null, null],
+	])('%s', async (_title, transcriptionError, expected) => {
+		const chains = makeDbChains();
+		mocks.probe.mockResolvedValueOnce({ hasVideoStream: true, hasAudioStream: true });
+		mocks.extractAudioTrack.mockImplementation(async (sourcePath: string) => sourcePath);
+		if (transcriptionError) mocks.transcribeVideoAudio.mockRejectedValueOnce(transcriptionError);
+		else mocks.transcribeVideoAudio.mockResolvedValueOnce({ text: 'ok', language: 'en', chunks: [{ startMs: 0, endMs: 1, text: 'ok', confidence: 1, model: 'fixture' }] });
+		mocks.extractFrames.mockResolvedValueOnce([{ timestampMs: 0, timestamp: 0, buffer: Buffer.from('f'), framePath: 'frame', description: '', objects: [], tags: [], confidence: 1 }]);
+
+		await ingestVideoEvidence({ caseId: CASE_ID, file: makeUploadFile('stages.mp4', 'stage bytes') }, '12');
+
+		const update = chains.set.mock.calls.map(([value]) => value as Record<string, unknown>).find((value) => 'errorText' in value && value.status === 'completed');
+		expect(update).toBeDefined();
+		if (!expected) return expect(update!.errorText).toBeNull();
+		expect(update!.errorText).toMatch(expected);
 	});
 
 	it('rethrows keyframe extraction failures without falling back to original video URL', async () => {

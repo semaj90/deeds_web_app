@@ -9,6 +9,8 @@ import { createActor, type ActorRefFrom } from 'xstate';
 import Icon from '$lib/components/ui/Icon.svelte';
 import { getEvidenceUploadDurationSamples, recordEvidenceUploadDuration } from './upload-progress-storage';
 import { admitEvidenceProgressEventV1, caseEvidenceProgressEventUrlV1 } from './evidence-progress-event-client-v1.js';
+import AnalysisStageFailures from './AnalysisStageFailures.svelte';
+import { fetchAnalysisCompletionV1, readAnalysisCompletionV1, type AnalysisCompletionStateV1 } from './analysis-completion-state-v1.js';
 import { evidenceUploadProgressMachine } from '$lib/machines/evidence-upload-progress-machine';
 
 interface Props {
@@ -32,6 +34,7 @@ let message = $state('Starting upload...');
 let error = $state<string | null>(null);
 let evidenceId = $state<string | null>(null);
 let isComplete = $state(false);
+let completion = $state<AnalysisCompletionStateV1 | null>(null);
 let isFailed = $state(false);
 let isUnavailable = $state(false);
 let isConnected = $state(false);
@@ -151,6 +154,7 @@ function connectSSE() {
 			if (data.evidenceId) onComplete?.(data.evidenceId);
 			eventSource?.close();
 			eventSource = null;
+			if (caseId) void fetchAnalysisCompletionV1({ caseId, evidenceId: data.evidenceId, jobId }).then((state) => { completion = state; });
 		} else if (status === 'failed') {
 			const errorMsg = 'Evidence processing failed.';
 			actor?.send({ type: 'FAILED', message: errorMsg });
@@ -180,6 +184,7 @@ function connectSSE() {
 
 	eventSource.addEventListener('complete', (e) => {
 		const data = JSON.parse(e.data);
+		completion = readAnalysisCompletionV1(data);
 		actor?.send({ type: 'COMPLETE', message: data.message ?? 'Processing complete', evidenceId: data.evidenceId ?? null });
 		if (fileSize > 0) void recordEvidenceUploadDuration(userId, fileSize, Date.now() - startedAt).then(async () => {
 			durationSamples = await getEvidenceUploadDurationSamples(userId, fileSize);
@@ -228,6 +233,7 @@ function connectSSE() {
  * Retry failed upload
  */
 function retry() {
+	completion = null;
 	actor?.send({ type: 'RECONNECT' });
 	connectSSE();
 }
@@ -359,11 +365,13 @@ onDestroy(() => {
 		<div class="success-container">
 			<Icon name="yorha-integrity" size={22} class="status-emblem success-emblem" />
 			<div class="success-message">
-				<strong>Canonical PostgreSQL indexing complete</strong>
+				<strong>{completion?.partial ? 'Indexed with partial analysis' : 'Canonical PostgreSQL indexing complete'}</strong>
 				<p class="evidence-id">Evidence reference · {evidenceId.slice(0, 8)}…</p>
 			</div>
 		</div>
 	{/if}
+
+	<AnalysisStageFailures {completion} />
 </div>
 
 <style>

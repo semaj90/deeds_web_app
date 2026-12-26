@@ -60,3 +60,29 @@ export function spzMarkerWorldDiametersV1(
 	if (sizing.mode === 'METRIC') return { glyph: sizing.diameterM, hit: Math.max(sizing.diameterM, hit) };
 	return { glyph: screenPixelsToWorldV1(SPZ_HANDLE_GLYPH_PX, distance, verticalFovDeg, viewportHeightPx), hit };
 }
+
+export interface SpzMarkerSizeV1 {
+	markerId: string;
+	evidenceId: string;
+	sourceRevision: string;
+	sizeMeters: number;
+}
+
+/** Saved sizes for one source revision, keyed by marker ID. */
+export function spzMarkerSizesForSourceV1(
+	sizes: readonly SpzMarkerSizeV1[] | undefined,
+	evidenceId: string,
+	sourceRevision: string,
+): Record<string, number> {
+	return Object.fromEntries((sizes ?? [])
+		.filter((size) => size.evidenceId === evidenceId && size.sourceRevision === sourceRevision)
+		.map((size) => [size.markerId, size.sizeMeters]));
+}
+
+/** Replace one marker's saved size; other markers are untouched. */
+export function withSpzMarkerSizeV1(
+	sizes: readonly SpzMarkerSizeV1[] | undefined,
+	next: SpzMarkerSizeV1,
+): SpzMarkerSizeV1[] {
+	return [...(sizes ?? []).filter((size) => size.markerId !== next.markerId), next];
+}

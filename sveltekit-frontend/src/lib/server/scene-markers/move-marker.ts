@@ -11,6 +11,7 @@ import { sceneEventOutbox, sceneEvents, sceneMarkers } from '../db/schema/scene-
 import { evidence } from '../db/schema-postgres.js';
 import { normalizeSha256 } from '../features/evidence/evidence-revision-v1.js';
 import { anchorRowValues, type MarkerAnchor } from './marker-anchor-v1.js';
+import type { MeshAssetRefV1, VideoFrameRefV1 } from '../scene/marker-anchor-binding-v1.js';
 
 /** Raised when a marker would reference evidence that is not active in the same case. */
 export class EvidenceNotInCaseError extends Error {
@@ -21,21 +22,57 @@ export class EvidenceNotInCaseError extends Error {
 
 export class MarkerSourceMismatchError extends Error {
 	constructor() {
-		super('This image marker needs the current source image revision. Reopen the exhibit and place the marker again.');
+		super('This marker needs the current source revision (and a decoded frame for video). Reopen the exhibit and place the marker again.');
 	}
 }
 
+/** IMAGE_UV on a still image takes no frame; on video it needs a frame of the same source revision. */
 function assertImageAnchorSource(
 	source: { hash: string | null; mimeType: string | null; fileType: string | null },
-	cmd: Pick<CreateMarkerCommand, 'sourceRevision' | 'sourceSha256' | 'position'>,
+	cmd: Pick<CreateMarkerCommand, 'sourceRevision' | 'sourceSha256' | 'position' | 'videoFrame'>,
 	anchor: Extract<MarkerAnchor, { kind: 'IMAGE_UV' }>
 ) {
 	const hash = normalizeSha256(source.hash);
 	const mimeType = (source.mimeType || source.fileType || '').toLowerCase();
-	if (!hash || !mimeType.startsWith('image/') || cmd.sourceRevision !== hash || cmd.sourceSha256 !== hash ||
+	const frame = cmd.videoFrame;
+	const mediaMatches = mimeType.startsWith('image/') ? !frame
+		: mimeType.startsWith('video/') && frame?.sourceRevision === cmd.sourceRevision;
+	if (!hash || !mediaMatches || cmd.sourceRevision !== hash || cmd.sourceSha256 !== hash ||
 		cmd.position.x !== anchor.u || cmd.position.y !== anchor.v || cmd.position.z !== 0) {
 		throw new MarkerSourceMismatchError();
 	}
+}
+
+/** Raised when a mesh asset reference does not match a stored asset of the same case. */
+export class MeshAssetMismatchError extends Error {
+	constructor() {
+		super('The mesh asset reference does not match a stored asset of this case.');
+		this.name = 'MeshAssetMismatchError';
+	}
+}
+
+async function assertMeshAsset(
+	tx: { execute: (query: ReturnType<typeof sql>) => Promise<unknown> },
+	caseId: string,
+	anchor: MarkerAnchor | null | undefined,
+	meshAsset: MeshAssetRefV1
+) {
+	if (anchor?.kind !== 'MESH_SURFACE') throw new MeshAssetMismatchError();
+	const result = await tx.execute(sql`
+		SELECT 1 FROM scene_assets
+		WHERE asset_id = ${meshAsset.assetId} AND case_id = ${caseId} AND sha256 = ${meshAsset.assetSha256}
+		FOR SHARE`);
+	const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows;
+	if (!rows?.length) throw new MeshAssetMismatchError();
+}
+
+function sameMeshAsset(a: MeshAssetRefV1 | null | undefined, b: MeshAssetRefV1 | null | undefined): boolean {
+	return (a?.assetId ?? null) === (b?.assetId ?? null) && (a?.assetSha256 ?? null) === (b?.assetSha256 ?? null);
+}
+
+function sameVideoFrame(a: VideoFrameRefV1 | null | undefined, b: VideoFrameRefV1 | null | undefined): boolean {
+	return (a?.sourceRevision ?? null) === (b?.sourceRevision ?? null) &&
+		(a?.frameIndex ?? null) === (b?.frameIndex ?? null) && (a?.framePtsUs ?? null) === (b?.framePtsUs ?? null);
 }
 
 function sameAnchor(a: MarkerAnchor | null, b: MarkerAnchor | null): boolean {
@@ -60,6 +97,10 @@ export type MoveMarkerCommand = {
 	position: MarkerPosition;
 	/** If provided, update the source anchor atomically with the displayed position. */
 	anchor?: MarkerAnchor | null;
+	/** Stored asset behind a MESH_SURFACE anchor; verified against scene_assets for this case. */
+	meshAsset?: MeshAssetRefV1 | null;
+	/** Decoded frame behind an IMAGE_UV anchor on video. Client-reported; not checked against the file. */
+	videoFrame?: VideoFrameRefV1 | null;
 	sourceRevision?: string | null;
 	sourceSha256?: string | null;
 	userId: number;
@@ -111,6 +152,10 @@ export type CreateMarkerCommand = {
 	userId: number;
 	/** Optional anchor (MARK-01). Stored as DRAFT; review status is never set here. */
 	anchor?: MarkerAnchor | null;
+	/** Stored asset behind a MESH_SURFACE anchor; verified against scene_assets for this case. */
+	meshAsset?: MeshAssetRefV1 | null;
+	/** Decoded frame behind an IMAGE_UV anchor on video. Client-reported; not checked against the file. */
+	videoFrame?: VideoFrameRefV1 | null;
 	sourceRevision?: string | null;
 	sourceSha256?: string | null;
 };
@@ -138,6 +183,8 @@ export async function createMarker(
 					evidenceId?: string;
 					label?: string | null;
 					anchor?: MarkerAnchor | null;
+					meshAsset?: MeshAssetRefV1 | null;
+					videoFrame?: VideoFrameRefV1 | null;
 					sourceRevision?: string | null;
 					sourceSha256?: string | null;
 				};
@@ -153,6 +200,8 @@ export async function createMarker(
 					stored.position.z === cmd.position.z &&
 					// Events written before MARK-01 carry no anchor fields; treat them as null.
 					sameAnchor(stored.anchor ?? null, cmd.anchor ?? null) &&
+					sameMeshAsset(stored.meshAsset, cmd.meshAsset) &&
+					sameVideoFrame(stored.videoFrame, cmd.videoFrame) &&
 					(stored.sourceRevision ?? null) === (cmd.sourceRevision ?? null) &&
 					(stored.sourceSha256 ?? null) === (cmd.sourceSha256 ?? null);
 				if (!sameIdentity || !sameFields) {
@@ -174,7 +223,9 @@ export async function createMarker(
 				.limit(1)
 				.for('share');
 			if (!owned) throw new EvidenceNotInCaseError();
+			if (cmd.videoFrame && cmd.anchor?.kind !== 'IMAGE_UV') throw new MarkerSourceMismatchError();
 			if (cmd.anchor?.kind === 'IMAGE_UV') assertImageAnchorSource(owned, cmd, cmd.anchor);
+			if (cmd.meshAsset) await assertMeshAsset(tx, cmd.caseId, cmd.anchor, cmd.meshAsset);
 
 			await tx.insert(sceneMarkers).values({
 				id: cmd.markerId,
@@ -189,6 +240,10 @@ export async function createMarker(
 				sourceRevision: cmd.sourceRevision ?? null,
 				sourceSha256: cmd.sourceSha256 ?? null,
 				...anchorRowValues(cmd.anchor),
+				meshAssetId: cmd.meshAsset?.assetId ?? null,
+				meshAssetSha256: cmd.meshAsset?.assetSha256 ?? null,
+				frameIndex: cmd.videoFrame?.frameIndex ?? null,
+				framePtsUs: cmd.videoFrame?.framePtsUs ?? null,
 				revision: 1,
 				createdBy: cmd.userId
 			});
@@ -207,6 +262,8 @@ export async function createMarker(
 						evidenceId: cmd.evidenceId,
 						label: cmd.label,
 						anchor: cmd.anchor ?? null,
+						...(cmd.meshAsset ? { meshAsset: cmd.meshAsset } : {}),
+					...(cmd.videoFrame ? { videoFrame: cmd.videoFrame } : {}),
 						sourceRevision: cmd.sourceRevision ?? null,
 						sourceSha256: cmd.sourceSha256 ?? null,
 					},
@@ -257,6 +314,8 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 				position: MarkerPosition;
 				evidenceId?: string;
 				anchor?: MarkerAnchor | null;
+				meshAsset?: MeshAssetRefV1 | null;
+				videoFrame?: VideoFrameRefV1 | null;
 				sourceRevision?: string | null;
 				sourceSha256?: string | null;
 			};
@@ -267,6 +326,8 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 				payload.position.z !== cmd.position.z ||
 				(payload.evidenceId !== undefined && payload.evidenceId !== cmd.evidenceId) ||
 				!sameAnchor(payload.anchor ?? null, cmd.anchor ?? null) ||
+				!sameMeshAsset(payload.meshAsset, cmd.meshAsset) ||
+				!sameVideoFrame(payload.videoFrame, cmd.videoFrame) ||
 				(cmd.sourceRevision !== undefined && (payload.sourceRevision ?? null) !== cmd.sourceRevision) ||
 				(cmd.sourceSha256 !== undefined && (payload.sourceSha256 ?? null) !== cmd.sourceSha256)
 			) throw new CommandReuseError();
@@ -297,6 +358,7 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 			throw new MarkerConflictError(marker.revision);
 		}
 
+		if (cmd.videoFrame && cmd.anchor?.kind !== 'IMAGE_UV') throw new MarkerSourceMismatchError();
 		if (marker.anchorKind === 'IMAGE_UV' || cmd.anchor?.kind === 'IMAGE_UV') {
 			if (cmd.anchor?.kind !== 'IMAGE_UV' ||
 				(marker.sourceRevision !== null && marker.sourceRevision !== cmd.sourceRevision) ||
@@ -313,13 +375,18 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 			assertImageAnchorSource(source, cmd, cmd.anchor);
 		}
 
+		if (cmd.meshAsset) await assertMeshAsset(tx, cmd.caseId, cmd.anchor, cmd.meshAsset);
+
 		const [updated] = await tx
 			.update(sceneMarkers)
 			.set({
 				posX: cmd.position.x,
 				posY: cmd.position.y,
 				posZ: cmd.position.z,
-				...(cmd.anchor !== undefined ? anchorRowValues(cmd.anchor) : {}),
+				// A new anchor replaces the asset reference; a position-only move keeps it.
+				...(cmd.anchor !== undefined
+					? { ...anchorRowValues(cmd.anchor), meshAssetId: cmd.meshAsset?.assetId ?? null, meshAssetSha256: cmd.meshAsset?.assetSha256 ?? null, frameIndex: cmd.videoFrame?.frameIndex ?? null, framePtsUs: cmd.videoFrame?.framePtsUs ?? null }
+					: {}),
 				...(cmd.sourceRevision !== undefined ? { sourceRevision: cmd.sourceRevision } : {}),
 				...(cmd.sourceSha256 !== undefined ? { sourceSha256: cmd.sourceSha256 } : {}),
 				revision: sql`${sceneMarkers.revision} + 1`,
@@ -345,6 +412,8 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 					position: cmd.position,
 					evidenceId: cmd.evidenceId,
 					...(cmd.anchor !== undefined ? { anchor: cmd.anchor } : {}),
+					...(cmd.meshAsset ? { meshAsset: cmd.meshAsset } : {}),
+					...(cmd.videoFrame ? { videoFrame: cmd.videoFrame } : {}),
 					...(cmd.sourceRevision !== undefined ? { sourceRevision: cmd.sourceRevision } : {}),
 					...(cmd.sourceSha256 !== undefined ? { sourceSha256: cmd.sourceSha256 } : {})
 				},
@@ -446,6 +515,8 @@ export type SavedMarker = {
 	position: MarkerPosition;
 	anchor: MarkerAnchor | null;
 	anchorStatus: string;
+	/** Present only for anchors placed on a video frame. */
+	videoFrame?: VideoFrameRefV1;
 	provenance: { sourceRevision: string | null; sourceSha256: string | null };
 };
 
@@ -479,6 +550,9 @@ export async function listSceneMarkers(
 				? { kind: 'MESH_SURFACE', meshId: row.meshId, triangleIndex: row.triangleIndex, barycentric: row.barycentric }
 				: null,
 		anchorStatus: row.anchorStatus,
+		...(row.frameIndex != null && row.framePtsUs != null && row.sourceRevision
+			? { videoFrame: { sourceRevision: row.sourceRevision, frameIndex: row.frameIndex, framePtsUs: row.framePtsUs } }
+			: {}),
 		provenance: { sourceRevision: row.sourceRevision, sourceSha256: row.sourceSha256 }
 	}));
 }

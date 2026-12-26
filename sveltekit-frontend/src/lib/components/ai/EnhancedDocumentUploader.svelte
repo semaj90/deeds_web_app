@@ -5,6 +5,8 @@
 	import Button from '$lib/components/ui/Button.svelte';
 	import Progress from '$lib/components/ui/Progress.svelte';
 	import { admitEvidenceProgressEventV1, caseEvidenceProgressEventUrlV1, parseEvidenceProgressControlCodeV1 } from '$lib/components/evidence/evidence-progress-event-client-v1.js';
+	import AnalysisStageFailures from '$lib/components/evidence/AnalysisStageFailures.svelte';
+	import { fetchAnalysisCompletionV1, readAnalysisCompletionV1, type AnalysisCompletionStateV1 } from '$lib/components/evidence/analysis-completion-state-v1.js';
 	// Types
 	interface UploadFile {
 		id: string;
@@ -13,6 +15,7 @@
 		status: 'pending' | 'uploading' | 'processing' | 'completed' | 'error';
 		progress: number;
 		error?: string;
+		completion?: AnalysisCompletionStateV1;
 		metadata: {
 			title?: string;
 			description?: string;
@@ -327,7 +330,11 @@
 						lastSequence = result.sequence;
 						const data = result.envelope;
 						updateFileStatus(uploadFile.id, 'processing', data.progress);
-						if (data.status === 'completed') completeUpload('Evidence processing completed.');
+						if (data.status === 'completed') {
+							completeUpload('Evidence processing completed.');
+							void fetchAnalysisCompletionV1({ caseId, evidenceId: data.evidenceId, jobId: uploadResult.jobId })
+								.then((state) => setFileCompletion(uploadFile.id, state));
+						}
 						else if (data.status === 'failed') failUpload('Evidence processing failed.');
 					});
 				} else {
@@ -336,7 +343,10 @@
 							let data: { progress?: number; message?: string; error?: string };
 							try { data = JSON.parse((event as MessageEvent<string>).data); } catch { return; }
 							if (type === 'progress') updateFileStatus(uploadFile.id, 'processing', Number(data.progress) || 0);
-							else if (type === 'complete') completeUpload(data.message);
+							else if (type === 'complete') {
+								setFileCompletion(uploadFile.id, readAnalysisCompletionV1(data));
+								completeUpload(data.message);
+							}
 							else failUpload(data.error ?? data.message ?? 'Evidence processing failed.');
 						});
 					}
@@ -353,6 +363,10 @@
 			updateFileStatus(uploadFile.id, 'error', 0, errMsg);
 			onUploadError?.({ fileId: uploadFile.id, error: errMsg });
 		}
+	}
+
+	function setFileCompletion(fileId: string, completion: AnalysisCompletionStateV1) {
+		files = files.map((f) => (f.id === fileId ? { ...f, completion } : f));
 	}
 
 	function updateFileStatus(
@@ -524,6 +538,7 @@
 									{file.error}
 								</p>
 							{/if}
+							<AnalysisStageFailures completion={file.completion} />
 						</div>
 
 						<!-- Status & Actions -->
@@ -536,7 +551,7 @@
 								{:else if file.status === 'error'}
 									<span class="i-lucide-alert-triangle badge-icon w-3 h-3 inline-block"></span>
 								{/if}
-								{file.status}
+								{file.status}{file.completion?.partial ? ' · partial' : ''}
 							</span>
 
 							<div class="action-buttons">

@@ -128,10 +128,31 @@ export interface CalibrationResult {
 	failureReason: 'NO_INDEPENDENT_CHECK_ANCHOR' | 'RESIDUAL_EXCEEDS_TOLERANCE' | null;
 }
 
+/** Rule name recorded on calibrations that require separated, non-collinear check anchors. */
+export const CALIBRATION_CHECK_RULE_V1 = 'SEPARATED_NONCOLLINEAR_V1';
+/** A check anchor must be this fraction of the fit baseline away from both fit anchors and their line. */
+export const CHECK_ANCHOR_MIN_FRACTION = 0.1;
+
+/** True when `p` is far enough from `a`, `b` and the line through them to test the fit. */
+function isSeparatedCheck(a: Vec3, b: Vec3, p: Vec3): boolean {
+	const ab: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+	const ap: Vec3 = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+	const baseline = Math.hypot(...ab);
+	const minimum = baseline * CHECK_ANCHOR_MIN_FRACTION;
+	const offLine = Math.hypot(
+		ab[1] * ap[2] - ab[2] * ap[1],
+		ab[2] * ap[0] - ab[0] * ap[2],
+		ab[0] * ap[1] - ab[1] * ap[0]
+	) / baseline;
+	return dist3(a, p) >= minimum && dist3(b, p) >= minimum && offLine >= minimum;
+}
+
 /** The inputs a calibration verdict is recomputed from, e.g. the manifest's `calibration` block. */
 export interface CalibrationEvidence {
 	anchors: readonly CalibrationAnchor[];
 	toleranceM: number;
+	/** Absent on calibrations saved before the rule existed; they keep the distinct-point check. */
+	checkRule?: typeof CALIBRATION_CHECK_RULE_V1;
 }
 
 /**
@@ -139,7 +160,11 @@ export interface CalibrationEvidence {
  * Anchors 0 and 1 are used by the fit (A is exact; B keeps any scale/height mismatch as residual).
  * PASS needs at least one independent check anchor and every residual within tolerance.
  */
-export function calibrate(anchors: readonly CalibrationAnchor[], toleranceM: number): CalibrationResult {
+export function calibrate(
+	anchors: readonly CalibrationAnchor[],
+	toleranceM: number,
+	{ requireSeparatedChecks = true }: { requireSeparatedChecks?: boolean } = {}
+): CalibrationResult {
 	if (anchors.length < 2) throw new Error('CALIBRATION_NEEDS_TWO_ANCHORS');
 	if (!Number.isFinite(toleranceM) || toleranceM <= 0) throw new Error('CALIBRATION_TOLERANCE_INVALID');
 	anchors.forEach(assertFinitePoints);
@@ -156,9 +181,12 @@ export function calibrate(anchors: readonly CalibrationAnchor[], toleranceM: num
 	const independentCheckCount = anchors
 		.slice(2)
 		.filter((check) =>
-			fitted.every(
-				(f) => dist3(f.splat, check.splat) >= EPS && dist3(f.worldM, check.worldM) >= EPS
-			)
+			requireSeparatedChecks
+				? isSeparatedCheck(fitted[0].splat, fitted[1].splat, check.splat) &&
+					isSeparatedCheck(fitted[0].worldM, fitted[1].worldM, check.worldM)
+				: fitted.every(
+						(f) => dist3(f.splat, check.splat) >= EPS && dist3(f.worldM, check.worldM) >= EPS
+					)
 		).length;
 	const failureReason = !(maxResidualM <= toleranceM)
 		? 'RESIDUAL_EXCEEDS_TOLERANCE'
@@ -187,7 +215,8 @@ export function markerDiameterM(
 	realObjectSizeM: number,
 	calibration: CalibrationEvidence | null | undefined
 ): number {
-	if (!calibration || !calibrate(calibration.anchors, calibration.toleranceM).pass) {
+	const requireSeparatedChecks = calibration?.checkRule === CALIBRATION_CHECK_RULE_V1;
+	if (!calibration || !calibrate(calibration.anchors, calibration.toleranceM, { requireSeparatedChecks }).pass) {
 		throw new Error('SPLAT_UNCALIBRATED_NO_METRIC_SIZE');
 	}
 	if (!Number.isFinite(realObjectSizeM) || realObjectSizeM <= 0) {

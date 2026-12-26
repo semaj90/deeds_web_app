@@ -3,6 +3,7 @@
 	import { z } from 'zod';
 	import EvidenceVideoEventTimeline from './EvidenceVideoEventTimeline.svelte';
 	import StorybookRegionReview from './StorybookRegionReview.svelte';
+	import VideoFrameMarkers from './VideoFrameMarkers.svelte';
 	import { reviewableImageObservationsV1 } from '$lib/shared/storybook-region-review-v1.js';
 	import { STORYBOOK_REGION_GRID_SIZE } from '$lib/shared/storybook-region-review-v1.js';
 	import { storybookImageDecisionV1Schema, storybookImageObservationsV1Schema } from '$lib/shared/storybook-image-observations-v1.js';
@@ -539,6 +540,12 @@
 								timestampMs: frame.timestampMs, width: frame.width, height: frame.height }}
 							<StorybookRegionReview {caseId} evidenceId={video.evidenceId} sourceRevision={video.sourceRevision}
 								target={reviewFrame} {previewReady} onCellChange={(cell) => { selection = null; region = { key: frameUrl, ...cell }; }} />
+						{/key}
+					{/if}
+					{#if video && frame && frameUrl}
+						{#key frameUrl}
+							<VideoFrameMarkers {caseId} evidenceId={video.evidenceId} {frameUrl}
+								frame={{ sourceRevision: video.sourceRevision, frameIndex: frame.frameIndex, timestampMs: frame.timestampMs }} />
 						{/key}
 					{/if}
 					<button type="button" aria-expanded={showReview} onclick={() => showReview = !showReview}>{showReview ? 'Hide event review' : 'Review and save events'}</button>

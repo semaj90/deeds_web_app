@@ -11,12 +11,12 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { triangulateSimplePolygonV1 } from '$lib/splat/polygon-prism-validation-v1.js';
+import { triangulateSimplePolygonV1, validatePolygonWithHolesV1 } from '$lib/splat/polygon-prism-validation-v1.js';
 import { stableStringifySceneDocumentV1 } from '$lib/splat/scene-document-v1.js';
 
 export const MAP_SOURCE_INPUT_SCHEMA_V1 = 'atlas.map-source-input.v1' as const;
 export const MAP_ARTIFACT_SCHEMA_V1 = 'atlas.map-artifact.v1' as const;
-export const MAP_COMPILER_REVISION_V1 = 'atlas-source-to-map-v1' as const;
+export const MAP_COMPILER_REVISION_V1 = 'atlas-source-to-map-v2' as const;
 
 export const MAP_LIMITS_V1 = Object.freeze({
 	maxSources: 16,
@@ -24,6 +24,8 @@ export const MAP_LIMITS_V1 = Object.freeze({
 	/** Ring limit is owned by triangulateSimplePolygonV1. */
 	maxRingVertices: 256,
 	maxLineVertices: 4_096,
+	maxHoles: 32,
+	maxPolygonParts: 64,
 	maxTotalVertices: 100_000,
 	maxAbsLocalMeters: 10_000,
 	maxToleranceMeters: 50,
@@ -37,23 +39,31 @@ const WGS84_RADIUS_M = 6_378_137;
 const revision = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/);
 const text = z.string().trim().min(1).max(512);
-const coordinate = z.tuple([z.number().finite(), z.number().finite()]);
+// The native checker infers Zod tuple elements as optional, so the pair type is stated here.
+const coordinate = z.tuple([z.number().finite(), z.number().finite()]) as unknown as z.ZodType<[number, number]>;
 
 const featureKind = z.enum(['road', 'building_footprint', 'water', 'landmark']);
 export type MapFeatureKindV1 = z.infer<typeof featureKind>;
 
+const ring = z.array(coordinate).min(3).max(MAP_LIMITS_V1.maxRingVertices + 1);
+const holes = z.array(ring).max(MAP_LIMITS_V1.maxHoles).optional();
+
 const geometrySchema = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('Point'), coordinates: coordinate }).strict(),
 	z.object({ type: z.literal('LineString'), coordinates: z.array(coordinate).min(2).max(MAP_LIMITS_V1.maxLineVertices) }).strict(),
-	/** One hole-free ring. A repeated closing vertex is accepted and dropped. */
-	z.object({ type: z.literal('Polygon'), coordinates: z.array(coordinate).min(3).max(MAP_LIMITS_V1.maxRingVertices + 1) }).strict()
+	/** `coordinates` is the outer ring. A repeated closing vertex is accepted and dropped. */
+	z.object({ type: z.literal('Polygon'), coordinates: ring, holes }).strict(),
+	z.object({
+		type: z.literal('MultiPolygon'),
+		polygons: z.array(z.object({ coordinates: ring, holes }).strict()).min(1).max(MAP_LIMITS_V1.maxPolygonParts)
+	}).strict()
 ]);
 
 const ALLOWED_GEOMETRY: Record<MapFeatureKindV1, readonly string[]> = {
 	road: ['LineString'],
-	building_footprint: ['Polygon'],
-	water: ['LineString', 'Polygon'],
-	landmark: ['Point', 'Polygon']
+	building_footprint: ['Polygon', 'MultiPolygon'],
+	water: ['LineString', 'Polygon', 'MultiPolygon'],
+	landmark: ['Point', 'Polygon', 'MultiPolygon']
 };
 
 export const mapSourceDeclarationV1Schema = z.object({
@@ -90,14 +100,32 @@ export const mapCompilerInputV1Schema = z.object({
 export type MapCompilerInputV1 = z.infer<typeof mapCompilerInputV1Schema>;
 export type MapPointV1 = [number, number];
 
+export interface MapPolygonV1 {
+	points: MapPointV1[];
+	holes: MapPointV1[][];
+}
+
+export interface MapSourceExtentV1 {
+	sourceId: string;
+	/** Extent of this source's compiled geometry in local metres. */
+	bounds: [number, number, number, number];
+	/** [minLon, minLat, maxLon, maxLat]; null when the input is already local metres. */
+	lonLatBounds: [number, number, number, number] | null;
+}
+
 export interface MapFeatureV1 {
 	featureId: string;
 	sourceId: string;
 	kind: MapFeatureKindV1;
 	name: string | null;
-	geometryType: 'Point' | 'LineString' | 'Polygon';
-	/** Local metres at millimetre precision. Polygon rings are CCW and not closed. */
+	geometryType: 'Point' | 'LineString' | 'Polygon' | 'MultiPolygon';
+	/**
+	 * Local metres at millimetre precision. All rings, holes included, are CCW and not closed.
+	 * For a Polygon this is the outer ring; for a MultiPolygon it is empty (see `parts`).
+	 */
 	points: MapPointV1[];
+	holes: MapPointV1[][];
+	parts: MapPolygonV1[];
 	bounds: [number, number, number, number];
 }
 
@@ -114,6 +142,7 @@ export interface MapArtifactV1 {
 	/** Extent of the compiled geometry: [minX, minY, maxX, maxY]. */
 	bounds: [number, number, number, number];
 	sources: MapCompilerInputV1['sources'];
+	sourceExtents: MapSourceExtentV1[];
 	features: MapFeatureV1[];
 	/** Features are listed per covered cell (by bounds); geometry is not clipped. */
 	cells: { cellKey: string; featureIds: string[] }[];
@@ -189,7 +218,7 @@ function canonicalRing(ring: MapPointV1[]): MapPointV1[] {
 }
 
 function compileRing(points: MapPointV1[], tolerance: number): MapPointV1[] {
-	const open = points.length > 1 && samePoint(points[0]!, points.at(-1)!) ? points.slice(0, -1) : points;
+	const open = openRing(points);
 	triangulateSimplePolygonV1(open); // validates the source ring before anything is removed
 	const ring = canonicalRing(open);
 	if (tolerance === 0) return ring;
@@ -205,6 +234,73 @@ function compileRing(points: MapPointV1[], tolerance: number): MapPointV1[] {
 	triangulateSimplePolygonV1(simplified); // fails closed if the tolerance collapses or folds the ring
 	return canonicalRing(simplified);
 }
+
+const compareRing = (a: MapPointV1[], b: MapPointV1[]) => comparePoint(a[0]!, b[0]!);
+const openRing = (points: MapPointV1[]) =>
+	points.length > 1 && samePoint(points[0]!, points.at(-1)!) ? points.slice(0, -1) : points;
+
+function compilePolygon(outer: MapPointV1[], holes: MapPointV1[][], tolerance: number): MapPolygonV1 {
+	validatePolygonWithHolesV1(openRing(outer), holes.map(openRing)); // source rings, before simplification
+	const polygon = {
+		points: compileRing(outer, tolerance),
+		holes: holes.map((hole) => compileRing(hole, tolerance)).sort(compareRing)
+	};
+	validatePolygonWithHolesV1(polygon.points, polygon.holes);
+	return polygon;
+}
+
+const cross = (a: MapPointV1, b: MapPointV1, c: MapPointV1) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const between = (a: MapPointV1, b: MapPointV1, p: MapPointV1) =>
+	p[0] >= Math.min(a[0], b[0]) && p[0] <= Math.max(a[0], b[0]) && p[1] >= Math.min(a[1], b[1]) && p[1] <= Math.max(a[1], b[1]);
+
+function segmentsTouch(a: MapPointV1, b: MapPointV1, c: MapPointV1, d: MapPointV1): boolean {
+	const [abc, abd, cda, cdb] = [cross(a, b, c), cross(a, b, d), cross(c, d, a), cross(c, d, b)] as const;
+	if (abc * abd < 0 && cda * cdb < 0) return true;
+	return (abc === 0 && between(a, b, c)) || (abd === 0 && between(a, b, d)) ||
+		(cda === 0 && between(c, d, a)) || (cdb === 0 && between(c, d, b));
+}
+
+function insideRing([x, y]: MapPointV1, points: MapPointV1[]): boolean {
+	let inside = false;
+	for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+		const a = points[i]!;
+		const b = points[j]!;
+		if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+	}
+	return inside;
+}
+
+/** Parts may not touch or overlap. A part wholly inside another part's hole is allowed. */
+function assertPartsDisjoint(parts: MapPolygonV1[], featureId: string): void {
+	const filled = (point: MapPointV1, part: MapPolygonV1) =>
+		insideRing(point, part.points) && !part.holes.some((hole) => insideRing(point, hole));
+	for (let i = 0; i < parts.length; i++) {
+		for (let j = i + 1; j < parts.length; j++) {
+			const left = parts[i]!;
+			const right = parts[j]!;
+			const touching = [left.points, ...left.holes].some((a) => [right.points, ...right.holes].some((b) =>
+				a.some((p, m) => b.some((q, n) => segmentsTouch(p, a[(m + 1) % a.length]!, q, b[(n + 1) % b.length]!)))));
+			if (touching || filled(left.points[0]!, right) || filled(right.points[0]!, left)) {
+				throw new RangeError(`MAP_MULTIPOLYGON_PARTS_OVERLAP:${featureId}`);
+			}
+		}
+	}
+}
+
+function lonLatBoundsOf(
+	[minX, minY, maxX, maxY]: [number, number, number, number],
+	projection: MapCompilerInputV1['projection']
+): [number, number, number, number] | null {
+	if (projection.kind !== 'WGS84_LOCAL_EQUIRECTANGULAR') return null;
+	const [lon, lat] = projection.originLonLat as [number, number];
+	const radians = Math.PI / 180;
+	const degrees = (value: number) => Math.round(value * 1e7) / 1e7 + 0;
+	const toLon = (x: number) => degrees(lon + x / (radians * WGS84_RADIUS_M * Math.cos(lat * radians)));
+	const toLat = (y: number) => degrees(lat + y / (radians * WGS84_RADIUS_M));
+	return [toLon(minX), toLat(minY), toLon(maxX), toLat(maxY)];
+}
+
+const corners = ([minX, minY, maxX, maxY]: [number, number, number, number]): MapPointV1[] => [[minX, minY], [maxX, maxY]];
 
 function boundsOf(points: readonly MapPointV1[]): [number, number, number, number] {
 	const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -248,16 +344,28 @@ export function compileMapArtifactV1(input: unknown, currentSources: CurrentMapS
 		const { geometry } = feature;
 		if (!ALLOWED_GEOMETRY[feature.kind].includes(geometry.type)) throw new Error(`MAP_GEOMETRY_KIND_MISMATCH:${feature.featureId}`);
 
-		const raw = geometry.type === 'Point' ? [geometry.coordinates] : geometry.coordinates;
-		totalVertices += raw.length;
-		if (totalVertices > MAP_LIMITS_V1.maxTotalVertices) throw new RangeError('MAP_VERTEX_BUDGET_EXCEEDED');
-		let points = raw.map((point) => project(point as [number, number], parsed.projection));
-		if (geometry.type === 'LineString') {
-			points = points.filter((point, index) => index === 0 || !samePoint(point, points[index - 1]!));
+		const vertices = (input: readonly (readonly number[])[]) => {
+			totalVertices += input.length;
+			if (totalVertices > MAP_LIMITS_V1.maxTotalVertices) throw new RangeError('MAP_VERTEX_BUDGET_EXCEEDED');
+			return input.map((point) => project(point, parsed.projection));
+		};
+		const polygon = (source: { coordinates: (readonly number[])[]; holes?: (readonly number[])[][] }) =>
+			compilePolygon(vertices(source.coordinates), (source.holes ?? []).map(vertices), parsed.simplificationToleranceMeters);
+
+		let points: MapPointV1[] = [];
+		let holes: MapPointV1[][] = [];
+		let parts: MapPolygonV1[] = [];
+		if (geometry.type === 'Point') {
+			points = vertices([geometry.coordinates]);
+		} else if (geometry.type === 'LineString') {
+			points = vertices(geometry.coordinates).filter((point, index, all) => index === 0 || !samePoint(point, all[index - 1]!));
 			if (points.length < 2) throw new RangeError(`MAP_DEGENERATE_LINE:${feature.featureId}`);
 			points = simplifyLine(points, parsed.simplificationToleranceMeters);
 		} else if (geometry.type === 'Polygon') {
-			points = compileRing(points, parsed.simplificationToleranceMeters);
+			({ points, holes } = polygon(geometry));
+		} else {
+			parts = geometry.polygons.map(polygon).sort((a, b) => compareRing(a.points, b.points));
+			assertPartsDisjoint(parts, feature.featureId);
 		}
 		return {
 			featureId: feature.featureId,
@@ -266,7 +374,9 @@ export function compileMapArtifactV1(input: unknown, currentSources: CurrentMapS
 			name: feature.name ?? null,
 			geometryType: geometry.type,
 			points,
-			bounds: boundsOf(points)
+			holes,
+			parts,
+			bounds: boundsOf([points, ...parts.map((part) => part.points)].flat())
 		};
 	}).sort((a, b) => compareText(a.featureId, b.featureId));
 	if (usedSources.size !== sources.length) throw new Error('MAP_UNUSED_SOURCE');
@@ -301,11 +411,12 @@ export function compileMapArtifactV1(input: unknown, currentSources: CurrentMapS
 		projection: parsed.projection,
 		simplificationToleranceMeters: parsed.simplificationToleranceMeters,
 		cellSizeMeters: size,
-		bounds: boundsOf(features.flatMap((feature) => [
-			[feature.bounds[0], feature.bounds[1]] as MapPointV1,
-			[feature.bounds[2], feature.bounds[3]] as MapPointV1
-		])),
+		bounds: boundsOf(features.flatMap((feature) => corners(feature.bounds))),
 		sources,
+		sourceExtents: sources.map(({ sourceId }) => {
+			const bounds = boundsOf(features.filter((feature) => feature.sourceId === sourceId).flatMap((feature) => corners(feature.bounds)));
+			return { sourceId, bounds, lonLatBounds: lonLatBoundsOf(bounds, parsed.projection) };
+		}),
 		features,
 		cells: [...cells].sort(([a], [b]) => compareText(a, b)).map(([cellKey, ids]) => ({ cellKey, featureIds: ids }))
 	};

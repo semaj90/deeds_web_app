@@ -39,3 +39,28 @@ export function readAnalysisCompletionV1(input: unknown): AnalysisCompletionStat
 	const partial = root.analysisStatus === 'PARTIAL' || stageFailures.length > 0;
 	return { partial, stageFailures, message: partial ? PARTIAL_MESSAGE_V1 : COMPLETE_MESSAGE_V1 };
 }
+
+export const UNVERIFIED_STAGES_MESSAGE_V1 = 'Processing finished. Stage status could not be verified.';
+
+/**
+ * The case event stream carries no stage results, so read them back from the case detail route.
+ * A failed or incomplete read is reported as unverified, never as complete.
+ */
+export async function fetchAnalysisCompletionV1(input: {
+	caseId: string;
+	evidenceId: string;
+	jobId: string;
+}): Promise<AnalysisCompletionStateV1> {
+	const unverified = { partial: false, stageFailures: [], message: UNVERIFIED_STAGES_MESSAGE_V1 };
+	try {
+		const response = await fetch(
+			`/api/cases/${encodeURIComponent(input.caseId)}/evidence/${encodeURIComponent(input.evidenceId)}/detail`,
+		);
+		if (!response.ok) return unverified;
+		const body = (await response.json()) as { jobs?: Array<{ id?: unknown; status?: unknown }> };
+		const job = body.jobs?.find((entry) => String(entry.id).toLowerCase() === input.jobId.toLowerCase());
+		return job?.status === 'completed' ? readAnalysisCompletionV1(job) : unverified;
+	} catch {
+		return unverified;
+	}
+}

@@ -1128,20 +1128,58 @@ Audit: the pieces already had owners (COCO-17 pose observations, `CHARACTER_FSM_
 Follow-ups to items left partial above. Order within a group is the suggested order.
 
 ### A. Code only (no approval needed)
-- [ ] BATCH-01 (MAP-02) Polygons with holes, multipolygons and per-source geographic extent in `source-to-map-contract-v1.ts`.
-- [ ] BATCH-02 (MAP-05) Loader that builds timeline inputs from the authorized scene revision owner; recompile after a review save; place or list wall-clock events and unreviewed proposals.
-- [ ] BATCH-03 (SCENE-13) Saved size field per SPZ marker instead of one typed value for all markers.
-- [ ] BATCH-04 (SCENE-12) Minimum separation and non-collinearity rule for check anchors; receipt hash covers anchors and residuals.
-- [ ] BATCH-05 (E2E-06) Show the partial state in `EvidenceUploadProgress`, `EnhancedDocumentUploader` and `SmartDocumentForm`; test the `ingestVideoEvidence` change and the two new receipt error fields.
-- [ ] BATCH-06 (SWEEP-TRIAGE-01) Graph API returns `errorCount` without `degraded: true`; check whether a node click rebuilds the layout.
-- [ ] BATCH-07 (UX-TOOLBAR-02) Replace or disable the fake "Initiate Analysis" timer and the other handlerless demo buttons; keyboard way to link two cards.
+- [~] BATCH-01 (MAP-02) Polygons with holes, multipolygons and per-source geographic extent in `source-to-map-contract-v1.ts`. — 2026-12-25 (agent report): holes, MultiPolygon and per-source extents in map contract (compiler v2). Open: no caller.
+- [~] BATCH-02 (MAP-05) Loader that builds timeline inputs from the authorized scene revision owner; recompile after a review save; place or list wall-clock events and unreviewed proposals. — 2026-12-25 (agent report): read-only loader `load-scene-observation-timeline-v1.ts`, recompiles per call. Open: no route/caller; manifests and object links are caller-supplied; calibrated manifests rejected; image-only sources fail closed; wall-clock events listed, not placed.
+- [~] BATCH-03 (SCENE-13) Saved size field per SPZ marker instead of one typed value for all markers. — 2026-12-25 (agent report): size saved per marker (optional `spzMarkerSizes`). Open: save flow untested.
+- [~] BATCH-04 (SCENE-12) Minimum separation and non-collinearity rule for check anchors; receipt hash covers anchors and residuals. — 2026-12-25 (agent report): check anchors need 10% of fit baseline from both fit anchors and their line (agent-chosen threshold); v2 receipt covers anchors and residuals. Open: saving a calibration can drop other optional manifest fields.
+- [~] BATCH-05 (E2E-06) Show the partial state in `EvidenceUploadProgress`, `EnhancedDocumentUploader` and `SmartDocumentForm`; test the `ingestVideoEvidence` change and the two new receipt error fields. — 2026-12-25 (agent report): partial state in all three uploaders; 58/58 tests (agent run).
+- [~] BATCH-06 (SWEEP-TRIAGE-01) Graph API returns `errorCount` without `degraded: true`; check whether a node click rebuilds the layout. — 2026-12-25 (agent report): errorCount from unresolved error_logs, degradedReasons shown, node click keeps layout. Open: stays degraded (SCAN_TRUNCATED); unverified: API returns path but pages read filePath, so graph search may crash; command-center page not browser-checked.
+- [~] BATCH-07 (UX-TOOLBAR-02) Replace or disable the fake "Initiate Analysis" timer and the other handlerless demo buttons; keyboard way to link two cards. — 2026-12-25 (agent report): fake timers and canned answer removed or disabled with reasons; keyboard Link buttons added.
 
 ### B. Browser proof (dev server only)
-- [ ] BATCH-08 Detective Mode toolbar: layout, drag, IndexedDB save and reload.
-- [ ] BATCH-09 SPZ viewer: marker size and picking at several zooms, metric size against a calibrated splat.
-- [ ] BATCH-10 Evidence page: partial state from live SSE and after reload; run the detail route query against the database.
+- [~] BATCH-08 Detective Mode toolbar: layout, drag, IndexedDB save and reload. — 2026-12-25 (agent report): browser proof on demo page: keyboard link, drag, commit and reload, 0 errors (agent run).
+- [ ] BATCH-09 SPZ viewer: marker size and picking at several zooms, metric size against a calibrated splat. — 2026-12-25 (agent report): NOT PROVEN: needs a case SPZ item and database writes; no browser run.
+- [~] BATCH-10 Evidence page: partial state from live SSE and after reload; run the detail route query against the database. — 2026-12-25 (agent report): detail queries ran READ ONLY; mocked Playwright passed for live SSE and reload (`tests/e2e/evidence-partial-analysis.spec.ts`). Open: 0 of 187 analysis jobs have `stageFailures`, so no real partial data.
 
 ### C. Needs approval, data or a decision
 - [ ] BATCH-11 (E2E-06) Live upload readback (writes to PostgreSQL and storage).
 - [ ] BATCH-12 (SCENE-12) Persisted calibration read back on a real case with a measured scene.
 - [ ] BATCH-13 (MAP-01) Choose the map provider; provider adapter, attribution and renderer follow.
+
+BATCH pass 2026-12-25, final checks: scene, splat and the changed specs passed (72 files, 532 tests; 5 files and 22 tests skipped). svelte-check-native first found 4 Zod tuple errors in source-to-map-contract-v1.ts; after typing the coordinate schema it reports 2205 files, 0 errors, and lib/server/scene passed again (74, 22 skipped). The 3 failures an agent saw in a wider run did not recur in this scope; that wider run was not repeated. Playwright was not rerun.
+
+Graph search fix 2026-12-25: both codebase graph pages threw a TypeError on search (API returns path, pages read filePath). Mapped at load; browser retest on both pages showed no errors and svelte-check-native reported 0 errors. No unit test added.
+
+## Scaffold pass 2026-12-25 (four agents; nothing ticked)
+
+Pure modules with fixture tests only. None has a runtime caller, route, UI or database write, so no item below is closed.
+Checks run after the pass: scene, splat, reconstruction and video specs 744 passed (24 skipped); after six type fixes, svelte-check-native 0 errors and the scene, reconstruction and video specs 358 passed (24 skipped).
+
+| Items | Where (under `sveltekit-frontend/src/lib/`) |
+|---|---|
+| CASE-SCENE-E2E-02b, 02c-3-multitrack, 03, 05 | `server/scene/case-scene-*` |
+| VR-00, 01, 03, 04, 05, 07, 08 | `server/features/evidence/video/reconstruction-*` |
+| MARK-02/03, MAP-03, MAP-04 (pure), MAP-10, SYN-04/06/07, POP-03 | `server/scene/{marker-,map-,synthetic-}*`, `splat/{polygon-proxy,source-frame-transform,scene-coordinate-frame}-v1.ts` |
+| RLM-01..06, CASE-03..06 | `server/reconstruction/{scene-rlm,case-reasoning}/` |
+
+Open from the agent reports (not independently verified):
+- Decide before wiring POP-03: `splat/scene-transform-v1.ts` `rotateZ` assumes Z-up (scene documents are Y-up), and map and calibration-plane axes may mirror each other.
+- MARK-02/03 SQL is an unapplied, unrehearsed proposal (`drizzle/manual/20261225_scene_markers_mesh_video_refs_v1_PROPOSAL.sql`), not yet listed in `sidecar-migrations.json`.
+- Scene actor labels are still free text outside the new actor registry.
+- CASE-02 should extend `server/legal/statute-search-v1.ts`; tenant authorization beyond `getAuthorizedCase` is not covered.
+
+MARK-02/03 SQL rehearsal 2026-12-25 (rolled back): 4 columns and 3 constraints created, 4 bad values rejected, a valid video frame reference accepted, 0 new columns after rollback. Not applied; the writer and Drizzle schema are not wired yet.
+
+MARK-02 2026-12-25: SQL applied to legal_ai_db (5434); 4 columns and 3 constraints read back, 5 marker rows unchanged. Drizzle schema, createMarker/moveMarker and both marker routes now accept an optional meshAsset, verified against scene_assets for the same case. Video frame refs (MARK-03) are not wired: the writer rejects image anchors on video. Not yet proven with a real mesh marker.
+
+**MARK-02 test follow-up 2026-12-25:** `move-marker-mesh-asset.spec.ts` passes 5/5 (fake transaction: match, missing asset, non-mesh anchor, replay with another asset, move keep/clear). Stale marker DELETE spec updated to the current access policy (404). Still not proven: a real mesh marker save against PostgreSQL; MARK-03 video frames unwired. Not ticked.
+
+**MARK-03 2026-12-25:** optional `videoFrame` wired into createMarker/moveMarker, both marker routes and marker listing. Video image anchors require a frame of the current source revision; still images and mesh anchors reject one. Specs 42 passed/21 skipped (fake-transaction spec 11/11). Not proven: a real save against PostgreSQL; frame index and PTS are client-reported, not checked against the file; no UI places video markers. Not ticked.
+
+**MARK-02/03 real-database writer proof 2026-12-25 (operator-approved):** one mesh marker (`30fefb50-4c13-41a0-95dd-07b050fb1ebb`) and one video marker (`af1b9af7-2bdf-4509-a55e-7c8009026e49`) written to `legal_ai_db:5434` through `createMarker`, replayed, read back (`listSceneMarkers` and SQL) and soft-deleted with `deleteMarker`, after a rolled-back rehearsal. Counts 5/17/17 -> 7 markers (2 soft-deleted)/21 events/21 outbox. Test cases only. Not covered: HTTP routes, UI, `moveMarker`, frame values checked against the video file (frame 30 / 1,000,000 us were synthetic). The soft-deleted mesh marker still references scene asset `53f6ad1a-46d6-4d02-9f64-b099c5875423`. Nothing ticked.
+
+**MARK-02/03 route pass-through 2026-12-25:** `markers-anchor-refs.route.spec.ts` (POST and PATCH; writer and DB mocked, request schemas real) 10/10; svelte-check-native 2205 files, 0 errors. No live HTTP request. Nothing ticked.
+
+**MARK-03 video marker UI 2026-12-25:** `VideoFrameMarkers.svelte` + `video-frame-marker-v1.ts` wired under the video frame in `CaseStorybook.svelte` (place, save, list, remove on sampled frames; matched by video revision and sample time). Body spec against the real POST route (writer mocked) 2/2; svelte-check-native 2206 files, 0 errors. NOT tested in a browser. Frame index is the analysis sample index; time is the sample time, not a verified PTS. Nothing ticked.
+
+**MARK-03 browser check 2026-12-25 (operator-approved):** on `[PW-TEST]` case b0161460 video 0f4e0cee: click placed pin at 0.301/0.600 for a 0.300/0.600 click; POST 201, persisted after reload, DELETE 200. Row soft-deleted (frame 0, pts 0). Only one frame and one viewport tried; keyboard placement not tried. List numbering CSS fixed afterwards. Nothing ticked.

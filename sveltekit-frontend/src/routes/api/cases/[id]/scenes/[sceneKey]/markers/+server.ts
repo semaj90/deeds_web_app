@@ -11,11 +11,13 @@ import {
 	CommandReuseError,
 	EvidenceNotInCaseError,
 	MarkerSourceMismatchError,
+	MeshAssetMismatchError,
 	createMarker,
 	listSceneMarkers
 } from '$lib/server/scene-markers/move-marker.js';
 import { authorizeSceneAccess } from '$lib/server/scene-markers/scene-access-v1.js';
 import { anchorProvenanceSchema, markerAnchorSchema } from '$lib/server/scene-markers/marker-anchor-v1.js';
+import { meshAssetRefV1Schema, videoFrameRefV1Schema } from '$lib/server/scene/marker-anchor-binding-v1.js';
 import type { RequestHandler } from './$types';
 
 const uuid = z.uuid();
@@ -29,6 +31,8 @@ const createBody = z
 		position: z.object({ x: z.number(), y: z.number(), z: z.number() }),
 		// Optional anchor (MARK-01). Omitted = positional marker, exactly as before.
 		anchor: markerAnchorSchema.nullable().default(null),
+		meshAsset: meshAssetRefV1Schema.optional(),
+		videoFrame: videoFrameRefV1Schema.optional(),
 		provenance: anchorProvenanceSchema.default({ sourceRevision: null, sourceSha256: null })
 	})
 	.strict();
@@ -94,6 +98,8 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 			label: parsed.data.label,
 			userId: Number.isNaN(userId) ? 0 : userId,
 			anchor: parsed.data.anchor,
+			meshAsset: parsed.data.meshAsset,
+			videoFrame: parsed.data.videoFrame,
 			sourceRevision: parsed.data.provenance.sourceRevision,
 			sourceSha256: parsed.data.provenance.sourceSha256
 		});
@@ -107,7 +113,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		if (err instanceof EvidenceNotInCaseError) {
 			return json({ success: false, data: null, message: 'Evidence is not an active exhibit of this case' }, { status: 422 });
 		}
-		if (err instanceof MarkerSourceMismatchError) {
+		if (err instanceof MarkerSourceMismatchError || err instanceof MeshAssetMismatchError) {
 			return json({ success: false, data: null, message: err.message }, { status: 422 });
 		}
 		console.error('[scene-markers] create failed', { caseId: caseId.data });

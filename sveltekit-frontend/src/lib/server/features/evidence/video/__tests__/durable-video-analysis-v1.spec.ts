@@ -286,6 +286,23 @@ describe('durable video analysis worker stage', () => {
 		expect(result?.canonicalReceiptVerified).toBe(true);
 	});
 
+	it('carries skim and motion failure reasons on the receipt', async () => {
+		const bytes = Buffer.from('fixture-stage-error-video');
+		mocks.extractFrames
+			.mockResolvedValueOnce([{ timestampMs: 1250, buffer: Buffer.from('frame') }])
+			.mockRejectedValueOnce(new Error('motion decoder failed'));
+		const extractSkimPreview = vi.fn().mockRejectedValue(new Error(`skim failed ${'x'.repeat(300)}`));
+
+		const result = await processCanonicalVideoAnalysisV1({
+			evidenceId: EVIDENCE_ID, caseId: CASE_ID, analysisJobId: JOB_ID, uploadedBy: 7,
+			sourceRevision: sourceRevision(bytes), fileName: 'fixture-stage-error.mp4', bytes,
+		}, dependencies({ extractSkimPreview }));
+
+		expect(result.analysis).toMatchObject({ motionSampleStatus: 'FAILED', motionSampleError: 'motion decoder failed', skimPreviewStatus: 'FAILED' });
+		expect(result.analysis.skimPreviewError).toHaveLength(180);
+		expect(result.analysis.skimPreviewError).toMatch(/^skim failed/);
+	});
+
 	it('caps independent motion sampling at 2 FPS and 300 low-resolution samples', () => {
 		expect(computeVideoMotionSampleRateV1(10)).toBe(2);
 		expect(computeVideoMotionSampleRateV1(600)).toBe(0.5);

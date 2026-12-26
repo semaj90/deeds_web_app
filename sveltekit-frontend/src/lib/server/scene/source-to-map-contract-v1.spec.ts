@@ -88,3 +88,38 @@ describe('compileMapArtifactV1', () => {
 		expect(() => assertMapArtifactCurrentV1(artifact, CURRENT)).toThrow('MAP_ARTIFACT_HASH_MISMATCH');
 	});
 });
+
+describe('holes, multipolygons and source extents', () => {
+	const square = (x: number, y: number, size: number): [number, number][] =>
+		[[x, y], [x + size, y], [x + size, y + size], [x, y + size]];
+
+	it('keeps holes and orders parts deterministically', () => {
+		const part = { coordinates: square(0, 0, 10), holes: [square(2, 2, 2)] };
+		const other = { coordinates: square(20, 0, 5) };
+		const compile = (polygons: { coordinates: [number, number][]; holes?: [number, number][][] }[]) =>
+			compileMapArtifactV1(withGeometry('water', { type: 'MultiPolygon', polygons }), CURRENT);
+		const artifact = compile([part, other]);
+		expect(compile([other, part]).artifactSha256).toBe(artifact.artifactSha256);
+		expect(artifact.features[0]!.parts[0]!.holes).toEqual([square(2, 2, 2)]);
+		expect(artifact.features[0]!.bounds).toEqual([0, 0, 25, 10]);
+		expect(artifact.sourceExtents).toEqual([{ sourceId: 'fixture', bounds: [0, 0, 25, 10], lonLatBounds: null }]);
+	});
+
+	it('rejects bad holes and overlapping parts but allows an island in a hole', () => {
+		expect(() => compileMapArtifactV1(withGeometry('water', { type: 'Polygon', coordinates: square(0, 0, 10), holes: [square(20, 20, 2)] }), CURRENT))
+			.toThrow(/outside/);
+		const overlap = [{ coordinates: square(0, 0, 10) }, { coordinates: square(2, 2, 2) }];
+		expect(() => compileMapArtifactV1(withGeometry('water', { type: 'MultiPolygon', polygons: overlap }), CURRENT))
+			.toThrow('MAP_MULTIPOLYGON_PARTS_OVERLAP:f');
+		const island = [{ coordinates: square(0, 0, 10), holes: [square(1, 1, 8)] }, { coordinates: square(3, 3, 2) }];
+		expect(compileMapArtifactV1(withGeometry('water', { type: 'MultiPolygon', polygons: island }), CURRENT).features[0]!.parts).toHaveLength(2);
+	});
+
+	it('reports a lon/lat extent for WGS84 input', () => {
+		const artifact = compileMapArtifactV1({
+			...withGeometry('landmark', { type: 'Point', coordinates: [-122, 45] }),
+			projection: { kind: 'WGS84_LOCAL_EQUIRECTANGULAR', originLonLat: [-122, 45] }
+		}, CURRENT);
+		expect(artifact.sourceExtents[0]!.lonLatBounds).toEqual([-122, 45, -122, 45]);
+	});
+});

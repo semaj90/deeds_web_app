@@ -3,6 +3,8 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import AnalysisStageFailures from '$lib/components/evidence/AnalysisStageFailures.svelte';
+	import { fetchAnalysisCompletionV1, readAnalysisCompletionV1, type AnalysisCompletionStateV1 } from '$lib/components/evidence/analysis-completion-state-v1.js';
 	import { admitEvidenceProgressEventV1, caseEvidenceProgressEventUrlV1, parseEvidenceProgressControlCodeV1 } from '$lib/components/evidence/evidence-progress-event-client-v1.js';
 
 	interface FormField {
@@ -51,6 +53,7 @@
 	let uploadJobId = $state('');
 	let uploadEvidenceId = $state('');
 	let uploadError = $state('');
+	let completion = $state<AnalysisCompletionStateV1 | null>(null);
 	let componentDestroyed = false;
 	const activeStreamCleanups = new Set<() => void>();
 	onDestroy(() => {
@@ -90,6 +93,7 @@
 		uploadProgress = 0;
 		uploadStep = 'uploading';
 		uploadError = '';
+		completion = null;
 
 		try {
 			// Stage 1: Upload to MinIO via evidence API
@@ -178,7 +182,10 @@
 				activeStreamCleanups.delete(cleanupOnDestroy);
 				evtSource.close();
 				if (error) reject(error);
-				else fetchExtractedData(uploadEvidenceId).then(resolve, reject);
+				else fetchExtractedData(uploadEvidenceId).then(async () => {
+					if (caseScoped) completion = await fetchAnalysisCompletionV1({ caseId, evidenceId: uploadEvidenceId, jobId });
+					resolve();
+				}, reject);
 			};
 			cleanupOnDestroy = () => finish(new Error('Evidence progress tracking was cancelled.'));
 			activeStreamCleanups.add(cleanupOnDestroy);
@@ -191,6 +198,7 @@
 						uploadProgress = data.progress || 0;
 						uploadStep = data.step || '';
 					} else if (type === 'complete') {
+						completion = readAnalysisCompletionV1(data);
 						uploadProgress = 100;
 						uploadStep = 'complete';
 						uploadEvidenceId = data.evidenceId || uploadEvidenceId;
@@ -526,6 +534,8 @@
 				{#if uploadError}
 					<div class="error-msg">{uploadError}</div>
 				{/if}
+
+				<AnalysisStageFailures {completion} />
 
 				{#if showPreview && extractedEntities.length > 0}
 					<div class="extraction-results">

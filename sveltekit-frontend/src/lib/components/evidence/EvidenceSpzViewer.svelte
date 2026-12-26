@@ -7,7 +7,7 @@
 	import { evidenceSceneIdV1, fetchSceneRevisionV1, saveSceneManifestRevisionV1 } from '$lib/splat/scene-persistence-client-v1.js';
 	import { createCalibratedGroup } from '$lib/splat/three-calibrated-markers.js';
 	import type { CalibrationAnchor, CalibrationEvidence } from '$lib/splat/calibration.js';
-	import { resolveSpzMarkerSizingV1, spzMarkerWorldDiametersV1 } from '$lib/splat/spz-marker-sizing-v1.js';
+	import { resolveSpzMarkerSizingV1, spzMarkerSizesForSourceV1, spzMarkerWorldDiametersV1, withSpzMarkerSizeV1 } from '$lib/splat/spz-marker-sizing-v1.js';
 
 	let { caseId, evidenceId }: { caseId: string; evidenceId: string } = $props();
 	let canvas: HTMLCanvasElement;
@@ -40,7 +40,9 @@
 	let calibratedFrame: any = null;
 	// Set only for a calibration bound to the loaded splat; drives metric marker sizing.
 	let activeCalibration = $state.raw<CalibrationEvidence | null>(null);
-	let markerObjectSizeM = $state<number | null>(null);
+	let markerSizes = $state.raw<Record<string, number>>({});
+	// Follows the selected marker's saved size; typing overrides it until saved or reselected.
+	let markerObjectSizeM = $derived<number | null>(selectedMarkerId ? (markerSizes[selectedMarkerId] ?? null) : null);
 	let markerSizing = $derived(resolveSpzMarkerSizingV1(activeCalibration, markerObjectSizeM));
 	let markerDrag: { markerId: string; revision: number; original: { x: number; y: number; z: number } } | null = null;
 	let placePointerStart: { pointerId: number; x: number; y: number } | null = null;
@@ -91,7 +93,9 @@
 		const viewportHeight = canvas.clientHeight;
 		for (const group of markerRoot.children) {
 			const distance = camera.position.distanceTo(group.getWorldPosition(new THREERef.Vector3()));
-			const size = spzMarkerWorldDiametersV1(markerSizing, distance, camera.fov, viewportHeight);
+			const markerId = group.userData.markerId;
+			const sizing = markerId === selectedMarkerId ? markerSizing : resolveSpzMarkerSizingV1(activeCalibration, markerSizes[markerId]);
+			const size = spzMarkerWorldDiametersV1(sizing, distance, camera.fov, viewportHeight);
 			group.getObjectByName('evidence-anchor-glyph')?.scale.setScalar(size.glyph / frameScale);
 			group.getObjectByName('evidence-anchor-hit')?.scale.setScalar(size.hit / frameScale);
 		}
@@ -147,6 +151,7 @@
 				calibrationStatus = 'No saved scene calibration; coordinates are source-frame hypotheses, not GPS.';
 				return null;
 			}
+			markerSizes = spzMarkerSizesForSourceV1(saved.manifest.spzMarkerSizes, evidenceId, sourceRevision);
 			const calibration = calibrationForEvidenceV1(saved.manifest, evidenceId, sourceRevision);
 			if (!calibration) {
 				calibrationStatus = saved.manifest.calibration
@@ -235,6 +240,7 @@
 				surfaceMarkers: prior?.surfaceMarkers,
 				assets: prior?.assets ?? [],
 				calibration,
+				spzMarkerSizes: prior?.spzMarkerSizes,
 				quality: prior?.quality ?? createSceneQualityReceiptV1({ derivedAssetBytes: 0, triangleCount: 0 })
 			};
 			const revision = await saveSceneManifestRevisionV1({
@@ -245,6 +251,29 @@
 			calibrationStatus = `Saved scene revision ${revision.revision} · local Y-up meters · residual ${calibration.maxResidualM.toFixed(4)} m · not GPS`;
 		} catch (cause) {
 			calibrationStatus = cause instanceof Error ? cause.message : 'Calibration could not be saved.';
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function saveMarkerSize() {
+		const markerId = selectedMarkerId;
+		const sizeMeters = markerObjectSizeM;
+		if (!markerId || !sourceDigest || !activeCalibration || busy || !(typeof sizeMeters === 'number' && sizeMeters > 0)) return;
+		busy = true;
+		try {
+			const sceneId = await evidenceSceneIdV1(caseId, evidenceId);
+			const saved = await fetchSceneRevisionV1({ caseId, sceneId });
+			if (!saved) throw new Error('Save a calibration before saving a marker size.');
+			const spzMarkerSizes = withSpzMarkerSizeV1(saved.manifest.spzMarkerSizes, { markerId, evidenceId, sourceRevision: sourceDigest, sizeMeters });
+			const revision = await saveSceneManifestRevisionV1({
+				caseId, sceneId, expectedRevision: saved.revision, commandId: crypto.randomUUID(),
+				manifest: { ...saved.manifest, revision: saved.revision + 1, parentManifestSha256: saved.manifestSha256, createdAt: new Date().toISOString(), spzMarkerSizes }
+			});
+			markerSizes = spzMarkerSizesForSourceV1(spzMarkerSizes, evidenceId, sourceDigest);
+			markerStatus = `Marker size saved at scene revision ${revision.revision}.`;
+		} catch (cause) {
+			markerStatus = cause instanceof Error ? cause.message : 'Marker size could not be saved.';
 		} finally {
 			busy = false;
 		}
@@ -391,7 +420,7 @@
 		disposeMarkerVisuals();
 		markerRoot = null;
 		activeCalibration = null;
-		markerObjectSizeM = null;
+		markerSizes = {};
 		raycaster = null;
 		try { decodeClient?.dispose(); } catch { /* continue teardown */ }
 		decodeClient = null;
@@ -587,8 +616,9 @@
 		{/if}
 		{#if selectedMarkerId}<button type="button" class="spz-delete-marker" onclick={deleteSelectedMarker}>Delete selected marker</button>{/if}
 		<label class="spz-marker-select-label">Marked object size (m)
-			<input class="spz-marker-size" type="number" min="0.001" step="any" bind:value={markerObjectSizeM} disabled={!activeCalibration} title={activeCalibration ? 'Real size of the marked object; not saved' : 'Needs a calibration for this splat'} />
+			<input class="spz-marker-size" type="number" min="0.001" step="any" bind:value={markerObjectSizeM} disabled={!activeCalibration || !selectedMarkerId} title={activeCalibration ? 'Real size of the selected marker\'s object' : 'Needs a calibration for this splat'} />
 		</label>
+		<button type="button" class="spz-save-size" onclick={saveMarkerSize} disabled={!activeCalibration || !selectedMarkerId || !markerObjectSizeM || busy}>Save size</button>
 		<span class="spz-status" role="status">{status}</span>
 	</div>
 	<p class="spz-note">3D markers are saved as source-frame hypothesis anchors keyed to the verified SPZ hash. They are not survey-calibrated or GPS coordinates. Drag a marker to move it; a changed source hash starts a separate marker set.</p>

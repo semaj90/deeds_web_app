@@ -41,6 +41,11 @@ export const sceneMarkers = pgTable(
 		meshId: text('mesh_id'),
 		triangleIndex: integer('triangle_index'),
 		barycentric: jsonb('barycentric').$type<[number, number, number] | null>(),
+		// drizzle/manual/20261225_scene_markers_mesh_video_refs (MARK-02/03). The FK and CHECKs live in that SQL.
+		meshAssetId: uuid('mesh_asset_id'),
+		meshAssetSha256: text('mesh_asset_sha256'),
+		frameIndex: integer('frame_index'),
+		framePtsUs: bigint('frame_pts_us', { mode: 'number' }),
 		anchorStatus: text('anchor_status').notNull().default('DRAFT'),
 		posX: doublePrecision('pos_x').notNull(),
 		posY: doublePrecision('pos_y').notNull(),

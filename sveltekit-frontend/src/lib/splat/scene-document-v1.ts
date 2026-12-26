@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { calibrate, type CalibrationAnchor } from './calibration.js';
+import { calibrate, CALIBRATION_CHECK_RULE_V1, type CalibrationAnchor } from './calibration.js';
 import { generatedSceneAssetProvenanceV1Schema } from './generated-scene-asset-provenance-v1.js';
 import { storybookVideoChapterV1Schema } from '$lib/shared/storybook-video-chapter-v1.js';
 import { storybookImageChapterV1Schema } from '$lib/shared/storybook-image-chapter-v1.js';
@@ -105,6 +105,7 @@ export const sceneCalibrationV1Schema = z.object({
 	transform: calibrationTransformV1Schema,
 	maxResidualM: finite.nonnegative(),
 	// Optional to preserve hashes of existing v1 manifests.
+	checkRule: z.literal(CALIBRATION_CHECK_RULE_V1).optional(),
 	residualsM: z.array(z.object({ id: z.string().min(1).max(100), residualM: finite.nonnegative() }).strict()).max(16).optional()
 }).strict().superRefine((calibration, context) => {
 	const ids = new Set<string>();
@@ -113,7 +114,9 @@ export const sceneCalibrationV1Schema = z.object({
 		ids.add(anchor.id);
 	}
 	try {
-		const result = calibrate(calibration.anchors as unknown as CalibrationAnchor[], calibration.toleranceM);
+		const result = calibrate(calibration.anchors as unknown as CalibrationAnchor[], calibration.toleranceM, {
+			requireSeparatedChecks: calibration.checkRule === CALIBRATION_CHECK_RULE_V1
+		});
 		const actual = result.transform;
 		const targetTrans = calibration.transform.translation as readonly number[];
 		const valuesMatch = Math.abs(actual.scale - calibration.transform.scale) <= 1e-8
@@ -265,6 +268,7 @@ export function createSceneCalibrationV1(input: {
 		targetCoordinateSystem: 'GLTF_Y_UP_METERS',
 		anchors: input.anchors,
 		toleranceM: input.toleranceM,
+		checkRule: CALIBRATION_CHECK_RULE_V1,
 		transform: result.transform,
 		maxResidualM: result.maxResidualM,
 		residualsM: result.residualsM
@@ -333,6 +337,15 @@ export const sceneDocumentV1Schema = z.object({
 	// Optional to preserve hashes of existing v1 manifests. Calibration maps SPZ RUB
 	// coordinates into the scene's GLTF-compatible Y-up meter frame, not GPS coordinates.
 	calibration: sceneCalibrationV1Schema.optional(),
+	// Real object size per saved SPZ marker, bound to the source revision. Optional for old hashes.
+	spzMarkerSizes: z.array(z.object({
+		markerId: z.string().uuid(),
+		evidenceId: z.string().uuid(),
+		sourceRevision,
+		sizeMeters: finite.positive().max(10_000)
+	}).strict()).max(10_000)
+		.refine((sizes) => new Set(sizes.map((size) => size.markerId)).size === sizes.length, 'SPZ marker size IDs must be unique')
+		.optional(),
 	assets: z.array(z.object({
 		assetId: z.string().uuid(), format: z.enum(['GLB', 'OBJ', 'FBX', 'SPZ', 'SOG', 'RAD', 'RADC', 'IMAGE_JPEG', 'IMAGE_PNG', 'IMAGE_GIF', 'IMAGE_WEBP']), sha256: digest,
 		bytes: z.number().int().positive(), role: z.enum(['SOURCE', 'DERIVED', 'PREVIEW', 'LOD']),

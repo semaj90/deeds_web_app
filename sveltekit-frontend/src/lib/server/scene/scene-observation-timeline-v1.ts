@@ -100,8 +100,16 @@ export interface SceneObservationTimelineV1 {
 	caseId: string;
 	sceneRevision: number;
 	lanes: TimelineLaneV1[];
-	/** Events that were not placed on a lane, with the reason. */
-	excludedEvents: { eventId: string; evidenceId: string; reason: 'NO_SOURCE_CLOCK' | 'CLOCK_NOT_COMPARABLE' }[];
+	/** Events listed but not placed on a lane. Times are on the event's own clock, not the lane's. */
+	excludedEvents: {
+		eventId: string;
+		evidenceId: string;
+		reason: 'NO_SOURCE_CLOCK' | 'CLOCK_NOT_COMPARABLE';
+		startMs: number;
+		endMs: number;
+		timeBasis: 'SOURCE_WALL_CLOCK' | 'MEDIA_ELAPSED' | 'SCENE_RELATIVE' | null;
+		clockId: string | null;
+	}[];
 	timelineSha256: string;
 }
 
@@ -198,7 +206,15 @@ export function compileSceneObservationTimelineV1(input: SceneObservationTimelin
 		if (event.analysisRevision !== lane.analysisRevision) throw new Error('TIMELINE_ANALYSIS_REVISION_MISMATCH');
 		const clock = event.sourceClock;
 		if (!clock || clock.timeBasis !== 'MEDIA_ELAPSED' || clock.clockId !== lane.clockId) {
-			excludedEvents.push({ eventId: event.eventId, evidenceId: event.evidenceId, reason: clock ? 'CLOCK_NOT_COMPARABLE' : 'NO_SOURCE_CLOCK' });
+			excludedEvents.push({
+				eventId: event.eventId,
+				evidenceId: event.evidenceId,
+				reason: clock ? 'CLOCK_NOT_COMPARABLE' : 'NO_SOURCE_CLOCK',
+				startMs: event.startMs,
+				endMs: event.endMs,
+				timeBasis: clock?.timeBasis ?? null,
+				clockId: clock?.clockId ?? null
+			});
 			continue;
 		}
 		const objectIds = new Set<string>();

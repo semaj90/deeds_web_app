@@ -33,8 +33,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ error: message }, { status: 422 });
 	}
 
+	const receiptRevision = 'atlas.splat-calibration-receipt.v2';
 	const canonical = JSON.stringify({
+		receiptRevision,
 		splatSha256: splat.sha256,
+		anchors,
+		residualsM: result.residualsM,
 		transform: result.transform,
 		toleranceM
 	});
@@ -49,6 +53,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		residualsM: result.residualsM,
 		maxResidualM: result.maxResidualM,
 		toleranceM,
+		receiptRevision,
 		receiptSha256,
 		canonicalAuthority: false
 	});
