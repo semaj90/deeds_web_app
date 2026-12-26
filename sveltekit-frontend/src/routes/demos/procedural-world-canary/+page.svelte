@@ -1,0 +1,280 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import * as THREE from 'three';
+	import {
+		generateBoxMeshV1,
+		rankSpatialAssetCandidatesV1,
+	} from '$lib/spatial/procedural-world-primitives-v1.js';
+	import {
+		BUILDING_DESCRIPTOR_BYTES_V1,
+		packBuildingDescriptor32bV1,
+		WORLD_PACKET_TARGET_BYTES_V1,
+		type BuildingDescriptorV1,
+	} from '$lib/spatial/chr3d-world-tile-codec-v1.js';
+	import {
+		buildFlatBvhV1,
+		raycastFlatBvhV1,
+		type Aabb3V1,
+	} from '$lib/spatial/procedural-world-bvh-v1.js';
+	import { encodeCompactMeshV1 } from '$lib/spatial/mesh-delta-codec-v1.js';
+
+	let canvasEl = $state<HTMLCanvasElement | null>(null);
+	let toonEnabled = $state(true);
+	let buildingCount = $state(100);
+	let selectedInfo = $state<string>('Click a building to inspect (BVH raycast)');
+	let queryText = $state('small living room with gray sofa, coffee table and wooden floor');
+	let fps = $state<number>(0);
+	let packetBytes = $state<number>(0);
+	let a1dmBytes = $state<number>(0);
+	let renderError = $state<string | null>(null);
+
+	const packetPct = $derived(((packetBytes / WORLD_PACKET_TARGET_BYTES_V1) * 100).toFixed(2));
+
+	const assetMatches = $derived.by(() => {
+		const q = queryText.toLowerCase();
+		const hit = (words: string[]) =>
+			words.filter((w) => q.includes(w)).length / Math.max(1, words.length);
+		return rankSpatialAssetCandidatesV1([
+			{ assetId: 'room_apartment_living_v1', dictionaryRevision: 'chr3d-dict-v1', coordinateFrameOk: true, dimensionsValid: true, evidenceRefResolved: true, semanticScore: hit(['living', 'room', 'apartment']), lexicalScore: hit(['living', 'room']), ontologyScore: 0.8, dimensionScore: 1, contextScore: q.includes('living') ? 1 : 0.4, memoryCost: 0.15 },
+			{ assetId: 'furn_sofa_gray_v1', dictionaryRevision: 'chr3d-dict-v1', coordinateFrameOk: true, dimensionsValid: true, evidenceRefResolved: true, semanticScore: hit(['sofa', 'couch', 'gray']), lexicalScore: hit(['sofa', 'gray']), ontologyScore: 0.8, dimensionScore: 1, contextScore: q.includes('living') ? 0.9 : 0.4, memoryCost: 0.25 },
+			{ assetId: 'furn_coffee_table_rect_v1', dictionaryRevision: 'chr3d-dict-v1', coordinateFrameOk: true, dimensionsValid: true, evidenceRefResolved: true, semanticScore: hit(['coffee', 'table', 'wood']), lexicalScore: hit(['coffee', 'table']), ontologyScore: 0.8, dimensionScore: 1, contextScore: q.includes('living') ? 0.9 : 0.4, memoryCost: 0.12 },
+			{ assetId: 'mat_wood_floor_v1', dictionaryRevision: 'chr3d-dict-v1', coordinateFrameOk: true, dimensionsValid: true, evidenceRefResolved: true, semanticScore: hit(['wood', 'wooden', 'floor']), lexicalScore: hit(['wooden', 'floor']), ontologyScore: 0.8, dimensionScore: 1, contextScore: 0.6, memoryCost: 0.05 },
+		]).accepted;
+	});
+
+	let instancedMeshRef: THREE.InstancedMesh | null = null;
+	let stdMatRef: THREE.MeshStandardMaterial | null = null;
+	let toonMatRef: THREE.MeshToonMaterial | null = null;
+	let bvhRef: ReturnType<typeof buildFlatBvhV1> | null = null;
+	let descriptorsRef: BuildingDescriptorV1[] = [];
+	let cameraRef: THREE.PerspectiveCamera | null = null;
+
+	function rebuildMaterial() {
+		if (!instancedMeshRef || !stdMatRef || !toonMatRef) return;
+		instancedMeshRef.material = toonEnabled ? toonMatRef : stdMatRef;
+	}
+
+	function handleToggleToon() {
+		toonEnabled = !toonEnabled;
+		rebuildMaterial();
+	}
+
+	function handleCanvasClick(ev: MouseEvent) {
+		if (!canvasEl || !cameraRef || !bvhRef) return;
+		const rect = canvasEl.getBoundingClientRect();
+		const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+		const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+		const raycaster = new THREE.Raycaster();
+		raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), cameraRef);
+		const o = raycaster.ray.origin;
+		const d = raycaster.ray.direction;
+		const hit = raycastFlatBvhV1(bvhRef, { ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z });
+		if (hit && descriptorsRef[hit.id]) {
+			const b = descriptorsRef[hit.id];
+			selectedInfo = `building#${b.buildingId} · floors=${b.floors} · h=${(b.heightCm / 100).toFixed(1)}m · source=SYNTHETIC · BVH tests=${hit.tests}`;
+		} else {
+			selectedInfo = 'No hit — click directly on a building';
+		}
+	}
+
+	onMount(() => {
+		if (!canvasEl) return;
+		let renderer: THREE.WebGLRenderer;
+		try {
+			renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
+		} catch (e) {
+			renderError = e instanceof Error ? e.message : String(e);
+			return;
+		}
+		const width = canvasEl.clientWidth || 960;
+		const height = canvasEl.clientHeight || 480;
+		renderer.setSize(width, height, false);
+		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+		const scene = new THREE.Scene();
+		scene.background = new THREE.Color(0x0c0e16);
+
+		const camera = new THREE.PerspectiveCamera(48, width / height, 0.5, 600);
+		camera.position.set(85, 65, 115);
+		camera.lookAt(0, 8, 0);
+		cameraRef = camera;
+
+		scene.add(new THREE.AmbientLight(0xdbeafe, 0.55));
+		const sun = new THREE.DirectionalLight(0xfffbeb, 1.15);
+		sun.position.set(70, 120, 50);
+		scene.add(sun);
+
+		const grid = new THREE.GridHelper(180, 18, 0x38bdf8, 0x1e293b);
+		scene.add(grid);
+
+		// Build archetype geometry + measure exact A1DM compact bytes
+		const archetype = generateBoxMeshV1(1, 1, 1, 0);
+		const a1dm = encodeCompactMeshV1(archetype);
+		a1dmBytes = a1dm.byteLength;
+
+		const geo = new THREE.BufferGeometry();
+		geo.setAttribute('position', new THREE.BufferAttribute(archetype.positions, 3));
+		geo.setAttribute('normal', new THREE.BufferAttribute(archetype.normals, 3));
+		geo.setAttribute('uv', new THREE.BufferAttribute(archetype.uvs, 2));
+		geo.setIndex(new THREE.BufferAttribute(archetype.indices, 1));
+
+		stdMatRef = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
+		toonMatRef = new THREE.MeshToonMaterial({ color: 0xffffff });
+
+		const cols = 10;
+		const rows = Math.ceil(buildingCount / cols);
+		const mesh = new THREE.InstancedMesh(geo, toonEnabled ? toonMatRef : stdMatRef, buildingCount);
+		instancedMeshRef = mesh;
+
+		const dummy = new THREE.Object3D();
+		const color = new THREE.Color();
+		const palette = [0x60a5fa, 0x93c5fd, 0x34d399, 0xfbbf24, 0x94a3b8, 0xc084fc];
+		const aabbs: Aabb3V1[] = [];
+		const descriptors: BuildingDescriptorV1[] = [];
+		let totalDescBytes = 0;
+
+		for (let i = 0; i < buildingCount; i++) {
+			const gx = i % cols;
+			const gz = Math.floor(i / cols);
+			const h = 4 + ((i * 7 + gx * 3 + gz * 5) % 26);
+			const w = 7 + (i % 3);
+			const d = 7 + ((i + 1) % 3);
+			const x = (gx - (cols - 1) / 2) * 14;
+			const z = (gz - (rows - 1) / 2) * 14;
+			dummy.position.set(x, h / 2, z);
+			dummy.scale.set(w, h, d);
+			dummy.updateMatrix();
+			mesh.setMatrixAt(i, dummy.matrix);
+			color.setHex(palette[i % palette.length]);
+			mesh.setColorAt(i, color);
+
+			const desc: BuildingDescriptorV1 = {
+				buildingId: i + 1,
+				tileX: gx,
+				tileY: gz,
+				localXMm: Math.round((x + 100) * 100),
+				localZMm: Math.round((z + 100) * 100),
+				heightCm: Math.round(h * 100),
+				floors: Math.max(1, Math.round(h / 3)),
+				roofArchetype: i % 4,
+				facadeDictId: i % 8,
+				paletteId: i % palette.length,
+				sourceClass: 0,
+				yawQ16: 0,
+				roomTemplateId: i % 16,
+				seed: 829145 + i,
+			};
+			descriptors.push(desc);
+			totalDescBytes += packBuildingDescriptor32bV1(desc).byteLength;
+			aabbs.push({ id: i, minX: x - w / 2, minY: 0, minZ: z - d / 2, maxX: x + w / 2, maxY: h, maxZ: z + d / 2 });
+		}
+		mesh.instanceMatrix.needsUpdate = true;
+		if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+		scene.add(mesh);
+
+		descriptorsRef = descriptors;
+		bvhRef = buildFlatBvhV1(aabbs);
+		packetBytes = a1dm.byteLength + totalDescBytes;
+
+		let raf = 0;
+		let frames = 0;
+		let lastTs = performance.now();
+		let angle = 0;
+		const tick = (now: number) => {
+			angle += 0.0025;
+			camera.position.set(Math.sin(angle) * 125, 62, Math.cos(angle) * 125);
+			camera.lookAt(0, 8, 0);
+			renderer.render(scene, camera);
+			frames++;
+			if (now - lastTs >= 500) {
+				fps = Math.round((frames * 1000) / (now - lastTs));
+				frames = 0;
+				lastTs = now;
+			}
+			raf = requestAnimationFrame(tick);
+		};
+		raf = requestAnimationFrame(tick);
+
+		return () => {
+			cancelAnimationFrame(raf);
+			geo.dispose();
+			stdMatRef?.dispose();
+			toonMatRef?.dispose();
+			renderer.dispose();
+		};
+	});
+</script>
+
+<main class="min-h-screen bg-[#0c0e16] p-6 font-mono text-slate-100">
+	<header class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-3">
+		<div>
+			<p class="text-xs uppercase tracking-widest text-sky-400">PSW-10 · Procedural Spatial World Canary</p>
+			<h1 class="text-xl font-bold text-slate-100">100-Building Instanced Neighborhood (SYNTHETIC)</h1>
+		</div>
+		<div class="flex flex-wrap gap-2 text-xs">
+			<span class="rounded border border-amber-500/60 bg-amber-950/70 px-2 py-1 text-amber-200">sourceClass=SYNTHETIC</span>
+			<span class="rounded border border-emerald-500/60 bg-emerald-950/70 px-2 py-1 text-emerald-200">canonicalAuthority=false</span>
+			<button
+				type="button"
+				onclick={handleToggleToon}
+				class="rounded border border-sky-400 bg-sky-950 px-3 py-1 text-sky-100 hover:bg-sky-900"
+			>
+				Toon: {toonEnabled ? 'ON' : 'OFF'}
+			</button>
+		</div>
+	</header>
+
+	<section class="mb-4 grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
+		<div class="rounded border border-slate-700 bg-slate-900 p-3">
+			<div class="text-slate-400">Serialized Packet</div>
+			<div class="mt-1 text-base font-bold text-emerald-300">{packetBytes.toLocaleString()} B ({packetPct}%)</div>
+		</div>
+		<div class="rounded border border-slate-700 bg-slate-900 p-3">
+			<div class="text-slate-400">Shared A1DM Archetype</div>
+			<div class="mt-1 text-base font-bold text-sky-300">{a1dmBytes} B (1 draw call)</div>
+		</div>
+		<div class="rounded border border-slate-700 bg-slate-900 p-3">
+			<div class="text-slate-400">Descriptors</div>
+			<div class="mt-1 text-base font-bold text-slate-100">{buildingCount} × {BUILDING_DESCRIPTOR_BYTES_V1} B</div>
+		</div>
+		<div class="rounded border border-slate-700 bg-slate-900 p-3">
+			<div class="text-slate-400">Live Frame Rate</div>
+			<div class="mt-1 text-base font-bold text-amber-300">{fps} FPS</div>
+		</div>
+	</section>
+
+	{#if renderError}
+		<div class="mb-4 rounded border border-red-500 bg-red-950 p-3 text-sm text-red-200">WebGL Error: {renderError}</div>
+	{/if}
+
+	<div class="relative mb-4 overflow-hidden rounded border border-slate-700 bg-slate-950">
+		<canvas
+			bind:this={canvasEl}
+			onclick={handleCanvasClick}
+			class="h-[460px] w-full cursor-crosshair"
+			aria-label="100-building synthetic neighborhood canvas"
+		></canvas>
+		<div class="border-t border-slate-700 bg-slate-900/90 px-3 py-2 text-xs text-slate-200">
+			BVH Pick: <span class="text-sky-300">{selectedInfo}</span>
+		</div>
+	</div>
+
+	<section class="rounded border border-slate-700 bg-slate-900 p-4">
+		<h2 class="mb-2 text-sm font-semibold uppercase tracking-wider text-slate-200">
+			Text-to-Mesh Asset Retrieval (Separate Spatial Ranking Contract)
+		</h2>
+		<input
+			type="text"
+			bind:value={queryText}
+			class="mb-3 w-full rounded border border-slate-600 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+		/>
+		<ul class="grid grid-cols-1 gap-2 text-xs md:grid-cols-2">
+			{#each assetMatches as item (item.assetId)}
+				<li class="flex items-center justify-between rounded border border-slate-700 bg-slate-950 px-3 py-2">
+					<span class="text-slate-100">{item.assetId}</span>
+					<span class="text-emerald-300">{item.score.toFixed(3)}</span>
+				</li>
+			{/each}
+		</ul>
+	</section>
+</main>
