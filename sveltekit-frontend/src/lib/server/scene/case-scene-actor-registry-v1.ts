@@ -63,6 +63,8 @@ const inputSchema = z.object({
 	linkDecisions: z.array(linkSchema).max(5_000).default([])
 }).strict();
 
+export const caseSceneActorRegistryInputV1Schema = inputSchema;
+export const caseScenePseudonymV1Schema = pseudonym;
 export type CaseSceneActorRegistryInputV1 = z.input<typeof inputSchema>;
 export type CaseSceneActorRefV1 = z.infer<typeof actorRef>;
 
