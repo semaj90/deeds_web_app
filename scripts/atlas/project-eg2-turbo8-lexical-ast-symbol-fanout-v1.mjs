@@ -87,7 +87,18 @@ function uniqueBoundedStrings(values, limit) {
  * Build a deterministic, PG18-derived payload projection for one EG2 Turbo8 Qdrant point.
  * Never persists raw embeddings or grants canonical authority.
  */
-export function buildEg2Turbo8FanoutPayloadV1({ chunk, lineages = [], lineage = null, symbols = [], workspaceRevision, expectedModelRevision = null }) {
+export function buildEg2Turbo8FanoutPayloadV1({
+  chunk,
+  lineages = [],
+  lineage = null,
+  symbols = [],
+  workspaceRevision,
+  expectedModelRevision = null,
+  projectionRevision = null,
+  mrlTransformRevision = null,
+  ordinalEpoch = null,
+  ordinalMapSha256 = null,
+}) {
   if (!/^sha256:[0-9a-f]{64}$/.test(workspaceRevision ?? '')) {
     throw new Error('INVALID_WORKSPACE_REVISION');
   }
@@ -121,20 +132,38 @@ export function buildEg2Turbo8FanoutPayloadV1({ chunk, lineages = [], lineage = 
     astExports,
   });
 
+  const resolvedChunkId = chunk.chunk_id ?? canonicalChunkIds[0] ?? null;
+  const resolvedProjectionRevision = projectionRevision ?? chunk.projection_revision ?? null;
+  const resolvedMrlTransformRevision = mrlTransformRevision ?? chunk.mrl_transform_revision ?? null;
+  const resolvedOrdinalEpochRaw = ordinalEpoch ?? chunk.ordinal_epoch ?? null;
+  const resolvedOrdinalEpoch = Number.isInteger(resolvedOrdinalEpochRaw) && resolvedOrdinalEpochRaw >= 0
+    ? resolvedOrdinalEpochRaw
+    : null;
+  const resolvedOrdinalMapSha256 = ordinalMapSha256 ?? chunk.ordinal_map_sha256 ?? null;
+  const resolvedFeatureLabel = chunk.feature_label ?? null;
+  const ontologyConceptIds = uniqueBoundedStrings(chunk.ontology_concept_ids, MAX_CANONICAL_SYMBOLS);
+
   // Always emit explicit empty arrays (never undefined/omitted) so removed symbols,
   // AST facts, or packet memberships replace stale Qdrant payload fields cleanly.
   const core = {
     canonical_authority: false,
     pg_id: String(chunk.source_id),
+    chunk_id: resolvedChunkId,
     representation_id: EG2_REPRESENTATION_ID,
     model_revision: chunk.model_revision,
     workspace_revision: workspaceRevision,
+    projection_revision: resolvedProjectionRevision,
+    mrl_transform_revision: resolvedMrlTransformRevision,
+    ordinal_epoch: resolvedOrdinalEpoch,
+    ordinal_map_sha256: resolvedOrdinalMapSha256,
     source_ref: chunk.source_ref,
     source_revision: chunk.source_revision,
     content_hash: chunk.content_hash,
     input_sha256: chunk.input_sha256 ?? null,
     language: chunk.language ?? null,
     domain_id: chunk.domain_id ?? chunk.domain ?? null,
+    feature_label: resolvedFeatureLabel,
+    ontology_concept_ids: ontologyConceptIds,
     packet_key: packetKeys[0] ?? null,
     packet_keys: packetKeys,
     canonical_chunk_id: canonicalChunkIds[0] ?? null,

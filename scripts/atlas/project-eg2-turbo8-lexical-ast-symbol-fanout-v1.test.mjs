@@ -62,6 +62,43 @@ test('supports multiple packet memberships and clears removed symbol fields expl
   assert.deepEqual(payload.symbol_version_ids, []);
   assert.deepEqual(payload.ast_symbols, []);
   assert.equal(payload.canonical_symbol_count, 0);
+  assert.equal(payload.chunk_id, 'chk:1');
+  assert.equal(payload.projection_revision, null);
+  assert.equal(payload.mrl_transform_revision, null);
+  assert.equal(payload.ordinal_epoch, null);
+  assert.equal(payload.ordinal_map_sha256, null);
+  assert.equal(payload.feature_label, null);
+  assert.deepEqual(payload.ontology_concept_ids, []);
+  assert.match(payload.payload_projection_sha256, /^sha256:[0-9a-f]{64}$/);
+});
+
+test('emits optional provenance payload fields deterministically when provided', () => {
+  const mapSha = `sha256:${'c'.repeat(64)}`;
+  const payload = buildEg2Turbo8FanoutPayloadV1({
+    workspaceRevision: WS,
+    projectionRevision: 'proj:eg2-turbo8-v2',
+    mrlTransformRevision: 'eg2-mrl-prefix-l2-f32-v1',
+    ordinalEpoch: 1,
+    ordinalMapSha256: mapSha,
+    chunk: {
+      source_id: '0000136c-8cbb-4188-a860-28dce80d3b87',
+      chunk_id: 'fullrepo:search.ts:0',
+      model_revision: 'eg2-trt-epcontext@sha256:ca64164a',
+      source_ref: 'sveltekit-frontend/src/lib/server/search.ts',
+      source_revision: SRC_REV,
+      content_hash: 'cafebabe',
+      feature_label: 'db.postgresql.indexing',
+      ontology_concept_ids: ['ATLASDOM:retrieval', 'ATLASDOM:database', 'ATLASDOM:retrieval'],
+    },
+  });
+
+  assert.equal(payload.chunk_id, 'fullrepo:search.ts:0');
+  assert.equal(payload.projection_revision, 'proj:eg2-turbo8-v2');
+  assert.equal(payload.mrl_transform_revision, 'eg2-mrl-prefix-l2-f32-v1');
+  assert.equal(payload.ordinal_epoch, 1);
+  assert.equal(payload.ordinal_map_sha256, mapSha);
+  assert.equal(payload.feature_label, 'db.postgresql.indexing');
+  assert.deepEqual(payload.ontology_concept_ids, ['ATLASDOM:database', 'ATLASDOM:retrieval']);
   assert.match(payload.payload_projection_sha256, /^sha256:[0-9a-f]{64}$/);
 });
 
