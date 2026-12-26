@@ -6,6 +6,14 @@ const mocks = vi.hoisted(() => ({
 	delete: vi.fn(),
 	values: vi.fn(),
 	conflict: vi.fn(),
+	record: vi.fn(),
+}));
+
+// Stubbed so no test can reach the live pipeline weights.
+vi.mock('$lib/server/graph/hypergraph-4d.js', () => ({ adaptFromAnalytics: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('$lib/server/analytics/reward-events.js', () => ({
+	recordRewardEvent: (...args: unknown[]) => mocks.record(...args),
+	rewardForSignal: (signal: string) => (signal === 'thumbs_up' ? 1 : -1),
 }));
 
 vi.mock('$lib/server/db/client.js', () => ({
@@ -42,12 +50,26 @@ function postRequest(body: unknown) {
 	});
 }
 
+/** A POST that saves a vote reads the previous vote first, then the counts and the own vote. */
+function mockVoteReads(previous: 'up' | 'down' | null, next: 'up' | 'down') {
+	mocks.select
+		.mockReturnValueOnce(query(previous ? [{ rating: previous }] : []))
+		.mockReturnValueOnce(query([{ up: 3, down: 1 }]))
+		.mockReturnValueOnce(query([{ rating: next }]));
+}
+
+function vote(rating: 'up' | 'down' | null) {
+	return POST({
+		request: postRequest({ queryHash: 'q1', rating, pipeline: 'ace', chunkIds: ['c1'] }),
+		locals: { user: { id: '7' } },
+	} as never);
+}
+
 describe('response feedback route', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mocks.select
-			.mockReturnValueOnce(query([{ up: 3, down: 1 }]))
-			.mockReturnValueOnce(query([{ rating: 'up' }]));
+		mocks.select.mockReset();
+		mocks.record.mockResolvedValue(undefined);
 		mocks.values.mockReturnValue({ onConflictDoUpdate: mocks.conflict });
 		mocks.conflict.mockResolvedValue(undefined);
 		mocks.insert.mockReturnValue({ values: mocks.values });
@@ -74,6 +96,7 @@ describe('response feedback route', () => {
 	});
 
 	it('upserts the authenticated user vote and returns the aggregate contract', async () => {
+		mockVoteReads(null, 'up');
 		const response = await POST({
 			request: postRequest({ queryHash: 'q1', rating: 'up', pipeline: 'semantic_768', chunkIds: ['c1'] }),
 			locals: { user: { id: '7' } },
@@ -85,5 +108,39 @@ describe('response feedback route', () => {
 		}));
 		expect(mocks.conflict).toHaveBeenCalledWith(expect.objectContaining({ set: expect.objectContaining({ rating: 'up' }) }));
 		expect(await response.json()).toEqual({ counts: { up: 3, down: 1 }, rating: 'up' });
+	});
+
+	it('queues a new vote as +1 with the query hash and no query text', async () => {
+		mockVoteReads(null, 'up');
+		await vote('up');
+
+		expect(mocks.record).toHaveBeenCalledTimes(1);
+		expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({
+			signal: 'thumbs_up', reward: 1, query: '', query_hash: 'q1',
+			selected_chunk_ids: ['c1'], pipeline: 'ace', user_id: '7',
+		}));
+	});
+
+	it('queues a changed vote but not a repeated one', async () => {
+		mockVoteReads('up', 'up');
+		await vote('up');
+		expect(mocks.record).not.toHaveBeenCalled();
+
+		mockVoteReads('up', 'down');
+		await vote('down');
+		expect(mocks.record).toHaveBeenCalledTimes(1);
+		expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ signal: 'thumbs_down', reward: -1 }));
+	});
+
+	it('queues nothing when a vote is removed or cannot be saved', async () => {
+		mocks.select.mockReturnValueOnce(query([{ up: 2, down: 1 }])).mockReturnValueOnce(query([]));
+		await vote(null);
+		expect(mocks.record).not.toHaveBeenCalled();
+
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		mocks.select.mockReturnValueOnce(query([]));
+		mocks.conflict.mockRejectedValueOnce(new Error('down'));
+		expect((await vote('up')).status).toBe(500);
+		expect(mocks.record).not.toHaveBeenCalled();
 	});
 });

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { db } from '$lib/server/db/client.js';
 import { responseFeedback } from '$lib/server/db/schema/search-analytics.js';
 
-const WEIGHTED_PIPELINES = new Set(['ace', 'rag', 'kag', 'dag', 'codebase']);
+// const WEIGHTED_PIPELINES = new Set(['ace', 'rag', 'kag', 'dag', 'codebase']);
 import { recordRewardEvent, rewardForSignal } from '$lib/server/analytics/reward-events.js';
 
 const queryHashSchema = z.string().min(1).max(128);
@@ -125,20 +125,22 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			});
 			if (previous?.rating !== rating) queueVote(userId, queryHash, rating, pipeline, chunkIds);
 
-			const normalizedPipeline = pipeline?.trim().toLowerCase();
-			if (normalizedPipeline && WEIGHTED_PIPELINES.has(normalizedPipeline)) {
-				void import('$lib/server/graph/hypergraph-4d.js')
-					.then(({ adaptFromAnalytics }) =>
-						adaptFromAnalytics({
-							signal: rating === 'up' ? 'thumbs_up' : 'thumbs_down',
-							pipeline: normalizedPipeline as 'ace' | 'rag' | 'kag' | 'dag' | 'codebase',
-							userId: String(userId),
-							sessionId: String(userId),
-							queryHash,
-						}),
-					)
-					.catch(() => {});
-			}
+			// Live weight update, off on purpose: votes are only queued until an offline evaluation
+			// approves a change. If it is turned on later, gate it on `previous?.rating !== rating`
+			// and drop `queryHash`, which AnalyticsSignal does not accept.
+			// const normalizedPipeline = pipeline?.trim().toLowerCase();
+			// if (normalizedPipeline && WEIGHTED_PIPELINES.has(normalizedPipeline)) {
+			// 	void import('$lib/server/graph/hypergraph-4d.js')
+			// 		.then(({ adaptFromAnalytics }) =>
+			// 			adaptFromAnalytics({
+			// 				signal: rating === 'up' ? 'thumbs_up' : 'thumbs_down',
+			// 				pipeline: normalizedPipeline as 'ace' | 'rag' | 'kag' | 'dag' | 'codebase',
+			// 				userId: String(userId),
+			// 				sessionId: String(userId),
+			// 			}),
+			// 		)
+			// 		.catch(() => {});
+			// }
 		}
 
 		return json(await readFeedback(queryHash, userId), { headers: { 'Cache-Control': 'no-store' } });
