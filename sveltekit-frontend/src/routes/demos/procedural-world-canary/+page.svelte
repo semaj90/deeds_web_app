@@ -209,7 +209,7 @@
 	<header class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-3">
 		<div>
 			<p class="text-xs uppercase tracking-widest text-sky-400">PSW-10 · Procedural Spatial World Canary</p>
-			<h1 class="text-xl font-bold text-slate-100">100-Building Instanced Neighborhood (SYNTHETIC)</h1>
+			<h1 class="text-xl font-bold" style="color: #f1f5f9;">100-Building Instanced Neighborhood (SYNTHETIC)</h1>
 		</div>
 		<div class="flex flex-wrap gap-2 text-xs">
 			<span class="rounded border border-amber-500/60 bg-amber-950/70 px-2 py-1 text-amber-200">sourceClass=SYNTHETIC</span>
@@ -260,7 +260,7 @@
 	</div>
 
 	<section class="rounded border border-slate-700 bg-slate-900 p-4">
-		<h2 class="mb-2 text-sm font-semibold uppercase tracking-wider text-slate-200">
+		<h2 class="mb-2 text-sm font-semibold uppercase tracking-wider" style="color: #e2e8f0;">
 			Text-to-Mesh Asset Retrieval (Separate Spatial Ranking Contract)
 		</h2>
 		<input
