@@ -194,7 +194,7 @@
 	}
 
 	.research-context .bridge-label {
-		color: rgba(212, 199, 163, 0.4);
+		color: var(--t-text-muted, rgba(212, 199, 163, 0.6));
 	}
 
 	.inv-context .bridge-label {

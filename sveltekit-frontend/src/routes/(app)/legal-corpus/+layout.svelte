@@ -5,7 +5,5 @@
 </script>
 
 <ResearchShell title="" showSidebar={true}>
-	<div class="legal-corpus-navy" style="display: contents">
-		{@render children()}
-	</div>
+	{@render children()}
 </ResearchShell>

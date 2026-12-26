@@ -384,7 +384,7 @@ html:root:where(:not([data-theme]), [data-theme="parchment"], [data-theme="resea
 	--t-accent: #67140F;
 	--t-accent-2: #8A704D;
 	--t-accent-soft: rgba(103, 20, 15, 0.08);
-	--t-accent-muted: rgba(103, 20, 15, 0.55);
+	--t-accent-muted: rgba(103, 20, 15, 0.12);
 	--t-gold: #9A7837;
 	--t-danger: #A32A2A;
 	--t-success: #187344;
