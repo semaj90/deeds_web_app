@@ -27,10 +27,16 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "typescript": "^5.0.0",
+    "typescript": "5.9.3",
     "vitest": "^1.0.0"
   },
-  "keywords": ["atlas", "semantic-contracts", "zod", "json-schema", "domain-classification"],
+  "keywords": [
+    "atlas",
+    "semantic-contracts",
+    "zod",
+    "json-schema",
+    "domain-classification"
+  ],
   "author": "Semantic Contracts Team",
   "license": "MIT"
 }

@@ -98,7 +98,9 @@
     "./core/atlas-topology-v1": "./dist/core/atlas-topology-v1.js",
     "./core/okf-mcp-surface": "./dist/core/okf-mcp-surface.js"
   },
-  "bin": { "atlas": "./dist/cli.js" },
+  "bin": {
+    "atlas": "./dist/cli.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsc -p tsconfig.json --watch",
@@ -163,7 +165,9 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.6",
-    "typescript": "^5.5.0"
+    "typescript": "5.9.3"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

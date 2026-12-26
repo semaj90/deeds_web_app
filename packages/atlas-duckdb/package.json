@@ -46,9 +46,9 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "duckdb": "^1.4.4"
+    "duckdb": "1.4.4"
   },
   "devDependencies": {
-    "typescript": "^5.5.4"
+    "typescript": "5.9.3"
   }
 }

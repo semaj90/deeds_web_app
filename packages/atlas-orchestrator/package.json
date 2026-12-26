@@ -34,7 +34,7 @@
     "@mastra/core": "1.71.0",
     "@mastra/pg": "1.27.1",
     "@mastra/redis": "1.4.6",
-    "@deeds/atlas-core": "1.0.0",
+    "@deeds/atlas-core": "file:../atlas-core",
     "deepagents": "1.14.1",
     "langchain": "1.5.12",
     "langsmith": "0.9.0",
@@ -42,13 +42,13 @@
     "zod": "^3.22.0",
     "pg": "^8.11.0",
     "redis": "^4.7.0",
-    "apache-arrow": "^21.1.0"
+    "apache-arrow": "21.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.5.0",
+    "typescript": "5.9.3",
     "vitest": "^2.0.0",
-    "tsx": "^4.14.0",
+    "tsx": "4.20.6",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
     "eslint": "^9.0.0"

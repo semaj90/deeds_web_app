@@ -173,24 +173,11 @@
     "atlas:docs:go-retrieval-dense-lineage": "node scripts/atlas/audit-go-retrieval-dense-lineage-v1.mjs",
     "atlas:docs:analysis-pass-current-reconciliation": "node scripts/atlas/plan-analysis-pass-current-reconciliation-v1.mjs",
     "atlas:docs:workboard": "node scripts/atlas/build-openspec-workboard-v1.mjs",
-
     "atlas:kanban:sync": "node scripts/atlas/build-openspec-workboard-v1.mjs && node scripts/atlas/sync-kanban-source-checkboxes-v1.mjs",
-
     "atlas:kanban:sync:apply": "node scripts/atlas/build-openspec-workboard-v1.mjs && node scripts/atlas/sync-kanban-source-checkboxes-v1.mjs --apply",
-
-
     "atlas:kanban:daily": "npm run atlas:kanban:sync:apply && node scripts/atlas/sync-kanban-source-checkboxes-v1.mjs --create --apply && node scripts/atlas/sync-kanban-source-checkboxes-v1.mjs --params --apply && node scripts/atlas/write-task-context-packet-v1.mjs --declared --rehearse",
-
-
-
     "atlas:task-packet:rehearse": "node scripts/atlas/build-openspec-workboard-v1.mjs && node scripts/atlas/write-task-context-packet-v1.mjs --declared --rehearse",
-
-
-
     "atlas:task-packet:recommend": "node scripts/atlas/write-task-context-packet-v1.mjs --recommend",
-
-
-
     "atlas:task-packet:test": "node --test scripts/atlas/write-task-context-packet-v1.test.mjs",
     "atlas:packet-parser:native:proof": "node scripts/atlas/prove-atlas-packet-parser-native-v1.mjs",
     "atlas:docs:evidence-census": "node scripts/atlas/audit-openspec-evidence-fabric-v1.mjs",
@@ -566,7 +553,7 @@
     "@ast-grep/cli": "0.45.3",
     "@babel/types": "7.29.7",
     "@sveltejs/kit": "^2.0.0",
-    "@sveltejs/vite-plugin-svelte": "^4.0.0",
+    "@sveltejs/vite-plugin-svelte": "5.1.1",
     "@types/chokidar": "1.7.5",
     "@types/cors": "2.8.19",
     "@types/eslint": "9.6.1",
@@ -582,7 +569,7 @@
     "better-sqlite3": "12.10.0",
     "dotenv": "17.4.2",
     "eslint": "^8.0.0",
-    "eslint-plugin-svelte": "^2.0.0",
+    "eslint-plugin-svelte": "3.23.1",
     "fast-check": "4.4.0",
     "inquirer": "13.1.0",
     "node-fetch": "3.3.2",
