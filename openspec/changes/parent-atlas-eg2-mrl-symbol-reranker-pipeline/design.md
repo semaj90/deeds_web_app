@@ -24,7 +24,6 @@ Keep canonical `EmbeddingGemma 2` (`semantic_768_eg2_trt_rtx_v1`) isolated from 
 
 ## Constraints & Risks
 
-- **No `proposal.md` yet** in this change directory; create only if scope expands beyond `tasks.md`.
 - **Blocked items:** TurboVec `:8791` down; `:8094` Docker image stale vs repo script; `embedding_fp32` draft DDL unapplied; `259,024` remaining EG2 chunks require operator-authorized `:18094` GPU lease.
 
 ## Verification
