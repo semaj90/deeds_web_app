@@ -150,7 +150,7 @@
 	<title>AI Recommendations - Personalized Intelligence</title>
 </svelte:head>
 
-<div class="rec-page">
+<div class="rec-page keep-dark-shell">
 	<!-- Header -->
 	<div class="rec-header">
 		<div class="rec-header-left">
@@ -158,7 +158,7 @@
 				<Icon name="sparkles" />
 			</div>
 			<div>
-				<h1 class="rec-title">AI Recommendations</h1>
+				<h1 class="rec-title" style="color: rgba(212, 199, 163, 0.95);">AI Recommendations</h1>
 				<p class="rec-subtitle">5-signal multi-modal ranking + legal strategy engine</p>
 			</div>
 		</div>
@@ -315,7 +315,7 @@
 					<!-- Active Diagnostics Cards -->
 					<div class="rec-diagnostics-header">
 						<Icon name="activity" />
-						<h2>Active Task Diagnostics ({diagnosedSpecs.length})</h2>
+						<h2 style="color: rgba(212, 199, 163, 0.95);">Active Task Diagnostics ({diagnosedSpecs.length})</h2>
 					</div>
 
 					{#if loadingDiagnostics}
