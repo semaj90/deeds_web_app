@@ -10,6 +10,7 @@
 <script lang="ts">
 	import type { ContextualState, LegalEntity, ConversationTurn, NextStepPrediction } from '$lib/types/sharedTypes';
 	import JesterCompanionViewport from './JesterCompanionViewport.svelte';
+	import EmotionSpeechBubble from '$lib/components/courtroom/EmotionSpeechBubble.svelte';
 
 	interface Props {
 		sessionId?: string;
@@ -204,8 +205,7 @@
 							<div class="message-content">{turn.userMessage}</div>
 						</div>
 						<div class="agent-message">
-							<div class="message-label">Legal AI Assistant</div>
-							<div class="message-content">{turn.agentResponse}</div>
+							<EmotionSpeechBubble speaker="Legal AI Assistant" text={turn.agentResponse} />
 							<div class="message-meta">
 								State: {stateNames[turn.hmmState as keyof typeof stateNames]}
 							</div>
