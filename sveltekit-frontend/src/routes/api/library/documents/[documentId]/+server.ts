@@ -134,6 +134,7 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
 
 export const DELETE: RequestHandler = async ({ params, locals }) => {
 	if (!locals.user?.id) return json({ error: 'Unauthorized' }, { status: 401 });
+	if (locals.user.role !== 'admin') return json({ error: 'Forbidden' }, { status: 403 });
 
 	const { documentId } = params;
 	if (!isUuid(documentId)) return json({ error: 'Invalid ID format' }, { status: 400 });
