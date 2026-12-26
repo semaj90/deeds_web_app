@@ -9,7 +9,7 @@
 		recentInteractions: Array<{
 			documentId: string;
 			interactionType: string;
-			timestamp: string;
+			createdAt: string;
 			searchContext?: string;
 		}>;
 		stats: {
@@ -459,7 +459,7 @@
 										<Icon name={getInteractionIcon(interaction.interactionType)} class="rec-activity-icon" />
 										<div class="rec-activity-info">
 											<div class="rec-activity-title">{interaction.searchContext || interaction.documentId}</div>
-											<div class="rec-activity-date">{(() => { const raw = interaction.timestamp ?? interaction.createdAt ?? interaction.created_at; const d = raw ? new Date(raw) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString() : '—'; })()}</div>
+											<div class="rec-activity-date">{(() => { const d = interaction.createdAt ? new Date(interaction.createdAt) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString() : '—'; })()}</div>
 										</div>
 									</div>
 								{/each}

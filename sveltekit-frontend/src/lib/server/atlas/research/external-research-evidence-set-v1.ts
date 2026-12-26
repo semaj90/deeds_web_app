@@ -4,7 +4,7 @@ import { z } from 'zod';
 const sha256 = z.string().startsWith('sha256:');
 
 export const AtlasExternalResearchEvidenceRecordV1Schema = z.object({
-  schema: z.literal('atlas.external-research-evidence.v1'),
+  schema: z.literal('atlas.external-research-retrieval-record.v1'),
   externalEvidenceId: z.string().startsWith('sha256:'),
   pointId: z.string().min(1),
   parentExternalId: z.string().min(1),
@@ -109,7 +109,7 @@ export function buildExternalEvidenceRecordV1(input: Omit<AtlasExternalResearchE
     segmentIndex: input.segmentIndex,
   };
   return AtlasExternalResearchEvidenceRecordV1Schema.parse({
-    schema: 'atlas.external-research-evidence.v1',
+    schema: 'atlas.external-research-retrieval-record.v1',
     ...input,
     externalEvidenceId: digest(identity),
   });
