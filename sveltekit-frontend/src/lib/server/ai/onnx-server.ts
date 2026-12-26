@@ -31,9 +31,7 @@ const MODEL_PATHS: Record<string, string[]> = {
 		// metadata may remain tracked/discoverable.
 		'models/embeddinggemma_300m_onnx/model.onnx',
 	],
-	yolov8: [
-		'models/yolov8n.onnx',
-	],
+	// YOLOv8 intentionally excluded (AGPL-3.0). Use yolo.ts (yolo-doc.onnx / yolox_nano.onnx).
 };
 
 /** Session cache: modelId -> one successfully-created execution-provider session. */
