@@ -13,6 +13,10 @@ import {
   type PrefillRuntimeIdentityV1,
   type ValkeyPrefillCacheRecordV1,
 } from '../core/prefill-cache-runtime.js';
+import {
+  writeAuthorizedValkeyDescriptorWithReadbackV1,
+  type ValkeyWriteAuthorizationV1,
+} from '../core/valkey-descriptor-alignment-v1.js';
 import type { QueryResultRow } from 'pg';
 
 export interface ValkeyAdapter {
@@ -23,11 +27,12 @@ export interface ValkeyAdapter {
   hgetall: (key: string) => Promise<Record<string, string>>;
   keys: (pattern: string) => Promise<string[]>;
   close: () => Promise<void>;
-  /** Set packet envelope in cache with trace_id (24h TTL default) */
+  /** Set packet envelope in cache with trace_id (24h TTL default; <=4096B, authorized + readback verified) */
   setPacketEnvelope: (
     packetRow: QueryResultRow,
     traceId: string,
-    ttlSeconds?: number
+    ttlSeconds?: number,
+    authorization?: ValkeyWriteAuthorizationV1,
   ) => Promise<void>;
   /** Read and validate a compiled-prefill cache record against an expected immutable identity. */
   getPrefillRecord: (
@@ -37,9 +42,10 @@ export interface ValkeyAdapter {
     record: ValkeyPrefillCacheRecordV1 | null;
     mismatches: string[];
   }>;
-  /** Store an immutable compiled-prefill record only if the key does not already exist. */
+  /** Store an immutable compiled-prefill record only if the key does not already exist (<=4096B, authorized + readback verified). */
   setPrefillRecordNx: (
     record: ValkeyPrefillCacheRecordV1,
+    authorization?: ValkeyWriteAuthorizationV1,
   ) => Promise<'STORED' | 'ALREADY_EXISTS'>;
 }
 
@@ -87,10 +93,22 @@ export function createValkeyAdapter(overrideConfig?: { host?: string; port?: num
     await client.quit();
   }
 
+  function resolveEnvOrCallerAuth(
+    callerAuth: ValkeyWriteAuthorizationV1 | undefined,
+    scope: string,
+  ): ValkeyWriteAuthorizationV1 {
+    if (callerAuth) return callerAuth;
+    if (process.env.ATLAS_VALKEY_WRITE_AUTHORIZED === '1') {
+      return { authorized: true, authorizedBy: 'env:ATLAS_VALKEY_WRITE_AUTHORIZED', scope };
+    }
+    return { authorized: false, authorizedBy: '', scope };
+  }
+
   async function setPacketEnvelope(
     packetRow: QueryResultRow,
     traceId: string,
-    ttlSeconds: number = 86400 // 24h default
+    ttlSeconds: number = 86400, // 24h default
+    authorization?: ValkeyWriteAuthorizationV1,
   ): Promise<void> {
     const identity = extractPacketIdentityFromRow(packetRow);
     const { consistent, mismatches } = verifyPacketIdentityConsistency(identity, packetRow);
@@ -109,7 +127,7 @@ export function createValkeyAdapter(overrideConfig?: { host?: string; port?: num
       file_path: packetRow.file_path,
       function_symbol: packetRow.function_symbol,
       feature_label: packetRow.feature_label,
-      summary: packetRow.summary,
+      summary: typeof packetRow.summary === 'string' ? packetRow.summary.slice(0, 1024) : packetRow.summary,
       embedding_status: packetRow.embedding_status,
       som_x: packetRow.som_x,
       som_y: packetRow.som_y,
@@ -121,7 +139,16 @@ export function createValkeyAdapter(overrideConfig?: { host?: string; port?: num
       centroid_id: packetRow.centroid_id,
     };
 
-    await client.setex(cacheKey, ttlSeconds, JSON.stringify(cacheValue));
+    await writeAuthorizedValkeyDescriptorWithReadbackV1({
+      key: cacheKey,
+      payload: cacheValue,
+      ttlSeconds,
+      authorization: resolveEnvOrCallerAuth(authorization, 'packet_envelope_descriptor'),
+      writeFn: async (k, serialized, ttl) => {
+        await client.setex(k, ttl, serialized);
+      },
+      readFn: async (k) => client.get(k),
+    });
   }
 
   async function getPrefillRecord(identity: PrefillRuntimeIdentityV1): Promise<{
@@ -152,16 +179,23 @@ export function createValkeyAdapter(overrideConfig?: { host?: string; port?: num
     };
   }
 
-  async function setPrefillRecordNx(record: ValkeyPrefillCacheRecordV1): Promise<'STORED' | 'ALREADY_EXISTS'> {
+  async function setPrefillRecordNx(
+    record: ValkeyPrefillCacheRecordV1,
+    authorization?: ValkeyWriteAuthorizationV1,
+  ): Promise<'STORED' | 'ALREADY_EXISTS'> {
     const parsed = valkeyPrefillCacheRecordSchema.parse(record);
-    const result = await client.set(
-      parsed.storage_key,
-      JSON.stringify(parsed),
-      'EX',
-      parsed.ttl_seconds,
-      'NX',
-    );
-    return result === 'OK' ? 'STORED' : 'ALREADY_EXISTS';
+    const res = await writeAuthorizedValkeyDescriptorWithReadbackV1({
+      key: parsed.storage_key,
+      payload: parsed,
+      ttlSeconds: parsed.ttl_seconds,
+      authorization: resolveEnvOrCallerAuth(authorization, 'compiled_prefill_descriptor'),
+      writeFn: async (k, serialized, ttl) => {
+        const result = await client.set(k, serialized, 'EX', ttl, 'NX');
+        return result === 'OK' ? 'STORED' : 'ALREADY_EXISTS';
+      },
+      readFn: async (k) => client.get(k),
+    });
+    return res.status === 'ALREADY_EXISTS_VERIFIED' ? 'ALREADY_EXISTS' : 'STORED';
   }
 
   return {

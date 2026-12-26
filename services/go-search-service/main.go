@@ -1461,8 +1461,12 @@ var stopwords = map[string]bool{
 // ── Embedding ─────────────────────────────────────────────────────────────
 
 func (s *libraryServer) getQueryEmbedding(ctx context.Context, query string) ([]float32, error) {
-	// Check Redis cache first
-	if s.rdb != nil {
+	cacheVectorsInValkey := strings.EqualFold(strings.TrimSpace(os.Getenv("EMBED_CACHE_VECTORS_IN_VALKEY")), "true") ||
+		strings.TrimSpace(os.Getenv("EMBED_CACHE_VECTORS_IN_VALKEY")) == "1"
+	embedModel := envOr("EMBED_MODEL", "google/embeddinggemma-2")
+
+	// Raw vector caching in Valkey is disabled by default (ACEPKT-12).
+	if cacheVectorsInValkey && s.rdb != nil {
 		cached, err := s.rdb.Get(ctx, "embed:search:"+query).Bytes()
 		if err == nil {
 			var vec []float32
@@ -1474,7 +1478,7 @@ func (s *libraryServer) getQueryEmbedding(ctx context.Context, query string) ([]
 
 	body, _ := json.Marshal(map[string]any{
 		"texts": []string{query},
-		"model": "embeddinggemma:latest",
+		"model": embedModel,
 	})
 
 	req, _ := http.NewRequestWithContext(ctx, "POST", s.cfg.EmbeddingURL+"/embed",
@@ -1501,8 +1505,8 @@ func (s *libraryServer) getQueryEmbedding(ctx context.Context, query string) ([]
 		return nil, fmt.Errorf("empty embedding service response")
 	}
 
-	// Cache in Redis (24h TTL)
-	if s.rdb != nil {
+	// Raw vector caching in Valkey is opt-in only (disabled by default per ACEPKT-12).
+	if cacheVectorsInValkey && s.rdb != nil {
 		data, _ := json.Marshal(result.Embeddings[0])
 		s.rdb.Set(ctx, "embed:search:"+query, data, 24*time.Hour)
 	}

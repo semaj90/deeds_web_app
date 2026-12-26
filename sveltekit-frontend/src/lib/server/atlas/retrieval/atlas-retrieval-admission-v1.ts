@@ -270,3 +270,115 @@ export function attachOntologyProposalsToAdmittedCandidatesV1(
 		};
 	});
 }
+
+// ── ACEPKT-17: One-vote-per-logical-lane wrapper over the single RRF owner ──
+
+export const LOGICAL_RETRIEVAL_LANES_V1 = ['lexical', 'eg2', 'structural', 'ontology'] as const;
+export type LogicalRetrievalLaneV1 = (typeof LOGICAL_RETRIEVAL_LANES_V1)[number];
+
+export interface LogicalLaneHitV1 {
+	readonly logicalLane: LogicalRetrievalLaneV1;
+	readonly hit: AtlasRetrievalHitV1;
+}
+
+const LOGICAL_LANE_REPRESENTATIVE_BACKEND_V1: Readonly<Record<LogicalRetrievalLaneV1, RetrievalBackendV1>> = {
+	lexical: 'postgres',
+	eg2: 'pgvector',
+	structural: 'neo4j',
+	ontology: 'turbovec',
+};
+
+/**
+ * ACEPKT-17: Collapse multiple executors within the same logical lane (`lexical`, `eg2`,
+ * `structural`, `ontology`) to a single best-rank vote before invoking `admitRetrievalForTaskV1`
+ * (the single RRF owner). Prevents double voting when, e.g., both `pgvector` and `qdrant`
+ * execute the `eg2` logical lane. Weights remain uncalibrated default `rrfK=60` until human
+ * Golden QRELS (currently 0/36 reviewed) are approved.
+ */
+export function fuseLogicalFourLanesThroughSingleRrfOwnerV1(input: {
+	taskId: string;
+	expectedRepositoryRevision: string;
+	expectedSourceRevisionByKey: Readonly<Record<string, string>>;
+	laneHits: readonly LogicalLaneHitV1[];
+	backendHealth: Readonly<Partial<Record<RetrievalBackendV1, BackendHealthStatusV1>>>;
+	validationReceipts: readonly ValidationReceiptStatusV1[];
+	rrfK?: number;
+}): {
+	readonly schema: 'atlas.acepkt17-four-lane-rrf-fusion.v1';
+	readonly singleRrfOwner: 'admitRetrievalForTaskV1';
+	readonly oneVotePerLogicalLaneEnforced: true;
+	readonly collapsedDuplicateExecutorVotes: number;
+	readonly weightsStatus: 'UNREVIEWED_DEFAULT_RRF_K60_PENDING_GOLDEN_QRELS';
+	readonly logicalLanesByCandidateKey: Readonly<Record<string, LogicalRetrievalLaneV1[]>>;
+	readonly admissionResult: AtlasRetrievalAdmissionResultV1;
+} {
+	const bestByLaneAndKey = new Map<string, LogicalLaneHitV1>();
+	let collapsed = 0;
+
+	for (const entry of input.laneHits) {
+		const health = input.backendHealth[entry.hit.backend] ?? { available: true, stale: false };
+		const dedupeKey = `${entry.logicalLane}::${entry.hit.stableKey}::${entry.hit.sourceRevision}`;
+		const existing = bestByLaneAndKey.get(dedupeKey);
+		if (!existing) {
+			bestByLaneAndKey.set(dedupeKey, entry);
+			continue;
+		}
+		collapsed += 1;
+		// Prefer available/non-stale hits; among equal availability, keep the lower (better) rank.
+		const exHealth = input.backendHealth[existing.hit.backend] ?? { available: true, stale: false };
+		const curUsable = health.available && !health.stale;
+		const exUsable = exHealth.available && !exHealth.stale;
+		if ((curUsable && !exUsable) || (curUsable === exUsable && entry.hit.rank < existing.hit.rank)) {
+			bestByLaneAndKey.set(dedupeKey, entry);
+		}
+	}
+
+	const normalizedHits: AtlasRetrievalHitV1[] = [];
+	const lanesByKey = new Map<string, Set<LogicalRetrievalLaneV1>>();
+	const effectiveHealth: Partial<Record<RetrievalBackendV1, BackendHealthStatusV1>> = {
+		...input.backendHealth,
+	};
+
+	for (const entry of bestByLaneAndKey.values()) {
+		const repBackend = LOGICAL_LANE_REPRESENTATIVE_BACKEND_V1[entry.logicalLane];
+		const originalHealth = input.backendHealth[entry.hit.backend] ?? { available: true, stale: false };
+		if (!(repBackend in effectiveHealth)) {
+			effectiveHealth[repBackend] = originalHealth;
+		} else if (originalHealth.available && !originalHealth.stale) {
+			effectiveHealth[repBackend] = { available: true, stale: false };
+		}
+		normalizedHits.push({ ...entry.hit, backend: repBackend });
+		const candKey = `${entry.hit.stableKey}::${entry.hit.sourceRevision}`;
+		let set = lanesByKey.get(candKey);
+		if (!set) {
+			set = new Set<LogicalRetrievalLaneV1>();
+			lanesByKey.set(candKey, set);
+		}
+		set.add(entry.logicalLane);
+	}
+
+	const admissionResult = admitRetrievalForTaskV1({
+		taskId: input.taskId,
+		expectedRepositoryRevision: input.expectedRepositoryRevision,
+		expectedSourceRevisionByKey: input.expectedSourceRevisionByKey,
+		hits: normalizedHits,
+		backendHealth: effectiveHealth,
+		validationReceipts: input.validationReceipts,
+		rrfK: input.rrfK ?? 60,
+	});
+
+	const logicalLanesByCandidateKey: Record<string, LogicalRetrievalLaneV1[]> = {};
+	for (const [k, s] of lanesByKey.entries()) {
+		logicalLanesByCandidateKey[k] = [...s].sort();
+	}
+
+	return {
+		schema: 'atlas.acepkt17-four-lane-rrf-fusion.v1',
+		singleRrfOwner: 'admitRetrievalForTaskV1',
+		oneVotePerLogicalLaneEnforced: true,
+		collapsedDuplicateExecutorVotes: collapsed,
+		weightsStatus: 'UNREVIEWED_DEFAULT_RRF_K60_PENDING_GOLDEN_QRELS',
+		logicalLanesByCandidateKey,
+		admissionResult,
+	};
+}

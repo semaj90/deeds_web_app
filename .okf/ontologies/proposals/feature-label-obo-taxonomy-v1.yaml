@@ -127,7 +127,7 @@ entries:
     proposed_curie: ATLASFEAT:frontend.sveltekit.routing_load
     parent_curie: ATLASDOM:frontend.sveltekit
     name: SvelteKit 2 Routing & Load Functions
-    keywords: ["+page.server.ts", "+server.ts", "+layout.server.ts", load function, form actions, request.json, zod]
+    keywords: ["+page.server.ts", "+server.ts", "+layout.server.ts", sveltekit, "sveltekit 2", load function, form actions, request.json, zod]
     recommendation_hint: "Validate every request.json() with Zod and keep GET API JSON shapes stable even on failure."
 
   # ── Retrieval, Embeddings, Ontology & Graph ───────────────────────────────
@@ -135,7 +135,7 @@ entries:
     proposed_curie: ATLASFEAT:retrieval.eg2.turbo8
     parent_curie: ATLASDOM:retrieval
     name: EG2 TensorRT-RTX & Qdrant Turbo8 Projection
-    keywords: [semantic_768_eg2_trt_rtx_v1, embeddinggemma-2, mrl512, turbo8, codebase_chunks_eg2_768_turbo8, ":18094", ":8094"]
+    keywords: [semantic_768_eg2_trt_rtx_v1, "google/embeddinggemma-2", embeddinggemma-2, embeddinggemma2, eg2, eg2_worker, mrl512, turbo8, codebase_chunks_eg2_768_turbo8, codebase_chunks_eg2_mrl512_turbo8, ":18094", ":8094"]
     recommendation_hint: "Keep PG18 embedding_fp32 canonical; derive MRL512 from FP32; never mix EG1 and EG2 or use Ollama."
 
   - feature_label: ontology.oaklib.curie_dag
@@ -156,7 +156,7 @@ entries:
     proposed_curie: ATLASFEAT:gpu.webgpu.cuda
     parent_curie: ATLASDOM:gpu
     name: WebGPU / WGSL & NVIDIA CUDA / RAPIDS
-    keywords: [webgpu, wgsl, compute shader, cuda, tensorrt, rapids, cugraph, pagerank, ":8098"]
+    keywords: [webgpu, w3c webgpu, wgsl, compute shader, gpubuffer, bind group, cuda, tensorrt, rapids, cugraph, pagerank, ":8098"]
     recommendation_hint: "Check GPU VRAM and /slots idle before GPU jobs; keep CPU NetworkX/reference as the correctness oracle."
 
   - feature_label: gpu.cuvs.raft
@@ -172,3 +172,17 @@ entries:
     name: MCP, ACP & A2A Agentic Protocols
     keywords: [mcp, acp, a2a, json-rpc, grpc, quic, sse, ace context, contextmanifest, ornith]
     recommendation_hint: "Pass only bounded, revision-qualified ACE ContextManifest packets to the model; never raw retrieval hits."
+
+  - feature_label: database.drizzle.orm
+    proposed_curie: ATLASFEAT:database.drizzle.orm
+    parent_curie: ATLASDOM:database.postgresql
+    name: Drizzle ORM & Drizzle Kit Migrations
+    keywords: [drizzle, drizzle-orm, drizzle-kit, pgtable, uniqueindex, foreignkey, drizzle migrate, schema-postgres]
+    recommendation_hint: "Use migrate (never drizzle-kit push on live data), keep .js extensions, and bind vector columns to explicit pgvector opclasses."
+
+  - feature_label: cache.valkey.descriptor
+    proposed_curie: ATLASFEAT:cache.valkey.descriptor
+    parent_curie: ATLASDOM:cache
+    name: Valkey / BitFrost 4096B Descriptor Cache
+    keywords: [valkey, bitfrost, cache descriptor, 4096 bytes, centroid descriptor, mget, readback verified]
+    recommendation_hint: "Cap Valkey descriptors at 4096 UTF-8 bytes; never store raw vectors, KV cache, token state, or hidden thoughts in Valkey."

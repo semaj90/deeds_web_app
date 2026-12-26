@@ -241,6 +241,8 @@ synonym: "frontend.sveltekit.routing_load" EXACT []
 synonym: "+page.server.ts" RELATED []
 synonym: "+server.ts" RELATED []
 synonym: "+layout.server.ts" RELATED []
+synonym: "sveltekit" RELATED []
+synonym: "sveltekit 2" RELATED []
 synonym: "load function" RELATED []
 synonym: "form actions" RELATED []
 synonym: "request.json" RELATED []
@@ -254,10 +256,15 @@ name: EG2 TensorRT-RTX & Qdrant Turbo8 Projection
 def: "Keep PG18 embedding_fp32 canonical; derive MRL512 from FP32; never mix EG1 and EG2 or use Ollama." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
 synonym: "retrieval.eg2.turbo8" EXACT []
 synonym: "semantic_768_eg2_trt_rtx_v1" RELATED []
+synonym: "google/embeddinggemma-2" RELATED []
 synonym: "embeddinggemma-2" RELATED []
+synonym: "embeddinggemma2" RELATED []
+synonym: "eg2" RELATED []
+synonym: "eg2_worker" RELATED []
 synonym: "mrl512" RELATED []
 synonym: "turbo8" RELATED []
 synonym: "codebase_chunks_eg2_768_turbo8" RELATED []
+synonym: "codebase_chunks_eg2_mrl512_turbo8" RELATED []
 synonym: ":18094" RELATED []
 synonym: ":8094" RELATED []
 is_a: ATLASDOM:retrieval
@@ -303,8 +310,11 @@ name: WebGPU / WGSL & NVIDIA CUDA / RAPIDS
 def: "Check GPU VRAM and /slots idle before GPU jobs; keep CPU NetworkX/reference as the correctness oracle." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
 synonym: "gpu.webgpu.cuda" EXACT []
 synonym: "webgpu" RELATED []
+synonym: "w3c webgpu" RELATED []
 synonym: "wgsl" RELATED []
 synonym: "compute shader" RELATED []
+synonym: "gpubuffer" RELATED []
+synonym: "bind group" RELATED []
 synonym: "cuda" RELATED []
 synonym: "tensorrt" RELATED []
 synonym: "rapids" RELATED []
@@ -348,3 +358,34 @@ synonym: "contextmanifest" RELATED []
 synonym: "ornith" RELATED []
 is_a: ATLASDOM:api
 comment: pfb1_bit_index=22; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:database.drizzle.orm
+name: Drizzle ORM & Drizzle Kit Migrations
+def: "Use migrate (never drizzle-kit push on live data), keep .js extensions, and bind vector columns to explicit pgvector opclasses." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "database.drizzle.orm" EXACT []
+synonym: "drizzle" RELATED []
+synonym: "drizzle-orm" RELATED []
+synonym: "drizzle-kit" RELATED []
+synonym: "pgtable" RELATED []
+synonym: "uniqueindex" RELATED []
+synonym: "foreignkey" RELATED []
+synonym: "drizzle migrate" RELATED []
+synonym: "schema-postgres" RELATED []
+is_a: ATLASDOM:database.postgresql
+comment: pfb1_bit_index=23; status=PROPOSAL_ONLY
+
+[Term]
+id: ATLASFEAT:cache.valkey.descriptor
+name: Valkey / BitFrost 4096B Descriptor Cache
+def: "Cap Valkey descriptors at 4096 UTF-8 bytes; never store raw vectors, KV cache, token state, or hidden thoughts in Valkey." [file:.okf/ontologies/proposals/feature-label-obo-taxonomy-v1.yaml]
+synonym: "cache.valkey.descriptor" EXACT []
+synonym: "valkey" RELATED []
+synonym: "bitfrost" RELATED []
+synonym: "cache descriptor" RELATED []
+synonym: "4096 bytes" RELATED []
+synonym: "centroid descriptor" RELATED []
+synonym: "mget" RELATED []
+synonym: "readback verified" RELATED []
+is_a: ATLASDOM:cache
+comment: pfb1_bit_index=24; status=PROPOSAL_ONLY

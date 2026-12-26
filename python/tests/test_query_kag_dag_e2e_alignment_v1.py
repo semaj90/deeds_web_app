@@ -52,3 +52,33 @@ def test_kag_dag_e2e_alignment_svelte5_and_clean_abstention() -> None:
     abstain = mod.run_kag_dag_e2e_alignment_v1("xyzzynonexistentprotocol99999", dsn=_dsn(), enable_eg2_dense=False, top_k=3)
     assert abstain["status"] == "ABSTAIN"
     assert abstain["activeLaneCount"] == 0
+
+
+def test_ood_dense_corroboration_gate_quarantines_uncorroborated_low_score_dense_neighbors() -> None:
+    def _fake_low_score_dense(query: str, **_: object) -> dict[str, object]:
+        return {
+            "schema": "atlas.eg2-dense-qdrant-turbo8-search.v1",
+            "collection": "codebase_chunks_eg2_768_turbo8",
+            "dim": 768,
+            "devQueryQualificationOnly": True,
+            "canonicalAuthority": False,
+            "hits": [
+                {"pointId": "9001", "score": 0.7221, "domainId": "retrieval", "sourceRef": "scripts/atlas/reindex-qdrant-encoded64.mjs"},
+                {"pointId": "9002", "score": 0.7116, "domainId": "backend", "sourceRef": "src/lib/server/search-runtime.ts"},
+            ],
+        }
+
+    ood = mod.run_kag_dag_e2e_alignment_v1(
+        "quantum chromodynamics lattice gluon propagator",
+        dsn=None,
+        enable_eg2_dense=True,
+        dense_query_fn=_fake_low_score_dense,
+        top_k=3,
+    )
+    assert ood["status"] == "ABSTAIN"
+    assert ood["abstentionReason"] == "NO_CORROBORATED_EVIDENCE_OOD_DENSE_QUARANTINED"
+    assert ood["activeLaneCount"] == 0
+    assert ood["lanesPresent"]["eg2_dense_qdrant_turbo8"] is False
+    assert ood["eg2DenseQdrant"]["oodCorroborationGateApplied"] is True
+    assert ood["eg2DenseQdrant"]["hits"] == []
+    assert len(ood["eg2DenseQdrant"]["uncorroboratedDenseHints"]) == 2

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://parent-atlas.local/okf/schemas/ace-context-envelope-v1.schema.json",
+  "title": "ACE JSON Context/Prompt Envelope v1 (LEGAL-E2E-05)",
+  "description": "Canonical .okf contract for bounded ACE JSON context envelopes passed to synthesis models. Forbids hiddenThoughts, chainOfThought, kv_cache, and tensor fields.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "sourceRef",
+    "ConceptID",
+    "ConfidenceScore",
+    "ContextBlob",
+    "checksum",
+    "canonicalAuthority"
+  ],
+  "properties": {
+    "schema": {
+      "const": "atlas.ace-context-envelope.v1"
+    },
+    "sourceRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ConceptID": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ConfidenceScore": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "ContextBlob": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16384
+    },
+    "checksum": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "canonicalAuthority": {
+      "const": false
+    }
+  },
+  "not": {
+    "anyOf": [
+      { "required": ["hiddenThoughts"] },
+      { "required": ["chainOfThought"] },
+      { "required": ["kv_cache"] },
+      { "required": ["tensor"] }
+    ]
+  }
+}

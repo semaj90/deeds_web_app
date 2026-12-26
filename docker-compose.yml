@@ -951,9 +951,12 @@ services:
       - "50051:50051"
       - "8097:8097"
     environment:
+      EMBED_BACKEND: "eg2_worker"
+      EG2_WORKER_URL: "http://host.docker.internal:8094"
       OLLAMA_URL: http://host.docker.internal:11434
       REDIS_URL: redis://:redis@valkey:6379
-      EMBED_MODEL: "embeddinggemma:latest"
+      EMBED_MODEL: "google/embeddinggemma-2"
+      EMBED_CACHE_VECTORS_IN_VALKEY: "false"
       EMBED_BATCH_MAX: "4"
       # Strict /embed/v2 remains fail-closed until the service image and
       # tokenizer artifacts have explicit SHA-256 identities. These are

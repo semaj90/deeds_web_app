@@ -17,6 +17,10 @@ import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseWfu, sha256, stripWfuComment, taskBlock, WFU_ID } from './lib/wfu-metadata.mjs';
+import {
+  candidateOwnerSourceRefsV1,
+  enrichTaskPacketWithWorkstationMetadataV1,
+} from './lib/task-packet-workstation-enrichment-v1.mjs';
 
 const STOPWORDS = new Set(('a an and any are as at be been but by can do done for from has have if in into is it its ' +
   'must no not of on only or per run should so task than that the their them then there these this to ' +
@@ -539,7 +543,16 @@ const dependencyLines = ({ dependencies }) => (dependencies === null ? ['depends
  * `resolution` ({files, symbols, ambiguities, gates, commands, exists}) switches the recommend request to v2. Without it
  * the packet and its checksums are exactly what stored rows and reviewed reports were built from.
  */
-export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts = [], mentioned = [], openspec = null, resolution = null }) {
+export function buildTaskContextPacket({
+  task,
+  lines,
+  extraTuples = [],
+  excerpts = [],
+  mentioned = [],
+  openspec = null,
+  resolution = null,
+  workstationLookups = null,
+}) {
   const sourceRef = `${task.source}#L${task.line}`;
   const params = task.declared?.params ?? {};
   const reads = task.declared?.reads ?? [];
@@ -596,7 +609,10 @@ export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts
       allowedEvidenceRefs: [...new Set([sourceRef, ...reads])],
     };
   }
-  if (resolution) return recommendRequestV2({ packet, task, context, excerpts, params, declared: [...writes, ...reads], mentions, resolution, sourceRef });
+  if (resolution) {
+    const v2 = recommendRequestV2({ packet, task, context, excerpts, params, declared: [...writes, ...reads], mentions, resolution, sourceRef });
+    return workstationLookups ? enrichTaskPacketWithWorkstationMetadataV1(v2, workstationLookups) : v2;
+  }
   // Recommendation targets are the declared writes, else the declared reads, else the mentioned files. Never invented.
   const recommendTargets = [...new Set(writes.length ? writes : reads.length ? reads : mentions)];
   if (!recommendTargets.length) packet.recommendRequestOmitted = 'NO_DECLARED_FILES';
@@ -619,7 +635,7 @@ export function buildTaskContextPacket({ task, lines, extraTuples = [], excerpts
     // Covers everything sent to the model, so changed tuples invalidate a stored recommendation.
     packet.recommendRequest = { ...body, contextManifestChecksum: sha256(JSON.stringify(body)) };
   }
-  return packet;
+  return workstationLookups ? enrichTaskPacketWithWorkstationMetadataV1(packet, workstationLookups) : packet;
 }
 
 /**
@@ -674,10 +690,84 @@ export function loadTask(root, workboard, taskId) {
   return { task: { ...task, blockHash: sha256(block) }, lines };
 }
 
-function main(args) {
+/**
+ * Read-only PG18 lookup (`REPEATABLE READ READ ONLY`, always rolled back) for ACEPKT-11 workstation metadata:
+ * resolves `atlas_feature_map` (`feature_id`, `cluster_id`, `som_cluster`), `atlas_packets` (`domain_class`, `packet_key`),
+ * and `atlas_topology_index` (exact `packet_key` join only).
+ */
+export async function queryWorkstationMetadataLookupsReadOnlyV1(client, repoPaths) {
+  const ownerRefs = [
+    ...new Set((repoPaths ?? []).flatMap((p) => candidateOwnerSourceRefsV1(p).map((c) => c.ownerRef))),
+  ];
+  await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  try {
+    const ident = (
+      await client.query(
+        `SELECT current_database() AS db, current_user AS usr, current_schema() AS schema_name,
+                current_setting('search_path') AS search_path, current_setting('transaction_read_only') AS ro`,
+      )
+    ).rows[0];
+    if (ident.ro !== 'on') throw new Error('READ_ONLY_GUARD_FAILED');
+
+    const fmRows = ownerRefs.length
+      ? (
+          await client.query(
+            `SELECT source_ref, feature_id, cluster_id, som_cluster, packet_id
+               FROM atlas_feature_map
+              WHERE source_ref = ANY($1)
+              ORDER BY source_ref ASC`,
+            [ownerRefs],
+          )
+        ).rows
+      : [];
+
+    const apRows = ownerRefs.length
+      ? (
+          await client.query(
+            `SELECT DISTINCT ON (source_ref) source_ref, packet_key, domain_class
+               FROM atlas_packets
+              WHERE source_ref = ANY($1)
+                AND COALESCE(metadata->'curation'->>'eligible', 'true') <> 'false'
+              ORDER BY source_ref ASC, canonical DESC NULLS LAST, updated_at DESC NULLS LAST, packet_key ASC`,
+            [ownerRefs],
+          )
+        ).rows
+      : [];
+
+    const keys = [
+      ...new Set([...fmRows.map((r) => r.packet_id), ...apRows.map((r) => r.packet_key)].filter(Boolean)),
+    ];
+    const tpRows = keys.length
+      ? (
+          await client.query(
+            `SELECT packet_key, community_id, kmeans_cluster_id, pagerank, authority_score
+               FROM atlas_topology_index
+              WHERE packet_key = ANY($1)
+              ORDER BY packet_key ASC`,
+            [keys],
+          )
+        ).rows
+      : [];
+
+    await client.query('ROLLBACK');
+    return {
+      pgIdentity: ident,
+      ownerRefsQueried: ownerRefs.length,
+      featureBySourceRef: new Map(fmRows.map((r) => [r.source_ref, r])),
+      packetBySourceRef: new Map(apRows.map((r) => [r.source_ref, r])),
+      topologyByPacketKey: new Map(tpRows.map((r) => [r.packet_key, r])),
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  }
+}
+
+async function main(args) {
   const taskId = args.find((a) => !a.startsWith('--'));
   const proposalsFile = args.find((a) => a.startsWith('--mentioned='))?.slice('--mentioned='.length);
-  if (!taskId) throw new Error('usage: build-task-context-packet-v1.mjs <task_id>');
+  const withWorkstation = args.includes('--workstation-metadata');
+  if (!taskId) throw new Error('usage: build-task-context-packet-v1.mjs <task_id> [--openspec] [--workstation-metadata]');
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const workboard = JSON.parse(readFileSync(path.join(root, 'docs/reports/openspec-workboard-v1.json')));
   const loaded = loadTask(root, workboard, taskId);
@@ -688,7 +778,23 @@ function main(args) {
   const { excerpts } = readExcerpts(root, files, keywords, { recordKey: `${taskId.split('#')[0]}:${loaded.task.line}` });
   const openspec = args.includes('--openspec') ? openSpecContext(root, loaded.task, loaded.lines, keywords) : null;
   const all = openspec ? [...excerpts.slice(0, 8 - openspec.excerpts.length), ...openspec.excerpts] : excerpts;
-  process.stdout.write(`${JSON.stringify(buildTaskContextPacket({ ...loaded, excerpts: all, mentioned, openspec }), null, 2)}\n`);
+  let workstationLookups = null;
+  if (withWorkstation) {
+    const [{ default: pg }, { loadRepoEnv, resolveDatabaseUrl }] = await Promise.all([
+      import('pg'),
+      import('./connection-config.mjs'),
+    ]);
+    const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)), max: 1 });
+    const client = await pool.connect();
+    try {
+      const excerptPaths = all.filter((e) => e.qualification === 'CURRENT_BYTES_DECLARED_SCOPE').map((e) => e.path);
+      workstationLookups = await queryWorkstationMetadataLookupsReadOnlyV1(client, [...reads, ...writes, ...excerptPaths]);
+    } finally {
+      client.release();
+      await pool.end();
+    }
+  }
+  process.stdout.write(`${JSON.stringify(buildTaskContextPacket({ ...loaded, excerpts: all, mentioned, openspec, workstationLookups }), null, 2)}\n`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

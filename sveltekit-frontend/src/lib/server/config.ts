@@ -36,8 +36,8 @@ export const AI_CONFIG = {
 	baseUrl: getOllamaEndpoint(),
 		models: {
 		legal: process.env.LLAMA_SERVER_MODEL || 'ornith-1.5-9b',
-			embedding: process.env.GEMMA_EMBEDDING_MODEL || 'embeddinggemma:latest',
-			fallback: process.env.EMBEDDING_FALLBACK_MODEL || 'embeddinggemma:latest'
+			embedding: process.env.GEMMA_EMBEDDING_MODEL || 'google/embeddinggemma-2',
+			fallback: process.env.EMBEDDING_FALLBACK_MODEL || 'google/embeddinggemma-2'
 		},
 	timeout: 60000,
 		maxRetries: 3,

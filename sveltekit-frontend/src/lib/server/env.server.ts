@@ -99,6 +99,7 @@ export const ENV = Object.freeze({
 
   ATLAS_DATA_ENVIRONMENT: atlasDatabaseProfile.environment,
   EG2_VERIFIED_QUERY_WORKER_ORIGIN: privateEnv.EG2_VERIFIED_QUERY_WORKER_ORIGIN ?? 'http://127.0.0.1:8094',
+  EG2_TRT_RTX_WORKER_ORIGIN: privateEnv.EG2_TRT_RTX_WORKER_ORIGIN ?? 'http://127.0.0.1:18094',
   DATABASE_URL: atlasDatabaseProfile.databaseUrl,
 
   VALKEY_URL: privateEnv.VALKEY_URL ?? privateEnv.REDIS_URL ?? 'redis://127.0.0.1:6379/0',

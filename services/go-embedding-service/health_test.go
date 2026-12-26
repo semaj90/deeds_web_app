@@ -98,7 +98,7 @@ func TestHealthAndStatsReportModelMetadataAndResidency(t *testing.T) {
 			defer ollama.Close()
 
 			server := &embeddingServer{
-				cfg:       config{OllamaURL: ollama.URL, EmbedModel: "embeddinggemma:latest"},
+				cfg:       config{Backend: embedBackendOllama, OllamaURL: ollama.URL, EmbedModel: "embeddinggemma:latest"},
 				startTime: time.Now(),
 			}
 			response := httptest.NewRecorder()
@@ -226,7 +226,7 @@ func TestReadyEndpointUsesReadOnlyExactRuntimeBinding(t *testing.T) {
 			defer ollama.Close()
 
 			server := &embeddingServer{
-				cfg:       config{OllamaURL: ollama.URL, EmbedModel: "embeddinggemma:latest"},
+				cfg:       config{Backend: embedBackendOllama, OllamaURL: ollama.URL, EmbedModel: "embeddinggemma:latest"},
 				startTime: time.Now(),
 			}
 			response := httptest.NewRecorder()

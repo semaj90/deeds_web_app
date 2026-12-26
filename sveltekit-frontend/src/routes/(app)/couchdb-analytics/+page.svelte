@@ -20,11 +20,21 @@
 	let error = $state<string | null>(null);
 	let activeTab = $state<'summaries' | 'dependencies' | 'errors' | 'clusters'>('summaries');
 
-	const API_BASE = `${publicEnv.PUBLIC_COUCHDB_ANALYTICS_URL ?? 'http://localhost:8001'}/api/analytics`;
+	const analyticsOrigin = (publicEnv.PUBLIC_COUCHDB_ANALYTICS_URL ?? '').trim().replace(/\/+$/, '');
+	const API_BASE = analyticsOrigin ? `${analyticsOrigin}/api/analytics` : null;
 
 	async function loadStats() {
+		loading = true;
+		error = null;
+		if (!API_BASE) {
+			error = 'PUBLIC_COUCHDB_ANALYTICS_URL is not configured (optional Phase 66 analytics backend).';
+			loading = false;
+			return;
+		}
 		try {
-			const response = await fetch(`${API_BASE}/stats`);
+			const response = await fetch(`${API_BASE}/stats`, {
+				signal: AbortSignal.timeout(5_000),
+			});
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			stats = await response.json();
 		} catch (err) {

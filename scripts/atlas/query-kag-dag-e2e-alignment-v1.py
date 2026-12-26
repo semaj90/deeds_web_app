@@ -16,6 +16,7 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import sys
 import urllib.request
 from collections import defaultdict
@@ -114,6 +115,20 @@ def traverse_kag_dag_v1(
     return hits
 
 
+UNCORROBORATED_DENSE_MIN_SCORE_V1 = 0.85
+UNCORROBORATED_DENSE_LEXICAL_ANCHOR_MIN_SCORE_V1 = 0.75
+
+
+def _has_dense_identifier_anchor_v1(query: str, hit: dict[str, Any]) -> bool:
+    """True when a >=4-char query token matches the hit's sourceRef or symbol (guards against anisotropic ~0.72 OOD floor)."""
+    q_tokens = {t.lower() for t in re.findall(r"[A-Za-z0-9_]+", query) if len(t) >= 4}
+    if not q_tokens:
+        return False
+    hay = f"{hit.get('sourceRef') or ''} {hit.get('symbol') or ''}".lower()
+    hay_tokens = {t for t in re.findall(r"[a-z0-9_]+", hay) if len(t) >= 4}
+    return bool(q_tokens & hay_tokens)
+
+
 def query_eg2_dense_qdrant_turbo8_v1(
     query: str,
     *,
@@ -122,6 +137,7 @@ def query_eg2_dense_qdrant_turbo8_v1(
     collection: str = EG2_TURBO8_COLLECTION,
     top_k: int = 3,
     min_score: float = 0.25,
+    timeout_s: float = 30.0,
 ) -> dict[str, Any]:
     """Embed query via :8094 EG2 CPU ONNX (DEV query lane) and search Qdrant EG2 Turbo8 (read-only)."""
     if collection not in ("codebase_chunks_eg2_768_turbo8", "codebase_chunks_eg2_mrl512_turbo8"):
@@ -135,7 +151,7 @@ def query_eg2_dense_qdrant_turbo8_v1(
         headers={"content-type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
         emb_body = json.loads(resp.read().decode("utf-8"))
 
     # Handle both {"embeddings": {"768": [[...]]}} and {"vectors": [[...]]} shapes
@@ -163,7 +179,7 @@ def query_eg2_dense_qdrant_turbo8_v1(
         headers={"content-type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(qreq, timeout=15) as qresp:
+    with urllib.request.urlopen(qreq, timeout=timeout_s) as qresp:
         qbody = json.loads(qresp.read().decode("utf-8"))
 
     hits = []
@@ -200,6 +216,8 @@ def run_kag_dag_e2e_alignment_v1(
     eg2_embed_url: str = DEFAULT_EG2_QUERY_URL,
     qdrant_url: str = DEFAULT_QDRANT_URL,
     top_k: int = 3,
+    uncorroborated_dense_min_score: float = UNCORROBORATED_DENSE_MIN_SCORE_V1,
+    dense_query_fn: Any | None = None,
 ) -> dict[str, Any]:
     kw_mod = _load_script_module("build_feature_label_obo_proposals_v1", "scripts/atlas/build-feature-label-obo-proposals-v1.py")
     s4_mod = _load_script_module("query_okf_stage4_corpora_v1", "scripts/atlas/query-okf-stage4-corpora-v1.py")
@@ -243,7 +261,8 @@ def run_kag_dag_e2e_alignment_v1(
     dense_error: str | None = None
     if enable_eg2_dense:
         try:
-            dense_res = query_eg2_dense_qdrant_turbo8_v1(
+            eff_dense_fn = dense_query_fn or query_eg2_dense_qdrant_turbo8_v1
+            dense_res = eff_dense_fn(
                 query,
                 embed_base_url=eg2_embed_url,
                 qdrant_url=qdrant_url,
@@ -252,12 +271,41 @@ def run_kag_dag_e2e_alignment_v1(
         except Exception as exc:
             dense_error = f"{type(exc).__name__}: {exc}"
 
+    symbolic_or_lexical_corroborated = (
+        kw_res["matchedCount"] > 0
+        or len(dag_hits) > 0
+        or bool(pg_res and pg_res.get("status") == "EVIDENCE_FOUND_PROPOSAL_ONLY")
+        or s4_res.get("status") == "EVIDENCE_FOUND_PROPOSAL_ONLY"
+    )
+    raw_dense_hits = list((dense_res or {}).get("hits") or [])
+    if symbolic_or_lexical_corroborated:
+        admitted_dense_hits = raw_dense_hits
+        uncorroborated_dense_hints: list[dict[str, Any]] = []
+    else:
+        admitted_dense_hits = []
+        uncorroborated_dense_hints = []
+        for h in raw_dense_hits:
+            sc = float(h.get("score", 0.0))
+            anchored = _has_dense_identifier_anchor_v1(query, h) and sc >= UNCORROBORATED_DENSE_LEXICAL_ANCHOR_MIN_SCORE_V1
+            if sc >= uncorroborated_dense_min_score or anchored:
+                admitted_dense_hits.append(h)
+            else:
+                uncorroborated_dense_hints.append(h)
+    if dense_res is not None:
+        dense_res = {
+            **dense_res,
+            "hits": admitted_dense_hits,
+            "uncorroboratedDenseHints": uncorroborated_dense_hints,
+            "oodCorroborationGateApplied": not symbolic_or_lexical_corroborated,
+            "uncorroboratedMinScore": uncorroborated_dense_min_score,
+        }
+
     lanes_present = {
         "keyword_pfb1": kw_res["matchedCount"] > 0,
         "obo_kag_dag": len(dag_hits) > 0,
         "pg18_live_fts": bool(pg_res and pg_res.get("status") == "EVIDENCE_FOUND_PROPOSAL_ONLY"),
         "okf_stage4_kv": s4_res.get("status") == "EVIDENCE_FOUND_PROPOSAL_ONLY",
-        "eg2_dense_qdrant_turbo8": bool(dense_res and len(dense_res.get("hits") or []) > 0),
+        "eg2_dense_qdrant_turbo8": len(admitted_dense_hits) > 0,
     }
     active_lane_count = sum(1 for v in lanes_present.values() if v)
 
@@ -269,7 +317,11 @@ def run_kag_dag_e2e_alignment_v1(
 
     if active_lane_count == 0:
         status = "ABSTAIN"
-        reason = "NO_EVIDENCE_ACROSS_ALL_FOUR_LANES"
+        reason = (
+            "NO_CORROBORATED_EVIDENCE_OOD_DENSE_QUARANTINED"
+            if uncorroborated_dense_hints
+            else "NO_EVIDENCE_ACROSS_ALL_FOUR_LANES"
+        )
     else:
         status = "ALIGNED_PROPOSAL_ONLY" if shared_labels or active_lane_count >= 2 else "PARTIAL_PROPOSAL_ONLY"
         reason = None

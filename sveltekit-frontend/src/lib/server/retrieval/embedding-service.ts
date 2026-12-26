@@ -83,10 +83,10 @@ export interface EmbeddingServiceConfig {
 }
 
 const DEFAULT_CONFIG: Required<EmbeddingServiceConfig> = {
-  embed_model: 'embeddinggemma:latest',
-  embed_model_768: 'embeddinggemma:latest',
+  embed_model: process.env.EMBEDDING_MODEL ?? 'google/embeddinggemma-2',
+  embed_model_768: process.env.EMBEDDING_MODEL ?? 'google/embeddinggemma-2',
   embed_model_384: process.env.ATLAS_EMBED_MODEL_384 ?? '',
-  ollama_url: ENV.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434',
+  ollama_url: ENV.EG2_VERIFIED_QUERY_WORKER_ORIGIN ?? 'http://127.0.0.1:8094',
   bifrost_url: ENV.BIFROST_URL ?? 'http://127.0.0.1:3040/v1',
   // Legacy default remains 768; lane-aware callers should use embedQueryForLane().
   target_dim: 768,

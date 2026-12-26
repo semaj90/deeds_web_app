@@ -82,7 +82,7 @@ export function loadServiceEnvironment(): ServiceEnvironment {
     // Ollama
     ollamaConfig: {
       baseUrl: getOllamaEndpoint(),
-      embeddingModel: privateEnv.EMBEDDING_MODEL || 'embeddinggemma:latest',
+      embeddingModel: privateEnv.EMBEDDING_MODEL || 'google/embeddinggemma-2',
       chatModel: privateEnv.LLAMA_SERVER_MODEL || 'ornith-1.5-9b',
       gpuLayers: parseInt(privateEnv.OLLAMA_GPU_LAYERS || '30', 10),
       timeout: 60000,

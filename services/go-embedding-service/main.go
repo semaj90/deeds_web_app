@@ -2,22 +2,25 @@
 //
 // Implements EmbeddingService proto (proto/active/embedding.proto):
 //
-//	GenerateEmbeddings — batch Ollama proxy with Redis cache
+//	GenerateEmbeddings — batch EG2 worker proxy (default :8094 ONNX / :18094 TRT-RTX)
 //	StreamEmbeddings   — streaming embedding generation
-//	Health             — deep health check (Ollama + Redis)
+//	Health             — health check (EG2 worker by default; Ollama only when EMBED_BACKEND=ollama)
 //	GetStats           — service statistics
 //
 // Also exposes HTTP on :8097 for health checks.
 //
 // ENV:
 //
-//	OLLAMA_URL         — Ollama API endpoint (default http://localhost:11434)
-//	REDIS_URL          — Redis connection string (default redis://localhost:6379)
-//	GRPC_PORT          — gRPC listen port (default 50051)
-//	HTTP_PORT          — HTTP health port (default 8097)
-//	EMBED_MODEL        — Embedding model name (default embeddinggemma:latest)
-//	EMBED_BATCH_MAX    — Max batch size (default 4, tuned for RTX 3060 Ti 8GB)
-//	EMBED_CACHE_TTL    — Redis cache TTL in seconds (default 86400 = 24h)
+//	EMBED_BACKEND                 — "eg2_worker" (default) or "ollama" (legacy opt-in)
+//	EG2_WORKER_URL                — EG2 HTTP worker URL (default http://127.0.0.1:8094; :18094 for TRT-RTX)
+//	OLLAMA_URL                    — Legacy Ollama API endpoint (only when EMBED_BACKEND=ollama)
+//	REDIS_URL                     — Redis/Valkey connection string (default redis://localhost:6379)
+//	GRPC_PORT                     — gRPC listen port (default 50051)
+//	HTTP_PORT                     — HTTP health port (default 8097)
+//	EMBED_MODEL                   — Embedding model name (default google/embeddinggemma-2 for eg2_worker)
+//	EMBED_BATCH_MAX               — Max batch size (default 4, tuned for RTX 3060 Ti 8GB)
+//	EMBED_CACHE_TTL               — Redis cache TTL in seconds (default 86400 = 24h)
+//	EMBED_CACHE_VECTORS_IN_VALKEY — Store raw float vectors in Valkey (default false; ACEPKT-12 compliant)
 package main
 
 import (
@@ -54,28 +57,55 @@ var compiledServiceBuildRevisionV1 string
 
 // ── Configuration ─────────────────────────────────────────────────────────
 
+const (
+	embedBackendEG2Worker = "eg2_worker"
+	embedBackendOllama    = "ollama"
+	defaultEG2ModelID     = "google/embeddinggemma-2"
+	defaultEG2WorkerURL   = "http://127.0.0.1:8094"
+)
+
 type config struct {
-	OllamaURL  string
-	RedisURL   string
-	GRPCPort   string
-	HTTPPort   string
-	EmbedModel string
-	BatchMax   int
-	CacheTTL   time.Duration
+	Backend               string
+	EG2WorkerURL          string
+	OllamaURL             string
+	RedisURL              string
+	GRPCPort              string
+	HTTPPort              string
+	EmbedModel            string
+	BatchMax              int
+	CacheTTL              time.Duration
+	CacheVectorsInValkey  bool
 }
 
 func loadConfig() config {
 	batchMax, _ := strconv.Atoi(envOr("EMBED_BATCH_MAX", "4"))
 	cacheTTL, _ := strconv.Atoi(envOr("EMBED_CACHE_TTL", "86400"))
-	return config{
-		OllamaURL:  envOr("OLLAMA_URL", "http://localhost:11434"),
-		RedisURL:   envOr("REDIS_URL", "redis://localhost:6379"),
-		GRPCPort:   envOr("GRPC_PORT", "50051"),
-		HTTPPort:   envOr("HTTP_PORT", "8097"),
-		EmbedModel: envOr("EMBED_MODEL", "embeddinggemma:latest"),
-		BatchMax:   batchMax,
-		CacheTTL:   time.Duration(cacheTTL) * time.Second,
+	backend := strings.ToLower(strings.TrimSpace(envOr("EMBED_BACKEND", embedBackendEG2Worker)))
+	if backend == "" {
+		backend = embedBackendEG2Worker
 	}
+	defaultModel := defaultEG2ModelID
+	if backend == embedBackendOllama {
+		defaultModel = "embeddinggemma:latest"
+	}
+	cacheVecs := strings.EqualFold(strings.TrimSpace(os.Getenv("EMBED_CACHE_VECTORS_IN_VALKEY")), "true") ||
+		strings.TrimSpace(os.Getenv("EMBED_CACHE_VECTORS_IN_VALKEY")) == "1"
+	return config{
+		Backend:              backend,
+		EG2WorkerURL:         strings.TrimRight(envOr("EG2_WORKER_URL", defaultEG2WorkerURL), "/"),
+		OllamaURL:            envOr("OLLAMA_URL", "http://localhost:11434"),
+		RedisURL:             envOr("REDIS_URL", "redis://localhost:6379"),
+		GRPCPort:             envOr("GRPC_PORT", "50051"),
+		HTTPPort:             envOr("HTTP_PORT", "8097"),
+		EmbedModel:           envOr("EMBED_MODEL", defaultModel),
+		BatchMax:             batchMax,
+		CacheTTL:             time.Duration(cacheTTL) * time.Second,
+		CacheVectorsInValkey: cacheVecs,
+	}
+}
+
+func (c config) useEG2Worker() bool {
+	return c.Backend != embedBackendOllama
 }
 
 func envOr(key, fallback string) string {
@@ -85,7 +115,94 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
-// ── Ollama client ─────────────────────────────────────────────────────────
+// ── EG2 Worker client (:8094 CPU ONNX / :18094 TRT-RTX) ───────────────────
+
+func eg2WorkerEmbed(ctx context.Context, workerURL string, texts []string) ([][]float32, error) {
+	payload := map[string]any{
+		"texts": texts,
+		"dims":  []int{768},
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("eg2 marshal: %w", err)
+	}
+	url := strings.TrimRight(workerURL, "/") + "/embed"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("eg2 request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("eg2 worker: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("eg2 worker status %d", resp.StatusCode)
+	}
+
+	var raw struct {
+		Embeddings json.RawMessage `json:"embeddings"`
+		Vectors    [][]float32     `json:"vectors"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("eg2 decode: %w", err)
+	}
+
+	var vectors [][]float32
+	if len(raw.Embeddings) > 0 {
+		var byDim map[string][][]float32
+		if err := json.Unmarshal(raw.Embeddings, &byDim); err == nil {
+			vectors = byDim["768"]
+		} else {
+			if err := json.Unmarshal(raw.Embeddings, &vectors); err != nil {
+				return nil, fmt.Errorf("eg2 embeddings shape: %w", err)
+			}
+		}
+	} else if len(raw.Vectors) > 0 {
+		vectors = raw.Vectors
+	}
+
+	if len(vectors) != len(texts) {
+		return nil, fmt.Errorf("eg2 expected %d embeddings, got %d", len(texts), len(vectors))
+	}
+	for i, vec := range vectors {
+		if len(vec) != 768 {
+			return nil, fmt.Errorf("eg2 vector %d has dim %d, want 768", i, len(vec))
+		}
+		for _, v := range vec {
+			if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+				return nil, fmt.Errorf("eg2 vector %d contains non-finite value", i)
+			}
+		}
+	}
+	return vectors, nil
+}
+
+func (s *embeddingServer) embedBatch(ctx context.Context, model string, texts []string) ([][]float32, error) {
+	if s.cfg.useEG2Worker() {
+		return eg2WorkerEmbed(ctx, s.cfg.EG2WorkerURL, texts)
+	}
+	return ollamaEmbed(ctx, s.cfg.OllamaURL, model, texts)
+}
+
+func (s *embeddingServer) activeProviderName() string {
+	if s.cfg.useEG2Worker() {
+		return "eg2-worker"
+	}
+	return "ollama"
+}
+
+func (s *embeddingServer) activeBackendURL() string {
+	if s.cfg.useEG2Worker() {
+		return s.cfg.EG2WorkerURL
+	}
+	return s.cfg.OllamaURL
+}
+
+// ── Ollama client (legacy opt-in only: EMBED_BACKEND=ollama) ──────────────
 
 type ollamaEmbedRequest struct {
 	Model string `json:"model"`
@@ -230,21 +347,21 @@ func (s *embeddingServer) GenerateEmbeddings(ctx context.Context, req *pb.Embedd
 
 	for i, chunk := range chunks {
 		b.hashes[i] = textHash(chunk.GetText())
-		key := cacheKey(s.cfg.EmbedModel, b.hashes[i])
-
-		// Try cache
-		cached, err := s.rdb.Get(ctx, key).Bytes()
-		if err == nil && len(cached) > 0 {
-			var vec []float32
-			if json.Unmarshal(cached, &vec) == nil && len(vec) > 0 {
-				s.stats.cacheHits.Add(1)
-				embeddings[i] = &pb.Embedding{
-					ChunkId:    chunk.GetChunkId(),
-					Vector:     vec,
-					TokenCount: int32(len(chunk.GetText()) / 4),
-					Status:     "success",
+		if s.cfg.CacheVectorsInValkey && s.rdb != nil {
+			key := cacheKey(s.cfg.EmbedModel, b.hashes[i])
+			cached, err := s.rdb.Get(ctx, key).Bytes()
+			if err == nil && len(cached) > 0 {
+				var vec []float32
+				if json.Unmarshal(cached, &vec) == nil && len(vec) > 0 {
+					s.stats.cacheHits.Add(1)
+					embeddings[i] = &pb.Embedding{
+						ChunkId:    chunk.GetChunkId(),
+						Vector:     vec,
+						TokenCount: int32(len(chunk.GetText()) / 4),
+						Status:     "success",
+					}
+					continue
 				}
-				continue
 			}
 		}
 		s.stats.cacheMisses.Add(1)
@@ -252,7 +369,7 @@ func (s *embeddingServer) GenerateEmbeddings(ctx context.Context, req *pb.Embedd
 		b.indexMap = append(b.indexMap, i)
 	}
 
-	// Batch embed uncached texts via Ollama
+	// Batch embed uncached texts via EG2 worker (default) or legacy Ollama opt-in
 	if len(b.texts) > 0 {
 		for batchStart := 0; batchStart < len(b.texts); batchStart += batchSize {
 			batchEnd := batchStart + batchSize
@@ -261,9 +378,9 @@ func (s *embeddingServer) GenerateEmbeddings(ctx context.Context, req *pb.Embedd
 			}
 			batch := b.texts[batchStart:batchEnd]
 
-			vectors, err := ollamaEmbed(ctx, s.cfg.OllamaURL, s.cfg.EmbedModel, batch)
+			vectors, err := s.embedBatch(ctx, s.cfg.EmbedModel, batch)
 			if err != nil {
-				slog.Error("ollama embed failed", "error", err, "batch_size", len(batch))
+				slog.Error("embed batch failed", "provider", s.activeProviderName(), "error", err, "batch_size", len(batch))
 				// Mark failed chunks
 				for j := batchStart; j < batchEnd; j++ {
 					idx := b.indexMap[j]
@@ -285,9 +402,11 @@ func (s *embeddingServer) GenerateEmbeddings(ctx context.Context, req *pb.Embedd
 					Status:           "success",
 				}
 
-				// Cache in Redis
-				if data, err := json.Marshal(vec); err == nil {
-					s.rdb.Set(ctx, cacheKey(s.cfg.EmbedModel, b.hashes[idx]), data, s.cfg.CacheTTL)
+				// Raw vector caching in Valkey is disabled by default (ACEPKT-12).
+				if s.cfg.CacheVectorsInValkey && s.rdb != nil {
+					if data, err := json.Marshal(vec); err == nil {
+						s.rdb.Set(ctx, cacheKey(s.cfg.EmbedModel, b.hashes[idx]), data, s.cfg.CacheTTL)
+					}
 				}
 			}
 		}
@@ -313,7 +432,7 @@ func (s *embeddingServer) StreamEmbeddings(stream pb.EmbeddingService_StreamEmbe
 			return nil // client closed
 		}
 
-		vectors, err := ollamaEmbed(stream.Context(), s.cfg.OllamaURL, s.cfg.EmbedModel, []string{chunk.GetText()})
+		vectors, err := s.embedBatch(stream.Context(), s.cfg.EmbedModel, []string{chunk.GetText()})
 		result := &pb.EmbeddingResult{
 			ChunkId:        chunk.GetChunkId(),
 			SequenceNumber: seq,
@@ -385,6 +504,41 @@ type modelRuntimeReadbackV1 struct {
 }
 
 func (s *embeddingServer) modelRuntimeReadbackV1(ctx context.Context) modelRuntimeReadbackV1 {
+	if s.cfg.useEG2Worker() {
+		result := modelRuntimeReadbackV1{
+			ModelID:            s.cfg.EmbedModel,
+			Device:             "eg2-worker-unavailable",
+			EmbeddingDimension: 768,
+		}
+		var health struct {
+			Status  string `json:"status"`
+			Model   string `json:"model"`
+			ModelID string `json:"model_id"`
+			Device  string `json:"device"`
+			GPU     bool   `json:"gpu"`
+		}
+		if err := strictJSONGetV2(ctx, strings.TrimRight(s.cfg.EG2WorkerURL, "/")+"/health", &health); err != nil {
+			return result
+		}
+		result.BackendReachable = true
+		result.ModelAvailable = true
+		result.ModelLoaded = true
+		if health.ModelID != "" {
+			result.ModelID = health.ModelID
+		} else if health.Model != "" {
+			result.ModelID = health.Model
+		}
+		result.GPUActive = health.GPU || strings.Contains(strings.ToLower(health.Device), "cuda") || strings.Contains(strings.ToLower(health.Device), "trt")
+		if health.Device != "" {
+			result.Device = health.Device
+		} else if result.GPUActive {
+			result.Device = "eg2-gpu"
+		} else {
+			result.Device = "eg2-cpu-onnx"
+		}
+		return result
+	}
+
 	result := modelRuntimeReadbackV1{
 		ModelID: s.cfg.EmbedModel,
 		Device:  "ollama-unavailable",
@@ -483,8 +637,8 @@ func vectorNorm(vec []float32) float64 {
 func (s *embeddingServer) probeReady(ctx context.Context) readyProbeResult {
 	result := readyProbeResult{
 		Status:             "not_ready",
-		Backend:            "ollama",
-		BackendURL:         s.cfg.OllamaURL,
+		Backend:            s.activeProviderName(),
+		BackendURL:         s.activeBackendURL(),
 		ModelID:            s.cfg.EmbedModel,
 		RepresentationID:   "semantic_768",
 		EmbeddingDimension: 768,
@@ -505,10 +659,14 @@ func (s *embeddingServer) probeReady(ctx context.Context) readyProbeResult {
 	result.ModelArtifact = readback.ArtifactRevision
 	result.EmbeddingDimension = readback.EmbeddingDimension
 	if !readback.BackendReachable {
-		result.UnavailableReason = "OLLAMA_BACKEND_UNAVAILABLE"
+		if s.cfg.useEG2Worker() {
+			result.UnavailableReason = "EG2_WORKER_UNAVAILABLE"
+		} else {
+			result.UnavailableReason = "OLLAMA_BACKEND_UNAVAILABLE"
+		}
 	} else if !readback.ModelAvailable {
 		result.UnavailableReason = "MODEL_NOT_INSTALLED"
-	} else if readback.ArtifactRevision == "" {
+	} else if !s.cfg.useEG2Worker() && readback.ArtifactRevision == "" {
 		result.UnavailableReason = "MODEL_IDENTITY_UNQUALIFIED"
 	} else if readback.Device == "ollama-resident-digest-mismatch" {
 		result.UnavailableReason = "RESIDENT_MODEL_DIGEST_MISMATCH"
@@ -545,7 +703,7 @@ func httpHealthHandler(srv *embeddingServer) http.HandlerFunc {
 			"model_id":                readback.ModelID,
 			"model_artifact_revision": readback.ArtifactRevision,
 			"embedding_dimension":     readback.EmbeddingDimension,
-			"provider":                "ollama",
+			"provider":                srv.activeProviderName(),
 			"gpu_active":              readback.GPUActive,
 		})
 	}
@@ -575,9 +733,9 @@ func httpStatsHandler(srv *embeddingServer) http.HandlerFunc {
 }
 
 // httpEmbedHandler — POST /embed
-// Request:  {"texts": ["..."], "model": "embeddinggemma:latest"}
+// Request:  {"texts": ["..."], "model": "google/embeddinggemma-2"}
 // Response: {"embeddings": [[0.1, 0.2, ...]]}
-// Used by go-retrieval-service as the fast HTTP embedding path.
+// Routes to EG2 worker (:8094 / :18094) by default; raw vectors are not cached in Valkey unless opted in.
 func httpEmbedHandler(srv *embeddingServer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -606,47 +764,51 @@ func httpEmbedHandler(srv *embeddingServer) http.HandlerFunc {
 		misses := make([]int, 0, len(req.Texts))
 		hashes := make([]string, len(req.Texts))
 
-		// Redis cache lookup
+		// Redis/Valkey raw vector cache lookup is opt-in only (disabled by default per ACEPKT-12).
 		for i, text := range req.Texts {
 			hashes[i] = textHash(text)
-			key := cacheKey(model, hashes[i])
-			cached, err := srv.rdb.Get(ctx, key).Bytes()
-			if err == nil && len(cached) > 0 {
-				var vec []float32
-				if json.Unmarshal(cached, &vec) == nil && len(vec) > 0 {
-					srv.stats.cacheHits.Add(1)
-					embeddings[i] = vec
-					continue
+			if srv.cfg.CacheVectorsInValkey && srv.rdb != nil {
+				key := cacheKey(model, hashes[i])
+				cached, err := srv.rdb.Get(ctx, key).Bytes()
+				if err == nil && len(cached) > 0 {
+					var vec []float32
+					if json.Unmarshal(cached, &vec) == nil && len(vec) > 0 {
+						srv.stats.cacheHits.Add(1)
+						embeddings[i] = vec
+						continue
+					}
 				}
 			}
 			srv.stats.cacheMisses.Add(1)
 			misses = append(misses, i)
 		}
 
-		// Batch embed cache misses via Ollama
+		// Batch embed cache misses via EG2 worker (default) or legacy Ollama opt-in
 		if len(misses) > 0 {
 			missTexts := make([]string, len(misses))
 			for j, idx := range misses {
 				missTexts[j] = req.Texts[idx]
 			}
-			vectors, err := ollamaEmbed(ctx, srv.cfg.OllamaURL, model, missTexts)
+			vectors, err := srv.embedBatch(ctx, model, missTexts)
 			if err != nil {
-				slog.Error("httpEmbedHandler ollamaEmbed failed", "error", err)
+				slog.Error("httpEmbedHandler embedBatch failed", "provider", srv.activeProviderName(), "error", err)
 				http.Error(w, "embedding failed", http.StatusInternalServerError)
 				return
 			}
 			for j, vec := range vectors {
 				idx := misses[j]
 				embeddings[idx] = vec
-				if data, encErr := json.Marshal(vec); encErr == nil {
-					srv.rdb.Set(ctx, cacheKey(model, hashes[idx]), data, srv.cfg.CacheTTL)
+				if srv.cfg.CacheVectorsInValkey && srv.rdb != nil {
+					if data, encErr := json.Marshal(vec); encErr == nil {
+						srv.rdb.Set(ctx, cacheKey(model, hashes[idx]), data, srv.cfg.CacheTTL)
+					}
 				}
 			}
 		}
 
 		srv.stats.totalRequests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"embeddings": embeddings})
+		json.NewEncoder(w).Encode(map[string]any{"embeddings": embeddings, "model": model, "provider": srv.activeProviderName()})
 	}
 }
 

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import {
 	admitRetrievalForTaskV1,
 	attachOntologyProposalsToAdmittedCandidatesV1,
+	fuseLogicalFourLanesThroughSingleRrfOwnerV1,
 	type AtlasRetrievalHitV1,
 	type OntologyProposalEntryV1
 } from './atlas-retrieval-admission-v1.js';
@@ -146,5 +147,39 @@ describe('atlas.retrieval-admission.v1', () => {
 		expect(enriched[0]?.ontologyAuthorityLabel).toBe('RETRIEVAL_PROPOSAL');
 		expect(enriched[0]?.ontologyProposals[0]?.conceptId).toBe(firstConceptId);
 		expect(enriched[0]?.rrfScore).toBe(res.fusedCandidates[0]?.rrfScore);
+	});
+
+	it('ACEPKT-17 collapses multiple executors in one logical lane to a single best-rank RRF vote', () => {
+		const fused = fuseLogicalFourLanesThroughSingleRrfOwnerV1({
+			taskId: 'ACEPKT-17',
+			expectedRepositoryRevision: REPO_REV,
+			expectedSourceRevisionByKey: {
+				'src/lib/reconstruction/scene-runtime-three-v1.ts': SRC_REV
+			},
+			laneHits: [
+				{ logicalLane: 'eg2', hit: makeHit({ backend: 'pgvector', rank: 4 }) },
+				{ logicalLane: 'eg2', hit: makeHit({ backend: 'qdrant', rank: 1 }) },
+				{ logicalLane: 'lexical', hit: makeHit({ backend: 'postgres', rank: 2 }) }
+			],
+			backendHealth: {
+				pgvector: { available: true },
+				qdrant: { available: true },
+				postgres: { available: true }
+			},
+			validationReceipts: [{ receiptId: 'rcpt-vitest-1', passed: true }],
+			rrfK: 60
+		});
+
+		expect(fused.singleRrfOwner).toBe('admitRetrievalForTaskV1');
+		expect(fused.oneVotePerLogicalLaneEnforced).toBe(true);
+		expect(fused.collapsedDuplicateExecutorVotes).toBe(1);
+		expect(fused.weightsStatus).toBe('UNREVIEWED_DEFAULT_RRF_K60_PENDING_GOLDEN_QRELS');
+		const cand = fused.admissionResult.fusedCandidates[0]!;
+		// Exactly 2 logical votes (eg2 best rank=1 + lexical rank=2), NOT 3 executor votes
+		expect(cand.rrfScore).toBeCloseTo(1 / 61 + 1 / 62, 6);
+		expect(fused.logicalLanesByCandidateKey[`${cand.stableKey}::${cand.sourceRevision}`]).toEqual([
+			'eg2',
+			'lexical'
+		]);
 	});
 });

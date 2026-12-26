@@ -15,16 +15,16 @@ export interface EmbeddingModel {
 }
 
 /**
- * EmbeddingGemma Primary (768-dim)
- * Uses Ollama HTTP API for inference
+ * EmbeddingGemma 2 Primary (768-dim)
+ * Routes to EG2 HTTP worker (:8094 CPU ONNX DEV query lane / :18094 TRT-RTX).
  */
 export class EmbeddingGemmaModel implements EmbeddingModel {
   dimension = 768;
-  name = 'embeddinggemma:latest';
-  private ollamaUrl: string;
+  name = process.env.EMBEDDING_MODEL || 'google/embeddinggemma-2';
+  private workerUrl: string;
 
-  constructor(ollamaUrl: string = ENV.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434') {
-    this.ollamaUrl = ollamaUrl;
+  constructor(workerUrl: string = ENV.EG2_VERIFIED_QUERY_WORKER_ORIGIN ?? 'http://127.0.0.1:8094') {
+    this.workerUrl = workerUrl.replace(/\/+$/, '');
   }
 
   async embed(input: string | string[]): Promise<number[] | number[][]> {
@@ -43,12 +43,12 @@ export class EmbeddingGemmaModel implements EmbeddingModel {
 
   async embedSingle(input: string): Promise<number[]> {
     try {
-      const response = await fetch(`${this.ollamaUrl}/api/embeddings`, {
+      const response = await fetch(`${this.workerUrl}/embed`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: this.name,
-          prompt: input
+          texts: [input],
+          dims: [this.dimension],
         })
       });
 
@@ -56,17 +56,25 @@ export class EmbeddingGemmaModel implements EmbeddingModel {
         throw new Error(`HTTP ${response.status}: ${await response.text()}`);
       }
 
-      const data = (await response.json()) as { embedding: number[] };
+      const data = (await response.json()) as {
+        embeddings?: Record<string, number[][]> | number[][];
+        embedding?: number[];
+      };
+      const vec = Array.isArray(data.embedding)
+        ? data.embedding
+        : Array.isArray(data.embeddings)
+          ? data.embeddings[0]
+          : data.embeddings?.[String(this.dimension)]?.[0];
 
-      if (!data.embedding || data.embedding.length !== this.dimension) {
+      if (!vec || vec.length !== this.dimension) {
         throw new Error(
-          `Invalid embedding dimension: expected ${this.dimension}, got ${data.embedding?.length || 0}`
+          `Invalid embedding dimension: expected ${this.dimension}, got ${vec?.length || 0}`
         );
       }
 
-      return data.embedding;
+      return vec;
     } catch (error) {
-      logger.error('[EmbeddingGemma] Embedding failed', {
+      logger.error('[EmbeddingGemma2] Embedding failed', {
         input: input.slice(0, 100),
         error: String(error)
       });
