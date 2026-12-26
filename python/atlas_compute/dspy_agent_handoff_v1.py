@@ -86,6 +86,7 @@ def build_dspy_agent_handoff_packet_v1(
     dspy_url: str = DSPY_DEFAULT_URL_V1,
     nlp_url: str = NLP_DEFAULT_URL_V1,
     probe_live_services: bool = True,
+    include_nlp_analyze: bool = False,
     timeout_s: float = 5.0,
 ) -> dict[str, Any]:
     """Build a deterministic, SHA-256-sealed read-only DSPy handoff packet for MCP/A2A."""
@@ -124,6 +125,21 @@ def build_dspy_agent_handoff_packet_v1(
             "intent": (body_n or {}).get("intent") if st_n == 200 else None,
             "domainCandidates": (body_n or {}).get("domain_candidates", []) if st_n == 200 else [],
         }
+        if include_nlp_analyze:
+            st_a, body_a = _fetch_json(
+                f"{nlp_url.rstrip('/')}/analyze",
+                payload={"text": query.strip()[:2000]},
+                timeout_s=max(timeout_s, 15.0),
+            )
+            nlp_status["analyze"] = {
+                "httpStatus": st_a,
+                "reachable": st_a == 200,
+                "providerRevision": (body_a or {}).get("provider_revision") if st_a == 200 else None,
+                "entityCount": len((body_a or {}).get("entities") or []) if st_a == 200 else 0,
+                "conceptCount": len((body_a or {}).get("concepts") or []) if st_a == 200 else 0,
+                "relationshipCount": len((body_a or {}).get("relationships") or []) if st_a == 200 else 0,
+                "chunkCount": len((body_a or {}).get("chunks") or []) if st_a == 200 else 0,
+            }
 
     packet: dict[str, Any] = {
         "schema": "atlas.dspy-agent-handoff.v1",
@@ -203,6 +219,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--signature-id", default="ace_grounded_recommendation")
     parser.add_argument("--policy-id", default=None)
     parser.add_argument("--no-probe", action="store_true")
+    parser.add_argument("--include-nlp-analyze", action="store_true")
     parser.add_argument("--out", default=None)
     args = parser.parse_args(argv)
 
@@ -214,6 +231,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         signature_id=args.signature_id,
         policy_id=args.policy_id,
         probe_live_services=not args.no_probe,
+        include_nlp_analyze=args.include_nlp_analyze,
     )
     rendered = json.dumps(pkt, indent=2) + "\n"
     if args.out:

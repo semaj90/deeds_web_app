@@ -53,3 +53,51 @@ def test_handoff_rejects_invalid_agent_and_unknown_signature() -> None:
             signature_id="not_a_real_signature",
             probe_live_services=False,
         )
+
+
+def test_handoff_rejects_nested_forbidden_field_and_detects_tampering() -> None:
+    import hashlib
+    import json
+    from atlas_compute.dspy_agent_handoff_v1 import _assert_no_forbidden_keys, _canonical_json
+
+    with pytest.raises(ValueError, match="FORBIDDEN_HANDOFF_FIELD:kv_cache"):
+        _assert_no_forbidden_keys({"outer": [{"inner": {"kv_cache": "secret"}}]})
+
+    with pytest.raises(ValueError, match="FORBIDDEN_HANDOFF_FIELD:hiddenThoughts"):
+        _assert_no_forbidden_keys({"items": ["ok", {"hiddenThoughts": "trace"}]})
+
+    pkt = build_dspy_agent_handoff_packet_v1(
+        source_agent="antigravity",
+        target_agent="codex",
+        task_id="T2",
+        query="verify digest integrity",
+        probe_live_services=False,
+    )
+    expected_sha = pkt["handoffSha256"]
+    body = {k: v for k, v in pkt.items() if k != "handoffSha256"}
+    assert "sha256:" + hashlib.sha256(_canonical_json(body).encode("utf-8")).hexdigest() == expected_sha
+
+    tampered = dict(body, query="tampered query")
+    assert "sha256:" + hashlib.sha256(_canonical_json(tampered).encode("utf-8")).hexdigest() != expected_sha
+
+
+def test_handoff_degrades_cleanly_when_dspy_and_nlp_unreachable() -> None:
+    # Port 1 is guaranteed closed/refused on loopback without stalling.
+    pkt = build_dspy_agent_handoff_packet_v1(
+        source_agent="opencode",
+        target_agent="antigravity",
+        task_id="T3",
+        query="degraded probe",
+        dspy_url="http://127.0.0.1:1",
+        nlp_url="http://127.0.0.1:1",
+        probe_live_services=True,
+        timeout_s=0.5,
+    )
+    assert pkt["dspyWorker"]["probed"] is True
+    assert pkt["dspyWorker"]["reachable"] is False
+    assert pkt["nlpSidecar"]["probed"] is True
+    assert pkt["nlpSidecar"]["reachable"] is False
+    assert pkt["grantsWritePermission"] is False
+    assert pkt["grantsGpuPermission"] is False
+    assert pkt["canonicalAuthority"] is False
+

@@ -332,7 +332,7 @@
     </div>
     <div class="cit-header-right">
       <span class="cit-meta-line">Sources: GovInfo · Cornell LII · Open States</span>
-      <span class="cit-meta-line">Embeddings: pgvector + Qdrant 768-dim</span>
+      <span class="cit-meta-line">Search: PG18 BM25 · Legal vectors: EG1 768-dim (EG2 backfill pending)</span>
     </div>
   </header>
 
