@@ -43,3 +43,10 @@ export {
   type ExportTrainingParquetOptions,
   type ExportResult
 } from './exports.js';
+
+// Registry row profiling
+export {
+  profileRegistryRowsWithDuckDb,
+  type RegistryProfileRow,
+  type DuckDbRegistryProfile
+} from './registry-profile.js';

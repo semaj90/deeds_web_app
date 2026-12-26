@@ -2,8 +2,8 @@
  * Drizzle declarations for the case investigation layer (WHO / WHAT / WHY / HOW).
  *
  * Mirrors the manual sidecar migrations (see drizzle/sidecar-migrations.json):
- *   - drizzle/manual/20261115_case_investigation_facets_v1_DRAFT.sql
- *   - drizzle/manual/20261116_investigation_relations_review_v2_DRAFT.sql
+ *   - drizzle/manual/20261115_case_investigation_facets_v1.sql
+ *   - drizzle/manual/20261116_investigation_relations_review_v2.sql
  * drizzle-kit does not manage these tables; do not run `drizzle-kit push` against this database.
  */
 import { sql } from 'drizzle-orm';

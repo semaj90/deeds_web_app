@@ -1,4 +1,4 @@
--- DRAFT (not applied). Case investigation layer: WHO / WHAT / WHY / HOW facets,
+-- Applied to legal_ai_db 2026-11-15 (see drizzle/sidecar-migrations.json). Case investigation layer: WHO / WHAT / WHY / HOW facets,
 -- evidence links per facet, and append-only AI analysis summary exports.
 -- Reuses existing owners: cases, evidence, case_persons (WHO subjects), evidence_analysis_cache.
 -- Scene geometry stays in scene_assets / scene_markers / scene_document_revisions (separate candidates).

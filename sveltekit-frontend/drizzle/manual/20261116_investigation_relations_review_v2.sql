@@ -1,4 +1,4 @@
--- DRAFT v2 (additive): investigation relations, append-only export lineage and review ledger,
+-- v2 (additive), applied to legal_ai_db 2026-11-16: investigation relations, append-only export lineage and review ledger,
 -- analysis review status, and multi-column indexes.
 -- Pre-image: 20261115_case_investigation_facets_v1 tables exist; evidence_analysis_cache has no review columns;
 -- case_reports is intentionally NOT modified (0 rows, no readers); case_notes stays the summary table.

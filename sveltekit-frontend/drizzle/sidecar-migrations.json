@@ -1492,14 +1492,14 @@
       "requiresJournalEntry": false
     },
     {
-      "file": "manual/20261115_case_investigation_facets_v1_DRAFT.sql",
+      "file": "manual/20261115_case_investigation_facets_v1.sql",
       "status": "applied",
       "reason": "Creates case_investigation_facets (WHO/WHAT/WHY/HOW), investigation_facet_evidence (facet to evidence links) and case_ai_summary_exports (append-only AI summary revisions with immutable trigger). Reuses cases, evidence, evidence_analysis_cache.",
       "appliedBy": "manual psql 2026-11-15 to legal_ai_db (operator-approved; rehearsed in BEGIN/ROLLBACK, then committed; readback: 3 tables present, 1 immutable trigger present, 0 rows)",
       "requiresJournalEntry": false
     },
     {
-      "file": "manual/20261116_investigation_relations_review_v2_DRAFT.sql",
+      "file": "manual/20261116_investigation_relations_review_v2.sql",
       "status": "applied",
       "reason": "Additive v2: facet to person_of_interest FK; investigation_facet_notes junction to case_notes (case_notes stays the summary table); append-only case_ai_summary_export_sources lineage and case_ai_summary_export_reviews ledger; evidence_analysis_cache review_status/reviewed_by/reviewed_at; multi-column indexes. case_reports intentionally untouched.",
       "appliedBy": "manual psql 2026-11-16 to legal_ai_db (operator-approved; rehearsed in BEGIN/ROLLBACK, then committed in one transaction; readback: 3 tables, 3 review columns, 3 immutable triggers present; 0 facet rows; 1 analysis row UNREVIEWED)",
