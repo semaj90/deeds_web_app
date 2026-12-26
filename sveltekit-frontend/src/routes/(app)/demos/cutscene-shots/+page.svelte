@@ -1,6 +1,8 @@
 <script lang="ts">
 	import CutsceneModal from '$lib/components/reconstruction/CutsceneModal.svelte';
 	import CutsceneMarkerScene from '$lib/components/reconstruction/CutsceneMarkerScene.svelte';
+	import CrimeSceneViewer3D from '$lib/components/evidence/CrimeSceneViewer3D.svelte';
+	import type { SceneDynamicsV1 } from '$lib/reconstruction/scene-dynamics-v1.js';
 	import { parseCutsceneMarkersV1 } from '$lib/reconstruction/cutscene-markers-v1.js';
 	import { CUTSCENE_DEMO_CSV_V1 } from '$lib/reconstruction/cutscene-demo-fixture-v1.js';
 	import { parseCutsceneCsvV1 } from '$lib/reconstruction/cutscene-csv-v1.js';
@@ -23,6 +25,26 @@ door,The side door,No cutscene has been written yet,2.6 0 -1.8,side-door
 	];
 	const links = [{ objectId: 'crate', sourceBinding: { evidenceId: 'fixture-video', observationId: 'fixture-observation-1', frameTimeUs: 1_250_000, coordinateStatus: 'ILLUSTRATIVE_UNCALIBRATED' } }];
 	const origins = Object.fromEntries(saved.map((object) => [object.objectId, savedObjectOriginV1(object, links)]));
+	// Made-up movement: a crate slides into the doorway and the pane there is swapped for its broken pieces.
+	const CRATE = '11111111-1111-4111-8111-111111111111', PANE = '44444444-4444-4444-8444-444444444444', PIECES = '55555555-5555-4555-8555-555555555555';
+	const movingObjects = savedObjectPlaceholdersV1([
+		{ objectId: CRATE, name: 'Crate', position: [-2.5, 0, 2] },
+		{ objectId: PANE, name: 'Pane', position: [2.5, 0, 2] },
+		{ objectId: PIECES, name: 'Broken pane', position: [2.5, 0, 0.5] }
+	]);
+	const movement: SceneDynamicsV1 = {
+		schema: 'parent-atlas.scene-dynamics.v1', timeBasis: 'SCENE_RELATIVE', visualizationStatus: 'UNREVIEWED_ILLUSTRATION', tickHz: 60, durationMs: 6_000,
+		moon: { startAzElDeg: [20, 20], endAzElDeg: [60, 45], startMs: 0, endMs: 6_000, colorHex: '#b8d0ff', intensity: 0.6 },
+		splineMovers: [{ moverId: 'crate-slide', objectId: CRATE, pointsMeters: [[-2.5, 0, 2], [0, 0, 2.4], [1.5, 0, 2]], startMs: 1_000, endMs: 4_000 }],
+		keyframeActors: [],
+		triggers: [{ triggerId: 'doorway', shape: 'box', centerMeters: [1.5, 0, 2], sizeMeters: [1, 2, 1], watchObjectIds: [CRATE] }],
+		destructibles: [{ destructibleId: 'pane', intactObjectId: PANE, shardsObjectId: PIECES, breakOn: { kind: 'TRIGGER_ENTER', triggerId: 'doorway' } }]
+	};
+	let showMovement = $state(false);
+	let movementMs = $state(0);
+	let tileFloor = $state(false);
+	let floorTurn = $state(25);
+	let floorZoom = $state(1);
 	let open = $state(false);
 	let showMarkers = $state(false);
 </script>
@@ -40,9 +62,32 @@ door,The side door,No cutscene has been written yet,2.6 0 -1.8,side-door
 	{#if showMarkers}
 		<CutsceneMarkerScene {markers} cutscenes={{ 'missing-file': { shots, tips } }} objects={savedObjectPlaceholdersV1(saved)} {origins} sourceRevision="fixture:cutscene-shots-demo" />
 	{/if}
+
+	<h2>Moving scene</h2>
+	<button type="button" aria-expanded={showMovement} onclick={() => (showMovement = !showMovement)}>Show moving scene</button>
+	{#if showMovement}
+		<div class="moving-frame">
+			<CrimeSceneViewer3D
+				sceneLayers={{ evidence: false, markers: false, measurements: false, reconstruction: false, environment: true }}
+				caseMarkers={[]}
+				shotObjects={movingObjects}
+				sceneDynamics={movement}
+				sceneDynamicsTimeMs={movementMs}
+				mode7Floor={tileFloor ? { degrees: floorTurn, zoom: floorZoom } : null}
+			/>
+		</div>
+		<label>Scene time <input type="range" min="0" max={movement.durationMs} step="50" bind:value={movementMs} /> {(movementMs / 1000).toFixed(2)} s</label>
+		<label><input type="checkbox" bind:checked={tileFloor} /> Mode 7 tile floor</label>
+		{#if tileFloor}
+			<label>Floor turn <input type="range" min="-180" max="180" bind:value={floorTurn} /> {floorTurn}°</label>
+			<label>Floor zoom <input type="range" min="0.5" max="3" step="0.1" bind:value={floorZoom} /> {floorZoom.toFixed(1)}×</label>
+		{/if}
+		<p>Made-up movement, not reviewed. It does not show that any event happened.</p>
+	{/if}
 </main>
 
 <style>
+	.moving-frame { height: min(56vh, 520px); margin: 0.75rem 0; }
 	main { padding: 2rem; }
 	button { min-height: 2.5rem; padding: 0 1rem; border: 1px solid currentColor; border-radius: 6px; }
 </style>

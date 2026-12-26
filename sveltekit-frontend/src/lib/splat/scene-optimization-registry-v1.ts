@@ -85,8 +85,8 @@ export type ShaderProfileV1 = (typeof SHADER_PROFILES_V1)[number];
 
 /**
  * `mode-7` is a placeholder-only floor look: an affine plane transform, so a flat ground plane
- * gets perspective-scaled rows. It is a shader concern only; geometry is unchanged. Not yet
- * implemented in a shader; the entry defines the contract.
+ * gets perspective-scaled rows. It is a texture concern only; geometry is unchanged. Drawn by
+ * `mode7-floor-three-v1.ts`.
  */
 
 /**

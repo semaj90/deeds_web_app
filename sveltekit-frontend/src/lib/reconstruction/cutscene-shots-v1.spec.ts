@@ -4,11 +4,55 @@ import { evaluateSceneCameraTrackAtSourceTimeV1 } from '$lib/client/scenes/scene
 import { parseCutsceneCsvV1 } from './cutscene-csv-v1.js';
 import { buildCutsceneFrameTruthV1 } from './cutscene-frames-three-v1.js';
 import { buildShotCameraTrackV1, createShotStageThreeV1, shotActorPositionV1 } from './cutscene-shots-three-v1.js';
-import { applyShotBudgetV1, buildCutsceneShotsV1, shotActorNeedsDetailV1, shotIndexAtV1, SHOT_CAMERAS_V1, savedObjectOriginV1 } from './cutscene-shots-v1.js';
+import { applyShotBudgetV1, buildCutsceneShotsV1, shotActorNeedsDetailV1, shotIndexAtV1, SHOT_CAMERAS_V1, savedObjectOriginV1, savedObjectPlaceholdersV1 } from './cutscene-shots-v1.js';
 
 const header = 'start_ms,end_ms,actor,action,line,camera,prop,actor_pos,prop_pos';
 const csv = `${header}\n0,2000,clerk,enters,,wide,case file,-1 0 0,1 0 0.5\n2500,4000,clerk,points,Here,close,case file,0 0 0,1 0 0.5\n`;
 const shots = buildCutsceneShotsV1(parseCutsceneCsvV1(csv));
+
+describe('shot stage dynamics (SCENE-DYN-02)', () => {
+	const [crate, pane] = ['crate', 'pane'];
+	const make = () => createShotStageThreeV1(savedObjectPlaceholdersV1([
+		{ objectId: crate, name: 'Crate', position: [-1, 0, 0] }, { objectId: pane, name: 'Pane', position: [1, 0, 0] }
+	]));
+	const matrices = (stage: ReturnType<typeof make>) => [...(stage.group.children[0] as THREE.InstancedMesh).instanceMatrix.array];
+	const state = (x: number, yawRad: number, visible: boolean) => ({
+		moon: null, transforms: [{ objectId: crate, positionMeters: [x, 0, 0] as [number, number, number], yawRad, clip: null }], visibility: [{ objectId: pane, visible }]
+	});
+
+	it('turns and moves an object, and restores a hidden one exactly', () => {
+		const stage = make();
+		const saved = matrices(stage);
+		stage.applyDynamics(state(3, Math.PI / 2, false));
+		const moved = matrices(stage);
+		expect(moved[12]).toBeCloseTo(3);
+		expect(moved[13]).toBeCloseTo(saved[13]!); // still standing on the ground
+		expect(moved[0]).toBeCloseTo(0);
+		expect(moved[2]).toBeCloseTo(-1);
+		expect(moved.slice(16, 27).every((value) => value === 0)).toBe(true);
+		const down = new THREE.Raycaster(new THREE.Vector3(1, 5, 0), new THREE.Vector3(0, -1, 0));
+		stage.group.updateMatrixWorld(true);
+		expect(down.intersectObjects(stage.group.children, false)).toEqual([]);
+		stage.applyDynamics(state(-1, 0, true));
+		matrices(stage).forEach((value, index) => expect(value).toBeCloseTo(saved[index]!, 6));
+		expect(down.intersectObjects(stage.group.children, false)[0]?.instanceId).toBe(1);
+		stage.dispose();
+	});
+
+	it('gives the same placement whatever was shown before, and adds one moon light', () => {
+		const direct = make();
+		const scrubbed = make();
+		const moon = { azDeg: 0, elDeg: 90, directionToMoon: [0, 1, 0] as [number, number, number], colorHex: '#b8d0ff', intensity: 0.5 };
+		scrubbed.applyDynamics({ ...state(9, 2, false), moon });
+		scrubbed.applyDynamics({ ...state(2, 0.4, true), moon });
+		direct.applyDynamics({ ...state(2, 0.4, true), moon });
+		expect(matrices(scrubbed)).toEqual(matrices(direct));
+		const lights = () => scrubbed.group.children.filter((child) => child instanceof THREE.DirectionalLight);
+		expect(lights().map((light) => light.position.toArray())).toEqual([[0, 20, 0]]);
+		scrubbed.applyDynamics(state(2, 0.4, true));
+		expect(lights()).toEqual([]);
+	});
+});
 
 describe('cutscene shots v1', () => {
 	it('builds two illustrative meshes per shot at the CSV positions', () => {

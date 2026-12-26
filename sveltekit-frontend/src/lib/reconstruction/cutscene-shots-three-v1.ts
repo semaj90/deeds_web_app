@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { evaluateSceneCameraTrackAtSourceTimeV1, type SceneCameraTrackV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
 import { createScenePrimitiveMeshV1 } from '$lib/splat/scene-primitive-three-v1.js';
+import type { SceneDynamicsStateV1 } from './scene-dynamics-v1.js';
 import { SHOT_CAMERA_STEP_MS, SHOT_CAMERAS_V1, type ShotObjectV1, type ShotV1 } from './cutscene-shots-v1.js';
 
 const ACTOR_HEIGHT_M = 1.7;
@@ -26,6 +27,8 @@ export function shotActorPositionV1(shot: ShotV1, timeMs: number): Vec3 | null {
 export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
 	const group = new THREE.Group();
 	group.name = 'cutscene-shot-stage';
+	const placements = new Map<string, { mesh: THREE.InstancedMesh; index: number; local: THREE.Matrix4; position: Vec3 }>();
+	let moon: THREE.DirectionalLight | null = null;
 	const meshes = [...Map.groupBy(objects, (object) => object.kind)].map(([kind, items]) => {
 		const { geometry, material } = createScenePrimitiveMeshV1(kind);
 		geometry.computeBoundingBox();
@@ -36,6 +39,7 @@ export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
 			const matrix = item.role === 'actor'
 				? new THREE.Matrix4().makeRotationX(-Math.PI / 2).scale(new THREE.Vector3(1, 1, ACTOR_HEIGHT_M / (max.z - min.z)))
 				: new THREE.Matrix4().makeTranslation(0, -min.y, 0);
+			placements.set(item.id, { mesh, index, local: matrix.clone(), position: item.position });
 			mesh.setMatrixAt(index, matrix.premultiply(new THREE.Matrix4().makeTranslation(...item.position)));
 			mesh.setColorAt(index, new THREE.Color(COLORS[item.role]));
 		});
@@ -64,6 +68,31 @@ export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
 			actorPosition = position;
 			shownModel?.position.set(...position);
 		},
+		/** Place every object for one scene time. Starts from the saved placement each call, so earlier calls never matter. */
+		applyDynamics(state: Pick<SceneDynamicsStateV1, 'moon' | 'transforms' | 'visibility'>) {
+			const moved = new Map(state.transforms.map((transform) => [transform.objectId, transform]));
+			const hidden = new Set(state.visibility.filter(({ visible }) => !visible).map(({ objectId }) => objectId));
+			for (const [id, { mesh, index, local, position }] of placements) {
+				const transform = moved.get(id);
+				const matrix = hidden.has(id)
+					? new THREE.Matrix4().makeScale(0, 0, 0)
+					: local.clone().premultiply(new THREE.Matrix4().makeRotationY(transform?.yawRad ?? 0));
+				mesh.setMatrixAt(index, matrix.premultiply(new THREE.Matrix4().makeTranslation(...(transform?.positionMeters ?? position))));
+			}
+			for (const mesh of meshes) {
+				mesh.instanceMatrix.needsUpdate = true;
+				mesh.boundingBox = mesh.boundingSphere = null;
+			}
+			if (state.moon) {
+				if (!moon) group.add((moon = new THREE.DirectionalLight()));
+				moon.color.set(state.moon.colorHex);
+				moon.intensity = state.moon.intensity;
+				moon.position.set(...state.moon.directionToMoon).multiplyScalar(20);
+			} else {
+				moon?.removeFromParent();
+				moon = null;
+			}
+		},
 		/** Swap the actor prism for a caller-owned model, or back again with null. */
 		showActorModel(model: THREE.Object3D | null) {
 			if (!actor || !actorMesh) return;
@@ -74,6 +103,7 @@ export function createShotStageThreeV1(objects: readonly ShotObjectV1[]) {
 			if (model.parent !== group) group.add(model);
 		},
 		dispose() {
+			moon?.dispose();
 			for (const mesh of meshes) {
 				mesh.geometry.dispose();
 				(mesh.material as THREE.Material).dispose();

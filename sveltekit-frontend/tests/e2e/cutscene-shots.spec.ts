@@ -156,3 +156,58 @@ test('selecting an object shows where it came from (DET-02)', async ({ page }) =
 	expect(problems).toEqual([]);
 	expect(writes).toEqual([]);
 });
+
+test('a scene time always gives the same picture (SCENE-DYN-02)', async ({ page }) => {
+	const writes: string[] = [];
+	const problems: string[] = [];
+	page.on('pageerror', (error) => problems.push(error.message));
+	page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
+	page.on('request', (request) => { if (request.method() !== 'GET') writes.push(`${request.method()} ${request.url()}`); });
+	await page.goto('/demos/cutscene-shots', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Show moving scene' }).click();
+	const canvas = page.locator('canvas.three-crime-canvas');
+	await expect(canvas).toHaveAttribute('data-guide', 'rigged', { timeout: 20_000 });
+	await expect(canvas).toHaveAttribute('data-dynamics-at', '0', { timeout: 20_000 });
+	const slider = page.getByLabel('Scene time');
+	const shoot = async (ms: number) => {
+		await slider.fill(String(ms));
+		await expect(canvas).toHaveAttribute('data-dynamics-at', String(ms));
+		await page.waitForTimeout(400);
+		return canvas.screenshot({ path: `${test.info().outputDir}/at-${ms}.png` });
+	};
+	const early = await shoot(1500);
+	await page.waitForTimeout(700);
+	expect((await canvas.screenshot()).equals(early)).toBe(true); // nothing moves on its own
+	const late = await shoot(5500);
+	expect(late.equals(early)).toBe(false);
+	expect((await shoot(1500)).equals(early)).toBe(true);
+	expect(problems).toEqual([]);
+	expect(writes).toEqual([]);
+});
+
+test('the mode-7 floor turns, zooms and switches off cleanly (REG-OPT-13)', async ({ page }) => {
+	const problems: string[] = [];
+	page.on('pageerror', (error) => problems.push(error.message));
+	page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
+	await page.goto('/demos/cutscene-shots', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Show moving scene' }).click();
+	const canvas = page.locator('canvas.three-crime-canvas');
+	await expect(canvas).toHaveAttribute('data-guide', 'rigged', { timeout: 20_000 });
+	const shoot = async () => { await page.waitForTimeout(400); return canvas.screenshot(); };
+	const toggle = page.getByLabel('Mode 7 tile floor');
+	await toggle.scrollIntoViewIfNeeded(); // scrolling moves the page's fixed corner button across the picture
+	const plain = await shoot();
+	await toggle.check();
+	await expect(canvas).toHaveAttribute('data-floor', 'mode-7');
+	const tiled = await shoot();
+	expect(tiled.equals(plain)).toBe(false);
+	await page.getByLabel('Floor turn').fill('70');
+	const turned = await shoot();
+	expect(turned.equals(tiled)).toBe(false);
+	await page.getByLabel('Floor zoom').fill('2');
+	expect((await shoot()).equals(turned)).toBe(false);
+	await toggle.uncheck();
+	await expect(canvas).not.toHaveAttribute('data-floor', 'mode-7');
+	expect((await shoot()).equals(plain)).toBe(true);
+	expect(problems).toEqual([]);
+});

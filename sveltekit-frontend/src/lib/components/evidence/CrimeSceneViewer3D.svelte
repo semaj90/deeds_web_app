@@ -29,8 +29,11 @@
 	} from '$lib/reconstruction/scene-spatial-visuals-three-v1.js';
 	import { createShotStageThreeV1, loadShotActorModelV1, modelTriangleCountV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
 	import { applyShotBudgetV1, shotActorNeedsDetailV1, type ShotObjectV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
+	import { compileSceneDynamicsV1, type SceneDynamicsV1 } from '$lib/reconstruction/scene-dynamics-v1.js';
+	import { DualClockMixerControllerV1 } from '$lib/reconstruction/dual-clock-timeline-v1.js';
 	import { createAnimationClipRegistryV1, type AnimationClipActionV1 } from '$lib/courtroom/animation-clip-registry-v1.js';
 	import { createIndexedPaletteShaderMaterialV1 } from '$lib/splat/indexed-palette-shader-v1.js';
+	import { createMode7FloorMaterialV1, type Mode7FloorViewV1 } from '$lib/splat/mode7-floor-three-v1.js';
 	import { INDEXED_PALETTE16_V1, quantizeRgbaToIndexed4BppV1 } from '$lib/splat/indexed-palette-texture-v1.js';
 	import { buildWalkPath, type buildTimedWalkPath, type Vec3 } from '$lib/courtroom/walk-path-v1.js';
 	import {
@@ -69,6 +72,9 @@
 		shotObjects?: readonly ShotObjectV1[] | null;
 		/** Where the shot's actor is now, when it moves. */
 		shotActorPosition?: readonly [number, number, number] | null;
+		/** Illustrative movement for `shotObjects`, placed from `sceneDynamicsTimeMs` alone. Real-time animation stops while set. */
+		sceneDynamics?: SceneDynamicsV1 | null;
+		sceneDynamicsTimeMs?: number;
 		onShotObjectSelect?: (id: string) => void;
 		selectedShotObjectId?: string | null;
 		onSelectEvidence?: (evidence: any) => void;
@@ -76,6 +82,8 @@
 		onSelectScenePrimitive?: (selection: ScenePrimitiveSnapshot) => void;
 		caseMarkers?: readonly CaseMarker[];
 		indexedFloor?: boolean;
+		/** Illustrative repeating tile floor. Takes the place of `indexedFloor`. */
+		mode7Floor?: Mode7FloorViewV1 | null;
 		guideVisible?: boolean;
 		guideAction?: DetectiveGuideAction;
 		guideScrubTime?: number | null;
@@ -111,6 +119,8 @@
 		followCameraTrack = false,
 		shotObjects = null,
 		shotActorPosition = null,
+		sceneDynamics = null,
+		sceneDynamicsTimeMs = 0,
 		onShotObjectSelect,
 		selectedShotObjectId = null,
 		onSelectEvidence,
@@ -118,6 +128,7 @@
 		onSelectScenePrimitive,
 		caseMarkers,
 		indexedFloor = false,
+		mode7Floor = null,
 		guideVisible = true,
 		guideAction = 'Idle',
 		guideScrubTime = null,
@@ -556,7 +567,7 @@
 	});
 
 	$effect(() => {
-		if (!sceneReady || !indexedFloor || !groundMesh || !solidFloorMaterial || !renderer) return;
+		if (!sceneReady || !indexedFloor || mode7FloorOn || !groundMesh || !solidFloorMaterial || !renderer) return;
 		const floor = groundMesh;
 		const solid = solidFloorMaterial;
 		const size = 64;
@@ -636,7 +647,54 @@
 		if (sceneReady && shotObjects && shotActorPosition) shotStage?.moveActor(shotActorPosition);
 	});
 
+	const mode7FloorOn = $derived(mode7Floor !== null);
+	let mode7Material = $state.raw<ReturnType<typeof createMode7FloorMaterialV1> | null>(null);
+	$effect(() => {
+		if (!sceneReady || !mode7FloorOn || !groundMesh || !solidFloorMaterial || !renderer) return;
+		const floor = groundMesh;
+		const solid = solidFloorMaterial;
+		const made = createMode7FloorMaterialV1(floor.geometry.parameters.width, renderer.capabilities.getMaxAnisotropy());
+		floor.material = made.material;
+		mode7Material = made;
+		return () => {
+			floor.material = solid;
+			mode7Material = null;
+			made.dispose();
+		};
+	});
+	$effect(() => {
+		if (mode7Floor) mode7Material?.setView(mode7Floor);
+	});
+
 	let shotStage: ReturnType<typeof createShotStageThreeV1> | null = null;
+	const dynamicsReview = $derived(sceneDynamics && {
+		scene: compileSceneDynamicsV1(sceneDynamics),
+		clock: new DualClockMixerControllerV1(sceneDynamics.durationMs / 1000)
+	});
+	let dynamicsApplied: readonly unknown[] = [];
+
+	/** Review clock: seek everything to one scene time. Skipped when nothing changed since the last frame. */
+	function seekSceneDynamics({ scene: compiled, clock }: NonNullable<typeof dynamicsReview>) {
+		const guide = riggedGuide;
+		const now = [compiled, shotStage, guide, guideAction, sceneDynamicsTimeMs];
+		if (now.every((value, index) => value === dynamicsApplied[index])) return;
+		dynamicsApplied = now;
+		const action = guide?.actions.get(guideAction);
+		if (guide && action && (action !== guide.current || !action.isRunning())) {
+			guide.mixer.stopAllAction();
+			guide.current = action;
+			action.reset().setLoop(THREE.LoopRepeat, Infinity).setEffectiveWeight(1).play();
+			activeGuideClip = guideAction;
+		}
+		const { timeSeconds } = clock.stepFrame({
+			update: () => { throw new Error('SCENE_DYNAMICS_REVIEW_CLOCK_ONLY'); },
+			setTime: (seconds) => {
+				guide?.mixer.setTime(seconds);
+				shotStage?.applyDynamics(compiled.evaluateAt(Math.round(seconds * 1e6) / 1e3));
+			}
+		}, { targetTimelineSeconds: sceneDynamicsTimeMs / 1000 });
+		if (canvasEl) canvasEl.dataset.dynamicsAt = String(Math.round(timeSeconds * 1000));
+	}
 	let shotActorModel: THREE.Object3D | null = null;
 	let shotActorRequested = false;
 	let shotActorState = $state<'prism' | 'model' | 'over-budget' | 'unavailable'>('prism');
@@ -1305,7 +1363,9 @@
 				lastTime = now;
 				elapsed += dt;
 
-				if (detectiveActor && riggedGuide && detectiveActor.visible) {
+				if (dynamicsReview) {
+					seekSceneDynamics(dynamicsReview);
+				} else if (detectiveActor && riggedGuide && detectiveActor.visible) {
 					stepCaseGuide(detectiveActor, dt);
 					onGuideMove?.(detectiveActor.position.x, detectiveActor.position.z);
 					detectiveActor.updateWorldMatrix(true, false);
@@ -1764,6 +1824,7 @@
 			}}
 			class="three-crime-canvas"
 			data-guide={guideLoadState}
+			data-floor={mode7Material ? 'mode-7' : undefined}
 			data-shot-actor={shotObjects ? shotActorState : undefined}
 			data-shot-actor-at={shotActorPosition?.map((value) => value.toFixed(2)).join(' ')}
 			data-shot-objects={sceneReady && shotObjects ? shotObjects.map((object) => object.id).join(' ') : undefined}
