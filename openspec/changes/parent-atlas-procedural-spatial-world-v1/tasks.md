@@ -1,0 +1,30 @@
+## 1. Audit and decisions
+
+- [ ] 1.1 PSW-01: run the CHR3D, source-to-map and coordinate-frame tests; record counts
+  - Tests run and counts recorded below by the same session; no independent receipt, so left open.
+  - 2026-12-26: `py -3.13 -m pytest python/tests/test_chr3d_world_tile_codec_v1.py -q` -> 7 passed
+  - 2026-12-26: in `sveltekit-frontend/`, `npx vitest run src/lib/server/scene/source-to-map-contract-v1.spec.ts src/lib/server/scene/map-verification-v1.spec.ts src/lib/splat/scene-coordinate-frame-v1.spec.ts` -> 3 files, 26 passed
+- [ ] 1.2 PSW-02: decide byte budget, coordinate signedness and where source class is stored
+- [ ] 1.3 PSW-03: agree with `MAP-02` which footprint fields the packet consumes
+
+## 2. Packet
+
+- [ ] 2.1 PSW-04: coordinate conversion (WGS84 anchor to local ENU to quantized offsets) with error-bound tests
+  - Partial 2026-12-26: tile quantization added (`sveltekit-frontend/src/lib/splat/scene-tile-quantization-v1.ts`, spec 4/4 passed; `npx svelte-check-native --workspace .` 2207 files, 0 errors). Unsigned offsets from the tile's lower corner, provisional until PSW-02.
+  - WGS84 to local metres stays in `source-to-map-contract-v1.ts`; scene axes stay in `scene-coordinate-frame-v1.ts`.
+  - Open: one end-to-end test through all three, and PSW-02.
+- [ ] 2.2 PSW-05: object record encode/decode in TypeScript and Python with a frozen parity fixture
+- [ ] 2.3 PSW-06: footprint polygon stream with a documented simplification tolerance
+- [ ] 2.4 PSW-07: evidence dictionary and fail-closed decoding
+- [ ] 2.5 PSW-08: assemble the packet around CHR3D grids; enforce the budget
+
+## 3. Canary (fixtures only, no database)
+
+- [ ] 3.1 PSW-09: deterministic building generator from record parameters
+- [ ] 3.2 PSW-10: instanced viewer for the canary packet, with synthetic objects visibly labelled
+- [ ] 3.3 PSW-11: measure size, decode time and frame rate at a declared resolution and object count
+- [ ] 3.4 PSW-12: compare compressors (Zstandard, LZ4, LZMA) on size and total time
+
+## 4. Deferred (needs a separate approval)
+
+- [ ] 4.1 PSW-13: decide on PostGIS and the database schema; rehearse any DDL before applying
