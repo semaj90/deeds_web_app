@@ -81,7 +81,6 @@
 
 	// 0 - 100% Investigation Completion Rate Tracker
 	let completionRate = $state(88);
-	let isSynthesizingDossier = $state(false);
 	let ornithAiPrompt = $state('');
 	let showCompletionModal = $state(false);
 
@@ -199,29 +198,6 @@
 	let isVaultDragOver = $state(false);
 	let vaultFileInputEl = $state<HTMLInputElement | null>(null);
 
-	let isCalculatingTrajectory = $state(false);
-	let isExtractingMesh = $state(false);
-	let trajectoryCalculated = $state(false);
-	let meshExtracted = $state(false);
-
-	function handleCalculateTrajectory() {
-		isCalculatingTrajectory = true;
-		setTimeout(() => {
-			isCalculatingTrajectory = false;
-			trajectoryCalculated = true;
-			setTimeout(() => { trajectoryCalculated = false; }, 3500);
-		}, 700);
-	}
-
-	function handleExtractBoundingMesh() {
-		isExtractingMesh = true;
-		setTimeout(() => {
-			isExtractingMesh = false;
-			meshExtracted = true;
-			setTimeout(() => { meshExtracted = false; }, 3500);
-		}, 850);
-	}
-
 	function handleDropItemOnCanvas(item: EvidenceItem, coords?: { x: number; y: number }) {
 		const existing = nodes.find((n) => n.id === item.id);
 		if (!existing) {
@@ -248,11 +224,13 @@
 	}
 
 	let isOrnithStreaming = $state(false);
+	let ornithError = $state('');
 
 	async function handleSendOrnithPrompt() {
 		if (!ornithAiPrompt.trim() || isOrnithStreaming) return;
 		const query = ornithAiPrompt;
 		isOrnithStreaming = true;
+		ornithError = '';
 		ornithAiPrompt = `[Querying Ornith AI :8090...]`;
 
 		try {
@@ -283,11 +261,12 @@
 					return;
 				}
 			}
-			// Intelligent simulated fallback if llama-server :8090 is in background/idle
-			ornithAiPrompt = `[FRE 613 Cross-Prep]: 1. "Mr. Vance, at 02:12:48 you swore under oath you were in the executive suite—yet CCTV Node 12 recorded your biometric entry at 02:14:09 into Terminal 4-B, didn't it?" 2. "And switchboard telemetry shows an authenticated SSH burst from usr_vance_a_su_9 31 seconds later, correct?"`;
+			ornithAiPrompt = query;
+			ornithError = `Ornith did not answer (HTTP ${res.status}). Nothing was generated.`;
 		} catch (err) {
-			console.warn('[Ornith AI] API stream fallback:', err);
-			ornithAiPrompt = `[FRE 613 Cross-Prep]: Direct confrontation sequence prepared against Exhibit G-8 and telemetry burst #8812.`;
+			console.warn('[Ornith AI] request failed:', err);
+			ornithAiPrompt = query;
+			ornithError = 'Ornith is unreachable. Nothing was generated.';
 		} finally {
 			isOrnithStreaming = false;
 		}
@@ -363,15 +342,6 @@
 		{ id: 'm-5', label: 'PostgreSQL 18 Drizzle ORM SHA-256 Chain of Custody Audit', score: 12, complete: false }
 	];
 
-	function handleSynthesizeDossier() {
-		isSynthesizingDossier = true;
-		setTimeout(() => {
-			completionRate = 100;
-			completionMilestones[4].complete = true;
-			isSynthesizingDossier = false;
-		}, 900);
-	}
-
 	// Crime Scene Reconstruction (Noir 3D) State (Image 2)
 	let sceneLayers = $state({
 		evidence: untrack(() => demoMode),
@@ -384,7 +354,6 @@
 	let selectedCrimeMarker = $state(1);
 	let activeTimelinePhase = $state<'capture' | 'evidence' | 'analysis' | 'reconstruction' | 'report'>('evidence');
 	let crimeTimecode = $state('00:14:30:28');
-	let isCrimePlaying = $state(false);
 	let crimeViewerRef = $state<any>(null);
 
 	// Active evidence marker from PostgreSQL (sceneSnapshot). Nothing is invented: fields the
@@ -596,9 +565,7 @@
 	// Telemetry metrics
 	let splatsVerified = $state(29);
 	let splatsTotal = $state(29);
-	let vectorCosineScore = $state(0.9942);
-	let isReEmbedding = $state(false);
-	let isAnalysisRunning = $state(false);
+	const vectorCosineScore = 0.9942;
 	let activeTagFilter = $state<'all' | 'unplaced' | 'placed'>('all');
 
 	// 3D Viewport angles & inference
@@ -773,21 +740,6 @@
 	function zoomOut() { zoom = Math.max(0.4, +(zoom / 1.15).toFixed(2)); }
 	function zoomFit() { zoom = 1.0; }
 
-	function handleReEmbed() {
-		isReEmbedding = true;
-		setTimeout(() => {
-			vectorCosineScore = 0.9981;
-			isReEmbedding = false;
-		}, 750);
-	}
-
-	function handleInitiateAnalysis() {
-		isAnalysisRunning = true;
-		setTimeout(() => {
-			isAnalysisRunning = false;
-		}, 1200);
-	}
-
 	function handleCanvasMouseDown(e: MouseEvent) {
 		const target = e.target as HTMLElement;
 		if (target.closest('.interactive-card') || target.closest('button')) return;
@@ -848,7 +800,7 @@
 		centerMode = 'canvas-nodes';
 		canvasTool = tool;
 		linkSourceId = null;
-		boardMessage = tool === 'link' ? 'Click two cards to link or unlink them.' : null;
+		boardMessage = tool === 'link' ? 'Click two cards, or press their Link buttons, to link or unlink them.' : null;
 	}
 
 	function pickLinkNode(id: string) {
@@ -1046,13 +998,11 @@
 				<Icon name="chevron-down" size={12} />
 			</button>
 
-			<button
+			<button disabled title="Unavailable: no dossier synthesis service is connected to this demo"
 				class="synthesize-dossier-btn"
-				class:loading={isSynthesizingDossier}
-				onclick={handleSynthesizeDossier}
 			>
 				<Icon name="sparkles" size={13} />
-				<span>{isSynthesizingDossier ? 'Synthesizing...' : 'Synthesize Dossier'}</span>
+				<span>Synthesize Dossier</span>
 			</button>
 		</div>
 	</div>
@@ -1096,7 +1046,7 @@
 						</div>
 						<div class="dec-time-row">
 							<span class="sworn-date">Sworn: Oct 14, 2026 · 14:15:00 UTC</span>
-							<button class="icon-download-btn" title="Download Deposition Packet"><Icon name="download" size={14} /></button>
+							<button disabled title="Unavailable: no deposition packet file exists" class="icon-download-btn"><Icon name="download" size={14} /></button>
 						</div>
 					</div>
 
@@ -1192,7 +1142,7 @@
 							<span class="occ-title">CONTEXTUAL COUNSEL // ORNITH AI</span>
 							<span class="occ-vlm">VLM Screen Scanning: <strong>LIVE</strong></span>
 						</div>
-						<button class="occ-collapse-btn"><Icon name="chevron-up" size={13} /></button>
+						<button disabled title="Unavailable: this panel cannot be collapsed" class="occ-collapse-btn"><Icon name="chevron-up" size={13} /></button>
 					</div>
 
 					<div class="occ-body">
@@ -1243,6 +1193,8 @@
 								</button>
 							</div>
 						</div>
+
+						{#if ornithError}<p role="alert">{ornithError}</p>{/if}
 
 						<!-- Prompt Input -->
 						<div class="occ-prompt-input-row">
@@ -1447,25 +1399,22 @@
 				>
 					<span>All Exhibits [12]</span>
 				</button>
-				<button
+				<button disabled title="Unavailable: no biometrics filter is built"
 					class="mode-pill"
 					class:active={activeSubTab === 'biometrics'}
-					onclick={() => (activeSubTab = 'biometrics')}
 				>
 					<span>Biometrics</span>
 				</button>
-				<button
+				<button disabled title="Unavailable: no splat filter is built"
 					class="mode-pill cyan-active"
 					class:active={activeSubTab === 'lidar'}
-					onclick={() => { activeSubTab = 'lidar'; }}
 				>
 					<span class="pulse-cyan-sm"></span>
 					<span>LiDAR & Splats [ACTIVE]</span>
 				</button>
-				<button
+				<button disabled title="Unavailable: no document filter is built"
 					class="mode-pill"
 					class:active={activeSubTab === 'docs'}
-					onclick={() => (activeSubTab = 'docs')}
 				>
 					<span>Documents</span>
 				</button>
@@ -1489,13 +1438,11 @@
 			<span class="cluster-tag">CLUSTER: #{caseId.slice(0, 8)}</span>
 			<span class="tool-note" role="status">{boardMessage ?? ''}</span>
 			<button type="button" class="tool-btn state-btn" title="Save card positions and links in this browser" onclick={commitBoardState}><Icon name="save" size={13} /> Commit State (this browser)</button>
-			<button
+			<button disabled title="Unavailable: no analysis job is connected to this demo"
 				class="tool-btn analysis-btn"
-				class:loading={isAnalysisRunning}
-				onclick={handleInitiateAnalysis}
 			>
 				<Icon name="play" size={13} />
-				<span>{isAnalysisRunning ? 'Analyzing 768-D…' : 'Initiate Analysis'}</span>
+				<span>Initiate Analysis</span>
 			</button>
 		</div>
 	</div>
@@ -1541,7 +1488,7 @@
 					<button class="vf-btn" class:active={activeTagFilter === 'all'} onclick={() => activeTagFilter = 'all'}>All</button>
 					<button class="vf-btn" class:active={activeTagFilter === 'unplaced'} onclick={() => activeTagFilter = 'unplaced'}>Unplaced (4)</button>
 					<button class="vf-btn" class:active={activeTagFilter === 'placed'} onclick={() => activeTagFilter = 'placed'}>Placed (10)</button>
-					<button class="vf-link" onclick={() => activeTagFilter = 'all'}>Place All</button>
+					<button disabled title="Unavailable: bulk placement is not built" class="vf-link">Place All</button>
 				</div>
 			</div>
 
@@ -1700,8 +1647,8 @@
 
 						<!-- Floating Navigation Overlay at Bottom Right -->
 						<div class="viewport-hud-dock">
-							<button class="vh-btn" title="Toggle Layer"><Icon name="layers" size={13} /></button>
-							<button class="vh-btn" title="Toggle Wireframe"><Icon name="grid" size={13} /></button>
+							<button disabled title="Unavailable: layer toggling is not built for this view" class="vh-btn"><Icon name="layers" size={13} /></button>
+							<button disabled title="Unavailable: wireframe mode is not built for this view" class="vh-btn"><Icon name="grid" size={13} /></button>
 							<button class="vh-btn" onclick={zoomOut} title="Zoom Out (-)"><Icon name="minus" size={13} /></button>
 							<span class="vh-zoom">{Math.round(zoom * 100)}%</span>
 							<button class="vh-btn" onclick={zoomIn} title="Zoom In (+)"><Icon name="plus" size={13} /></button>
@@ -1732,10 +1679,10 @@
 						<div class="csh-title-row">
 							<span class="csh-case-tag">CASE {sceneSnapshot?.caseNumber ?? caseId.slice(0, 8)} &gt; Crime Scene Reconstruction</span>
 							<div class="csh-subtabs">
-								<button class="csh-tab active"><Icon name="box" size={12} /> 3D Scene</button>
-								<button class="csh-tab"><Icon name="file-text" size={12} /> Evidence</button>
-								<button class="csh-tab"><Icon name="clock" size={12} /> Timeline</button>
-								<button class="csh-tab"><Icon name="sparkles" size={12} /> AI Assistant</button>
+								<button disabled title="Unavailable: these scene tabs are not built" class="csh-tab active"><Icon name="box" size={12} /> 3D Scene</button>
+								<button disabled title="Unavailable: these scene tabs are not built" class="csh-tab"><Icon name="file-text" size={12} /> Evidence</button>
+								<button disabled title="Unavailable: these scene tabs are not built" class="csh-tab"><Icon name="clock" size={12} /> Timeline</button>
+								<button disabled title="Unavailable: these scene tabs are not built" class="csh-tab"><Icon name="sparkles" size={12} /> AI Assistant</button>
 							</div>
 						</div>
 
@@ -1777,8 +1724,8 @@
 								onclick={() => demoMode ? (transformMode = 'marker') : openPlacementTool()}
 								title={demoMode ? 'Place Evidence Marker Tent (Click Ground)' : 'Choose marker position on floor'}
 							><Icon name="map-pin" size={13} /></button>
-							<button class="csh-tool-btn" title="Annotate"><Icon name="pen-tool" size={13} /></button>
-							<button class="csh-tool-btn" title="More Options"><Icon name="more-horizontal" size={13} /></button>
+							<button disabled title="Unavailable: annotation is not built" class="csh-tool-btn"><Icon name="pen-tool" size={13} /></button>
+							<button disabled title="Unavailable: there are no more options" class="csh-tool-btn"><Icon name="more-horizontal" size={13} /></button>
 						</div>
 					</div>
 					{/if}
@@ -1895,10 +1842,10 @@
 
 						<!-- Bottom-Right Viewport Utility Toggles -->
 						<div class="crime-view-toggles-right">
-							<button class="cvt-btn" title="Toggle Visibility"><Icon name="eye" size={14} /></button>
-							<button class="cvt-btn" title="Layer Stack"><Icon name="layers" size={14} /></button>
-							<button class="cvt-btn" title="Toggle Grid"><Icon name="grid" size={14} /></button>
-							<button class="cvt-btn" title="Camera Capture"><Icon name="camera" size={14} /></button>
+							<button disabled title="Unavailable: this viewport toggle is not built" class="cvt-btn"><Icon name="eye" size={14} /></button>
+							<button disabled title="Unavailable: this viewport toggle is not built" class="cvt-btn"><Icon name="layers" size={14} /></button>
+							<button disabled title="Unavailable: this viewport toggle is not built" class="cvt-btn"><Icon name="grid" size={14} /></button>
+							<button disabled title="Unavailable: this viewport toggle is not built" class="cvt-btn"><Icon name="camera" size={14} /></button>
 						</div>
 
 						<!-- Bottom-Left Camera Navigation Dock (Image 2) -->
@@ -1906,8 +1853,8 @@
 							<button class="cnd-btn active" onclick={() => crimeViewerRef?.resetCameraOrbit()}>
 								<Icon name="compass" size={12} /> Orbit
 							</button>
-							<button class="cnd-btn"><Icon name="hand" size={12} /> Pan</button>
-							<button class="cnd-btn"><Icon name="zoom-in" size={12} /> Zoom</button>
+							<button disabled title="Unavailable: drag the scene to move the camera; there is no pan mode" class="cnd-btn"><Icon name="hand" size={12} /> Pan</button>
+							<button disabled title="Unavailable: use the scroll wheel; there is no zoom mode" class="cnd-btn"><Icon name="zoom-in" size={12} /> Zoom</button>
 							<button class="cnd-btn" onclick={() => crimeViewerRef?.focusEvidence()}>
 								<Icon name="maximize" size={12} /> Fit
 							</button>
@@ -1919,6 +1866,18 @@
 					</div>
 				</div>
 			{:else}
+				{#snippet linkButton(id: string, title: string)}
+					{#if canvasTool === 'link'}
+						<button
+							type="button"
+							class="card-link-btn"
+							aria-pressed={linkSourceId === id}
+							aria-label="Link card {title}"
+							onmousedown={(e) => e.stopPropagation()}
+							onclick={() => pickLinkNode(id)}
+						>Link</button>
+					{/if}
+				{/snippet}
 				<!-- Tactical Mint Canvas (Interactive Nodes & Dashed Bezier Cables) -->
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
@@ -1948,6 +1907,7 @@
 							onmousedown={(e) => startDragNode(e, 'node-contract')}
 						>
 							<div class="tc-head">
+								{@render linkButton(nodes[0].id, nodes[0].title)}
 								<span class="grip"><Icon name="grip-vertical" size={12} /> {nodes[0].title}</span>
 								<span class="tc-pill">{nodes[0].exhibitId}</span>
 							</div>
@@ -1976,6 +1936,7 @@
 							onmousedown={(e) => startDragNode(e, 'node-ledger')}
 						>
 							<div class="tc-head">
+								{@render linkButton(nodes[1].id, nodes[1].title)}
 								<span class="grip"><Icon name="grip-vertical" size={12} /> {nodes[1].title}</span>
 								<span class="tc-pill red">{nodes[1].exhibitId}</span>
 							</div>
@@ -2003,6 +1964,7 @@
 							onmousedown={(e) => startDragNode(e, 'node-ari-3d')}
 						>
 							<div class="tc-head cyan">
+								{@render linkButton(nodes[2].id, nodes[2].title)}
 								<span class="grip"><Icon name="microscope" size={12} /> {nodes[2].title}</span>
 								<span class="tc-pill cyan">CONF: {nodes[2].confidence}</span>
 							</div>
@@ -2029,6 +1991,7 @@
 								onmousedown={(e) => startDragNode(e, node.id)}
 							>
 								<div class="tc-head">
+									{@render linkButton(node.id, node.title)}
 									<span class="grip"><Icon name="grip-vertical" size={12} /> {node.title}</span>
 								</div>
 								<div class="tc-body">{node.subtitle}</div>
@@ -2222,7 +2185,7 @@
 							{#each crimeEvidenceE002.tags as tag}
 								<span class="forensic-tag-chip">{tag}</span>
 							{/each}
-							<button class="add-tag-chip">+</button>
+							<button disabled title="Unavailable: tags cannot be edited here" class="add-tag-chip">+</button>
 						</div>
 					</div>
 
@@ -2344,25 +2307,21 @@
 					</div>
 
 					<div class="inspector-buttons-group">
-						<button class="insp-action-btn primary" onclick={handleReEmbed} disabled={isReEmbedding}>
+						<button disabled title="Unavailable: no embedding call is connected to this demo" class="insp-action-btn primary">
 							<Icon name="sparkles" size={13} />
-							<span>{isReEmbedding ? 'Vectorizing 768-D…' : 'Re-embed Region'}</span>
+							<span>Re-embed Region (not available)</span>
 						</button>
-						<button
+						<button disabled title="Unavailable: no trajectory solver is connected to this demo"
 							class="insp-action-btn"
-							onclick={handleCalculateTrajectory}
-							disabled={isCalculatingTrajectory}
 						>
 							<Icon name="activity" size={13} />
-							<span>{isCalculatingTrajectory ? 'Calculating Splat Vectors…' : trajectoryCalculated ? 'Trajectory Computed (99.4%)' : 'Calculate Spatial Trajectory'}</span>
+							<span>Calculate Spatial Trajectory (not available)</span>
 						</button>
-						<button
+						<button disabled title="Unavailable: no mesh extractor is connected to this demo"
 							class="insp-action-btn"
-							onclick={handleExtractBoundingMesh}
-							disabled={isExtractingMesh}
 						>
 							<Icon name="bounding-box" size={13} />
-							<span>{isExtractingMesh ? 'Extracting Caliper Mesh…' : meshExtracted ? 'Bounding Mesh Locked' : 'Extract 3D Bounding Mesh'}</span>
+							<span>Extract 3D Bounding Mesh (not available)</span>
 						</button>
 					</div>
 				</div>
@@ -2402,53 +2361,46 @@
 		<footer class="crime-timeline-footer">
 			<div class="ctf-playback-bar">
 				<div class="ctf-controls">
-					<button
+					<button disabled title="Unavailable: no timeline playback exists"
 						class="ctf-play-btn"
-						onclick={() => isCrimePlaying = !isCrimePlaying}
-						title="Play Timeline"
 					>
-						<Icon name={isCrimePlaying ? 'pause' : 'play'} size={15} />
+						<Icon name="play" size={15} />
 					</button>
-					<button class="ctf-step-btn" title="Previous Phase"><Icon name="skip-back" size={13} /></button>
-					<button class="ctf-step-btn" title="Next Phase"><Icon name="skip-forward" size={13} /></button>
+					<button disabled title="Unavailable: no timeline playback exists" class="ctf-step-btn"><Icon name="skip-back" size={13} /></button>
+					<button disabled title="Unavailable: no timeline playback exists" class="ctf-step-btn"><Icon name="skip-forward" size={13} /></button>
 					<span class="ctf-timecode">{crimeTimecode}</span>
 				</div>
 
 				<!-- Chevron Phase Pipeline (Image 2) -->
 				<div class="ctf-chevron-pipeline">
-					<button
+					<button disabled title="Unavailable: phases do not change the scene"
 						class="chevron-step"
 						class:active={activeTimelinePhase === 'capture'}
-						onclick={() => activeTimelinePhase = 'capture'}
 					>
 						<span>Scene Capture</span>
 					</button>
-					<button
+					<button disabled title="Unavailable: phases do not change the scene"
 						class="chevron-step gold-active"
 						class:active={activeTimelinePhase === 'evidence'}
-						onclick={() => activeTimelinePhase = 'evidence'}
 					>
 						<span class="chevron-pin-marker"></span>
 						<span>Evidence {activeMarker?.markerKey ?? '—'}</span>
 					</button>
-					<button
+					<button disabled title="Unavailable: phases do not change the scene"
 						class="chevron-step"
 						class:active={activeTimelinePhase === 'analysis'}
-						onclick={() => activeTimelinePhase = 'analysis'}
 					>
 						<span>Analysis</span>
 					</button>
-					<button
+					<button disabled title="Unavailable: phases do not change the scene"
 						class="chevron-step"
 						class:active={activeTimelinePhase === 'reconstruction'}
-						onclick={() => activeTimelinePhase = 'reconstruction'}
 					>
 						<span>Reconstruction</span>
 					</button>
-					<button
+					<button disabled title="Unavailable: phases do not change the scene"
 						class="chevron-step"
 						class:active={activeTimelinePhase === 'report'}
-						onclick={() => activeTimelinePhase = 'report'}
 					>
 						<span>Report</span>
 					</button>
@@ -2463,8 +2415,8 @@
 					<span class="seq-tag">SEQ: EV-01 Entry → EV-02 Retrieval → EV-03 3D LiDAR Splat</span>
 				</div>
 				<div class="ts-right">
-					<button class="ts-btn"><Icon name="play" size={11} /> Playback</button>
-					<button class="ts-btn"><Icon name="download" size={11} /> Export</button>
+					<button disabled title="Unavailable: no timeline playback exists" class="ts-btn"><Icon name="play" size={11} /> Playback</button>
+					<button disabled title="Unavailable: no export is built" class="ts-btn"><Icon name="download" size={11} /> Export</button>
 					<span class="lidar-live-tag"><span class="dot green"></span> LiDAR ACTIVE</span>
 				</div>
 			</div>
@@ -2516,8 +2468,8 @@
 				<span class="seq-tag">SEQ: EV-01 Entry → EV-02 Retrieval → EV-03 3D LiDAR Splat</span>
 			</div>
 			<div class="ts-right">
-				<button class="ts-btn"><Icon name="play" size={11} /> Playback</button>
-				<button class="ts-btn"><Icon name="download" size={11} /> Export</button>
+				<button disabled title="Unavailable: no timeline playback exists" class="ts-btn"><Icon name="play" size={11} /> Playback</button>
+				<button disabled title="Unavailable: no export is built" class="ts-btn"><Icon name="download" size={11} /> Export</button>
 				<span class="lidar-live-tag"><span class="dot green"></span> LiDAR ACTIVE</span>
 			</div>
 		</div>
@@ -2964,6 +2916,21 @@
 	.tool-btn:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
+	}
+	button:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.card-link-btn {
+		margin-right: 6px;
+		padding: 1px 8px;
+		border: 1px solid currentColor;
+		border-radius: 4px;
+		cursor: pointer;
+	}
+	.card-link-btn[aria-pressed='true'] {
+		background: #f59e0b;
+		color: #111827;
 	}
 	.tool-note {
 		color: #94a3b8;

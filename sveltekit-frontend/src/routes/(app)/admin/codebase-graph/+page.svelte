@@ -50,6 +50,7 @@
 	let hoveredNode = $state<GraphNode | null>(null);
 	let loading = $state(true);
 	let error = $state('');
+	let degradedReasons = $state<string[]>([]);
 	let maxFiles = $state(200);
 	let filterDir = $state('');
 	let filterType = $state<string>('all');
@@ -126,8 +127,10 @@
 				throw new Error(errorCode ?? `HTTP ${res.status}`);
 			}
 			const data = await res.json();
-			nodes = data.nodes || [];
+			// The graph API names the file `path`; this page reads `filePath`.
+			nodes = (data.nodes || []).map((n: GraphNode & { path: string }) => ({ ...n, filePath: n.path }));
 			edges = data.edges || [];
+			degradedReasons = data.degradedReasons || [];
 			metadata = data.metadata || null;
 		} catch (e) {
 			error = String(e);
@@ -291,6 +294,10 @@
 			<span>{error}</span>
 			<button onclick={() => (error = '')}>Dismiss</button>
 		</div>
+	{/if}
+
+	{#if degradedReasons.length > 0}
+		<p role="status">Partial graph: {degradedReasons.join(', ')}</p>
 	{/if}
 
 	<!-- Main content -->

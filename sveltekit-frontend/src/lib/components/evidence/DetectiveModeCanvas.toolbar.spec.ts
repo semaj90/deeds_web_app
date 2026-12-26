@@ -44,4 +44,26 @@ describe('DetectiveModeCanvas demo action toolbar', () => {
 		expect(saved.nodes).toHaveLength(4);
 		expect(saved.connections).toHaveLength(3);
 	});
+
+	it('links two cards from the keyboard-reachable Link buttons', async () => {
+		const { container } = render(DetectiveModeCanvas, { props: { demoMode: true, caseId: 'demo' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Link Nodes' }));
+		const links = screen.getAllByRole('button', { name: /^Link card / });
+		expect(links).toHaveLength(3);
+		await fireEvent.click(links[0]);
+		await fireEvent.click(links[2]);
+		expect(container.querySelectorAll('.canvas-cables-layer path')).toHaveLength(3);
+	});
+
+	it('disables controls that have nothing behind them, with a reason', () => {
+		const { container } = render(DetectiveModeCanvas, { props: { demoMode: true, caseId: 'demo' } });
+		for (const name of [/Initiate Analysis/, /Synthesize Dossier/]) {
+			const button = screen.getByRole('button', { name }) as HTMLButtonElement;
+			expect(button.disabled).toBe(true);
+			expect(button.title).toMatch(/Unavailable:/);
+		}
+		for (const button of container.querySelectorAll<HTMLButtonElement>('.cvt-btn, .chevron-step, .ts-btn')) {
+			expect(button.disabled).toBe(true);
+		}
+	});
 });

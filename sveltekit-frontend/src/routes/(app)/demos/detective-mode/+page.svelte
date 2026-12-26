@@ -18,7 +18,7 @@
 	<title>YoRHa Law // Spatial Legal Intelligence — Detective Mode Canvas</title>
 </svelte:head>
 
-<div class="flex h-screen w-screen flex-col overflow-hidden bg-[#0d131a]">
+<div class="flex h-screen w-full min-w-0 flex-col overflow-hidden bg-[#0d131a]">
 	<div class="shrink-0 border-b border-amber-500/40 bg-amber-950 px-4 py-1 text-center font-mono text-[11px] font-semibold tracking-wider text-amber-200">
 		DEMONSTRATION DATA — synthetic exhibits and telemetry; not case evidence
 	</div>

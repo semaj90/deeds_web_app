@@ -8,6 +8,9 @@ import type { RequestHandler } from './$types';
 
 import { fastJsonParse } from '$lib/server/gpu/simdjson-bridge.js';
 import { ENV } from '$lib/server/env.server.js';
+import { db } from '$lib/server/db/client';
+import { errorLogs } from '$lib/server/db/schema-postgres.js';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 
 const QDRANT_URL = ENV.QDRANT_URL;
 const COLLECTION = 'codebase_chunks_768';
@@ -22,6 +25,8 @@ interface GraphNode {
 	domain?: string;
 	complexity?: string;
 	group: number;
+	/** Unresolved non-INFO `error_logs` rows for this file. Null = not measured, never zero. */
+	errorCount: number | null;
 }
 
 interface GraphEdge {
@@ -35,6 +40,7 @@ interface GraphData {
 	nodes: GraphNode[];
 	edges: GraphEdge[];
 	degraded: boolean;
+	degradedReasons: Array<'SCAN_TRUNCATED' | 'ERROR_SOURCE_UNAVAILABLE'>;
 	error: { code: string } | null;
 	stats: {
 		totalFiles: number;
@@ -117,6 +123,7 @@ function emptyGraphData(counters: GraphCounters, errorCode: string | null): Grap
 		nodes: [],
 		edges: [],
 		degraded: errorCode !== null,
+		degradedReasons: [],
 		error: errorCode ? { code: errorCode } : null,
 		stats: counters
 	};
@@ -247,6 +254,28 @@ function matchImportToFile(importPath: string, fileMap: Map<string, any>): strin
 	}
 
 	return null;
+}
+
+/** Read-only. Returns null when the error source cannot be read. */
+async function loadErrorCounts(filePaths: string[]): Promise<Map<string, number> | null> {
+	if (filePaths.length === 0) return new Map();
+	try {
+		const rows = await db
+			.select({ filePath: errorLogs.file_path, count: sql<number>`count(*)::int` })
+			.from(errorLogs)
+			.where(
+				and(
+					eq(errorLogs.resolved, false),
+					ne(errorLogs.severity, 'INFO'),
+					inArray(errorLogs.file_path, filePaths)
+				)
+			)
+			.groupBy(errorLogs.file_path);
+		return new Map(rows.map((row) => [row.filePath as string, Number(row.count)]));
+	} catch (error) {
+		console.warn('Graph error counts unavailable:', error);
+		return null;
+	}
 }
 
 export const GET: RequestHandler = async ({ url, fetch, locals }) => {
@@ -385,7 +414,8 @@ export const GET: RequestHandler = async ({ url, fetch, locals }) => {
 				type: 'directory',
 				path: dirPath,
 				size: files.size,
-				group: dirGroups.get(parts[0])
+				group: dirGroups.get(parts[0]),
+				errorCount: null
 			});
 
 			if (parts.length > 1) {
@@ -400,6 +430,7 @@ export const GET: RequestHandler = async ({ url, fetch, locals }) => {
 		}
 
 		// Create file nodes
+		const errorCounts = await loadErrorCounts([...fileMap.keys()]);
 		for (const [filePath, info] of fileMap.entries()) {
 			const parts = filePath.split('/');
 			const fileName = parts[parts.length - 1];
@@ -413,7 +444,8 @@ export const GET: RequestHandler = async ({ url, fetch, locals }) => {
 				extension: info.extension,
 				size: info.chunks,
 				domain: info.domain,
-				group: dirGroups.get(parts[0]) || 0
+				group: dirGroups.get(parts[0]) || 0,
+				errorCount: errorCounts ? (errorCounts.get(filePath) ?? 0) : null
 			});
 
 			if (dirPath) {
@@ -450,11 +482,16 @@ export const GET: RequestHandler = async ({ url, fetch, locals }) => {
 			}
 		}
 
+		const degradedReasons: GraphData['degradedReasons'] = [];
+		if (counters.truncated) degradedReasons.push('SCAN_TRUNCATED');
+		if (!errorCounts) degradedReasons.push('ERROR_SOURCE_UNAVAILABLE');
+
 		const graphData: GraphData = {
 			nodes,
 			edges,
 			stats: counters,
-			degraded: counters.truncated,
+			degraded: degradedReasons.length > 0,
+			degradedReasons,
 			error: null
 		};
 		counters.importEdges = importEdgeCount;

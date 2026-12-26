@@ -33,6 +33,7 @@
 	let isLoading = $state(true);
 	let nodes = $state<GraphNode[]>([]);
 	let edges = $state<GraphEdge[]>([]);
+	let degradedReasons = $state<string[]>([]);
 	let selectedNode = $state<GraphNode | null>(null);
 	let hoveredNode = $state<GraphNode | null>(null);
 	let searchQuery = $state('');
@@ -99,8 +100,10 @@
 			const response = await fetch('/api/codebase-index/graph');
 			if (response.ok) {
 				const data = await response.json();
-				nodes = data.nodes || [];
+				// The graph API names the file `path`; this page reads `filePath`.
+				nodes = (data.nodes || []).map((n: GraphNode & { path: string }) => ({ ...n, filePath: n.path }));
 				edges = data.edges || [];
+				degradedReasons = data.degradedReasons || [];
 
 				// Extract available clusters
 				const clusters = new Set<string>();
@@ -277,6 +280,9 @@
 
 	<!-- Main Content -->
 	<div class="graph-container">
+		{#if degradedReasons.length > 0}
+			<p role="status">Partial graph: {degradedReasons.join(', ')}</p>
+		{/if}
 		{#if isLoading}
 			<div class="loading-state">
 				<Icon name="refresh-cw" class="h-8 w-8 animate-spin text-cyan-400" />

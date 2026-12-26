@@ -8,6 +8,7 @@
 	 * Features: Zoom, pan, node interaction, filtering
 	 */
 	import { browser } from '$app/environment';
+	import { untrack } from 'svelte';
 	// Migrated to $effect
 
 	// Props
@@ -132,8 +133,8 @@
 
 		// Prepare data for simulation
 		const nodeMap = new Map(nodes.map(n => [n.id, { ...n }]));
-		// /api/codebase-index/graph omits errorCount on every node. Math.min(undefined, 10) is NaN,
-		// which made every radius NaN (~70-90k console errors per load). Default to 0 here.
+		// errorCount is null when not measured. Math.min(undefined, 10) is NaN and broke every
+		// radius, so draw unmeasured nodes without an error ring.
 		const simNodes = nodes.map(n => ({ ...n, errorCount: Number.isFinite(n.errorCount) ? n.errorCount : 0 }));
 		const simEdges = edges
 			.filter(e => nodeMap.has(e.source) && nodeMap.has(e.target))
@@ -174,10 +175,10 @@
 
 		// Node circles
 		node.append('circle')
+			.attr('class', 'node-dot')
 			.attr('r', (d: any) => 8 + Math.min(d.errorCount, 10))
-			.attr('fill', (d: any) => nodeColors[d.type] || '#6b7280')
-			.attr('stroke', (d: any) => d.id === selectedNode ? '#00d4ff' : 'rgba(255,255,255, 0.3)')
-			.attr('stroke-width', (d: any) => d.id === selectedNode ? 3 : 1);
+			.attr('fill', (d: any) => nodeColors[d.type] || '#6b7280');
+		applySelection(selectedNode);
 
 		// Error indicator ring
 		node.append('circle')
@@ -260,11 +261,26 @@
 			d.fy = null }
 	}
 
-	// Re-initialize when data changes
+	function applySelection(selected: string | null) {
+		if (!d3Module || !svg) return;
+		d3Module
+			.select(svg)
+			.selectAll('circle.node-dot')
+			.attr('stroke', (d: any) => (d.id === selected ? '#00d4ff' : 'rgba(255,255,255, 0.3)'))
+			.attr('stroke-width', (d: any) => (d.id === selected ? 3 : 1));
+	}
+
+	// Rebuild the layout only when the data or canvas changes. initializeGraph() is untracked so
+	// that a selection change (node click) does not reset node positions and zoom.
 	$effect(() => {
+		void [edges, width, height, svg];
 		if (d3Module && nodes.length > 0) {
-			initializeGraph();
+			untrack(initializeGraph);
 		}
+	});
+
+	$effect(() => {
+		applySelection(selectedNode);
 	});
 
 	function zoomIn() {
