@@ -143,4 +143,12 @@ describe('buildSummaryPrompt', () => {
 		expect(prompt).toContain(`[evidence:${E2}] Ledger`);
 		expect(prompt.indexOf(`[evidence:${E1}]`)).toBeLessThan(prompt.indexOf(`[evidence:${E2}]`));
 	});
+
+	it('does not let a verbatim board excerpt hide the rest of the document', () => {
+		const extractedText = `Report.\n${'detail '.repeat(80)}KEY FACT`;
+		const excerpt = extractedText.replace(/\s+/g, ' ').slice(0, 240);
+		expect(boundEvidenceText({ aiSummary: excerpt, extractedText })).toContain('KEY FACT');
+		expect(boundEvidenceText({ aiSummary: excerpt, summary: 'Officer summary', extractedText })).toBe('Officer summary');
+		expect(boundEvidenceText({ aiSummary: 'A real summary', extractedText })).toBe('A real summary');
+	});
 });

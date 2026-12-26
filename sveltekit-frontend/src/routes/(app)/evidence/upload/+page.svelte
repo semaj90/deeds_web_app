@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { createUploadIdempotencyKeys, uploadRetryMessage } from '$lib/client/upload-idempotency-keys-v1.js';
 	import type { PageData } from './$types';
 	import EvidenceUploadProgress from '$lib/components/evidence/EvidenceUploadProgress.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import { analytics } from '$lib/stores/analytics.svelte';
 	import { goto } from '$app/navigation';
+
+	const uploadKeys = createUploadIdempotencyKeys();
 
 	let { data }: { data: PageData } = $props();
 	let user = $derived(data.user);
@@ -56,16 +59,19 @@
 
 			const response = await fetch('/api/evidence/upload', {
 				method: 'POST',
+				headers: { 'Idempotency-Key': uploadKeys.keyFor(selectedCaseId, file) },
 				body: formData,
 				signal: AbortSignal.timeout(120_000)
 			});
 
 			if (!response.ok) {
 				const err = await response.json().catch(() => ({}));
-				throw new Error(err.error || `Upload failed: ${response.statusText}`);
+				uploadKeys.settle(selectedCaseId, file, false, err.error);
+				throw new Error(uploadRetryMessage(err.error) ?? err.error ?? `Upload failed: ${response.statusText}`);
 			}
 
 			const result = await response.json();
+			uploadKeys.settle(selectedCaseId, file, true);
 
 			// Start SSE progress tracking via component
 			currentJobId = result.jobId;

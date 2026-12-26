@@ -168,7 +168,7 @@ describe('scene-cell preflight (adversarial)', () => {
 	])('rejects %s', (_name, req, code) => {
 		const result = check(req);
 		expect(result.ok).toBe(false);
-		if (!result.ok) {
+		if (result.ok === false) {
 			expect(result.outcome).toBe('REJECTED');
 			expect(codes(result.issues)).toContain(code);
 		}
@@ -181,7 +181,7 @@ describe('scene-cell preflight (adversarial)', () => {
 		] as const) {
 			const result = check(request({ observations }));
 			expect(result).toMatchObject({ ok: false, outcome: 'ABSTAIN' });
-			if (!result.ok) expect(codes(result.issues)).toContain(code);
+			if (result.ok === false) expect(codes(result.issues)).toContain(code);
 		}
 	});
 
@@ -213,14 +213,14 @@ describe('scene-cell response and bounded review', () => {
 	])('rejects %s', (_name, raw, code) => {
 		const result = validateSceneCellResponseV1(request(), raw);
 		expect(result.ok).toBe(false);
-		if (!result.ok) expect(codes(result.errors)).toContain(code);
+		if (result.ok === false) expect(codes(result.errors)).toContain(code);
 	});
 
 	it('rejects an over-budget mesh', () => {
 		const req = request();
 		req.primitives.triangleBudget = 4;
 		const result = validateSceneCellResponseV1(req, answer());
-		if (!result.ok) expect(codes(result.errors)).toContain('OVER_BUDGET_MESH');
+		if (result.ok === false) expect(codes(result.errors)).toContain('OVER_BUDGET_MESH');
 		expect(result.ok).toBe(false);
 	});
 

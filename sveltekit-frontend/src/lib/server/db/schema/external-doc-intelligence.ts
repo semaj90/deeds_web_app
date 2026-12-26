@@ -77,6 +77,8 @@ export const atlasExternalDocChunks = pgTable(
 		sectionAnchor: text('section_anchor'),
 		startChar: integer('start_char').notNull(),
 		endChar: integer('end_char').notNull(),
+		startByte: integer('start_byte'),
+		endByte: integer('end_byte'),
 		text: text('text').notNull(),
 		domainClass: text('domain_class').notNull(),
 		ontologyClasses: text('ontology_classes').array().notNull().default(sql`'{}'::text[]`),

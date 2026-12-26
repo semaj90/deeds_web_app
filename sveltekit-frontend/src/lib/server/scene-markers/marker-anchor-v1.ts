@@ -40,6 +40,8 @@ export const anchorProvenanceSchema = z
 	.object({
 		sourceRevision: sha256Revision.nullable().default(null),
 		sourceSha256: sha256Revision.nullable().default(null),
+		/** Stored depth map on screen when the anchor was placed. Checked against the current one on write. */
+		depthSha256: sha256Revision.nullable().optional(),
 	})
 	.strict();
 

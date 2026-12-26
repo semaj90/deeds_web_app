@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SceneGenerationPlanV1Schema } from './scene-generation-plan-v1.js';
+import { sceneObjectTransformEditV1Schema } from './scene-object-transform-edits-v1.js';
 import { sceneContourNoteV1Schema, scenePolygonEditV1Schema } from './scene-reviewed-polygons-v1.js';
 
 export const HOUSE_ROOMS_V1 = [
@@ -33,8 +34,10 @@ export const scenePreviewDraftV1Schema = z.object({
 	plan: SceneGenerationPlanV1Schema,
 	annotations: z.array(annotation).max(500),
 	polygonEdits: z.array(scenePolygonEditV1Schema).max(32).optional(),
-	contourNotes: z.array(sceneContourNoteV1Schema).max(100).optional()
-}).strict().superRefine(({ plan, annotations }, ctx) => {
+	contourNotes: z.array(sceneContourNoteV1Schema).max(100).optional(),
+	/** Local moves of planned actors and primitives, stored only by an explicit scene save. */
+	transformEdits: z.array(sceneObjectTransformEditV1Schema).max(500).optional()
+}).strict().superRefine(({ plan, annotations, transformEdits }, ctx) => {
 	const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
 	// Reviewed inputs and asset-backed scenes use their existing admission owners.
 	if (plan.environment.coordinateStatus !== 'illustrative_uncalibrated' || plan.environment.kind === 'custom' ||
@@ -53,6 +56,13 @@ export const scenePreviewDraftV1Schema = z.object({
 			event.clock.clockId !== (event.clock.evidenceId === null ? `scene:${plan.sceneId}` : `evidence:${event.clock.evidenceId}`)) {
 			issue(['plan', 'events'], 'Draft cues must use their scene or source clock. Accepted review requires an exact source event.');
 		}
+	}
+	const movable = new Set([...plan.actors.map((actor) => actor.actorId), ...plan.primitives.map((primitive) => primitive.objectId)]);
+	const moved = new Set<string>();
+	for (const [index, { objectId }] of (transformEdits ?? []).entries()) {
+		if (!movable.has(objectId)) issue(['transformEdits', index, 'objectId'], 'Only planned actors and primitives can be moved');
+		if (moved.has(objectId)) issue(['transformEdits', index, 'objectId'], 'Duplicate transform edit');
+		moved.add(objectId);
 	}
 	const ids = new Set<string>();
 	for (const [index, note] of annotations.entries()) {

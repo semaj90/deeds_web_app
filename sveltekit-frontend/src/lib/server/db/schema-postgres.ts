@@ -4702,7 +4702,6 @@ export const codebaseChunkIndex = pgTable('codebase_chunk_index', {
 	lineStart: integer('line_start'),
 	lineEnd: integer('line_end'),
 	tokenCount: integer('token_count'),
-
 	content: text('content'),
 	contentHash: text('content_hash'), // NOTE: chunk-scoped, sometimes truncated to 16 hex chars -- see fileContentHash below for whole-file-comparable identity
 	signature: text('summary'), // summary field doubles as chunk signature

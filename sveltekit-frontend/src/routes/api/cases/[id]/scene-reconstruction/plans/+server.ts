@@ -3,10 +3,11 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types.js';
 import { SceneGenerationPlanV1BodySchema } from '$lib/reconstruction/scene-generation-plan-v1.js';
 import { SceneGenerationPlanResolutionErrorV1 } from '$lib/server/reconstruction/resolve-scene-generation-plan-v1.js';
+import { auditCaseScenePlanV1 } from '$lib/server/scene/case-scene-plan-audit-v1.js';
 import { isUuid } from '$lib/server/validation.js';
 
 const headers = { 'cache-control': 'private, no-store' };
-const fail = (message: string, status: number) => json({ ok: false, plan: null, error: message }, { status, headers });
+const fail = (message: string, status: number) => json({ ok: false, plan: null, audit: null, error: message }, { status, headers });
 
 /** Resolve a candidate plan against the authenticated case and canonical source/review owners. Read-only. */
 export const POST: RequestHandler = async ({ locals, params, request }) => {
@@ -25,7 +26,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	if (!Number.isSafeInteger(actorId) || actorId <= 0) return fail('Invalid user identity', 401);
 	try {
 		const plan = await loadSceneGenerationPlanV1({ caseId, actorId, candidate: parsed.data });
-		return json({ ok: true, plan, error: null }, { headers });
+		return json({ ok: true, plan, audit: auditCaseScenePlanV1(plan), error: null }, { headers });
 	} catch (error) {
 		if (error instanceof SceneGenerationPlanLoadErrorV1) return fail(error.message, error.status);
 		if (error instanceof SceneGenerationPlanResolutionErrorV1) {

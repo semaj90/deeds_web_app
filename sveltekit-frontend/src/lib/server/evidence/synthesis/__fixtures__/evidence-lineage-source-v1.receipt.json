@@ -1,0 +1,29 @@
+{
+  "schema": "atlas.evidence-lineage-fixture-receipt.v1",
+  "synthetic": true,
+  "sourceRef": "sveltekit-frontend/src/lib/server/evidence/synthesis/__fixtures__/evidence-lineage-source-v1.txt",
+  "sourceRevision": "sha256:e440c98e6f6a8b8ead0e038a8e41a189637f1e60934d22d59ace18fb512d05ea",
+  "byteLength": 141,
+  "charLength": 139,
+  "workspaceRevision": null,
+  "workspaceRevisionReason": "NO_ADMITTED_WORKSPACE_SNAPSHOT_CONTAINS_THIS_FILE",
+  "expectedText": "SYNTHETIC TEST FIXTURE, NOT EVIDENCE. Witness A states the café door was locked at 21:00. Witness B states the café door was open at 21:00.",
+  "expectedSpans": [
+    {
+      "exactText": "Witness A states the café door was locked at 21:00",
+      "startChar": 38,
+      "endChar": 88,
+      "startByte": 38,
+      "endByte": 89
+    },
+    {
+      "exactText": "Witness B states the café door was open at 21:00",
+      "startChar": 90,
+      "endChar": 138,
+      "startByte": 91,
+      "endByte": 140
+    }
+  ],
+  "canonicalAuthority": false,
+  "writesPerformed": false
+}

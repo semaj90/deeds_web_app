@@ -12,6 +12,7 @@
 import type { CrawledDocument, IndexResult,
   ReindexStats } from './types.js';
 import { ENV } from '$lib/server/env.server.js';
+import { resolveSharedPurposeBucket } from '$lib/server/storage/storage-buckets.js';
 import { bifrostChat } from '$lib/server/ollama.js';
 
 export interface KnowledgeIndexerConfig {
@@ -31,7 +32,7 @@ const DEFAULT_CONFIG: KnowledgeIndexerConfig = {
   qdrantCollection: 'phase76_knowledge_base',
   postgresUrl: ENV.DATABASE_URL,
   objectStorageEndpoint: ENV.SEAWEED_S3_ENDPOINT ?? ENV.MINIO_ENDPOINT,
-  objectStorageBucket: process.env?.SEAWEED_S3_BUCKET ?? process.env?.MINIO_BUCKET ?? 'knowledge-docs',
+  objectStorageBucket: resolveSharedPurposeBucket('knowledgeDocs', process.env) ?? 'knowledge-docs',
   redisUrl: ENV.REDIS_URL,
   ollamaUrl: ENV.OLLAMA_BASE_URL,
 	embeddingModel: process.env?.EMBEDDING_MODEL ?? 'embeddinggemma:latest',

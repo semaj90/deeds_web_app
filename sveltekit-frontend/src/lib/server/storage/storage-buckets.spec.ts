@@ -14,7 +14,8 @@ import {
 	LOCAL_LAW_BUCKET,
 	PARENT_ATLAS_CORPUS_BUCKET,
 	resolveStorageBuckets,
-	STATE_LAW_BUCKET
+	STATE_LAW_BUCKET,
+	resolveSharedPurposeBucket
 } from './storage-buckets.js';
 
 describe('resolveStorageBuckets', () => {
@@ -92,6 +93,17 @@ describe('resolveStorageBuckets', () => {
 		expect(() => assertArtifactBucket(ARTIFACTS_BUCKET)).not.toThrow();
 		expect(() => assertArtifactBucket(EVIDENCE_BUCKET)).toThrow(/ARTIFACT_BUCKET_MISMATCH/);
 		expect(() => assertArtifactBucket('unexpected-bucket')).toThrow(/ARTIFACT_BUCKET_MISMATCH/);
+	});
+
+	it('shared purposes keep the legacy bucket until their own variable is set', () => {
+		const legacy = { SEAWEED_S3_BUCKET: 'shared-bucket', MINIO_BUCKET: 'old-minio' };
+		expect(resolveSharedPurposeBucket('knowledgeDocs', legacy)).toBe('shared-bucket');
+		expect(resolveSharedPurposeBucket('generalUploads', legacy)).toBe('shared-bucket');
+		expect(resolveSharedPurposeBucket('knowledgeDocs', { ...legacy, SEAWEED_KNOWLEDGE_DOCS_BUCKET: 'kb-docs' })).toBe('kb-docs');
+		expect(resolveSharedPurposeBucket('knowledgeDocs', { SEAWEED_S3_BUCKET: ' ', MINIO_BUCKET: 'old-minio' })).toBe('old-minio');
+		expect(resolveSharedPurposeBucket('aiChatImages', {})).toBe('ai-chat-images');
+		expect(resolveSharedPurposeBucket('generalUploads', {})).toBeUndefined();
+		expect(resolveSharedPurposeBucket('documentCaptures', { SEAWEED_S3_BUCKET: 'Legacy_Bucket' })).toBe('Legacy_Bucket');
 	});
 
 	it('jurisdiction guards: federal, state, local and legal-corpus enforce purpose isolation', () => {

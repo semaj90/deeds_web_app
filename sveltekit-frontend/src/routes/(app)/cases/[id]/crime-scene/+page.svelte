@@ -6,6 +6,7 @@
 	import { savedImageChapterHrefV1, storybookRelativeDepthHrefV1, type StorybookImageChapterV1 } from '$lib/shared/storybook-image-chapter-v1.js';
 	import { STORYBOOK_REGION_GRID_SIZE } from '$lib/shared/storybook-region-review-v1.js';
 	import StorybookAuthorities from '$lib/components/evidence/StorybookAuthorities.svelte';
+	import CaseSourceTimeline from '$lib/components/evidence/CaseSourceTimeline.svelte';
 	import StorybookScenePalette from '$lib/components/evidence/StorybookScenePalette.svelte';
 	import { readSceneCutscenesV1 } from '$lib/reconstruction/scene-cutscenes-v1.js';
 	import { savedObjectPlaceholdersV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
@@ -249,6 +250,8 @@
 			{/if}
 		</section>
 	{/if}
+
+	{#key data.caseId}<CaseSourceTimeline caseId={data.caseId} />{/key}
 
 	{#key data.caseId}<StorybookAuthorities caseId={data.caseId} />{/key}
 

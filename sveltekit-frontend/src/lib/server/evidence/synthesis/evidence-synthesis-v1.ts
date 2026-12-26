@@ -13,6 +13,7 @@ import {
   summarizeGroundedEvidenceClaimsV1,
   type EvidenceClaimSummaryV1,
 } from './evidence-claim-summary-v1.js';
+import { applyReviewedContradictionLinksV1, ReviewedContradictionLinkV1Schema } from './evidence-contradiction-link-v1.js';
 import { proposeEvidenceTaxonomyV1, type EvidenceTaxonomyProposalV1 } from './evidence-taxonomy-proposal-v1.js';
 import { proposeEvidenceTimelineV1, type EvidenceTimelineProposalV1 } from './evidence-timeline-proposal-v1.js';
 
@@ -27,6 +28,8 @@ const inputSchema = z.object({
   extractedText: z.string().max(5_000_000),
   caseId: z.string().uuid().nullable(),
   enabled: z.boolean(),
+  /** Human-reviewed links only. Omit when none are recorded; conflicts are never inferred from text. */
+  reviewedContradictionLinks: z.array(ReviewedContradictionLinkV1Schema).max(64).optional(),
 }).strict();
 
 export type EvidenceSynthesisResultV1 = {
@@ -66,7 +69,8 @@ export type EvidenceSynthesisReasonCodeV1 =
   | 'EXTRACTED_TEXT_TRUNCATED'
   | 'SUMMARY_MODEL_UNAVAILABLE'
   | 'SUMMARY_OUTPUT_INVALID'
-  | 'CONTRADICTING_CLAIM_LINKS_PRESENT';
+  | 'CONTRADICTING_CLAIM_LINKS_PRESENT'
+  | 'CONTRADICTION_LINK_UNRESOLVED';
 
 type FactsRequest = typeof requestLangExtractDocumentationFacts;
 type OaklibSearch = typeof requestOaklibLabelSearch;
@@ -118,10 +122,10 @@ export async function synthesizeEvidenceClaimsV1(
   }
 
   let rejectedFactCount = Math.max(0, facts.facts.length - MAX_CLAIMS);
-  const claims: EvidenceClaimV1[] = [];
+  const groundedClaims: EvidenceClaimV1[] = [];
   for (const [index, fact] of facts.facts.slice(0, MAX_CLAIMS).entries()) {
     try {
-      claims.push(mapLangExtractFactToEvidenceClaimV1({
+      groundedClaims.push(mapLangExtractFactToEvidenceClaimV1({
         fact,
         claimId: uuidv5(
           [value.evidenceId, value.sourceRevision, textSourceSha256, fact.startChar, fact.endChar, fact.predicate, index].join('\u0000'),
@@ -146,6 +150,11 @@ export async function synthesizeEvidenceClaimsV1(
     }
   }
 
+  const { claims, unresolvedLinkCount } = applyReviewedContradictionLinksV1(
+    groundedClaims,
+    value.reviewedContradictionLinks ?? [],
+  );
+
   signal?.throwIfAborted();
   const summary = claims.length > 0
     ? signal ? await summarize({ claims }, undefined, undefined, signal) : await summarize({ claims })
@@ -155,6 +164,7 @@ export async function synthesizeEvidenceClaimsV1(
   if (claims.some((claim) => claim.verificationStatus === 'CONFLICTED' || claim.contradictingClaimIds.length > 0)) {
     reasonCodes.push('CONTRADICTING_CLAIM_LINKS_PRESENT');
   }
+  if (unresolvedLinkCount > 0) reasonCodes.push('CONTRADICTION_LINK_UNRESOLVED');
   if (rejectedFactCount > 0) {
     reasonCodes.push(facts.facts.length > MAX_CLAIMS ? 'LANGEXTRACT_FACT_LIMIT_EXCEEDED' : 'LANGEXTRACT_FACT_SPAN_REJECTED');
   }

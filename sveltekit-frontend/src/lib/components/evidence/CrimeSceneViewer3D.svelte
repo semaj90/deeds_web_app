@@ -15,6 +15,7 @@
 	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+	import { BUNDLED_ACTOR_MODEL_V1, fetchBundledActorModelV1 } from '$lib/reconstruction/bundled-scene-model-v1.js';
 	import { SceneControllerV1 } from '$lib/scene/scene-controller-v1.js';
 	import { ScenePrimitiveManager, type ScenePrimitiveSnapshot } from '$lib/n64-fsm/scene-primitive-sync.js';
 	import { ARENA_BYTE_LENGTH } from '$lib/n64-fsm/scene-fsm-cache.js';
@@ -261,19 +262,16 @@
 	async function loadCaseGuide(root: THREE.Group, registeredWalk?: { bytes: ArrayBuffer; startUs: number }) {
 		const generation = ++guideLoadGeneration;
 		try {
-			const modelUrl = '/models/detective-actor-v1.glb';
 			const loader = new GLTFLoader();
 			let assetSha256: string | null = null;
 			const gltf = await (async () => {
 				let bytes: ArrayBuffer;
-				let resourcePath = '/models/';
+				let resourcePath: string = BUNDLED_ACTOR_MODEL_V1.resourcePath;
 				if (registeredWalk) {
 					bytes = registeredWalk.bytes;
 					resourcePath = '/';
 				} else {
-					const response = await fetch(modelUrl, { credentials: 'same-origin' });
-					if (!response.ok) throw new Error('GUIDE_ASSET_UNAVAILABLE');
-					bytes = await response.arrayBuffer();
+					bytes = await fetchBundledActorModelV1();
 				}
 				if (bytes.byteLength === 0 || bytes.byteLength > 64 * 1024 * 1024 || !globalThis.crypto?.subtle) {
 					throw new Error('GUIDE_ASSET_HASH_UNAVAILABLE');

@@ -3,6 +3,9 @@
 	import { fade } from 'svelte/transition';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import { analyzeEvidenceImage, requestEvidenceUpscale, type EvidenceImageAnalysis } from './evidence-image-tools';
+	import { createUploadIdempotencyKeys, uploadRetryMessage } from '$lib/client/upload-idempotency-keys-v1.js';
+
+	const uploadKeys = createUploadIdempotencyKeys();
 
 	interface Props {
 		caseId: string;
@@ -170,10 +173,13 @@
 				method: 'POST',
 				body: formData,
 				credentials: 'same-origin',
-				headers: { Accept: 'application/json' }
+				headers: { Accept: 'application/json', 'Idempotency-Key': uploadKeys.keyFor(caseId, selectedFile) }
 			});
 			if (!res.ok) {
 				const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+				uploadKeys.settle(caseId, selectedFile, false, err.error);
+				const retryMessage = uploadRetryMessage(err.error);
+				if (retryMessage) throw new Error(retryMessage);
 				if (res.status === 401) {
 					needsSignIn = true;
 					throw new Error('The upload request reached the server without a valid sign-in session. Sign in again in another tab, then retry here; this selected file will stay in place.');
@@ -183,6 +189,7 @@
 				}
 				throw new Error(err.error || err.message || `Upload could not be completed (${res.status})`);
 			}
+			uploadKeys.settle(caseId, selectedFile, true);
 			const data = await res.json();
 			const evidenceId = data.id || data.evidenceId;
 			const jobId = data.jobId;

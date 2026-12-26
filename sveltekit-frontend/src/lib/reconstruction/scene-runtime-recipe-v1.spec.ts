@@ -61,6 +61,16 @@ describe('SceneRuntimeRecipeV1', () => {
 		expect(recipe.narrative.why).toMatchObject({ status: 'unknown', text: null, evidenceIds: [], reviewStatus: 'unreviewed' });
 	});
 
+	it('keeps a camera track only on the event it names', () => {
+		const { planHash: _planHash, ...body } = makePlan();
+		const withTrack = (beatId: string) => ({ ...body, events: body.events.map((event) => event.eventId === 'EVENT-A-02'
+			? { ...event, cameraTrack: { beatId, keyframes: [{ t: 0, position: [0, 5, 5] as [number, number, number], lookAt: [0, 0, 0] as [number, number, number], fov: 45 }] } }
+			: event) });
+		const recipe = compileSceneRuntimeRecipeV1(buildSceneGenerationPlanV1(withTrack('EVENT-A-02')));
+		expect(JSON.stringify(recipe)).toContain('"beatId":"EVENT-A-02"');
+		expect(() => buildSceneGenerationPlanV1(withTrack('EVENT-B-01'))).toThrow('Camera track must name its own event');
+	});
+
 	it('preserves the server plan receipt and rejects clock lanes that merge evidence sources', () => {
 		const plan = makePlan();
 		expect(compileSceneRuntimeRecipeV1({ ...plan, planHash: '0'.repeat(64) }).planHash).toBe('0'.repeat(64));

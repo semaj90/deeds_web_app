@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getSeaweedFile: vi.fn(),
@@ -25,6 +27,19 @@ vi.mock('./evidence-vector-persistence-v1.js', () => ({ persistEvidenceVectorFor
 vi.mock('./evidence-document-indexer-v1.js', () => ({ indexEvidenceDocumentCanonicalV1: mocks.indexEvidenceDocumentCanonicalV1 }));
 vi.mock('./evidence-visual-analysis-v1.js', () => ({ analyzeEvidenceImageV1: vi.fn() }));
 vi.mock('./synthesis/evidence-synthesis-v1.js', () => ({ synthesizeEvidenceClaimsV1: mocks.synthesizeEvidenceClaimsV1 }));
+
+// The cold import takes 13s idle and longer under suite load. Pay it here: a timeout inside the first
+// test leaves that run in flight, and it then consumes the next test's mocked source bytes.
+beforeAll(async () => {
+  await import('./process-evidence-document-v1.js');
+}, 120_000);
+
+/** Renders the aiSummary expression of the captured evidence update as the SQL PostgreSQL receives. */
+function renderedAiSummaryUpdate() {
+  const values = mocks.dbSet.mock.calls[0]?.[0] as { aiSummary: SQL };
+  const { sql, params } = new PgDialect().sqlToQuery(values.aiSummary);
+  return { sql, params };
+}
 
 describe('processEvidenceDocumentCanonicalV1 synthesis integration', () => {
   beforeEach(() => {
@@ -67,13 +82,14 @@ describe('processEvidenceDocumentCanonicalV1 synthesis integration', () => {
       enabled: true,
     }, originalBytes);
     const { evidence } = await import('$lib/server/db/schema-postgres.js');
-    const { eq, sql } = await import('drizzle-orm');
+    const { eq } = await import('drizzle-orm');
     expect(mocks.dbUpdate).toHaveBeenCalledTimes(1);
     expect(mocks.dbUpdate).toHaveBeenCalledWith(evidence);
     expect(mocks.dbSet).toHaveBeenCalledWith({
       extractedText: 'Extracted witness statement.',
-      aiSummary: sql`coalesce(nullif(${evidence.aiSummary}, ''), ${'Extracted witness statement.'})`,
+      aiSummary: expect.anything(),
     });
+    expect(renderedAiSummaryUpdate().params).toEqual(['Extracted witness statement.']);
     expect(mocks.dbWhere).toHaveBeenCalledWith(eq(evidence.id, evidenceId));
     expect(result).toMatchObject({
       sourceRevision,
@@ -104,13 +120,31 @@ describe('processEvidenceDocumentCanonicalV1 synthesis integration', () => {
     });
 
     const { evidence } = await import('$lib/server/db/schema-postgres.js');
-    const { eq, sql } = await import('drizzle-orm');
+    const { eq } = await import('drizzle-orm');
     expect(mocks.dbSet).toHaveBeenCalledWith({
       extractedText: text.slice(0, 200_000),
-      aiSummary: sql`coalesce(nullif(${evidence.aiSummary}, ''), ${text.replace(/\s+/g, ' ').slice(0, 240)})`,
+      aiSummary: expect.anything(),
     });
+    const excerpt = text.replace(/\s+/g, ' ').slice(0, 240);
+    expect(excerpt).toHaveLength(240);
+    expect(renderedAiSummaryUpdate().params).toEqual([excerpt]);
     expect(mocks.dbUpdate).toHaveBeenCalledWith(evidence);
     expect(mocks.dbWhere).toHaveBeenCalledWith(eq(evidence.id, evidenceId));
+  });
+
+  it('keeps an existing summary on reprocess and writes the excerpt only when it is null or empty', async () => {
+    const { processEvidenceDocumentCanonicalV1 } = await import('./process-evidence-document-v1.js');
+    await processEvidenceDocumentCanonicalV1({
+      evidenceId: '88888888-8888-4888-8888-888888888888',
+      text: 'Reprocessed fixture text.',
+      metadata: { caseId: '99999999-9999-4999-8999-999999999999' },
+    });
+
+    // The stored column comes first, so PostgreSQL uses the new excerpt only as the fallback.
+    expect(renderedAiSummaryUpdate()).toEqual({
+      sql: `coalesce(nullif("evidence"."ai_summary", ''), $1)`,
+      params: ['Reprocessed fixture text.'],
+    });
   });
 
   it('propagates an evidence-row update failure after the existing indexer returns', async () => {

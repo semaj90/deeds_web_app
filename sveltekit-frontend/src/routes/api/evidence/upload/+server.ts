@@ -10,6 +10,11 @@ import { evidence } from '$lib/server/db/schema-postgres.js';
 import { createJob, updateJob } from '$lib/server/evidence-progress';
 import { getAuthorizedCase } from '$lib/server/case-access.js';
 import {
+  classifyUploadReplay,
+  parseUploadIdempotencyKey,
+  uploadIdentityFromKey,
+} from '$lib/server/evidence-upload-idempotency-v1.js';
+import {
   admitEvidenceCaseV1,
   EvidenceCaseNotFoundError,
 } from '$lib/server/evidence-case-admission-v1.js';
@@ -259,6 +264,47 @@ async function setCachedExtraction(
  * POST /api/evidence/upload
  * Pipeline: SeaweedFS S3 → PostgreSQL → text extraction (pdf-parse + OCR fallback) → chunk → embed → pgvector + Qdrant
  */
+/** Answer a repeated idempotency key from the stored rows; null means the key is new. */
+async function readUploadReplay(
+  ids: { evidenceId: string; jobId: string },
+  caseId: string,
+  buffer: Buffer
+): Promise<Response | null> {
+  const rows = getResultRows(await db.execute(sql`
+    SELECT hash, file_name, file_url, deleted_at IS NOT NULL AS deleted
+    FROM evidence
+    WHERE id = ${ids.evidenceId}::uuid AND case_id = ${caseId}::uuid
+  `));
+  const row = rows[0];
+  if (!row) return null;
+
+  const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
+  const replay = classifyUploadReplay({
+    storedHash: typeof row.hash === 'string' ? row.hash : null,
+    deleted: row.deleted === true,
+    requestHash: `sha256:${fileHash}`,
+    evidenceId: ids.evidenceId,
+    caseId,
+    job: await getAnalysisJob(ids.jobId),
+  });
+  if (replay.kind === 'CONFLICT') {
+    return json({ success: false, error: replay.error }, { status: 409 });
+  }
+  const responseData = {
+    id: ids.evidenceId,
+    evidenceId: ids.evidenceId,
+    fileId: null,
+    caseId,
+    jobId: ids.jobId,
+    status: replay.status,
+    processingStatus: replay.status,
+    fileName: row.file_name,
+    minioKey: String(row.file_url ?? '').replace(/^seaweed:\/\/[^/]+\//, ''),
+    hash: fileHash,
+  };
+  return json({ success: true, idempotentReplay: true, ...responseData, data: responseData }, { status: 200 });
+}
+
 export const POST: RequestHandler = async ({ request, locals }) => {
   const uploaderUserId = resolveEvidenceUploaderId(locals.user?.id);
 
@@ -295,7 +341,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     );
   }
 
-  const jobId = crypto.randomUUID();
+  let idempotencyKey: string | null;
+  try {
+    idempotencyKey = parseUploadIdempotencyKey(request.headers.get('idempotency-key'));
+  } catch {
+    return json({ success: false, error: 'INVALID_IDEMPOTENCY_KEY' }, { status: 400 });
+  }
+
+  let jobId: string = crypto.randomUUID();
   let uploadedObjectKey: string | null = null;
   let persistedEvidenceId: string | null = null;
   let persistedCaseId: string | null = null;
@@ -381,13 +434,20 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       );
     }
 
-    // Register job for progress tracking
-    createJob(jobId, String(uploaderUserId));
-    updateJob(jobId, { step: 'uploading', progress: 10, message: `Uploading ${file.name}...` });
-
     // 1. Read file into buffer
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+
+    const admitted = idempotencyKey ? uploadIdentityFromKey(uploaderIntId, caseId, idempotencyKey) : null;
+    if (admitted) {
+      const replay = await readUploadReplay(admitted, caseId, buffer);
+      if (replay) return replay;
+      jobId = admitted.jobId;
+    }
+
+    // Register job for progress tracking
+    createJob(jobId, String(uploaderUserId));
+    updateJob(jobId, { step: 'uploading', progress: 10, message: `Uploading ${file.name}...` });
 
     // 2. Compute SHA-256 hash
     updateJob(jobId, { step: 'hashing', progress: 20, message: 'Computing file hash...' });
@@ -443,9 +503,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       ? (evidenceType as EvidenceTypeVal)
       : mimeDefaultEvidenceType;
 
-    const [inserted] = await db
+    const insertEvidence = db
       .insert(evidence)
       .values({
+        ...(admitted ? { id: admitted.evidenceId } : {}),
         caseId,
         evidenceNumber,
         title: title || file.name,
@@ -475,9 +536,19 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         },
         userId: uploaderIntId,
         uploadedBy: uploaderIntId,
-      })
-      .returning({ id: evidence.id });
+      });
+    const [inserted] = await (
+      admitted ? insertEvidence.onConflictDoNothing({ target: evidence.id }) : insertEvidence
+    ).returning({ id: evidence.id });
 
+    if (!inserted) {
+      // A parallel request with the same key inserted first. Nothing was stored by this one.
+      uploadedObjectKey = null;
+      return (
+        (admitted && (await readUploadReplay(admitted, caseId, buffer))) ??
+        json({ success: false, error: 'UPLOAD_IN_PROGRESS' }, { status: 409 })
+      );
+    }
     const evidenceId = inserted.id;
     persistedEvidenceId = evidenceId;
     const uploadedFile = await createUploadedFile({

@@ -1,8 +1,8 @@
 /**
- * ONNX Runtime Inference (Gemma 3 270M - Legacy Fallback)
+ * Retired ONNX Runtime Inference (Gemma 3 270M compatibility code)
  *
- * This module provides inference via ONNX Runtime for the Gemma 3 270M model.
- * This is a legacy fallback when E2B WebGPU and LiteRT are unavailable.
+ * No active chat route should call this module. Gemma 3 270M is retired.
+ * This module is not the EmbeddingGemma 2 embedding owner.
  *
  * Model: static/gemma3_270m_onnx/ (418MB, local-only)
  * Embedding: static/embeddinggemma_300m_onnx/ (768-dim)

@@ -42,6 +42,8 @@
 	type EvidenceMarker = {
 		id: string; number: number; x: number; y: number; label: string; note: string; revision: number | null;
 		sourceRevision: string | null;
+		/** Stored depth map on screen at the last placement; null when none was shown. */
+		depthSha256: string | null;
 	};
 	let toolMode = $state<'orbit' | 'marker' | 'segment'>('orbit');
 	let sceneView = $state<'relief' | 'spz'>('relief');
@@ -72,6 +74,8 @@
 	let draggingMarkerId = $state<string | null>(null);
 	// What the relief is actually built from. Never describe a brightness guess as stored depth.
 	let depthMode = $state<DepthSourceMode>('DEPTH_UNAVAILABLE');
+	let depthSha256 = $state<string | null>(null);
+	const staleDepthCount = $derived(depthSha256 ? markers.filter((marker) => marker.depthSha256 && marker.depthSha256 !== depthSha256).length : 0);
 	const depthLabel = $derived(
 		depthMode === 'STORED_MONOCULAR_DEPTH'
 			? 'Relief from a stored monocular depth estimate bound to this source file. Derived 2.5D, not a measurement.'
@@ -265,7 +269,11 @@
 				expectedRevision: marker.revision ?? 1,
 				position: { x: marker.x, y: marker.y, z: 0 },
 				anchor: { kind: 'IMAGE_UV', u: marker.x, v: marker.y },
-				provenance: { sourceRevision: marker.sourceRevision, sourceSha256: marker.sourceRevision },
+				provenance: {
+					sourceRevision: marker.sourceRevision,
+					sourceSha256: marker.sourceRevision,
+					...(marker.depthSha256 ? { depthSha256: marker.depthSha256 } : {})
+				},
 				label: marker.label
 			};
 			saveActor.send({ type: 'DROP', command });
@@ -306,7 +314,8 @@
 					label: s.label ?? `Marker ${number}`,
 					note: '',
 					revision: s.revision,
-					sourceRevision: revision
+					sourceRevision: revision,
+					depthSha256: s.provenance?.depthSha256 ?? null
 				});
 			}
 			if (added.length) markers = [...markers, ...added];
@@ -368,7 +377,8 @@
 			label: `Marker ${number}`,
 			note: '',
 			revision: null,
-			sourceRevision: imageSourceRevision
+			sourceRevision: imageSourceRevision,
+			depthSha256
 		};
 		markers = [...markers, marker];
 		selectedMarkerId = marker.id;
@@ -496,8 +506,9 @@
 		dragOrigin = null;
 	}
 
-	function handleDepthSource(mode: DepthSourceMode) {
+	function handleDepthSource(mode: DepthSourceMode, digest: string | null) {
 		depthMode = mode;
+		depthSha256 = digest;
 	}
 
 	function handleViewerLoadState(state: 'loading' | 'ready' | 'error') {
@@ -533,12 +544,13 @@
 	}
 
 	function handleMarkerMove(id: string, x: number, y: number) {
-		markers = markers.map((marker) => marker.id === id ? { ...marker, x, y } : marker);
+		markers = markers.map((marker) => marker.id === id ? { ...marker, x, y, depthSha256 } : marker);
 	}
 
 	function resetResults() {
 		actionToken++;
 		depthMode = 'DEPTH_UNAVAILABLE';
+		depthSha256 = null;
 		status = 'idle';
 		if (upscaledUrl) URL.revokeObjectURL(upscaledUrl);
 		upscaledUrl = null;
@@ -631,6 +643,7 @@
 					<button class="e3d-btn" aria-pressed={samplingMode === 'retro'} title="Lower display resolution with nearest-neighbor sampling; visual preview only" onclick={() => (samplingMode = 'retro')}>Retro</button>
 				</div>
 				<span class="e3d-marker-count" aria-live="polite"><span class="e3d-count-dot"></span>{markers.length} {markers.length === 1 ? 'marker' : 'markers'} <span>{persistenceOn ? `· ${savedMarkerCount} saved${pendingMarkerCount ? ` · ${pendingMarkerCount} pending` : ''}` : '· temporary only'}</span></span>
+				{#if staleDepthCount}<span class="e3d-save-status" role="status" data-testid="e3d-stale-depth">{staleDepthCount} marker(s) were placed on an earlier depth estimate. Move them to confirm the position.</span>{/if}
 				{#if saveStatus}<span class="e3d-save-status" role="status" data-testid="e3d-save-status">{saveStatus}{#if saveFailed} <button class="e3d-btn" onclick={retrySave}>Retry</button>{/if}</span>{/if}
 				<div class="e3d-tool-group" aria-label="Marker history">
 					<button class="e3d-btn" disabled={markers.length === 0} title="Remove the most recently placed pin" onclick={undoMarker}>Undo</button>
@@ -643,7 +656,7 @@
 			</div>
 			<div class="e3d-stage" bind:this={stageElement} data-status={status}>
 				{#if sceneView === 'spz' && caseId && evidenceId}
-					<EvidenceSpzViewer {caseId} {evidenceId} />
+					<EvidenceSpzViewer {caseId} {evidenceId} onFallback={() => (sceneView = 'relief')} />
 				{:else}
 				{#if selectedMarker}
 					<dialog bind:this={markerMiniDialog} class="e3d-marker-editor" aria-label={`Marker ${selectedMarker.number} details`}>

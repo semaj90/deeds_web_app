@@ -216,6 +216,7 @@ export * from './schema/retrieval-eval-times.js';
 export * from './schema/kanban-tasks.js';
 export * from './schema/agent-traces.js';
 export * from './schema/atlas-packets.js';
+export * from './schema/atlas-packet-chunk-lineage.js';
 export * from './schema/library-identities.js';
 export * from './schema/atlas-facts.js';
 export * from './schema/packet-binary-registry.js';

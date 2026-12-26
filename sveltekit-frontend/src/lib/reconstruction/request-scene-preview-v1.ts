@@ -11,6 +11,8 @@ export async function requestScenePreviewV1(input: {
 	parameters: unknown;
 	buildCandidate: (parameters: unknown) => unknown;
 	onValidate: () => void;
+	/** Receives the server's budget and evidence audit of the resolved plan, when it sends one. */
+	onAudit?: (audit: unknown) => void;
 	signal: AbortSignal;
 }, fetcher: typeof fetch = fetch): Promise<unknown> {
 	const { signal } = input;
@@ -29,6 +31,7 @@ export async function requestScenePreviewV1(input: {
 				route === 'parameters' ? 'Could not validate selected case sources.' : 'The server did not resolve this scene proposal.',
 				response.status, typeof reply?.code === 'string' ? reply.code : null);
 		}
+		if (route === 'plans') input.onAudit?.(reply.audit ?? null);
 		return reply[key];
 	}
 

@@ -23,7 +23,7 @@ function objectRecord(value: unknown): Record<string, unknown> | null {
 	return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
-/** Serves one current, case-authorized JPEG derived from the canonical video-analysis run. */
+/** Serves one current, case-authorized frame derived from the canonical video-analysis run: JPEG, or its 128 px PNG with `?size=128`. */
 export const GET: RequestHandler = async ({ params, locals, url }) => {
 	const evidenceId = params.id;
 	const frameIndex = Number(params.frameIndex);
@@ -70,7 +70,11 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		if (!frame || frame.frameIndex !== frameIndex || frame.sourceRevision !== sourceRevision || frame.analysisRevision !== video.analysisRevision) {
 			return failure('VIDEO_FRAME_NOT_FOUND', 404);
 		}
-		const artifact = objectRecord(frame.artifact);
+		const size = url.searchParams.get('size');
+		if (size !== null && size !== '128') return failure('INVALID_FRAME_SIZE', 400);
+		const preview = size === '128' ? objectRecord(frame.preview128) : null;
+		const artifact = size === '128' ? objectRecord(preview?.artifact) : objectRecord(frame.artifact);
+		const contentType = size === '128' ? 'image/png' : 'image/jpeg';
 		const sourceWidth = frame.width;
 		const sourceHeight = frame.height;
 		const artifactWidth = artifact?.width;
@@ -89,8 +93,8 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		const bucket = ENV.SEAWEED_ARTIFACTS_BUCKET || ARTIFACTS_BUCKET;
 		const sourceHash = sourceRevision.slice('sha256:'.length);
 		const prefix = `evidence/${source.caseId ?? 'default'}/${evidenceId}/${sourceHash}/${video.analysisJobId}/`;
-		const expectedKey = `${prefix}frame-${String(frameIndex).padStart(4, '0')}.jpg`;
-		if (!artifact || artifact.bucket !== bucket || artifact.objectKey !== expectedKey || artifact.contentType !== 'image/jpeg' ||
+		const expectedKey = `${prefix}frame-${String(frameIndex).padStart(4, '0')}${size === '128' ? '.preview128.png' : '.jpg'}`;
+		if (!artifact || artifact.bucket !== bucket || artifact.objectKey !== expectedKey || artifact.contentType !== contentType ||
 			artifact.sourceRevision !== sourceRevision || typeof artifact.sha256 !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(artifact.sha256) ||
 			typeof artifact.byteLength !== 'number' || !Number.isSafeInteger(artifact.byteLength) || artifact.byteLength <= 0 || artifact.byteLength > MAX_FRAME_BYTES) {
 			return failure('VIDEO_FRAME_NOT_FOUND', 404);
@@ -111,7 +115,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		new Uint8Array(responseBody).set(bytes);
 		return new Response(responseBody, {
 			headers: {
-				'Content-Type': 'image/jpeg',
+				'Content-Type': contentType,
 				'Content-Length': String(bytes.byteLength),
 				'Cache-Control': 'private, no-store',
 				'X-Content-Type-Options': 'nosniff',

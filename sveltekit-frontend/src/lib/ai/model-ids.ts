@@ -68,9 +68,9 @@ export const LITERT_MTP_SPEEDUP = 1.8;
 export const LITERT_E2B_MIN_RAM_MB = 2048;
 export const LITERT_E4B_MIN_RAM_MB = 5120;
 
-// ── Client Tier 3: ONNX 270M (legacy Gemma 3 fallback) ───────────────────
+// ── Retired compatibility identifiers: Gemma 3 client chat ───────────────
 
-/** 270M Gemma3 — W8A16 quantized ONNX for client chat/routing (legacy fallback) */
+/** Retired Gemma 3 270M client chat identifier retained for legacy UI compatibility only. */
 export const CLIENT_LLM_MODEL = 'gemma3-client-onnx';
 export const CLIENT_LLM_ONNX_PATH = '/gemma3_270m_onnx/gemma3_270m_w8a16.onnx';
 export const CLIENT_LLM_QUANTIZED_PATH = '/gemma3_270m_onnx/gemma3_client_quantized.onnx';
@@ -268,16 +268,6 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapabilities> = {
 		supportsAudio: false,
 		recommendedRuntime: 'litert',
 		notes: 'Opt-in larger LiteRT client helper. Not the default reasoning lane.',
-	},
-	[CLIENT_LLM_MODEL]: {
-		id: CLIENT_LLM_MODEL,
-		roles: ['client-helper'],
-		supportsFunctionCalling: false,
-		supportsPLE: false,
-		supportsVision: false,
-		supportsAudio: false,
-		recommendedRuntime: 'onnx',
-		notes: 'Legacy ONNX helper fallback for simple browser/local UI tasks.',
 	},
 	[CLIENT_EMBEDDING_MODEL]: {
 		id: CLIENT_EMBEDDING_MODEL,

@@ -7,13 +7,21 @@
 	import { evidenceSceneIdV1, fetchSceneRevisionV1, saveSceneManifestRevisionV1 } from '$lib/splat/scene-persistence-client-v1.js';
 	import { createCalibratedGroup } from '$lib/splat/three-calibrated-markers.js';
 	import type { CalibrationAnchor, CalibrationEvidence } from '$lib/splat/calibration.js';
+	import { decideSplatViewerV1, probeSplatViewerCapabilitiesV1 } from '$lib/splat/splat-viewer-policy-v1.js';
+	import { resolveSpzSourceV1, type ResolvedSpzSourceV1 } from '$lib/splat/spz-source-client-v1.js';
 	import { resolveSpzMarkerSizingV1, spzMarkerSizesForSourceV1, spzMarkerWorldDiametersV1, withSpzMarkerSizeV1 } from '$lib/splat/spz-marker-sizing-v1.js';
 
-	let { caseId, evidenceId }: { caseId: string; evidenceId: string } = $props();
+	let { caseId, evidenceId, onFallback }: {
+		caseId: string;
+		evidenceId: string;
+		/** Returns to a non-3D view. Omit when the exhibit has no image view to return to. */
+		onFallback?: () => void;
+	} = $props();
 	let canvas: HTMLCanvasElement;
 	let status = $state('SPZ source has not been checked.');
 	let error = $state('');
 	let sourceDigest = $state('');
+	let displayLabel = $state('');
 	let pointCount = $state(0);
 	let samplingMode = $state<'native' | 'half' | 'retro'>('native');
 	let placeMarkerMode = $state(false);
@@ -143,28 +151,25 @@
 		return point;
 	}
 
-	async function loadCalibrationForSource(sourceRevision: string) {
-		try {
-			const sceneId = await evidenceSceneIdV1(caseId, evidenceId);
-			const saved = await fetchSceneRevisionV1({ caseId, sceneId });
-			if (!saved) {
-				calibrationStatus = 'No saved scene calibration; coordinates are source-frame hypotheses, not GPS.';
-				return null;
-			}
-			markerSizes = spzMarkerSizesForSourceV1(saved.manifest.spzMarkerSizes, evidenceId, sourceRevision);
-			const calibration = calibrationForEvidenceV1(saved.manifest, evidenceId, sourceRevision);
-			if (!calibration) {
-				calibrationStatus = saved.manifest.calibration
-					? 'Saved calibration does not match this SPZ source revision; showing source-frame coordinates.'
-					: 'No saved scene calibration; coordinates are source-frame hypotheses, not GPS.';
-				return null;
-			}
-			calibrationStatus = `Saved local frame applied · max anchor residual ${calibration.maxResidualM.toFixed(4)} m · not GPS`;
-			return calibration;
-		} catch {
+	function calibrationForResolvedSource({ asset, saved, savedReadFailed }: ResolvedSpzSourceV1) {
+		if (savedReadFailed) {
 			calibrationStatus = 'Saved calibration unavailable; showing source-frame coordinates.';
 			return null;
 		}
+		if (!saved) {
+			calibrationStatus = 'No saved scene calibration; coordinates are source-frame hypotheses, not GPS.';
+			return null;
+		}
+		markerSizes = spzMarkerSizesForSourceV1(saved.manifest.spzMarkerSizes, evidenceId, asset.sourceSha256);
+		const calibration = calibrationForEvidenceV1(saved.manifest, evidenceId, asset.sourceSha256);
+		if (!calibration) {
+			calibrationStatus = saved.manifest.calibration
+				? 'Saved calibration does not match this SPZ source revision; showing source-frame coordinates.'
+				: 'No saved scene calibration; coordinates are source-frame hypotheses, not GPS.';
+			return null;
+		}
+		calibrationStatus = `Saved local frame applied · max anchor residual ${calibration.maxResidualM.toFixed(4)} m · not GPS`;
+		return calibration;
 	}
 
 	function armCalibrationAnchor() {
@@ -447,6 +452,7 @@
 		THREERef = null;
 		pointCount = 0;
 		sourceDigest = '';
+		displayLabel = '';
 		savedMarkers = [];
 		selectedMarkerId = null;
 		placeMarkerMode = false;
@@ -466,12 +472,15 @@
 		dispose();
 		const currentGeneration = generation;
 		try {
-			const admissionResponse = await fetch(`/api/evidence/${encodeURIComponent(evidenceId)}/spz-source?caseId=${encodeURIComponent(caseId)}`, { cache: 'no-store' });
-			const admission = await admissionResponse.json();
-			if (!admissionResponse.ok || !admission.success || admission.asset?.admission !== 'SOURCE_VERIFIED') {
-				throw new Error(admission.error ?? `Source admission failed (${admissionResponse.status})`);
-			}
-			const asset = admission.asset as { sourceSha256: string; downloadUrl: string; pointCount: number; byteLength: number };
+			// Decide before downloading, so an unsupported browser never fetches the scene.
+			const capabilities = await probeSplatViewerCapabilitiesV1();
+			const support = decideSplatViewerV1(capabilities);
+			if (support.kind === 'UNAVAILABLE') throw new Error(support.message);
+			const resolved = await resolveSpzSourceV1({ caseId, evidenceId });
+			if (currentGeneration !== generation) return;
+			const { asset } = resolved;
+			const sized = decideSplatViewerV1(capabilities, asset.pointCount);
+			if (sized.kind === 'UNAVAILABLE') throw new Error(sized.message);
 			const sourceResponse = await fetch(asset.downloadUrl, { cache: 'no-store' });
 			if (!sourceResponse.ok) throw new Error(`Authorized source download failed (${sourceResponse.status})`);
 			const bytes = await sourceResponse.arrayBuffer();
@@ -480,8 +489,7 @@
 			const downloadedDigest = `sha256:${Array.from(digestBytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
 			if (downloadedDigest !== asset.sourceSha256) throw new Error('Downloaded SPZ SHA-256 differs from the admitted source.');
 			if (currentGeneration !== generation) return;
-			const calibration = await loadCalibrationForSource(asset.sourceSha256);
-			if (currentGeneration !== generation) return;
+			const calibration = calibrationForResolvedSource(resolved);
 
 			status = 'Source verified; preparing the splat viewer…';
 			const THREE = await import('three/webgpu');
@@ -491,7 +499,13 @@
 				import('three/addons/controls/OrbitControls.js'),
 			]);
 			if (currentGeneration !== generation) return;
-			renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
+			renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: sized.backend === 'WEBGL2' });
+			renderer.onDeviceLost = () => {
+				if (currentGeneration !== generation) return;
+				dispose();
+				error = 'The graphics device was lost. Load the scene again to continue.';
+				status = 'SPZ scene stopped.';
+			};
 			await renderer.init();
 			if (currentGeneration !== generation) { renderer.dispose(); renderer = null; return; }
 			scene = new THREE.Scene();
@@ -574,6 +588,7 @@
 			renderer.setAnimationLoop(() => { controls?.update(); sizeMarkerVisuals(); renderer?.render(scene, camera); });
 			pointCount = decoded.numPoints;
 			sourceDigest = decoded.sourceSha256;
+			displayLabel = resolved.display.label;
 			try { await loadSceneMarkers(sourceDigest, THREE, currentGeneration); }
 			catch (cause) { markerStatus = `Scene anchors could not be loaded: ${cause instanceof Error ? cause.message : String(cause)}`; }
 			const backend = renderer.backend?.isWebGLBackend ? 'WebGL2 fallback' : renderer.backend?.isWebGPUBackend ? 'WebGPU' : 'unknown backend';
@@ -648,8 +663,12 @@
 		{#if !renderer && !busy}<p class="spz-empty">SPZ sources must be uploaded as evidence and admitted for this case before decoding.</p>{/if}
 	</div>
 	{#if markerStatus}<p class="spz-marker-status" role="status">{markerStatus}</p>{/if}
-	{#if sourceDigest}<p class="spz-receipt">Source {sourceDigest} · {pointCount.toLocaleString()} splats · source verified, not a measured reconstruction</p>{/if}
-	{#if error}<p class="spz-error" role="alert">{error}</p>{/if}
+	{#if displayLabel}<p class="spz-note" data-testid="spz-display-status">{displayLabel}</p>{/if}
+	{#if sourceDigest}<p class="spz-receipt">Source {sourceDigest} · {pointCount.toLocaleString()} splats · source bytes verified</p>{/if}
+	{#if error}
+		<p class="spz-error" role="alert">{error}</p>
+		{#if onFallback}<button type="button" class="spz-fallback" onclick={onFallback}>Show image relief instead</button>{/if}
+	{/if}
 </section>
 
 <style>
@@ -683,5 +702,6 @@
 	.spz-calibration ol { margin:.4rem 0; padding-left:1.2rem; color:#c8d2df; }
 	.spz-marker-status { color:#89e7dc; }
 	.spz-error { color:#ff9f9f; }
+	.spz-fallback { align-self:flex-start; margin:0 .6rem .6rem; border:1px solid #b99d50; border-radius:5px; padding:.35rem .55rem; color:#e8ecf4; background:#1b2432; cursor:pointer; }
 	@media (prefers-reduced-motion: reduce) { * { scroll-behavior:auto; } }
 </style>

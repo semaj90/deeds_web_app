@@ -57,4 +57,17 @@ describe('scene generation enqueue', () => {
 		await expect(enqueueSceneGenerationJobV1({ caseId, actorId, plan }, fixture.database)).rejects.toThrow('Case not found');
 		expect(fixture.tx.insert).not.toHaveBeenCalled();
 	});
+
+	it('refuses a plan over its budget before writing anything', async () => {
+		const { schema: _schema, planHash: _hash, ...body } = plan;
+		const over = buildSceneGenerationPlanV1({
+			...body, schema: 'parent-atlas.scene-generation-plan/v1',
+			primitives: [{ objectId: 'OBJECT-01', registryId: 'box' }],
+			quality: { ...plan.quality, maxTriangles: 1 }
+		} as Parameters<typeof buildSceneGenerationPlanV1>[0]);
+		const fixture = transactionFixture();
+		vi.mocked(loadSceneGenerationPlanV1).mockResolvedValueOnce(over);
+		await expect(enqueueSceneGenerationJobV1({ caseId, actorId, plan: over }, fixture.database)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('TRIANGLE_BUDGET_EXCEEDED') });
+		expect(fixture.tx.insert).not.toHaveBeenCalled();
+	});
 });

@@ -1,6 +1,7 @@
 /**
  * GET/PUT/DELETE /api/library/documents/[documentId]
  * Single document CRUD with full metadata + versions.
+ * Read: shared items, or the actor's own upload. Edit: admins for shared items, owners for their own.
  */
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
@@ -8,6 +9,7 @@ import type { RequestHandler } from './$types';
 import { cacheControl } from '$lib/server/middleware/cache-headers.js';
 import { pool } from '$lib/server/db/client';
 import { isUuid } from '$lib/server/validation.js';
+import { authorizeLibraryDocumentV1 } from '$lib/server/library/library-document-access-v1.js';
 import {
   buildObjectStorageCompatibilityFields,
   resolveObjectStorageKey,
@@ -29,6 +31,9 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 	const { documentId } = params;
 	if (!isUuid(documentId)) return json({ error: 'Invalid ID format' }, { status: 400 });
+
+	const access = await authorizeLibraryDocumentV1({ documentId, actorId: locals.user.id });
+	if (access.allowed === false) return json({ error: 'Not found' }, { status: 404 });
 
 	const docRes = await pool.query(`
 		SELECT ld.*, j.name AS jurisdiction_name, j.code AS jurisdiction_code,
@@ -91,7 +96,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
         amendmentNote: v.amendment_note,
       })),
     },
-    { headers: cacheControl.long }
+    // A private upload must never enter a shared cache.
+    { headers: access.scope === 'owner' ? cacheControl.private : cacheControl.long }
   );
 };
 
@@ -101,7 +107,11 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
 	const { documentId } = params;
 	if (!isUuid(documentId)) return json({ error: 'Invalid ID format' }, { status: 400 });
 
-	const raw = await request.json();
+	const access = await authorizeLibraryDocumentV1({ documentId, actorId: locals.user.id });
+	if (access.allowed === false) return json({ error: 'Not found' }, { status: 404 });
+	if (access.scope === 'shared' && locals.user.role !== 'admin') return json({ error: 'Forbidden' }, { status: 403 });
+
+	const raw = await request.json().catch(() => null);
 	const parsed = documentUpdateSchema.safeParse(raw);
 	if (!parsed.success) {
 		return json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 });
@@ -139,7 +149,7 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	const { documentId } = params;
 	if (!isUuid(documentId)) return json({ error: 'Invalid ID format' }, { status: 400 });
 
-	// Cascading delete: nodes, chunks, versions, page_artifacts, ingestion_jobs
+	// No foreign key references this table: sections and chunks of the document are left orphaned.
 	await pool.query('DELETE FROM library_documents WHERE id = $1', [documentId]);
 
 	return json({ success: true });

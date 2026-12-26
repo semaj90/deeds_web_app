@@ -558,6 +558,47 @@ export function createSceneRuntimeThreeV1(input: unknown, options: SceneRuntimeT
 		return charRuntime;
 	}
 
+	// Prefab parts and assets are excluded: a saved draft may only move planned actors and primitives.
+	const movableIds = new Set([...recipe.actors.map(({ actorId }) => actorId), ...recipe.primitiveRegistry.map(({ objectId }) => objectId)]);
+	function movableNode(objectId: string) {
+		if (!movableIds.has(objectId)) return null;
+		for (const kind of ['actor', 'primitive'] as const) {
+			const node = targetNodes.get(`${kind}:${objectId}`);
+			if (node) return { key: `${kind}:${objectId}`, kind, node };
+		}
+		return null;
+	}
+
+	/** Planned (rest) transform of an actor or primitive, without any motion cue applied. */
+	function getObjectTransform(objectId: string) {
+		const found = movableNode(objectId);
+		if (!found) return null;
+		const { key, kind, node } = found;
+		const rest = baseTargets.find((target) => target.kind === kind && target.targetId === objectId)?.positionMeters ?? node.position.toArray();
+		const rotation = baseRotations.get(key) ?? node.quaternion;
+		return {
+			position: [rest[0]!, rest[1]!, rest[2]!] as [number, number, number],
+			rotation: [rotation.x, rotation.y, rotation.z, rotation.w] as [number, number, number, number],
+			scale: [node.scale.x, node.scale.y, node.scale.z] as [number, number, number]
+		};
+	}
+
+	/** Move an illustrative object. The new rest position stays the base for motion cues. */
+	function setObjectTransform(objectId: string, transform: { position: [number, number, number]; rotation: [number, number, number, number]; scale: [number, number, number] }): boolean {
+		const found = movableNode(objectId);
+		if (!found) return false;
+		const { key, kind, node } = found;
+		const rest = baseTargets.find((target) => target.kind === kind && target.targetId === objectId);
+		if (rest) rest.positionMeters = [...transform.position];
+		node.position.fromArray(transform.position);
+		node.quaternion.fromArray(transform.rotation);
+		node.scale.fromArray(transform.scale);
+		if (baseRotations.has(key)) baseRotations.set(key, node.quaternion.clone());
+		node.updateMatrix();
+		if (activeClockId !== null && activeTimeMs !== null) setSourceTime(activeClockId, activeTimeMs);
+		return true;
+	}
+
 	function findObjectMesh(objectId: string): THREE.Mesh | null {
 		let targetRoot: THREE.Object3D | null =
 			targetNodes.get(`actor:${objectId}`) ??
@@ -668,6 +709,8 @@ export function createSceneRuntimeThreeV1(input: unknown, options: SceneRuntimeT
 		releasePreviewCache,
 		loadCharacterActor,
 		findObjectMesh,
+		getObjectTransform,
+		setObjectTransform,
 		applyObjectMaterialPreview,
 		resetObjectMaterialPreview,
 		applyTimedSceneActionsAtSourceTime(

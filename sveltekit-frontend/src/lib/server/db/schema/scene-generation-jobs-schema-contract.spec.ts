@@ -39,10 +39,10 @@ describe('scene generation job schema candidate', () => {
 		expect(analysisJobs.evidenceId.notNull).toBe(true);
 	});
 
-	it('is registered as an unapplied candidate; it does not imply a writer, worker, or live schema', () => {
+	it('is registered as applied, with the job route still off by default', () => {
 		const candidate = sidecars.sidecars.find((entry) => entry.file === 'manual/scene_generation_jobs_v1.sql');
-		expect(candidate?.status).toBe('active_candidate');
-		expect(candidate?.appliedBy).toBe('not-applied');
-		expect(candidate?.reason).toMatch(/no route or worker writes/i);
+		expect(candidate?.status).toBe('applied');
+		expect(candidate?.appliedBy).toBe('operator-approved-manual-psql-2026-12-26');
+		expect(candidate?.reason).toMatch(/SCENE_GENERATION_JOBS_ENABLED, which is off by default/);
 	});
 });

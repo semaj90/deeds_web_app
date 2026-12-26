@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockQuery = vi.fn();
+const mockEmbed = vi.fn();
 vi.mock('$lib/server/db/client', () => ({
 	pool: { query: (...args: unknown[]) => mockQuery(...args) },
 }));
 vi.mock('$lib/server/grpc/embedding-client.js', () => ({
-	generateSingleEmbedding: vi.fn().mockResolvedValue(null),
+	generateEmbeddings: (...args: unknown[]) => mockEmbed(...args),
 }));
 vi.mock('$lib/server/analytics/search-analytics.js', () => ({
 	recordSearchQuery: vi.fn(),
@@ -17,10 +18,11 @@ vi.mock('$lib/server/env.server.js', () => ({
 describe('/api/library/search ParadeDB BM25 wiring', () => {
 	beforeEach(() => {
 		mockQuery.mockReset();
+		mockEmbed.mockReset().mockRejectedValue(new Error('embedding offline'));
 	});
 
 	it('buildLegalChunkBm25Query strips operators/quotes and deduplicates terms', async () => {
-		const { buildLegalChunkBm25Query } = await import('./+server.js');
+		const { buildLegalChunkBm25Query } = await import('$lib/server/legal/statute-search-v1.js');
 		expect(buildLegalChunkBm25Query('hearsay exception!')).toBe('chunk_text:hearsay AND chunk_text:exception');
 		expect(buildLegalChunkBm25Query('hearsay "OR" hearsay; --')).toBe('chunk_text:hearsay AND chunk_text:or');
 		expect(buildLegalChunkBm25Query('!!!')).toBeNull();
@@ -92,5 +94,34 @@ describe('/api/library/search ParadeDB BM25 wiring', () => {
 		const body = await res.json();
 		expect(body.meta.lexicalMethod).toBe('postgres_fts_ts_rank');
 		expect(body.meta.retrievalMethod).toBe('postgres_fts_ts_rank');
+	});
+
+	it('exports only names SvelteKit accepts from a +server module', async () => {
+		const route = await import('./+server.js');
+		expect(Object.keys(route).sort()).toEqual(['GET', 'POST']);
+	});
+
+	it('runs the pgvector branch for a query vector from the stored EG1 recipe', async () => {
+		mockEmbed.mockResolvedValue({ model: 'embeddinggemma:latest', vectors: [Array(768).fill(0.1)] });
+		mockQuery.mockResolvedValueOnce({ rowCount: 0, rows: [] });
+		const { GET } = await import('./+server.js');
+		const res = await GET({
+			url: new URL('http://localhost/api/library/search?q=hearsay+exception'),
+			locals: { user: { id: '1' } },
+		} as never);
+		expect((await res.json()).meta.semanticMethod).toBe('pgvector_cosine');
+		expect(String(mockQuery.mock.calls[0]?.[0])).toContain('lc.embedding <=>');
+	});
+
+	it('never compares an EmbeddingGemma 2 query vector with the stored EG1 vectors', async () => {
+		mockEmbed.mockResolvedValue({ model: 'onnx-community/embeddinggemma2-q8', vectors: [Array(768).fill(0.1)] });
+		mockQuery.mockResolvedValueOnce({ rowCount: 0, rows: [] });
+		const { GET } = await import('./+server.js');
+		const res = await GET({
+			url: new URL('http://localhost/api/library/search?q=hearsay+exception'),
+			locals: { user: { id: '1' } },
+		} as never);
+		expect((await res.json()).meta.semanticMethod).toBeNull();
+		expect(mockQuery.mock.calls.every(([sql]) => !String(sql).includes('<=>'))).toBe(true);
 	});
 });

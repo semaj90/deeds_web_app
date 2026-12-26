@@ -219,7 +219,7 @@ export async function runSceneCellReviewV1(input: {
 	};
 	if (!input.modelRevision?.trim()) return { ...receipt, issues: [{ code: 'MODEL_REVISION_REQUIRED', path: 'modelRevision' }] };
 	const preflight = preflightSceneCellRequestV1(input.request, input.current);
-	if ('issues' in preflight) return { ...receipt, status: preflight.outcome, issues: preflight.issues };
+	if (preflight.ok === false) return { ...receipt, status: preflight.outcome, issues: preflight.issues };
 	const request = preflight.request;
 
 	let errors: SceneCellValidationErrorV1[] = [];
@@ -232,9 +232,9 @@ export async function runSceneCellReviewV1(input: {
 			return { ...receipt, issues: [{ code: 'MODEL_CALL_FAILED', path: `passes.${pass}` }] };
 		}
 		const result = validateSceneCellResponseV1(request, raw);
-		errors = 'errors' in result ? result.errors : [];
+		errors = result.ok === false ? result.errors : [];
 		receipt.passes.push({ pass, promptSha256: prompt.promptSha256, contextSha256: prompt.contextSha256, errors });
-		if (!('response' in result)) continue;
+		if (result.ok === false) continue;
 		const { response } = result;
 		if (response.status === 'ABSTAIN') return { ...receipt, status: 'ABSTAIN', abstainReasons: response.abstainReasons };
 		const calibration = resolveSceneCalibrationV1(request);

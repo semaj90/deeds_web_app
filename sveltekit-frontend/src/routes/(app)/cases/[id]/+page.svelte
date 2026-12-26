@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createUploadIdempotencyKeys, uploadRetryMessage } from '$lib/client/upload-idempotency-keys-v1.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '$lib/components/ui/Icon.svelte';
@@ -45,6 +46,8 @@ import type { BoardSnapshotSchema } from '$lib/schemas/board';
 import type { PageData } from './$types.js';
  import { CacheStrategies, useCache } from '$lib/cache/cache-service.svelte';
  import { Tooltip } from 'bits-ui';
+
+  const uploadKeys = createUploadIdempotencyKeys();
 
  const cache = useCache();
 
@@ -700,14 +703,17 @@ function formatInferenceConfidence(value: number | null): string {
 
       const response = await fetch('/api/evidence/upload', {
         method: 'POST',
+        headers: { 'Idempotency-Key': uploadKeys.keyFor(caseId, file) },
         body: formData,
         signal: AbortSignal.timeout(120_000)
       });
 
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error || 'Upload failed');
+        uploadKeys.settle(caseId, file, false, data.error);
+        throw new Error(uploadRetryMessage(data.error) ?? data.error ?? 'Upload failed');
       }
+      uploadKeys.settle(caseId, file, true);
 
       await cache.delete(`evidence-list-${caseId}`);
       await cache.delete(`evidence-${caseId}`);

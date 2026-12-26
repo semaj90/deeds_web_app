@@ -6,9 +6,10 @@
  * marker returns the committed result (replayed: true) and writes nothing.
  * Concurrency: the UPDATE is guarded by expectedRevision; zero rows means a conflict.
  */
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { sceneEventOutbox, sceneEvents, sceneMarkers } from '../db/schema/scene-markers.js';
 import { evidence } from '../db/schema-postgres.js';
+import { readCurrentDepthSha256V1 } from '../evidence/depth-artifact-manifest-v1.js';
 import { normalizeSha256 } from '../features/evidence/evidence-revision-v1.js';
 import { anchorRowValues, type MarkerAnchor } from './marker-anchor-v1.js';
 import type { MeshAssetRefV1, VideoFrameRefV1 } from '../scene/marker-anchor-binding-v1.js';
@@ -40,6 +41,25 @@ function assertImageAnchorSource(
 	if (!hash || !mediaMatches || cmd.sourceRevision !== hash || cmd.sourceSha256 !== hash ||
 		cmd.position.x !== anchor.u || cmd.position.y !== anchor.v || cmd.position.z !== 0) {
 		throw new MarkerSourceMismatchError();
+	}
+}
+
+/** A marker placed on a relief must reference the depth map stored now, not one that was since replaced. */
+async function assertDepthBinding(
+	tx: { execute: (query: ReturnType<typeof sql>) => Promise<unknown> },
+	cmd: Pick<CreateMarkerCommand, 'evidenceId' | 'anchor' | 'sourceRevision' | 'depthSha256'>
+) {
+	if (!cmd.depthSha256) return;
+	if (cmd.anchor?.kind !== 'IMAGE_UV' || !cmd.sourceRevision) throw new MarkerDepthMismatchError();
+	if (await readCurrentDepthSha256V1(tx, cmd.evidenceId, cmd.sourceRevision) !== cmd.depthSha256) throw new MarkerDepthMismatchError();
+}
+
+/** Subclass so the routes' existing 422 handling covers it. */
+export class MarkerDepthMismatchError extends MarkerSourceMismatchError {
+	constructor() {
+		super();
+		this.message = 'The stored depth map changed or is unavailable. Reopen the exhibit and place the marker again.';
+		this.name = 'MarkerDepthMismatchError';
 	}
 }
 
@@ -103,6 +123,8 @@ export type MoveMarkerCommand = {
 	videoFrame?: VideoFrameRefV1 | null;
 	sourceRevision?: string | null;
 	sourceSha256?: string | null;
+	/** Depth map digest the user was looking at; a stale one is refused. */
+	depthSha256?: string | null;
 	userId: number;
 };
 
@@ -158,6 +180,7 @@ export type CreateMarkerCommand = {
 	videoFrame?: VideoFrameRefV1 | null;
 	sourceRevision?: string | null;
 	sourceSha256?: string | null;
+	depthSha256?: string | null;
 };
 
 /**
@@ -187,6 +210,7 @@ export async function createMarker(
 					videoFrame?: VideoFrameRefV1 | null;
 					sourceRevision?: string | null;
 					sourceSha256?: string | null;
+					depthSha256?: string | null;
 				};
 				const sameIdentity = prior.eventType === 'MARKER_CREATED' &&
 					prior.markerId === cmd.markerId && prior.caseId === cmd.caseId && prior.sceneKey === cmd.sceneKey;
@@ -203,7 +227,8 @@ export async function createMarker(
 					sameMeshAsset(stored.meshAsset, cmd.meshAsset) &&
 					sameVideoFrame(stored.videoFrame, cmd.videoFrame) &&
 					(stored.sourceRevision ?? null) === (cmd.sourceRevision ?? null) &&
-					(stored.sourceSha256 ?? null) === (cmd.sourceSha256 ?? null);
+					(stored.sourceSha256 ?? null) === (cmd.sourceSha256 ?? null) &&
+					(stored.depthSha256 ?? null) === (cmd.depthSha256 ?? null);
 				if (!sameIdentity || !sameFields) {
 					throw new CommandReuseError();
 				}
@@ -225,6 +250,7 @@ export async function createMarker(
 			if (!owned) throw new EvidenceNotInCaseError();
 			if (cmd.videoFrame && cmd.anchor?.kind !== 'IMAGE_UV') throw new MarkerSourceMismatchError();
 			if (cmd.anchor?.kind === 'IMAGE_UV') assertImageAnchorSource(owned, cmd, cmd.anchor);
+			await assertDepthBinding(tx, cmd);
 			if (cmd.meshAsset) await assertMeshAsset(tx, cmd.caseId, cmd.anchor, cmd.meshAsset);
 
 			await tx.insert(sceneMarkers).values({
@@ -266,6 +292,7 @@ export async function createMarker(
 					...(cmd.videoFrame ? { videoFrame: cmd.videoFrame } : {}),
 						sourceRevision: cmd.sourceRevision ?? null,
 						sourceSha256: cmd.sourceSha256 ?? null,
+						...(cmd.depthSha256 ? { depthSha256: cmd.depthSha256 } : {}),
 					},
 					createdBy: cmd.userId
 				})
@@ -318,6 +345,7 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 				videoFrame?: VideoFrameRefV1 | null;
 				sourceRevision?: string | null;
 				sourceSha256?: string | null;
+				depthSha256?: string | null;
 			};
 			if (
 				!payload.position ||
@@ -329,7 +357,8 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 				!sameMeshAsset(payload.meshAsset, cmd.meshAsset) ||
 				!sameVideoFrame(payload.videoFrame, cmd.videoFrame) ||
 				(cmd.sourceRevision !== undefined && (payload.sourceRevision ?? null) !== cmd.sourceRevision) ||
-				(cmd.sourceSha256 !== undefined && (payload.sourceSha256 ?? null) !== cmd.sourceSha256)
+				(cmd.sourceSha256 !== undefined && (payload.sourceSha256 ?? null) !== cmd.sourceSha256) ||
+				(payload.depthSha256 ?? null) !== (cmd.depthSha256 ?? null)
 			) throw new CommandReuseError();
 			return {
 				markerId: cmd.markerId,
@@ -375,6 +404,7 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 			assertImageAnchorSource(source, cmd, cmd.anchor);
 		}
 
+		await assertDepthBinding(tx, cmd);
 		if (cmd.meshAsset) await assertMeshAsset(tx, cmd.caseId, cmd.anchor, cmd.meshAsset);
 
 		const [updated] = await tx
@@ -415,7 +445,8 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 					...(cmd.meshAsset ? { meshAsset: cmd.meshAsset } : {}),
 					...(cmd.videoFrame ? { videoFrame: cmd.videoFrame } : {}),
 					...(cmd.sourceRevision !== undefined ? { sourceRevision: cmd.sourceRevision } : {}),
-					...(cmd.sourceSha256 !== undefined ? { sourceSha256: cmd.sourceSha256 } : {})
+					...(cmd.sourceSha256 !== undefined ? { sourceSha256: cmd.sourceSha256 } : {}),
+					...(cmd.depthSha256 ? { depthSha256: cmd.depthSha256 } : {})
 				},
 				createdBy: cmd.userId
 			})
@@ -517,7 +548,8 @@ export type SavedMarker = {
 	anchorStatus: string;
 	/** Present only for anchors placed on a video frame. */
 	videoFrame?: VideoFrameRefV1;
-	provenance: { sourceRevision: string | null; sourceSha256: string | null };
+	/** depthSha256: depth map the latest create or move was made against; absent when none was on screen. */
+	provenance: { sourceRevision: string | null; sourceSha256: string | null; depthSha256?: string };
 };
 
 /** Live (not soft-deleted) markers for one scene, oldest first. Read-only. */
@@ -538,6 +570,15 @@ export async function listSceneMarkers(
 			)
 		)
 		.orderBy(sceneMarkers.createdAt, sceneMarkers.id);
+	// The depth binding lives in the append-only event payload; the last placement event wins.
+	const placements: { markerId: string | null; depthSha256: string | null }[] = rows.length
+		? await db
+				.select({ markerId: sceneEvents.markerId, depthSha256: sql<string | null>`${sceneEvents.payload} ->> 'depthSha256'` })
+				.from(sceneEvents)
+				.where(and(eq(sceneEvents.caseId, caseId), eq(sceneEvents.sceneKey, sceneKey), inArray(sceneEvents.eventType, ['MARKER_CREATED', 'MARKER_MOVED'])))
+				.orderBy(sceneEvents.aggregateRevision)
+		: [];
+	const depthByMarker = new Map(placements.map((p) => [p.markerId, p.depthSha256]));
 	return rows.map((row: typeof sceneMarkers.$inferSelect) => ({
 		markerId: row.id,
 		evidenceId: row.evidenceId,
@@ -553,6 +594,10 @@ export async function listSceneMarkers(
 		...(row.frameIndex != null && row.framePtsUs != null && row.sourceRevision
 			? { videoFrame: { sourceRevision: row.sourceRevision, frameIndex: row.frameIndex, framePtsUs: row.framePtsUs } }
 			: {}),
-		provenance: { sourceRevision: row.sourceRevision, sourceSha256: row.sourceSha256 }
+		provenance: {
+			sourceRevision: row.sourceRevision,
+			sourceSha256: row.sourceSha256,
+			...(depthByMarker.get(row.id) ? { depthSha256: depthByMarker.get(row.id) as string } : {})
+		}
 	}));
 }

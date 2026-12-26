@@ -29,6 +29,15 @@ describe('evidence image preview', () => {
 		expect(second.manifest).toEqual(first.manifest);
 	});
 
+	it.each(['jpeg', 'png', 'webp', 'tiff'] as const)('accepts %s input and fits it to 128 px', async (format) => {
+		const bytes = await sharp({ create: { width: 400, height: 200, channels: 3, background: '#884422' } }).toFormat(format).toBuffer();
+		const { manifest, artifact } = await buildEvidenceImagePreviewV1({
+			evidenceId: '6b2749f6-03d8-42b7-a4e0-93983c62cc1d', sourceRevision: `sha256:${'a'.repeat(64)}`, bytes
+		});
+		expect([manifest.width, manifest.height]).toEqual([128, 64]);
+		expect((await sharp(artifact).metadata()).format).toBe('png');
+	});
+
 	it('fails on input that is not an image', async () => {
 		await expect(buildEvidenceImagePreviewV1({ ...identity, bytes: new Uint8Array([1, 2, 3]) })).rejects.toThrow();
 	});

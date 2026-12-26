@@ -1,5 +1,5 @@
--- Candidate only: durable orchestration state for case scene generation.
--- Not applied. scene_document_revisions remains the canonical saved scene.
+-- Durable orchestration state for case scene generation.
+-- APPLIED 2026-12-26 to legal_ai_db with operator approval, after a rollback rehearsal. scene_document_revisions remains the canonical saved scene.
 -- Workers may poll queued rows with FOR UPDATE SKIP LOCKED; RabbitMQ is optional wake-up only.
 CREATE TABLE IF NOT EXISTS scene_generation_jobs (
   job_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

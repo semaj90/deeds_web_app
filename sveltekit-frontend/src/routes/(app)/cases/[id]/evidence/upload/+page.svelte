@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createUploadIdempotencyKeys, uploadRetryMessage } from '$lib/client/upload-idempotency-keys-v1.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onDestroy, onMount } from 'svelte';
@@ -150,6 +151,8 @@
 		return { valid: true };
 	}
 
+	const uploadKeys = createUploadIdempotencyKeys();
+
 	function uploadFile(file: File, row: UploadProgress): void {
 		const uploadCaseId = caseId;
 		try {
@@ -175,6 +178,7 @@
 
 			xhr.addEventListener('load', async () => {
 				if (xhr.status >= 200 && xhr.status < 300) {
+					uploadKeys.settle(uploadCaseId, file, true);
 					try {
 						const result = JSON.parse(xhr.responseText);
 						const evidenceId = typeof result.id === 'string' ? result.id : result.evidenceId;
@@ -198,6 +202,8 @@
 					try {
 						const response = JSON.parse(xhr.responseText);
 						serverMessage = typeof response.error === 'string' ? response.error : '';
+						uploadKeys.settle(uploadCaseId, file, false, serverMessage);
+						serverMessage = uploadRetryMessage(serverMessage) ?? serverMessage;
 					} catch { /* use status fallback */ }
 					row.error = xhr.status === 401
 						? 'This tab did not send a valid sign-in session to the upload service. Confirm you are on the same app address and sign in again; then choose the file again to retry.'
@@ -213,6 +219,7 @@
 
 			xhr.open('POST', '/api/evidence/upload');
 			xhr.withCredentials = true;
+			xhr.setRequestHeader('Idempotency-Key', uploadKeys.keyFor(uploadCaseId, file));
 			xhr.send(formData);
 		} catch (error) {
 			row.status = 'error';

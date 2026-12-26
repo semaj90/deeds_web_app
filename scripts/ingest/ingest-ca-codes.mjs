@@ -8,14 +8,16 @@
  *   node --env-file=.env scripts/ingest/ingest-ca-codes.mjs --jsonl sections.jsonl [--dry-run]
  *   node --env-file=.env scripts/ingest/ingest-ca-codes.mjs --publish [--limit N]
  *   node --env-file=.env scripts/ingest/ingest-ca-codes.mjs --finalize
+ *   node --env-file=.env scripts/ingest/ingest-ca-codes.mjs --restore-document PEN [--apply]
  *
- * Re-runs are idempotent. A section whose text changed is counted and skipped, never deleted/overwritten.
+ * --dry-run and --restore-document without --apply only read. Re-runs are idempotent. A section whose text changed is counted and skipped, never deleted/overwritten.
  */
 import fs from 'node:fs';
 import readline from 'node:readline';
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import amqp from 'amqplib';
+import { CODES, chunkSection, classifySection, corpusSourceHash, rejectReason } from './ca-codes-lib.mjs';
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
@@ -26,41 +28,52 @@ if (!DB_URL) { console.error('DATABASE_URL is required (run with --env-file=.env
 const RABBITMQ_URL = process.env.RABBITMQ_URL || 'amqp://guest:guest@127.0.0.1:5672';
 const QUEUE = 'legal.chunk.embed';
 const BATCH = 16;
-const CHUNK_MAX = 1500;
 const SOURCE_LABEL = 'leginfo pubinfo bulk feed (downloads.leginfo.legislature.ca.gov)';
-
-const CODES = {
-	PEN: { title: 'California Penal Code', short: 'Cal. Pen. Code' },
-	HSC: { title: 'California Health and Safety Code', short: 'Cal. Health & Safety Code' },
-	CIV: { title: 'California Civil Code', short: 'Cal. Civ. Code' },
-	EVID: { title: 'California Evidence Code', short: 'Cal. Evid. Code' },
-	WIC: { title: 'California Welfare and Institutions Code', short: 'Cal. Welf. & Inst. Code' },
-	CCP: { title: 'California Code of Civil Procedure', short: 'Cal. Civ. Proc. Code' },
-	FAM: { title: 'California Family Code', short: 'Cal. Fam. Code' },
-	VEH: { title: 'California Vehicle Code', short: 'Cal. Veh. Code' },
-};
 
 const pool = new pg.Pool({ connectionString: DB_URL, max: 4 });
 
-function chunkSection(label, text) {
-	const paras = text.split('\n');
-	const out = [];
-	let cur = '';
-	const push = () => { if (cur.trim()) out.push(cur.trim()); cur = ''; };
-	for (let p of paras) {
-		while (p.length > CHUNK_MAX) {
-			const cut = Math.max(p.lastIndexOf('. ', CHUNK_MAX), p.lastIndexOf('; ', CHUNK_MAX), CHUNK_MAX >> 1);
-			const head = p.slice(0, cut + 1);
-			if (cur && (cur.length + head.length) > CHUNK_MAX) push();
-			cur += (cur ? '\n' : '') + head; push();
-			p = p.slice(cut + 1).trimStart();
-		}
-		if (cur && (cur.length + p.length + 1) > CHUNK_MAX) push();
-		cur += (cur ? '\n' : '') + p;
-	}
-	push();
-	// each chunk is self-describing for retrieval
-	return out.map((c) => `${label}\n${c}`);
+/** Sections of a code whose library_documents row no longer exists, or undefined. */
+async function findUnregisteredDocument(code) {
+	const { rows } = await pool.query(
+		`SELECT n.document_id, count(*)::int AS sections, array_agg(n.tags_json->>'sha256') AS hashes
+		 FROM legal_nodes n
+		 WHERE n.node_type = 'section' AND n.tags_json->>'law_code' = $1
+		   AND NOT EXISTS (SELECT 1 FROM library_documents d WHERE d.id = n.document_id)
+		 GROUP BY n.document_id`, [code]);
+	if (rows.length > 1) throw new Error(`${code}: sections point at ${rows.length} missing documents; resolve by hand`);
+	return rows[0];
+}
+
+/** Re-create one missing library_documents row under its original id, from the stored sections. */
+async function restoreDocument(code) {
+	const meta = CODES[code];
+	if (!meta) throw new Error(`unknown code ${code}`);
+	const orphan = await findUnregisteredDocument(code);
+	if (!orphan) { console.log({ code, restored: 0, reason: 'no sections with a missing document' }); return; }
+	const { rows: [row] } = await pool.query(
+		`SELECT (SELECT id FROM jurisdictions WHERE code = 'ca') AS jurisdiction_id,
+		        (SELECT source_date FROM library_document_versions WHERE document_id = $1 AND is_current LIMIT 1) AS fetched_at,
+		        EXISTS (SELECT 1 FROM library_documents WHERE source_kind = 'pubinfo_bulk' AND short_title = $2) AS registered,
+		        (SELECT count(*)::int FROM legal_chunks c JOIN legal_nodes n ON n.id = c.legal_node_id
+		          WHERE n.document_id = $1 AND c.embedding IS NULL) AS unembedded`, [orphan.document_id, meta.short]);
+	if (row.registered) throw new Error(`${code}: another document is already registered as ${meta.short}; resolve by hand`);
+	if (!row.jurisdiction_id) throw new Error('ca jurisdiction missing');
+	if (orphan.hashes.some((h) => !h)) throw new Error(`${code}: a section has no stored SHA-256`);
+	const plan = {
+		code, documentId: orphan.document_id, sections: orphan.sections, sourceHash: corpusSourceHash(orphan.hashes),
+		processingStatus: row.unembedded === 0 ? 'complete' : 'embedding', fetchedAt: row.fetched_at,
+	};
+	if (!flag('apply')) { console.log('[dry-run] would insert 1 library_documents row', plan); return; }
+	const { rowCount } = await pool.query(
+		`INSERT INTO library_documents (id, source_type, corpus_type, jurisdiction_id, title, short_title, citation,
+		   official_url, source_hash, mime_type, minio_key, is_official, processing_status, source_confidence,
+		   fetched_at, source_kind)
+		 VALUES ($1,'state_official','statute',$2,$3,$4,$4,'https://leginfo.legislature.ca.gov/faces/codes.xhtml',
+		   $5,'text/plain',$6,true,$7,'high',$8,'pubinfo_bulk')
+		 ON CONFLICT (id) DO NOTHING`,
+		[plan.documentId, row.jurisdiction_id, meta.title, meta.short, plan.sourceHash,
+			`official/leginfo/pubinfo/${code}`, plan.processingStatus, plan.fetchedAt]);
+	console.log({ restored: rowCount, ...plan });
 }
 
 async function ingest() {
@@ -71,23 +84,42 @@ async function ingest() {
 	if (!ca) throw new Error('ca jurisdiction missing: apply drizzle/manual/legal_corpus_indexes.sql');
 
 	const byCode = new Map();
+	const rejected = {};
 	const rl = readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity });
 	for await (const line of rl) {
 		if (!line.trim()) continue;
 		const s = JSON.parse(line);
-		if (!CODES[s.law_code]) continue;
-		if (!s.section_num || !s.text) continue; // hard fail would hide data; counted below
+		const reason = rejectReason(s);
+		if (reason) { rejected[reason] = (rejected[reason] ?? 0) + 1; continue; }
 		(byCode.get(s.law_code) ?? byCode.set(s.law_code, []).get(s.law_code)).push(s);
 	}
 
+	console.log('rejected rows', rejected);
+
 	for (const [code, sections] of byCode) {
 		const meta = CODES[code];
-		const srcHash = createHash('sha256').update(sections.map((s) => s.sha256).sort().join('')).digest('hex');
+		const srcHash = corpusSourceHash(sections.map((s) => s.sha256));
 		const stat = { code, sections: sections.length, newNodes: 0, unchanged: 0, changedSkipped: 0, chunks: 0 };
-		if (dry) { console.log('[dry-run]', stat); continue; }
-
 		let docId = (await pool.query(
 			`SELECT id FROM library_documents WHERE source_kind = 'pubinfo_bulk' AND short_title = $1`, [meta.short])).rows[0]?.id;
+		if (!docId) {
+			const orphan = await findUnregisteredDocument(code);
+			if (orphan) {
+				throw new Error(`${code}: ${orphan.sections} sections belong to missing document ${orphan.document_id}. `
+					+ `Run --restore-document ${code} first; ingesting now would store every section twice.`);
+			}
+		}
+
+		const existing = new Map((await pool.query(
+			`SELECT node_path, tags_json->>'sha256' AS sha FROM legal_nodes WHERE document_id = $1`, [docId]))
+			.rows.map((r) => [r.node_path, r.sha]));
+
+		if (dry) {
+			for (const s of sections) stat[classifySection(existing, `${code}/${s.section_num}`, s.sha256)]++;
+			console.log('[dry-run]', stat);
+			continue;
+		}
+
 		let versionId;
 		if (!docId) {
 			docId = randomUUID(); versionId = randomUUID();
@@ -106,20 +138,14 @@ async function ingest() {
 				`SELECT id FROM library_document_versions WHERE document_id = $1 AND is_current LIMIT 1`, [docId])).rows[0]?.id;
 		}
 
-		const existing = new Map((await pool.query(
-			`SELECT node_path, tags_json->>'sha256' AS sha FROM legal_nodes WHERE document_id = $1`, [docId]))
-			.rows.map((r) => [r.node_path, r.sha]));
-
 		const client = await pool.connect();
 		try {
 			for (let i = 0; i < sections.length; i += 200) {
 				await client.query('BEGIN');
 				for (const s of sections.slice(i, i + 200)) {
 					const path = `${code}/${s.section_num}`;
-					if (existing.has(path)) {
-						existing.get(path) === s.sha256 ? stat.unchanged++ : stat.changedSkipped++;
-						continue;
-					}
+					const state = classifySection(existing, path, s.sha256);
+					if (state !== 'newNodes') { stat[state]++; continue; }
 					const label = `${meta.short} § ${s.section_num}`;
 					const nodeId = randomUUID();
 					const tags = {
@@ -184,5 +210,6 @@ async function finalize() {
 try {
 	if (flag('publish')) await publish();
 	else if (flag('finalize')) await finalize();
+	else if (flag('restore-document')) await restoreDocument(opt('restore-document'));
 	else await ingest();
 } finally { await pool.end(); }

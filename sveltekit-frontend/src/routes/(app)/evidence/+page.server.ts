@@ -5,6 +5,7 @@ import {
   ANALYSIS_JOBS_NOTIFY_CHANNEL,
   normalizeAnalysisJobPayload,
 } from '$lib/server/analysis/analysis-jobs.js';
+import { storeEvidenceImagePreviewV1 } from '$lib/server/rendering/evidence-image-preview-v1.js';
 import { uploadSeaweedFile as uploadFile, getSeaweedClient as getMinioClient } from '$lib/server/seaweed-client.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { superValidate } from 'sveltekit-superforms/server';
@@ -267,6 +268,21 @@ export const actions: Actions = {
 
         return created;
       });
+
+      // Optional 128px preview, same as /api/evidence/upload. A failure never affects the upload.
+      if ((classification.observedMime ?? file.type).startsWith('image/')) {
+        const preview = await storeEvidenceImagePreviewV1({
+          evidenceId: insertedRecord.id,
+          sourceRevision,
+          bytes: buffer,
+          originalObjectKey: objectName,
+          put: ({ objectKey, bytes, contentType }) =>
+            uploadFile(ENV.SEAWEED_EVIDENCE_BUCKET, objectKey, bytes, { 'Content-Type': contentType }),
+        });
+        if (preview.status === 'UNAVAILABLE') {
+          console.warn('[evidence] 128px preview unavailable', { evidenceId: insertedRecord.id, reason: preview.reason });
+        }
+      }
 
       // 4. Generate signed SeaweedFS preview URL (24-hour expiry)
       let previewUrl = '';

@@ -5,6 +5,7 @@
  * instead. This module remains for compatibility with existing call sites.
  */
 import { ENV } from '$lib/server/env.server.js';
+import { resolveSharedPurposeBucket } from '$lib/server/storage/storage-buckets.js';
 import type { Client } from 'minio';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -99,7 +100,7 @@ export async function deleteFile(bucketName: string, objectName: string): Promis
 }
 
 const BUCKET = ENV.MINIO_EVIDENCE_BUCKET;
-const AI_CHAT_IMAGES_BUCKET = process.env.SEAWEED_S3_BUCKET ?? process.env.MINIO_AI_CHAT_IMAGES_BUCKET ?? 'ai-chat-images';
+const AI_CHAT_IMAGES_BUCKET = resolveSharedPurposeBucket('aiChatImages', process.env) ?? 'ai-chat-images';
 
 /**
  * Upload evidence file from FormData for AI chat

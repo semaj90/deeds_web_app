@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildSourceRefCandidates,
+  buildSourceRefLookupGroups,
   extractWorkspaceRevisionFromMetadata as extractIndexedWorkspaceRevision,
+  selectUnambiguousAliasRow,
 } from './indexed-source-packet.js';
 import { resolveCanonicalIdentity } from './identity-contract.js';
 import {
@@ -16,6 +18,31 @@ describe('identity join normalization', () => {
       'src/lib/server/ace/indexed-source-packet.ts',
       'sveltekit-frontend/src/lib/server/ace/indexed-source-packet.ts',
     ]);
+  });
+
+  it('checks each requested source path before falling back to cross-root aliases', () => {
+    expect(buildSourceRefLookupGroups([
+      'src/lib/server/ai/openai-facade.ts',
+      'sveltekit-frontend/src/lib/server/ai/openai-facade.ts',
+    ])).toEqual([
+      ['src/lib/server/ai/openai-facade.ts'],
+      ['sveltekit-frontend/src/lib/server/ai/openai-facade.ts'],
+    ]);
+    expect(buildSourceRefLookupGroups(['src/lib/server/ai/openai-facade.ts'])).toEqual([
+      ['src/lib/server/ai/openai-facade.ts'],
+      ['sveltekit-frontend/src/lib/server/ai/openai-facade.ts'],
+    ]);
+  });
+
+  it('refuses an alias fallback when it names multiple packet identities', () => {
+    expect(selectUnambiguousAliasRow([
+      { packetKey: 'packet-a', sourceRef: 'src/lib/file.ts' },
+      { packetKey: 'packet-b', sourceRef: 'sveltekit-frontend/src/lib/file.ts' },
+    ])).toBeNull();
+    expect(selectUnambiguousAliasRow([
+      { packetKey: 'packet-a', sourceRef: 'src/lib/file.ts' },
+      { packetKey: 'packet-a', sourceRef: 'src/lib/file.ts' },
+    ])).toEqual({ packetKey: 'packet-a', sourceRef: 'src/lib/file.ts' });
   });
 
   it('extracts workspace revision from snake_case, camelCase, or revision metadata', () => {

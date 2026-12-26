@@ -65,7 +65,9 @@ vi.mock('$lib/server/seaweed-client.js', () => ({
 vi.mock('$lib/server/env.server.js', () => ({
 	ENV: { MINIO_LIBRARY_BUCKET: 'library', GO_SEARCH_URL: 'http://go.test' },
 }));
-vi.mock('$lib/server/grpc/embedding-client.js', () => ({ generateSingleEmbedding: mocks.embed }));
+vi.mock('$lib/server/grpc/embedding-client.js', () => ({
+	generateEmbeddings: async (texts: string[]) => ({ model: 'embeddinggemma:latest', vectors: [await mocks.embed(texts[0])] }),
+}));
 vi.mock('$lib/server/analytics/search-analytics.js', () => ({ recordSearchQuery: mocks.analytics }));
 vi.mock('$lib/server/middleware/cache-headers.js', () => ({ cacheControl: { short: {} } }));
 
@@ -247,17 +249,19 @@ describe('library search', () => {
 		await res.json();
 		expect(res.status).toBe(200);
 		expect(mocks.fetch).not.toHaveBeenCalled();
-		const q = chunkSql().find((x) => /ts_rank/.test(x.sql));
-		expect(q).toBeDefined();
-		expect(q!.sql).toMatch(/ld\.uploaded_by IS NULL OR ld\.uploaded_by = \$2::integer/);
+		// Every retrieval query (BM25 or FTS) must carry the predicate, whichever path ran.
+		const queries = chunkSql();
+		expect(queries.length).toBeGreaterThan(0);
+		for (const q of queries) expect(q.sql).toMatch(/ld\.uploaded_by IS NULL OR ld\.uploaded_by = \$2::integer/);
 	});
 
 	it('inline SQL fallback always carries the visibility predicate and actor param', async () => {
 		mocks.fetch.mockRejectedValue(new Error('go down'));
 		await post({ query: 'duty of care' }, '2');
-		const q = chunkSql().find((x) => /ts_rank/.test(x.sql));
-		expect(q).toBeDefined();
-		expect(q!.sql).toMatch(/ld\.uploaded_by IS NULL OR ld\.uploaded_by = \$2::integer/);
-		expect(q!.params[1]).toBe(2);
+		// Every retrieval query (BM25 or FTS) must carry the predicate, whichever path ran.
+		const queries = chunkSql();
+		expect(queries.length).toBeGreaterThan(0);
+		for (const q of queries) expect(q.sql).toMatch(/ld\.uploaded_by IS NULL OR ld\.uploaded_by = \$2::integer/);
+		for (const q of queries) expect(q.params[1]).toBe(2);
 	});
 });

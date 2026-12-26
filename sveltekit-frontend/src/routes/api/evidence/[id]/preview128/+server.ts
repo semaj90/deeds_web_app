@@ -38,12 +38,16 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		if (!source) return failure('EVIDENCE_NOT_FOUND', 404);
 
 		const prefix = `seaweed://${ENV.SEAWEED_EVIDENCE_BUCKET}/`;
-		if (!source.hash || !source.fileUrl?.startsWith(prefix)) return failure('PREVIEW_NOT_FOUND', 404);
+		// /api/evidence/upload stores a full locator; the /evidence page action stores the bare object key.
+		const originalObjectKey = source.fileUrl?.startsWith(prefix)
+			? source.fileUrl.slice(prefix.length)
+			: source.fileUrl?.startsWith('evidence/') ? source.fileUrl : null;
+		if (!source.hash || !originalObjectKey) return failure('PREVIEW_NOT_FOUND', 404);
 
 		const bytes = await readEvidenceImagePreviewV1({
 			evidenceId,
 			sourceRevision: formatEvidenceSourceRevisionV1(source.hash),
-			originalObjectKey: source.fileUrl.slice(prefix.length),
+			originalObjectKey,
 			get: (objectKey, maximumBytes) =>
 				getFileFromSeaweed({ bucket: ENV.SEAWEED_EVIDENCE_BUCKET, objectKey, maximumBytes })
 		});

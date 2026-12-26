@@ -13,7 +13,8 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { pool } from '$lib/server/db/client';
-import { generateSingleEmbedding } from '$lib/server/grpc/embedding-client.js';
+import { generateEmbeddings } from '$lib/server/grpc/embedding-client.js';
+import { buildLegalChunkBm25Query, statuteQueryVectorOrNull } from '$lib/server/legal/statute-search-v1.js';
 import { ENV } from '$lib/server/env.server.js';
 import { cacheControl } from '$lib/server/middleware/cache-headers.js';
 import { z } from 'zod';
@@ -24,21 +25,6 @@ import {
   libraryVisibilityPredicateV1,
   normalizeLibraryActorIdV1,
 } from '$lib/server/library/library-document-access-v1.js';
-
-const MAX_BM25_TERMS = 12;
-
-/** Build a safe ParadeDB term query against idx_legal_chunks_pgsearch_bm25 (strips operators/quotes). */
-export function buildLegalChunkBm25Query(raw: string): string | null {
-  const seen = new Set<string>();
-  const terms: string[] = [];
-  for (const part of String(raw ?? '').toLowerCase().split(/[^a-z0-9_]+/)) {
-    if (part.length < 2 || seen.has(part)) continue;
-    seen.add(part);
-    terms.push(`chunk_text:${part}`);
-    if (terms.length >= MAX_BM25_TERMS) break;
-  }
-  return terms.length > 0 ? terms.join(' AND ') : null;
-}
 
 const librarySearchSchema = z.object({
   q: z.string().min(2).max(1000),
@@ -123,7 +109,8 @@ async function doSearch(p: SearchParams) {
   // Fallback: inline SQL (existing logic)
   let queryEmbedding: number[] | null = null;
   try {
-    queryEmbedding = await generateSingleEmbedding(q.slice(0, 512));
+    // Null when the vector came from another model space (EG2): lexical-only, never a cross-space cosine.
+    queryEmbedding = statuteQueryVectorOrNull(await generateEmbeddings([q.slice(0, 512)]));
   } catch {
     // Lexical-only fallback
   }

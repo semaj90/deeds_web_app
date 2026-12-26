@@ -86,8 +86,12 @@
 		}
 	});
 
+	// A reset (new section) supersedes a fetch in flight, so text of the previous section is never shown under the new one.
+	let latestRequest = 0;
+
 	async function loadChunks(p: number, reset = false) {
-		if (loading) return;
+		if (loading && !reset) return;
+		const request = ++latestRequest;
 		loading = true;
 		error = null;
 		try {
@@ -98,6 +102,7 @@
 			const res = await fetch(url.toString());
 			if (!res.ok) throw new Error('Failed to load chunks');
 			const data = await res.json();
+			if (request !== latestRequest) return;
 			const newChunks: Chunk[] = Array.isArray(data.chunks)
 				? data.chunks.map((c: Record<string, unknown>) => normalizeChunk(c))
 				: [];
@@ -109,15 +114,16 @@
 			hasMore = data.hasMore;
 			page = p;
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Load error';
+			if (request === latestRequest) error = e instanceof Error ? e.message : 'Load error';
 		} finally {
-			loading = false;
+			if (request === latestRequest) loading = false;
 		}
 	}
 
 	function highlightCitations(text: string): string {
-		// Very simple highlight: wrap § references
-		return text.replace(/(§{1,2}\s*[\d.]+[a-z]?)/g, '<mark class="bg-accent/15 text-accent px-0.5 rounded text-[0.85em]">$1</mark>');
+		// Rendered with {@html}: escape first (uploaded documents are untrusted), then wrap § references
+		const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+		return escaped.replace(/(§{1,2}\s*[\d.]+[a-z]?)/g, '<mark class="bg-accent/15 text-accent px-0.5 rounded text-[0.85em]">$1</mark>');
 	}
 
 	function stripLeadingCitation(content: string, nodeCitation?: string | null, nodeHeading?: string | null): string {

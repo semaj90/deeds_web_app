@@ -19,7 +19,7 @@ vi.mock('$lib/server/seaweed-client.js', () => ({
 	getSeaweedPartialStream: h.getSeaweedPartialStream,
 }));
 vi.mock('$lib/server/env.server.js', () => ({ ENV: { MINIO_LIBRARY_BUCKET: 'test-library', GO_SEARCH_URL: '' } }));
-vi.mock('$lib/server/grpc/embedding-client.js', () => ({ generateSingleEmbedding: h.generateSingleEmbedding }));
+vi.mock('$lib/server/grpc/embedding-client.js', () => ({ generateEmbeddings: h.generateSingleEmbedding }));
 vi.mock('$lib/server/analytics/search-analytics.js', () => ({ recordSearchQuery: h.recordSearchQuery }));
 vi.mock('$lib/server/middleware/cache-headers.js', () => ({ cacheControl: { short: {} } }));
 vi.mock('$lib/server/library/library-document-access-v1.js', () => ({

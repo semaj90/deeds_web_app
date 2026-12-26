@@ -16,6 +16,14 @@ import {
 } from '$lib/server/reconstruction/crime-scene-schema.js';
 import { buildDegradedFixture } from '$lib/server/reconstruction/scene-intent-extractor.js';
 import { fictionalBankCaseSeedV1 } from '$lib/server/reconstruction/fixtures/fictional-bank-case-seed-v1.js';
+import {
+  fictionalBankObservationRegistryV1,
+  fictionalPoi02InquiriesV1,
+  fictionalPoi02TheoryV1,
+  fictionalRobberyRuleV1,
+} from '$lib/server/reconstruction/fixtures/fictional-bank-character-theory-v1.js';
+import { recommendNextInquiryV1 } from '$lib/server/reconstruction/case-reasoning/next-best-inquiry-v1.js';
+import { buildElementMatrixV1 } from '$lib/server/reconstruction/case-reasoning/offense-element-matrix-v1.js';
 import { assertEastQuayFixtureReadOnlyV1, type EastQuayCaseFixtureV1 } from '$lib/scene/procedural/parent-atlas-east-quay-case-v1/case-fixture-v1.js';
 import type { PageServerLoad } from './$types';
 
@@ -75,5 +83,11 @@ export const load: PageServerLoad = async () => {
     loadError = [loadError, `East Quay demo fixture unavailable: ${err instanceof Error ? err.message : String(err)}`].filter(Boolean).join('; ');
   }
 
-  return { sceneIntent, source, loadError, fictionalCase: fictionalBankCaseSeedV1, eastQuayFixture };
+  const caseReasoning = {
+    theory: fictionalPoi02TheoryV1,
+    matrix: buildElementMatrixV1(fictionalRobberyRuleV1, fictionalPoi02TheoryV1, fictionalBankObservationRegistryV1()),
+    recommendation: recommendNextInquiryV1(fictionalPoi02TheoryV1, fictionalPoi02InquiriesV1),
+  };
+
+  return { sceneIntent, source, loadError, fictionalCase: fictionalBankCaseSeedV1, eastQuayFixture, caseReasoning };
 };

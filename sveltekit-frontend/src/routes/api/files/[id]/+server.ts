@@ -32,7 +32,7 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
     }
 
     // 1. Delete from SeaweedFS
-    await deleteFileFromSeaweed(row.objectKey);
+    await deleteFileFromSeaweed(row.objectKey, row.bucket);
 
     // 2. Delete from Postgres
     await db

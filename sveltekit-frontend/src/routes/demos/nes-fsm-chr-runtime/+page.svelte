@@ -6,6 +6,12 @@
 		renderNametableToRgba,
 		resolveChrPaletteForNesHex,
 	} from '$lib/atlas/chr-glyph-atlas-v1.js';
+	import {
+		CHR_BANK_TEXTURE_HEIGHT_V1,
+		CHR_BANK_TEXTURE_WIDTH_V1,
+		buildChrTileUvLutV1,
+		chrBankToIndexPixelsV1,
+	} from '$lib/atlas/chr-bank-texture-v1.js';
 
 	let { data }: { data: PageData } = $props();
 
@@ -13,6 +19,30 @@
 	let scale = $state(3);
 	let bannerCanvas: HTMLCanvasElement | undefined = $state();
 	let tileCanvas: HTMLCanvasElement | undefined = $state();
+	let chrGpuCanvas: HTMLCanvasElement | undefined = $state();
+	let tex02Result = $state<{
+		status: 'PENDING' | 'PASS' | 'FAIL' | 'NO_WEBGL2';
+		backend: string;
+		width: number;
+		height: number;
+		totalPixels: number;
+		matchedPixels: number;
+		mismatchedPixels: number;
+		uvLutFloats: number;
+		firstMismatchIndex: number;
+		error: string | null;
+	}>({
+		status: 'PENDING',
+		backend: 'webgl2',
+		width: CHR_BANK_TEXTURE_WIDTH_V1,
+		height: CHR_BANK_TEXTURE_HEIGHT_V1,
+		totalPixels: CHR_BANK_TEXTURE_WIDTH_V1 * CHR_BANK_TEXTURE_HEIGHT_V1,
+		matchedPixels: 0,
+		mismatchedPixels: 0,
+		uvLutFloats: 0,
+		firstMismatchIndex: -1,
+		error: null,
+	});
 
 	const chrBank = $derived(Uint8Array.from(data.chr.chrBankArray));
 	const selectedRecord = $derived(data.report.sortedRecords[selectedRank] ?? data.report.sortedRecords[0]!);
@@ -52,13 +82,156 @@
 		if (!ctx) return;
 		ctx.putImageData(new ImageData(new Uint8ClampedArray(rendered.rgba), rendered.width, rendered.height), 0, 0);
 	});
+
+	// TEX-02: Upload 256x128 CHR bank index texture to WebGL2 R8, draw 1:1, and read back all 32,768 pixels.
+	$effect(() => {
+		if (!chrGpuCanvas) return;
+		const expected = chrBankToIndexPixelsV1(chrBank);
+		const uvLut = buildChrTileUvLutV1();
+		const width = CHR_BANK_TEXTURE_WIDTH_V1;
+		const height = CHR_BANK_TEXTURE_HEIGHT_V1;
+		const totalPixels = width * height;
+		chrGpuCanvas.width = width;
+		chrGpuCanvas.height = height;
+
+		const gl = chrGpuCanvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+		if (!gl) {
+			tex02Result = {
+				status: 'NO_WEBGL2',
+				backend: 'unavailable',
+				width,
+				height,
+				totalPixels,
+				matchedPixels: 0,
+				mismatchedPixels: totalPixels,
+				uvLutFloats: uvLut.length,
+				firstMismatchIndex: 0,
+				error: 'WebGL2 context unavailable',
+			};
+			return;
+		}
+
+		const vsSrc = `#version 300 es
+			in vec2 aPos;
+			out vec2 vUv;
+			void main() {
+				vUv = aPos * 0.5 + 0.5;
+				gl_Position = vec4(aPos, 0.0, 1.0);
+			}`;
+		const fsSrc = `#version 300 es
+			precision mediump float;
+			uniform sampler2D uChrTex;
+			in vec2 vUv;
+			out vec4 outColor;
+			void main() {
+				float idxNorm = texture(uChrTex, vUv).r;
+				float preview = clamp(idxNorm * 85.0, 0.0, 1.0);
+				outColor = vec4(idxNorm, preview, preview, 1.0);
+			}`;
+
+		const compile = (type: number, src: string) => {
+			const shader = gl.createShader(type);
+			if (!shader) throw new Error('SHADER_CREATE_FAILED');
+			gl.shaderSource(shader, src);
+			gl.compileShader(shader);
+			if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+				const log = gl.getShaderInfoLog(shader) ?? 'compile error';
+				gl.deleteShader(shader);
+				throw new Error(log);
+			}
+			return shader;
+		};
+
+		let program: WebGLProgram | null = null;
+		let tex: WebGLTexture | null = null;
+		let vbo: WebGLBuffer | null = null;
+		try {
+			const vs = compile(gl.VERTEX_SHADER, vsSrc);
+			const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+			program = gl.createProgram();
+			if (!program) throw new Error('PROGRAM_CREATE_FAILED');
+			gl.attachShader(program, vs);
+			gl.attachShader(program, fs);
+			gl.linkProgram(program);
+			gl.deleteShader(vs);
+			gl.deleteShader(fs);
+			if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+				throw new Error(gl.getProgramInfoLog(program) ?? 'link error');
+			}
+
+			tex = gl.createTexture();
+			gl.bindTexture(gl.TEXTURE_2D, tex);
+			gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+			gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, width, height, 0, gl.RED, gl.UNSIGNED_BYTE, expected);
+
+			vbo = gl.createBuffer();
+			gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+			gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+			gl.viewport(0, 0, width, height);
+			gl.useProgram(program);
+			const posLoc = gl.getAttribLocation(program, 'aPos');
+			gl.enableVertexAttribArray(posLoc);
+			gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+			gl.uniform1i(gl.getUniformLocation(program, 'uChrTex'), 0);
+			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+			const readback = new Uint8Array(totalPixels * 4);
+			gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, readback);
+
+			let matched = 0;
+			let firstMismatch = -1;
+			for (let i = 0; i < totalPixels; i++) {
+				if (readback[i * 4] === expected[i]) {
+					matched++;
+				} else if (firstMismatch === -1) {
+					firstMismatch = i;
+				}
+			}
+
+			tex02Result = {
+				status: matched === totalPixels ? 'PASS' : 'FAIL',
+				backend: gl.getParameter(gl.RENDERER) || 'webgl2',
+				width,
+				height,
+				totalPixels,
+				matchedPixels: matched,
+				mismatchedPixels: totalPixels - matched,
+				uvLutFloats: uvLut.length,
+				firstMismatchIndex: firstMismatch,
+				error: null,
+			};
+		} catch (err) {
+			tex02Result = {
+				status: 'FAIL',
+				backend: 'webgl2',
+				width,
+				height,
+				totalPixels,
+				matchedPixels: 0,
+				mismatchedPixels: totalPixels,
+				uvLutFloats: uvLut.length,
+				firstMismatchIndex: 0,
+				error: err instanceof Error ? err.message : String(err),
+			};
+		} finally {
+			if (tex) gl.deleteTexture(tex);
+			if (vbo) gl.deleteBuffer(vbo);
+			if (program) gl.deleteProgram(program);
+		}
+	});
 </script>
 
 <svelte:head>
 	<title>Parent Atlas — NES 8 KiB CHR & Native FSM Runtime Slice</title>
 </svelte:head>
 
-<main class="min-h-screen bg-[#0c0e16] p-6 font-mono text-slate-200">
+<main class="keep-dark-shell min-h-screen bg-[#0c0e16] p-6 font-mono text-slate-200">
 	<div class="mx-auto max-w-6xl space-y-6">
 		<header class="border border-slate-700 bg-slate-900/80 p-4">
 			<div class="flex flex-wrap items-center justify-between gap-3">
@@ -157,6 +330,40 @@
 						</div>
 					</div>
 				</div>
+			</div>
+		</section>
+
+		<section class="border border-slate-700 bg-slate-900/70 p-4 text-xs" data-testid="tex02-readback-panel">
+			<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+				<h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">
+					TEX-02: WebGL2 R8 256×128 CHR Bank Upload &amp; 32,768-Pixel Framebuffer Readback
+				</h2>
+				<span
+					data-testid="tex02-readback-status"
+					class="border px-2 py-0.5 font-semibold {tex02Result.status === 'PASS' ? 'border-emerald-600 bg-emerald-950 text-emerald-300' : 'border-amber-600 bg-amber-950 text-amber-300'}"
+				>
+					TEX-02: {tex02Result.status} ({tex02Result.matchedPixels}/{tex02Result.totalPixels} px)
+				</span>
+			</div>
+			<div class="flex flex-wrap items-start gap-4">
+				<canvas
+					bind:this={chrGpuCanvas}
+					style="image-rendering: pixelated; width: 256px; height: 128px; border: 1px solid #475569; background: #000;"
+				></canvas>
+				<dl class="grid grid-cols-[150px_1fr] gap-y-1 text-xs">
+					<dt class="text-slate-400">Texture Owner:</dt>
+					<dd>chrBankToIndexPixelsV1 ({tex02Result.width}×{tex02Result.height} R8, flipY=false, NEAREST)</dd>
+					<dt class="text-slate-400">Matched Pixels:</dt>
+					<dd data-testid="tex02-matched-pixels" class="text-emerald-300">{tex02Result.matchedPixels} / {tex02Result.totalPixels} (mismatched={tex02Result.mismatchedPixels})</dd>
+					<dt class="text-slate-400">Tile UV LUT:</dt>
+					<dd>{tex02Result.uvLutFloats} floats (512 tiles × 4)</dd>
+					<dt class="text-slate-400">WebGL2 Renderer:</dt>
+					<dd class="truncate">{tex02Result.backend}</dd>
+					{#if tex02Result.error}
+						<dt class="text-rose-400">Error:</dt>
+						<dd class="text-rose-300">{tex02Result.error}</dd>
+					{/if}
+				</dl>
 			</div>
 		</section>
 

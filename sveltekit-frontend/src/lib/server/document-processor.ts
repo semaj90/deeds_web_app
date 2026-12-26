@@ -84,6 +84,17 @@ function isVideo(mimeType: string, fileName?: string): boolean {
 
 // ─── Extraction steps ─────────────────────────────────────────────────────────
 
+function isDocx(mimeType: string, fileName: string): boolean {
+  return mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || fileName.toLowerCase().endsWith('.docx');
+}
+
+/** A DOCX is a ZIP: decoding its bytes as text gives noise, so a parse failure throws. */
+async function extractDocx(buffer: Buffer) {
+  const { default: mammoth } = await import('mammoth');
+  const result = await mammoth.extractRawText({ buffer });
+  return { text: result.value, method: 'mammoth' };
+}
+
 async function extractPdf(buffer: Buffer, fileName: string, mimeType: string) {
   // Try pdf-parse first (fast, text-only)
   try {
@@ -288,6 +299,10 @@ export async function processDocument(input: ProcessDocumentInput): Promise<Proc
     extractionMethod = r.method;
   } else if (isVideo(mimeType, fileName)) {
     const r = await extractVideo(buffer, fileName);
+    rawText = r.text;
+    extractionMethod = r.method;
+  } else if (isDocx(mimeType, fileName)) {
+    const r = await extractDocx(buffer);
     rawText = r.text;
     extractionMethod = r.method;
   } else {

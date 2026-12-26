@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CLIENT_E2B_MODEL_ID, CLIENT_E2B_MODEL_REVISION, CLIENT_EMBEDDING_MODEL } from './model-ids.js';
+import { CLIENT_E2B_MODEL_ID, CLIENT_E2B_MODEL_REVISION, CLIENT_EMBEDDING_MODEL, CLIENT_LLM_MODEL, getModelCapabilities } from './model-ids.js';
 import { evaluateBrowserModelEvaluationAdmission, selectBrowserModel } from './browser-model-policy.js';
 
 describe('browser-model-policy', () => {
+	it('does not advertise retired Gemma 3 ONNX chat as an active model', () => {
+		expect(getModelCapabilities(CLIENT_LLM_MODEL)).toBeNull();
+	});
+
 	it('selects Gemma 4 E2B ONNX only for browser generation', () => {
 		expect(selectBrowserModel('GENERATION')).toMatchObject({
 			modelId: CLIENT_E2B_MODEL_ID,

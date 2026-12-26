@@ -79,10 +79,14 @@ export function boundEvidenceText(input: {
 	summary?: string | null;
 	extractedText?: string | null;
 }): string {
-	const raw = [input.aiSummary, input.summary, input.extractedText]
-		.map((value) => (typeof value === 'string' ? value.trim() : ''))
-		.find((value) => value.length > 0) ?? '';
-	return raw.replace(/\s+/g, ' ').slice(0, EVIDENCE_TEXT_LIMIT);
+	const collapse = (value?: string | null) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+	const extracted = collapse(input.extractedText);
+	const aiSummary = collapse(input.aiSummary);
+	// Document processing stores the first 240 characters of the text in aiSummary for the board card.
+	// That is an excerpt, not a summary, so it must not hide the rest of the document.
+	const isExcerpt = aiSummary.length > 0 && extracted.startsWith(aiSummary);
+	const text = (isExcerpt ? '' : aiSummary) || collapse(input.summary) || extracted;
+	return text.slice(0, EVIDENCE_TEXT_LIMIT);
 }
 
 const CITATION_RE = /\[evidence:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/gi;

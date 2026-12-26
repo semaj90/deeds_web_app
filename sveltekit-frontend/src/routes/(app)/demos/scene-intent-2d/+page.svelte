@@ -1,7 +1,10 @@
 <script lang="ts">
   import type { PageData } from './$types';
   import type { SceneIntent } from '$lib/server/reconstruction/crime-scene-schema.js';
+  import CaseReasoningPanel from '$lib/components/evidence/CaseReasoningPanel.svelte';
   import EastQuayFixturePanel from './EastQuayFixturePanel.svelte';
+  import ForensicPrimitivesPreview from './ForensicPrimitivesPreview.svelte';
+  import type { ForensicPrimitivesWireV1 } from '$lib/reconstruction/forensic-primitives-three-v1.js';
 
   let { data }: { data: PageData } = $props();
 
@@ -31,11 +34,19 @@
     };
     projectionWarnings?: string[];
     blenderScriptBytes?: number;
+    forensicPrimitives?: ForensicPrimitivesWireV1;
     error?: string;
   };
 
   let compiling      = $state(false);
   let compileResult  = $state<CompileResult | null>(null);
+
+  // Made-up geometry to show the primitives. It cites no real evidence.
+  const SYNTHETIC_FORENSIC_EXAMPLE = {
+    trajectoryCones: [{ id: 'synthetic-cone', apex: [0, 0, 1.4], direction: [1, 0.2, -0.05], halfAngleDeg: 4, length_m: 6, evidence_ids: ['SYNTHETIC-EXAMPLE'] }],
+    cameraViews: [{ id: 'synthetic-camera', position: [-3, -3, 2.6], direction: [1, 1, -0.4], up: [0, 0, 1], horizontalFovDeg: 70, verticalFovDeg: 42, near_m: 0.5, far_m: 7, evidence_ids: ['SYNTHETIC-EXAMPLE'] }],
+  };
+  let includeSyntheticForensics = $state(false);
 
   async function compileScene() {
     compiling = true;
@@ -45,7 +56,7 @@
         method:      'POST',
         headers:     { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body:        JSON.stringify(sceneIntent),
+        body:        JSON.stringify(includeSyntheticForensics ? { ...sceneIntent, forensicInput: SYNTHETIC_FORENSIC_EXAMPLE } : sceneIntent),
       });
       if (!res.ok) {
         compileResult = { ok: false, error: `HTTP ${res.status} — ${await res.text().then(t => t.slice(0, 200))}` };
@@ -164,6 +175,10 @@
   </section>
 
   <EastQuayFixturePanel fixture={data.eastQuayFixture} />
+
+  {#if activeMode === 'fictional-case'}
+    <CaseReasoningPanel {...data.caseReasoning} />
+  {/if}
 
   {#if data.loadError}
     <div class="warn">
@@ -307,6 +322,10 @@
       <code>plan_hash</code> + projection warnings + scene metadata.
       No Blender shell-out. No DB writes.
     </p>
+    <label>
+      <input type="checkbox" bind:checked={includeSyntheticForensics} />
+      Add a made-up trajectory cone and camera view (synthetic example)
+    </label>
     <button
       type="button"
       class="compile-btn"
@@ -334,6 +353,12 @@
             <dt>compiler</dt>
             <dd><code>{compileResult.sceneMetadata.generator.version}</code></dd>
           </dl>
+
+          {#if compileResult.forensicPrimitives}
+            {#key compileResult}
+              <ForensicPrimitivesPreview primitives={compileResult.forensicPrimitives} />
+            {/key}
+          {/if}
 
           {#if compileResult.projectionWarnings && compileResult.projectionWarnings.length > 0}
             <h4>Projection warnings ({compileResult.projectionWarnings.length})</h4>

@@ -13,7 +13,9 @@
 	import { interpolateTrianglePointV1, triangleBarycentricV1 } from '$lib/splat/surface-marker-v1.js';
 	import { PRIMITIVE_DETAIL_LEVELS_V1, SCENE_ASSEMBLY_KINDS_V1, SCENE_MATERIAL_KEYS_V1, SCENE_PRIMITIVE_KINDS_V1, resolveSceneAssemblyV1, resolveSceneMaterialV1, resolveScenePrimitiveV1, type PrimitiveDetailLevelV1, type SceneAssemblyKindV1, type SceneMaterialKeyV1, type ScenePrimitiveGeometryV1, type ScenePrimitiveKindV1 } from '$lib/splat/scene-primitive-registry-v1.js';
 	import { triangulateSimplePolygonV1 } from '$lib/splat/polygon-prism-validation-v1.js';
-	import { decodeIndexed4BppToRgbaV1, INDEXED_PALETTE16_V1, INDEXED_PALETTE_TEXTURE_REVISION_V1, quantizeRgbaToIndexed4BppV1, type IndexedTexture4BppV1 } from '$lib/splat/indexed-palette-texture-v1.js';
+	import { decodeIndexed4BppToRgbaV1, INDEXED_PALETTE16_V1, INDEXED_PALETTE_TEXTURE_REVISION_V1, type IndexedTexture4BppV1 } from '$lib/splat/indexed-palette-texture-v1.js';
+	import { quantizeRgbaInWorkerV1 } from '$lib/splat/indexed-palette-worker-client-v1.js';
+	import { summarizeIndexedTilesV1 } from '$lib/splat/indexed-tile-summary-v1.js';
 	import { createIndexedPaletteShaderMaterialV1, createIndexedPaletteTslMaterialV1, type IndexedPaletteShaderTexturesV1 } from '$lib/splat/indexed-palette-shader-v1.js';
 	import { describeIndexedPaletteRendererPathV1, selectIndexedPaletteRendererPathV1 } from '$lib/splat/indexed-palette-renderer-paths-v1.js';
 	import { buildSceneTextureRecommendationsV1 } from '$lib/splat/scene-texture-recommendations-v1.js';
@@ -51,6 +53,7 @@
 	let indexedPalettePreviewEnabled = $state(false);
 	let showSceneTextureOverlay = $state(true);
 	let indexedPalettePreviewStatus = $state('No indexed texture preview');
+	let indexedTileStatus = $state('');
 	// $state.raw: the value holds three.js objects; it only needs reassignment to be tracked, not deep proxying.
 	let localImagePalettePreview = $state.raw<{
 		mesh: any;
@@ -74,6 +77,7 @@
 	let showStreamedSog = $state(false);
 	let renderer: any = null;
 	let decodeClient: SpzDecodeClient | null = null;
+	let palettePreviewRequest = 0;
 	let controls: any = null;
 	let geometry: any = null;
 	let splat: any = null;
@@ -374,6 +378,7 @@
 		localImagePalettePreview = null;
 		indexedPalettePreviewEnabled = false;
 		indexedPalettePreviewStatus = 'No indexed texture preview';
+		indexedTileStatus = '';
 	}
 
 	function disposeObjectResources(root: any) {
@@ -415,8 +420,9 @@
 		transformControls?.setMode(mode);
 	}
 
-	function setIndexedPalettePreview(enabled: boolean) {
+	async function setIndexedPalettePreview(enabled: boolean) {
 		const preview = localImagePalettePreview;
+		const request = ++palettePreviewRequest;
 		if (!preview || !preview.mesh || !three) return;
 		try {
 			if (enabled) {
@@ -425,8 +431,13 @@
 					const context = canvas.getContext('2d', { willReadFrequently: true });
 					if (!context) throw new Error('Could not read the local image texture for palette preview.');
 					const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-					const packedTexture = quantizeRgbaToIndexed4BppV1(canvas.width, canvas.height, pixels.data, 0);
+					indexedPalettePreviewStatus = 'Building the palette preview…';
+					const packedTexture = await quantizeRgbaInWorkerV1({ width: canvas.width, height: canvas.height, rgba: pixels.data.buffer as ArrayBuffer });
+					// The image may have been replaced, or the preview turned off, while the worker ran.
+					if (localImagePalettePreview !== preview || request !== palettePreviewRequest || !preview.mesh || !three) return;
 					preview.packedTexture = packedTexture;
+					const tiles = summarizeIndexedTilesV1(packedTexture);
+					indexedTileStatus = `${tiles.columns}×${tiles.rows} tiles · ${tiles.uniqueTiles} unique · ${Math.round(tiles.opaqueCoverage * 100)}% opaque`;
 				}
 				if (!preview.indexedTexture) {
 					const expanded = decodeIndexed4BppToRgbaV1(preview.packedTexture!);
@@ -1866,6 +1877,7 @@
 			<span class="label">Indexed image palette</span>
 			<button type="button" data-testid="indexed-image-preview-toggle" onclick={() => setIndexedPalettePreview(!indexedPalettePreviewEnabled)} aria-pressed={indexedPalettePreviewEnabled} disabled={busy}>{indexedPalettePreviewEnabled ? 'Restore original texture' : 'Preview indexed palette'}</button>
 			<output data-testid="indexed-image-preview-status">{indexedPalettePreviewStatus}</output>
+			{#if indexedTileStatus}<output data-testid="indexed-image-tile-status">{indexedTileStatus}</output>{/if}
 			<span class="sampling-note">Local-only derivative · WebGL2 samples packed 4bpp indices; WebGPU uses the expanded RGBA fallback · no storage writes</span>
 		</nav>
 	{/if}

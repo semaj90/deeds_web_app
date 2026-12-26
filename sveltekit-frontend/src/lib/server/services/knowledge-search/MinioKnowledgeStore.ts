@@ -17,6 +17,7 @@
 
 import type { FullDocument } from './types.js';
 import { ENV } from '$lib/server/env.server.js';
+import { resolveSharedPurposeBucket } from '$lib/server/storage/storage-buckets.js';
 
 export interface MinioConfig {
   endpoint: string;
@@ -42,7 +43,7 @@ const DEFAULT_CONFIG: MinioConfig = {
   useSSL: ENV.MINIO_USE_SSL === 'true',
   accessKey: ENV.SEAWEED_ACCESS_KEY ?? ENV.MINIO_ACCESS_KEY,
   secretKey: ENV.SEAWEED_SECRET_KEY ?? ENV.MINIO_SECRET_KEY,
-  bucket: process.env?.SEAWEED_S3_BUCKET ?? process.env?.MINIO_BUCKET ?? 'knowledge-docs',
+  bucket: resolveSharedPurposeBucket('knowledgeDocs', process.env) ?? 'knowledge-docs',
   region: process.env?.SEAWEED_S3_REGION ?? process.env?.MINIO_REGION ?? 'us-east-1'
 };
 

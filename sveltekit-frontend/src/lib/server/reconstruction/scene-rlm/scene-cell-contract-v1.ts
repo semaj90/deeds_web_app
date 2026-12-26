@@ -51,7 +51,8 @@ export const sceneCellObservationSchemaV1 = z
 		maskRef: id.nullable(),
 		/** Explicit ground-contact pixel. A box centre is not a ground point. */
 		groundContactPx: pointSchemaV1.nullable(),
-		occlusion: z.enum(['none', 'partial', 'full']),
+		/** 'unknown' when no occlusion model ran; never defaulted to 'none'. */
+		occlusion: z.enum(['none', 'partial', 'full', 'unknown']),
 		depthType: z.enum(['relative_monocular', 'metric']).nullable(),
 		confidence: z.number().min(0).max(1),
 		provenance: z.object({ producer: id, modelRevision: id, artifactSha256: sha256 }).strict(),

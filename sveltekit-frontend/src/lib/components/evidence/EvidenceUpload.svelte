@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { createUploadIdempotencyKeys, uploadRetryMessage } from '$lib/client/upload-idempotency-keys-v1.js';
   import { toastStore as toast } from '$lib/stores/unified/toast-store.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Icon from '$lib/components/ui/Icon.svelte';
+
+  const uploadKeys = createUploadIdempotencyKeys();
 
   // Props
   interface Props {
@@ -173,16 +176,18 @@
 
         const response = await fetch('/api/evidence/upload', {
           method: 'POST',
+          headers: { 'Idempotency-Key': uploadKeys.keyFor(caseId, fileData.file) },
           body: formData
         });
 
         const result = await response.json();
+        uploadKeys.settle(caseId, fileData.file, response.ok && result.success, result.error);
 
         if (result.success) {
           completedUploads = [...completedUploads, { ...fileData, evidenceId: result.data.id }];
           toast.success(`Uploaded: ${fileData.title}`);
         } else {
-          failedUploads = [...failedUploads, { ...fileData, error: result.error }];
+          failedUploads = [...failedUploads, { ...fileData, error: uploadRetryMessage(result.error) ?? result.error }];
           toast.error(`Failed to upload: ${fileData.title}`);
         }
       } catch (error: any) {

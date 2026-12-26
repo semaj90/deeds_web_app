@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	getAuthorizedCase: vi.fn(),
 	insertValues: null as Record<string, unknown> | null,
+	insertRows: null as Array<{ id: string }> | null,
+	execute: vi.fn(),
 	deleteEvidenceRow: vi.fn(),
 	enqueueJob: vi.fn(),
 	getAnalysisJob: vi.fn(),
@@ -28,10 +30,11 @@ vi.mock('$lib/server/db/client', () => ({
 		insert: vi.fn(() => ({
 			values: vi.fn((values: Record<string, unknown>) => {
 				mocks.insertValues = values;
-				return { returning: vi.fn(async () => [{ id: 'evidence-1' }]) };
+				const returning = vi.fn(async () => mocks.insertRows ?? [{ id: values.id ?? 'evidence-1' }]);
+				return { returning, onConflictDoNothing: vi.fn(() => ({ returning })) };
 			}),
 		})),
-		execute: vi.fn(async () => ({ rows: [] })),
+		execute: mocks.execute,
 		delete: vi.fn(() => ({ where: mocks.deleteEvidenceRow })),
 	},
 }));
@@ -108,7 +111,7 @@ vi.mock('$lib/server/evidence/evidence-embedding-producer.js', () => ({
 
 import { POST } from './+server.js';
 
-function uploadRequest(caseId: string): Request {
+function uploadRequest(caseId: string, idempotencyKey?: string): Request {
 	const bytes = new TextEncoder().encode('case evidence');
 	const file = {
 		name: 'note.txt',
@@ -129,7 +132,7 @@ function uploadRequest(caseId: string): Request {
 	const form = { get: (key: string) => fields.get(key) ?? null, keys: () => fields.keys() };
 	return {
 		url: 'http://localhost/api/evidence/upload',
-		headers: new Headers(),
+		headers: new Headers(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
 		signal: new AbortController().signal,
 		formData: async () => form as unknown as FormData,
 	} as unknown as Request;
@@ -139,6 +142,8 @@ describe('POST /api/evidence/upload durable job boundary', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mocks.insertValues = null;
+		mocks.insertRows = null;
+		mocks.execute.mockResolvedValue({ rows: [] });
 		mocks.uploadedObjectKey = null;
 		mocks.deleteEvidenceRow.mockResolvedValue(undefined);
 		mocks.getAuthorizedCase.mockImplementation(async (caseId: string) => ({ id: caseId }));
@@ -262,5 +267,66 @@ describe('POST /api/evidence/upload durable job boundary', () => {
 		expect(mocks.getAuthorizedCase).toHaveBeenCalledTimes(1);
 		expect(mocks.createUploadedFile).not.toHaveBeenCalled();
 		expect(mocks.enqueueJob).not.toHaveBeenCalled();
+	});
+
+	describe('idempotency key', () => {
+		const caseId = '11111111-1111-4111-8111-111111111111';
+		const key = 'upload-key-0001';
+		const post = (k = key, userId = '7') =>
+			POST({ request: uploadRequest(caseId, k), locals: { user: { id: userId } } } as never) as Promise<Response>;
+		const first = async () => {
+			const response = await post();
+			expect(response.status).toBe(201);
+			const body = await response.json();
+			return { body, stored: { hash: `sha256:${body.hash}`, file_name: 'note.txt', file_url: 'seaweed://legal-evidence/evidence/x.txt', deleted: false } };
+		};
+		const job = (body: { evidenceId: string }, status = 'running') => ({
+			evidenceId: body.evidenceId, caseId, jobType: 'upload_pipeline', status
+		});
+
+		it('returns the admitted evidence and job on a retry, without a second object or job', async () => {
+			const { body, stored } = await first();
+			vi.clearAllMocks();
+			mocks.execute.mockResolvedValue({ rows: [stored] });
+			mocks.getAnalysisJob.mockResolvedValue(job(body));
+			const retry = await post();
+			expect(retry.status).toBe(200);
+			expect(await retry.json()).toMatchObject({
+				idempotentReplay: true, evidenceId: body.evidenceId, jobId: body.jobId, status: 'running', minioKey: 'evidence/x.txt'
+			});
+			expect(mocks.createUploadedFile).not.toHaveBeenCalled();
+			expect(mocks.enqueueJob).not.toHaveBeenCalled();
+			expect(mocks.createJob).not.toHaveBeenCalled();
+		});
+
+		it('refuses the key for different bytes, a deleted exhibit, or an unfinished first request', async () => {
+			const { body, stored } = await first();
+			mocks.getAnalysisJob.mockResolvedValue(job(body));
+			for (const row of [{ ...stored, hash: `sha256:${'0'.repeat(64)}` }, { ...stored, deleted: true }]) {
+				mocks.execute.mockResolvedValue({ rows: [row] });
+				const response = await post();
+				expect([response.status, (await response.json()).error]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
+			}
+			mocks.execute.mockResolvedValue({ rows: [stored] });
+			mocks.getAnalysisJob.mockResolvedValue(null);
+			const pending = await post();
+			expect([pending.status, (await pending.json()).error]).toEqual([409, 'UPLOAD_IN_PROGRESS']);
+		});
+
+		it('stores and deletes nothing when a parallel request with the key wins the insert', async () => {
+			mocks.insertRows = [];
+			const response = await post();
+			expect(response.status).toBe(409);
+			expect(mocks.createUploadedFile).not.toHaveBeenCalled();
+			expect(mocks.deleteFile).not.toHaveBeenCalled();
+			expect(mocks.deleteEvidenceRow).not.toHaveBeenCalled();
+		});
+
+		it('scopes the key to the user and rejects a malformed one', async () => {
+			const { body } = await first();
+			const other = await (await post(key, '8')).json();
+			expect(other.evidenceId).not.toBe(body.evidenceId);
+			expect((await post('short')).status).toBe(400);
+		});
 	});
 });

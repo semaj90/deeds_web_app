@@ -23,7 +23,9 @@ export type TaskType =
   | 'streaming-chat'
   | 'tool-calling-loop'
   | 'scene-intent-extraction'
-  | 'vlm-escalation';
+  | 'vlm-escalation'
+  | 'scene-cell-proposal'
+  | 'case-research-draft';
 
 export interface HyperedgeSession {
   sessionId: string;

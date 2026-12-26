@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getOnnxSession, getProviderLabel } from '$lib/ai/onnx/session.js';
-	import { isOnnxAvailable } from '$lib/ai/onnx/inference.js';
 	import { EDGE_EXPERIMENTAL_MANIFESTS } from '$lib/ai/edge/phase23-model-manifest.js';
 	import { probeManifest } from '$lib/ai/edge/phase23-model-probe.js';
 	import { toRepairTask } from '$lib/ai/edge/phase23-agent-repair.js';
@@ -73,16 +72,9 @@
 			addResult('LocalStorage', 'skip', 'LocalStorage not available (private mode?)');
 		}
 
-		// Test 4: ONNX Runtime availability
-		let onnxAvailable = false;
-		try {
-			const start = Date.now();
-			onnxAvailable = await isOnnxAvailable();
-			const duration = Date.now() - start;
-			addResult('ONNX Availability', onnxAvailable ? 'pass' : 'fail', onnxAvailable ? 'ONNX Runtime loaded' : 'ONNX Runtime not available', duration);
-		} catch (e) {
-			addResult('ONNX Availability', 'fail', String(e));
-		}
+		// The legacy Gemma 3 chat session is retired. Do not load it as a runtime probe;
+		// the current server-side EG2 embedding owner is separate from this browser diagnostic.
+		addResult('Legacy Gemma 3 ONNX', 'skip', 'Retired; no model session was requested.');
 
 		// Test 5: Load EmbeddingGemma ONNX model
 		try {
@@ -91,12 +83,12 @@
 			const duration = Date.now() - start;
 			const provider = getProviderLabel('/embeddinggemma_300m_onnx/model.onnx');
 			if (session) {
-				addResult('EmbeddingGemma Load', 'pass', `Loaded with ${provider}`, duration);
+				addResult('Legacy client EmbeddingGemma 300M', 'pass', `Loaded with ${provider}`, duration);
 			} else {
-				addResult('EmbeddingGemma Load', 'fail', 'Session returned null');
+				addResult('Legacy client EmbeddingGemma 300M', 'fail', 'Session returned null');
 			}
 		} catch (e) {
-			addResult('EmbeddingGemma Load', 'fail', String(e));
+			addResult('Legacy client EmbeddingGemma 300M', 'fail', String(e));
 		}
 
 		// Test 6: Load Gemma4 E2B ONNX model (new, replaces Gemma3)

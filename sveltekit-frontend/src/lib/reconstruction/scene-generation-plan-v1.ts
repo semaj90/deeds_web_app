@@ -191,6 +191,7 @@ export const SceneGenerationPlanV1BodySchema = z.object({
 	for (const [index, event] of plan.events.entries()) {
 		if (eventIds.has(event.eventId)) ctx.addIssue({ code: 'custom', path: ['events', index, 'eventId'], message: 'Event IDs must be unique' });
 		eventIds.add(event.eventId);
+		if (event.cameraTrack && event.cameraTrack.beatId !== event.eventId) ctx.addIssue({ code: 'custom', path: ['events', index, 'cameraTrack', 'beatId'], message: 'Camera track must name its own event' });
 		if (event.clock.evidenceId === null) {
 			if (event.clock.clockId !== `scene:${plan.sceneId}` || event.evidenceIds.length || event.sourceEvent ||
 				event.status !== 'hypothesis' || event.reviewStatus !== 'unreviewed') {

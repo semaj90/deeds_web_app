@@ -28,6 +28,7 @@ import { storybookImageObservationScopeV1Schema } from '$lib/shared/storybook-im
 import type { SceneIntent } from '$lib/server/reconstruction/crime-scene-schema.js';
 import { acceptsStorybookFrameIntentV1, buildStorybookFramePrefillV1, storybookFrameLocatorV1Schema } from '$lib/server/reconstruction/storybook-frame-prefill-v1.js';
 import { acceptsStorybookImageIntentV1, buildStorybookImagePrefillV1 } from '$lib/server/reconstruction/storybook-image-prefill-v1.js';
+import { formatSceneBeatSegmentsV1, loadSceneBeatSegmentsV1, reviewSceneBeatsV1 } from '$lib/server/reconstruction/scene-beat-review-v1.js';
 import {
   extractSceneIntent,
   buildDegradedFixture,
@@ -192,17 +193,45 @@ export const POST: RequestHandler = async ({ request, locals, fetch }) => {
     }
   }
 
+  // SCENE-16: with an owned case and transcribed evidence, every beat must cite a supplied segment.
+  const evidenceIds = (input.evidenceIds ?? []).filter((id) => z.uuid().safeParse(id).success);
+  let segments: Awaited<ReturnType<typeof loadSceneBeatSegmentsV1>> = [];
+  // Reported to the caller, so beats that skipped the citation check never look reviewed.
+  let beatReviewSkipped: 'CASE_NOT_AVAILABLE' | 'NO_CURRENT_SEGMENTS' | 'LOOKUP_FAILED' | null = null;
+  if (input.caseId && evidenceIds.length) {
+    try {
+      if (await getAuthorizedCase(input.caseId, Number(locals.user.id))) {
+        segments = await loadSceneBeatSegmentsV1(input.caseId, evidenceIds);
+        if (!segments.length) beatReviewSkipped = 'NO_CURRENT_SEGMENTS';
+      } else beatReviewSkipped = 'CASE_NOT_AVAILABLE';
+    } catch {
+      beatReviewSkipped = 'LOOKUP_FAILED';
+    }
+  }
+
   const result = await extractSceneIntent({
     narrative:     input.narrative,
     caseId:        input.caseId,
     evidenceIds:   input.evidenceIds,
     aceContext,
+    ...(segments.length ? { beatSegments: formatSceneBeatSegmentsV1(segments) } : {}),
     aestheticHint: input.aestheticHint,
     model:         input.model,
     temperature:   input.temperature,
   });
+  if (!segments.length || !result.ok) return json(beatReviewSkipped ? { ...result, beatReviewSkipped } : result);
 
-  return json(result);
+  const { events, ...beatReview } = reviewSceneBeatsV1(result.sceneIntent.events, segments);
+  if (!events.length) {
+    return json({
+      ok: false,
+      sceneIntent: buildDegradedFixture({ narrative: input.narrative, caseId: input.caseId }),
+      source: 'fixture-degraded' as const,
+      diagnostics: { ...result.diagnostics, parseError: 'NO_CITED_BEATS' },
+      beatReview,
+    });
+  }
+  return json({ ...result, sceneIntent: { ...result.sceneIntent, events }, beatReview });
 };
 
 export const GET: RequestHandler = async () => {

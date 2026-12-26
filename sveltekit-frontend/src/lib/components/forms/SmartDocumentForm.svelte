@@ -6,6 +6,9 @@
 	import AnalysisStageFailures from '$lib/components/evidence/AnalysisStageFailures.svelte';
 	import { fetchAnalysisCompletionV1, readAnalysisCompletionV1, type AnalysisCompletionStateV1 } from '$lib/components/evidence/analysis-completion-state-v1.js';
 	import { admitEvidenceProgressEventV1, caseEvidenceProgressEventUrlV1, parseEvidenceProgressControlCodeV1 } from '$lib/components/evidence/evidence-progress-event-client-v1.js';
+	import { createUploadIdempotencyKeys, uploadRetryMessage } from '$lib/client/upload-idempotency-keys-v1.js';
+
+	const uploadKeys = createUploadIdempotencyKeys();
 
 	interface FormField {
 		name: string;
@@ -114,6 +117,7 @@
 
 			const response = await fetch('/api/evidence/upload', {
 				method: 'POST',
+				headers: { 'Idempotency-Key': uploadKeys.keyFor(caseId, uploadedFile) },
 				body: formData
 			});
 
@@ -124,9 +128,11 @@
 
 			if (!response.ok) {
 				const errorData = await response.json().catch(() => ({}));
-				throw new Error(errorData.error || `Upload failed (${response.status})`);
+				uploadKeys.settle(caseId, uploadedFile, false, errorData.error);
+				throw new Error(uploadRetryMessage(errorData.error) ?? (errorData.error || `Upload failed (${response.status})`));
 			}
 
+			uploadKeys.settle(caseId, uploadedFile, true);
 			const uploadResult = await response.json();
 			uploadJobId = uploadResult.jobId || '';
 			uploadEvidenceId = uploadResult.id || '';

@@ -1,4 +1,5 @@
 /** Three.js side of the cutscene shots: instanced placeholder meshes and the fixed-camera track. */
+import { BUNDLED_ACTOR_MODEL_V1, fetchBundledActorModelV1 } from './bundled-scene-model-v1.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { evaluateSceneCameraTrackAtSourceTimeV1, type SceneCameraTrackV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
@@ -124,7 +125,7 @@ export function modelTriangleCountV1(model: THREE.Object3D): number {
 
 /** The detective model in the first pose of its Idle clip. The caller owns and disposes it. */
 export async function loadShotActorModelV1(): Promise<THREE.Group> {
-	const gltf = await new GLTFLoader().loadAsync('/models/detective-actor-v1.glb');
+	const gltf = await new GLTFLoader().parseAsync(await fetchBundledActorModelV1(), BUNDLED_ACTOR_MODEL_V1.resourcePath);
 	const idle = gltf.animations.find((clip) => clip.name === 'Idle');
 	if (idle) {
 		const mixer = new THREE.AnimationMixer(gltf.scene);

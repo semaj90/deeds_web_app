@@ -9,8 +9,9 @@
  * - stateLaw: state-level statutes, codes, and appellate/supreme court records.
  * - localLaw: municipal ordinances, county codes, and local jurisdiction rules.
  *
- * The shared SEAWEED_S3_BUCKET variable is no longer the evidence default. Its other readers
- * are unchanged here and must be audited before it is retired.
+ * The shared SEAWEED_S3_BUCKET variable is no longer the evidence default. Its remaining purposes
+ * resolve through resolveSharedPurposeBucket below, the only place that still reads it. Delete that
+ * one fallback to retire the variable, after each purpose variable is set and its objects are moved.
  */
 import { z } from 'zod';
 
@@ -60,6 +61,32 @@ export function resolveStorageBuckets(env: Record<string, string | undefined>) {
 		);
 	}
 	return { evidence, parentAtlasCorpus, artifacts, legalCorpus, federalLaw, stateLaw, localLaw } as const;
+}
+
+const SHARED_PURPOSE_BUCKETS = {
+	generalUploads: { key: 'SEAWEED_GENERAL_UPLOADS_BUCKET', older: undefined, fallback: undefined },
+	documentCaptures: { key: 'SEAWEED_DOCUMENT_CAPTURES_BUCKET', older: undefined, fallback: undefined },
+	aiChatImages: { key: 'SEAWEED_AI_CHAT_IMAGES_BUCKET', older: 'MINIO_AI_CHAT_IMAGES_BUCKET', fallback: 'ai-chat-images' },
+	knowledgeDocs: { key: 'SEAWEED_KNOWLEDGE_DOCS_BUCKET', older: 'MINIO_BUCKET', fallback: 'knowledge-docs' }
+} as const;
+
+export type SharedPurpose = keyof typeof SHARED_PURPOSE_BUCKETS;
+
+/**
+ * Order: purpose variable, legacy shared SEAWEED_S3_BUCKET, older MINIO_* variable, fixed default.
+ * With no purpose variable set this returns what each caller resolved before. The name is not
+ * validated, so a bucket that already holds objects under an unusual name stays readable.
+ */
+export function resolveSharedPurposeBucket(
+	purpose: SharedPurpose,
+	env: Record<string, unknown>
+): string | undefined {
+	const { key, older, fallback } = SHARED_PURPOSE_BUCKETS[purpose];
+	for (const name of [key, 'SEAWEED_S3_BUCKET', older]) {
+		const value = name ? env[name] : undefined;
+		if (typeof value === 'string' && value.trim() !== '') return value.trim();
+	}
+	return fallback;
 }
 
 export const storageBuckets = resolveStorageBuckets(process.env);

@@ -10,6 +10,7 @@ import { ENV } from '$lib/server/env.server.js';
 import { stableStringify } from '$lib/server/analysis/stable-hash.js';
 import { ARTIFACTS_BUCKET, assertArtifactBucket } from '$lib/server/storage/storage-buckets.js';
 import { statSeaweedObject, uploadSeaweedFile } from '$lib/server/seaweed-client.js';
+import { buildEvidenceImagePreviewV1 } from '$lib/server/rendering/evidence-image-preview-v1.js';
 import { extractAudioTrack, transcribeVideoAudio } from './transcript-service.js';
 import { detectVideoAndAudioStreamsV1 } from './storyboard-manifest-contract-v1.js';
 import { fuseVideoEventsV1, videoEventTimelineV1Schema } from './video-event-fusion-v1.js';
@@ -139,6 +140,8 @@ export interface VideoFrameProposalV1 {
 	modelRevision: string | null;
 	detectionStatus?: 'COMPLETED' | 'FAILED' | 'UNAVAILABLE';
 	artifact: VideoDerivedArtifactV1;
+	/** 128 px copy for lists and scrubbing. Never detector or OCR input. */
+	preview128?: VideoFramePreviewV1;
 	motionLut?: VideoMotionLutManifestV1;
 	ocr?: VideoFrameOcrV1;
 	sourceRevision: string;
@@ -347,9 +350,38 @@ function selectEvenly<T>(items: T[], limit: number): T[] {
 	return Array.from({ length: limit }, (_, index) => items[Math.round(index * (items.length - 1) / (limit - 1))]);
 }
 
-function derivedObjectKey(input: CanonicalVideoAnalysisV1Input, kind: 'audio' | 'frame' | 'motion' | 'motion-sample', index?: number): string {
+export type VideoFramePreviewV1 =
+	| { status: 'STORED'; artifact: VideoDerivedArtifactV1; /** preview px / source px */ scale: number }
+	| { status: 'UNAVAILABLE' };
+
+/** Optional derivative: a failure is recorded and the full-size frame is unaffected. */
+async function storeFramePreviewV1(input: {
+	job: CanonicalVideoAnalysisV1Input;
+	index: number;
+	bytes: Buffer;
+	sourceWidth: number;
+	upload: VideoAnalysisDependenciesV1['uploadArtifact'];
+	stat: VideoAnalysisDependenciesV1['statArtifact'];
+}): Promise<VideoFramePreviewV1> {
+	try {
+		const { manifest, artifact } = await buildEvidenceImagePreviewV1({
+			evidenceId: input.job.evidenceId, sourceRevision: input.job.sourceRevision, bytes: input.bytes,
+		});
+		const stored = await storeDerivedArtifactV1({
+			job: input.job, kind: 'frame-preview', index: input.index, bytes: Buffer.from(artifact), contentType: 'image/png',
+			width: manifest.width, height: manifest.height, upload: input.upload, stat: input.stat,
+		});
+		return { status: 'STORED', artifact: stored, scale: manifest.width / input.sourceWidth };
+	} catch {
+		return { status: 'UNAVAILABLE' };
+	}
+}
+
+function derivedObjectKey(input: CanonicalVideoAnalysisV1Input, kind: 'audio' | 'frame' | 'frame-preview' | 'motion' | 'motion-sample', index?: number): string {
 	const sourceHash = input.sourceRevision.slice('sha256:'.length);
-	const name = kind === 'audio' ? 'audio.wav' : kind === 'motion-sample'
+	const name = kind === 'audio' ? 'audio.wav' : kind === 'frame-preview'
+		? `frame-${String(index ?? 0).padStart(4, '0')}.preview128.png`
+		: kind === 'motion-sample'
 		? `motion-sample-${String(index ?? 0).padStart(4, '0')}.atm`
 		: kind === 'motion'
 		? `motion-${String(index ?? 0).padStart(4, '0')}.atm`
@@ -359,7 +391,7 @@ function derivedObjectKey(input: CanonicalVideoAnalysisV1Input, kind: 'audio' | 
 
 async function storeDerivedArtifactV1(input: {
 	job: CanonicalVideoAnalysisV1Input;
-	kind: 'audio' | 'frame' | 'motion' | 'motion-sample';
+	kind: 'audio' | 'frame' | 'frame-preview' | 'motion' | 'motion-sample';
 	index?: number;
 	bytes: Buffer;
 	contentType: string;
@@ -1039,6 +1071,10 @@ export async function processCanonicalVideoAnalysisV1(
 				upload: dependencies.uploadArtifact,
 				stat: dependencies.statArtifact,
 			});
+			const preview128 = await storeFramePreviewV1({
+				job: input, index: frameIndex, bytes: frame.buffer, sourceWidth: probe.width ?? resizedWidth,
+				upload: dependencies.uploadArtifact, stat: dependencies.statArtifact,
+			});
 			let ocr: VideoFrameOcrV1 | undefined;
 				if (dependencies.ocrFrame) {
 					try {
@@ -1062,6 +1098,7 @@ export async function processCanonicalVideoAnalysisV1(
 				modelRevision: detector?.modelRevision ?? null,
 				detectionStatus,
 				artifact,
+				preview128,
 				reviewState: 'UNREVIEWED_PROPOSAL',
 			});
 		}
@@ -1101,6 +1138,9 @@ export async function processCanonicalVideoAnalysisV1(
 				sourceRevision: input.sourceRevision,
 				analysisRevision,
 				artifact: { ...frame.artifact, analysisRevision },
+				...(frame.preview128?.status === 'STORED'
+					? { preview128: { ...frame.preview128, artifact: { ...frame.preview128.artifact, analysisRevision } } }
+					: {}),
 			};
 		});
 		const revisionBoundMotionSamples: VideoMotionSampleManifestV1[] = motionSamples.map((sample) => ({

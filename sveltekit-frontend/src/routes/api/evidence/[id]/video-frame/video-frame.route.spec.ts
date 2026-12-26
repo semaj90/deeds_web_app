@@ -76,6 +76,18 @@ describe('GET /api/evidence/[id]/video-frame/[frameIndex]', () => {
 		expect(mocks.objectReads).toBe(1);
 	});
 
+	it('serves the stored 128 px copy on request, and says so when there is none', async () => {
+		expect((await GET(event('0', '7', { size: '128' }))).status).toBe(404);
+		expect((await GET(event('0', '7', { size: '64' }))).status).toBe(400);
+		expect(mocks.objectReads).toBe(0);
+		const frame = (mocks.source as any).aiAnalysis.videoAnalysis.frames[0];
+		frame.preview128 = { status: 'STORED', scale: 0.1, artifact: { ...frame.artifact, contentType: 'image/png',
+			objectKey: frame.artifact.objectKey.replace('.jpg', '.preview128.png') } };
+		const response = await GET(event('0', '7', { size: '128' }));
+		expect(response.status).toBe(200);
+		expect(response.headers.get('Content-Type')).toBe('image/png');
+	});
+
 	it('rejects a stale storybook frame locator before fetching bytes', async () => {
 		expect((await GET(event('0', '7', { analysisRevision: 'older-run', artifactSha256: FRAME_SHA }))).status).toBe(409);
 		expect((await GET(event('0', '7', { analysisRevision: 'analysis-1', artifactSha256: SOURCE_REVISION }))).status).toBe(409);

@@ -101,7 +101,8 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 			meshAsset: parsed.data.meshAsset,
 			videoFrame: parsed.data.videoFrame,
 			sourceRevision: parsed.data.provenance.sourceRevision,
-			sourceSha256: parsed.data.provenance.sourceSha256
+			sourceSha256: parsed.data.provenance.sourceSha256,
+			depthSha256: parsed.data.provenance.depthSha256
 		});
 		return json({ success: true, data: result, message: result.replayed ? 'Replayed' : 'Created' }, {
 			status: result.replayed ? 200 : 201

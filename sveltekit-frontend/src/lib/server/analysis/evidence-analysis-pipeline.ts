@@ -13,6 +13,14 @@ import crypto from 'crypto';
 import { sql } from 'drizzle-orm';
 import type { YOLOResult } from '$lib/server/yolo.js';
 import { LLAMA_SERVER_BASE_URL, LOCAL_VLM_MODEL } from '$lib/server/ai/local-llama-provider.js';
+import {
+	EVIDENCE_SYNTHESIS_PROMPT_REVISION,
+	detectorRevision,
+	sourceRevisionOf,
+	synthesisCacheKey,
+	yoloCacheKey,
+	type AnalysisIdentityV1
+} from './analysis-cache-identity-v1.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -319,7 +327,7 @@ export async function runEvidenceAnalysisPipeline(
 async function getYoloCache(hash: string): Promise<YOLOResult | null> {
   try {
     const { getFromRedisCache } = await import('$lib/server/cache.js');
-    return await getFromRedisCache<YOLOResult>(`${YOLO_CACHE_PREFIX}${hash}`);
+    return await getFromRedisCache<YOLOResult>(yoloCacheKey(YOLO_CACHE_PREFIX, `sha256:${hash}`, detectorRevision()));
   } catch {
     return null;
   }
@@ -328,7 +336,7 @@ async function getYoloCache(hash: string): Promise<YOLOResult | null> {
 async function setYoloCache(hash: string, result: YOLOResult): Promise<void> {
   try {
     const { redis } = await import('$lib/server/redis.js');
-    await redis.set(`${YOLO_CACHE_PREFIX}${hash}`, JSON.stringify(result), 'EX', YOLO_CACHE_TTL_S);
+    await redis.set(yoloCacheKey(YOLO_CACHE_PREFIX, `sha256:${hash}`, detectorRevision()), JSON.stringify(result), 'EX', YOLO_CACHE_TTL_S);
   } catch {
     // Redis unavailable — non-fatal
   }
@@ -367,16 +375,6 @@ async function synthesizeWithLLM(
   const { ENV } = await import('$lib/server/env.server.js');
   const { getOllamaEndpoint } = await import('$lib/server/utils/ollama-endpoint.js');
 
-  // Check Redis for cached synthesis
-  const synthCacheKey = `llm_synthesis:${input.evidenceId}`;
-  try {
-    const { getFromRedisCache } = await import('$lib/server/cache.js');
-    const cached = await getFromRedisCache<LLMSynthesis>(synthCacheKey);
-    if (cached) return cached;
-  } catch {
-    /* miss */
-  }
-
   const objectSummary =
     yolo?.objects.map((o) => `${o.class} (${(o.confidence * 100).toFixed(0)}%)`).join(', ') ??
     'none';
@@ -399,6 +397,22 @@ Respond with ONLY valid JSON (no markdown):
   "suggestedConnections": [{"targetType": "type of related evidence", "reason": "why connected", "confidence": 0.8}],
   "escalationReason": "Why this evidence needed deeper analysis"
 }`;
+
+  // Check Redis for cached synthesis
+  const synthCacheKey = synthesisCacheKey({
+    caseId: input.caseId ?? null,
+    evidenceId: input.evidenceId,
+    sourceRevision: sourceRevisionOf(input.buffer),
+    model: LOCAL_VLM_MODEL,
+    prompt
+  });
+  try {
+    const { getFromRedisCache } = await import('$lib/server/cache.js');
+    const cached = await getFromRedisCache<LLMSynthesis>(synthCacheKey);
+    if (cached) return cached;
+  } catch {
+    /* miss */
+  }
 
   try {
     const res = await fetch(`${LLAMA_SERVER_BASE_URL}/chat/completions`, {
@@ -590,6 +604,13 @@ async function persistAnalysisCache(
 			}
 			: null,
 		synthesis: synthesis ?? null,
+		analysisIdentity: {
+			schema: 'atlas.evidence-analysis-identity.v1',
+			sourceRevision: sourceRevisionOf(input.buffer),
+			detectorRevision: detectorRevision(),
+			synthesisModel: synthesis ? LOCAL_VLM_MODEL : null,
+			promptRevision: synthesis ? EVIDENCE_SYNTHESIS_PROMPT_REVISION : null
+		} satisfies AnalysisIdentityV1,
 	};
 
 	const confidence = synthesis

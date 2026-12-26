@@ -90,6 +90,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       storageBackend: "seaweed",
       upload: async ({ objectKey, bytes, contentType }) => {
         await putFileToSeaweed({
+          bucket: seaweedBucket,
           objectKey,
           bytes,
           contentType

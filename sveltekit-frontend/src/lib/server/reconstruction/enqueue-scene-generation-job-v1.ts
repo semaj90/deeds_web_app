@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SceneGenerationPlanV1Schema } from '$lib/reconstruction/scene-generation-plan-v1.js';
 import { db } from '$lib/server/db/client.js';
 import { sceneGenerationJobs as jobs, sceneGenerationJobEvents as events } from '$lib/server/db/schema/scene-generation-jobs.js';
+import { auditCaseScenePlanV1 } from '$lib/server/scene/case-scene-plan-audit-v1.js';
 import { loadSceneGenerationPlanV1, SceneGenerationPlanLoadErrorV1 } from './load-scene-generation-plan-v1.js';
 import { buildSceneGenerationJobKeysV1 } from './scene-generation-job-keys-v1.js';
 
@@ -19,6 +20,8 @@ export async function enqueueSceneGenerationJobV1(input: unknown, database: Pick
 	return database.transaction(async (tx: typeof db) => {
 		const plan = await loadSceneGenerationPlanV1({ caseId, actorId, candidate }, tx);
 		if (plan.planHash !== planHash) throw new SceneGenerationPlanLoadErrorV1('Generation preview changed. Prepare it again before queuing.', 409);
+		const { blockers } = auditCaseScenePlanV1(plan);
+		if (blockers.length) throw new SceneGenerationPlanLoadErrorV1(`Generation plan is blocked: ${blockers.join(', ')}`, 409);
 
 		const { job, requestSha256, idempotencyKey } = buildSceneGenerationJobKeysV1({
 			caseId, sceneId: plan.sceneId, expectedSceneRevision: plan.expectedSceneRevision,

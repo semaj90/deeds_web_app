@@ -47,6 +47,7 @@ export default {
 
     // Parent Atlas feature intelligence / structural identity plane. Runtime
     // declarations exist for querying; DDL remains isolated in drizzle/manual.
+    '!atlas_packet_chunk_lineage',
     '!atlas_features', '!atlas_feature_aliases', '!atlas_evidence', '!atlas_feature_evidence',
     '!atlas_relationships', '!atlas_relationship_members', '!atlas_relationship_cardinality',
     '!atlas_relationship_evidence', '!atlas_relationship_embeddings', '!atlas_feature_embeddings',

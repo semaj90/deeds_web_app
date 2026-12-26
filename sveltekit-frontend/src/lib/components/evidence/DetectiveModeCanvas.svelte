@@ -1032,7 +1032,8 @@
 		<CaseInvestigationPanel {caseId} evidenceItems={evidenceItems} />
 	{/if}
 
-	{#if mainView === 'dossier'}
+	<!-- The dossier is fixed sample content, so a real case must never reach it. -->
+	{#if demoMode && mainView === 'dossier'}
 		<!-- ORGANIZED 2-COLUMN LIGHT DOSSIER WORKSPACE (IMAGE 2) -->
 		<div class="organized-dossier-workspace">
 			<!-- LEFT COLUMN: DEPOSITION DOSSIER & CONTEXTUAL COUNSEL -->
@@ -2488,7 +2489,7 @@
 			// Ingested into canvas nodes
 		}}
 		onImpeach={(item) => {
-			mainView = 'dossier';
+			if (demoMode) mainView = 'dossier';
 			ornithAiPrompt = `Cross-examine witness based on Exhibit ${item.exhibitNumber} (${item.title}): ${item.summary}`;
 		}}
 		onOpenVideoModal={(id) => onOpenVideoModal?.(id)}

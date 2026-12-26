@@ -15,7 +15,7 @@ async function runSmokeTest() {
   console.log("🔍 Starting Upload Smoke Test...");
 
   const s3Endpoint = process.env.SEAWEED_S3_ENDPOINT || "http://localhost:8333";
-  const bucket = process.env.SEAWEED_S3_BUCKET || "deeds-dev";
+  const bucket = process.env.SEAWEED_GENERAL_UPLOADS_BUCKET || process.env.SEAWEED_S3_BUCKET || "deeds-dev";
   const dbUrl = process.env.DATABASE_URL;
 
   console.log(`   S3 Endpoint: ${s3Endpoint}`);

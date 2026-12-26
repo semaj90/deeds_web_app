@@ -47,6 +47,25 @@ export function buildSourceRefCandidates(sourceRef: string): string[] {
   return [...variants];
 }
 
+export function buildSourceRefLookupGroups(sourceRefs: string[]): string[][] {
+  const exactRefs = [
+    ...new Set(sourceRefs.map((value) => value.trim().replace(/\\/g, '/')).filter(Boolean)),
+  ];
+  const exactSet = new Set(exactRefs);
+  const aliases = [...new Set(exactRefs.flatMap(buildSourceRefCandidates))]
+    .filter((value) => !exactSet.has(value));
+  return [...exactRefs.map((value) => [value]), ...(aliases.length > 0 ? [aliases] : [])];
+}
+
+export function selectUnambiguousAliasRow<T extends { packetKey: string | null; sourceRef: string | null }>(
+  rows: T[],
+): T | null {
+  if (rows.length === 0) return null;
+  return rows.every((row) => row.packetKey === rows[0].packetKey && row.sourceRef === rows[0].sourceRef)
+    ? rows[0]
+    : null;
+}
+
 export function extractWorkspaceRevisionFromMetadata(metadata: unknown): string | null {
   const record = (metadata ?? {}) as Record<string, unknown>;
   return typeof record.workspace_revision === 'string'
@@ -72,8 +91,9 @@ async function resolveCanonicalAtlasIdentity(
   backendLocalId: string | null;
   identityStatus: CanonicalIdentityResolution['status'] | null;
 }> {
-  const refs = [...new Set(sourceRefs.flatMap(buildSourceRefCandidates).filter(Boolean))];
-  if (refs.length === 0) {
+  const lookupGroups = buildSourceRefLookupGroups(sourceRefs);
+  const refs = [...new Set(lookupGroups.flat())];
+  if (lookupGroups.length === 0) {
     return {
       canonicalPacketKey: null,
       canonicalSourceRef: null,
@@ -87,33 +107,44 @@ async function resolveCanonicalAtlasIdentity(
     };
   }
 
-  const identityPredicate = or(
-    inArray(atlasPackets.sourceRef, refs),
-    inArray(atlasPackets.canonicalSourceRef, refs),
-    inArray(atlasPackets.sourcePath, refs),
-    inArray(atlasPackets.filePath, refs),
-  );
+  const selectRows = async (candidates: string[], limit: number) => {
+    const identityPredicate = or(
+      inArray(atlasPackets.sourceRef, candidates),
+      inArray(atlasPackets.canonicalSourceRef, candidates),
+      inArray(atlasPackets.sourcePath, candidates),
+      inArray(atlasPackets.filePath, candidates),
+    );
+    return db
+      .select({
+        packetKey: atlasPackets.packetKey,
+        sourceRef: atlasPackets.sourceRef,
+        featureId: atlasPackets.featureId,
+        treeNodeId: atlasPackets.treeNodeId,
+        contentHash: atlasPackets.sha256,
+        metadata: atlasPackets.metadata,
+        qdrantPointId: atlasPackets.qdrantPointId,
+      })
+      .from(atlasPackets)
+      .where(
+        featureId
+          ? and(identityPredicate, eq(atlasPackets.featureId, featureId))
+          : identityPredicate
+      )
+      .orderBy(desc(atlasPackets.updatedAt))
+      .limit(limit);
+  };
 
-  const rows = await db
-    .select({
-      packetKey: atlasPackets.packetKey,
-      sourceRef: atlasPackets.sourceRef,
-      featureId: atlasPackets.featureId,
-      treeNodeId: atlasPackets.treeNodeId,
-      contentHash: atlasPackets.sha256,
-      metadata: atlasPackets.metadata,
-      qdrantPointId: atlasPackets.qdrantPointId,
-    })
-    .from(atlasPackets)
-    .where(
-      featureId
-        ? and(identityPredicate, eq(atlasPackets.featureId, featureId))
-        : identityPredicate
-    )
-    .orderBy(desc(atlasPackets.updatedAt))
-    .limit(1);
-
-  const row = rows[0];
+  let row: Awaited<ReturnType<typeof selectRows>>[number] | undefined;
+  for (const group of lookupGroups) {
+    const rows = await selectRows(group, group.length === 1 ? 1 : 64);
+    if (rows.length === 0) continue;
+    if (group.length > 1) {
+      row = selectUnambiguousAliasRow(rows) ?? undefined;
+      break;
+    }
+    row = rows[0];
+    break;
+  }
   const metadata = (row?.metadata ?? {}) as Record<string, unknown>;
   const canonicalIdentity = row
     ? resolveCanonicalIdentity({

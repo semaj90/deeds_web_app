@@ -6,6 +6,7 @@
  */
 import { Client } from 'minio';
 import { ENV } from '$lib/server/env.server.js';
+import { resolveSharedPurposeBucket } from '$lib/server/storage/storage-buckets.js';
 
 export interface MinioHealthResult {
 	healthy: boolean;
@@ -24,7 +25,7 @@ export interface MinioHealthResult {
 
 // Bucket names from environment
 const EVIDENCE_BUCKET = ENV.MINIO_EVIDENCE_BUCKET;
-const AI_CHAT_IMAGES_BUCKET = process.env.SEAWEED_S3_BUCKET ?? ENV.MINIO_LIBRARY_BUCKET;
+const AI_CHAT_IMAGES_BUCKET = resolveSharedPurposeBucket('aiChatImages', process.env) ?? 'ai-chat-images';
 
 /**
  * Create object-storage client for health checks

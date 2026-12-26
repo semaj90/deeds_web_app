@@ -17,6 +17,7 @@
 	import { SceneControllerV1 } from '$lib/scene/scene-controller-v1.js';
 	import { collectSceneReviewedPolygonsV1, createSceneReviewedPolygonEditDraftsV1, editSceneReviewedPolygonVertexV1, serializeScenePolygonEditsV1, stepSceneReviewedPolygonEditHistoryV1, type SceneContourNoteV1, type SceneReviewedPolygonEditDraftV1 } from '$lib/reconstruction/scene-reviewed-polygons-v1.js';
 	import { compileReviewedPolygonMeshV1 } from '$lib/splat/reviewed-polygon-mesh-v1.js';
+	import { SceneTransformEditContextV1, yawTransformV1, type SceneObjectTransformEditV1 } from '$lib/reconstruction/scene-object-transform-edits-v1.js';
 	import { buildSceneObjectInspectorV1 } from '$lib/reconstruction/scene-object-inspector-v1.js';
 	import { SceneDeformationBrushV1, type DeformationRevisionReceiptV1 } from '$lib/scene/scene-deformation-brush-v1.js';
 	import { planGoapWhatIfV1, type GoapOperatorV1, type GoapSimulationPlanV1 } from '$lib/splat/scene-goap-planner-v1.js';
@@ -73,9 +74,11 @@
 	const polygonEdits = $derived(serializeScenePolygonEditsV1(polygonEditDrafts));
 	const hasUnsavedPolygonEdits = $derived(polygonDraftsReady && JSON.stringify(polygonEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.polygonEdits ?? []));
 	const hasUnsavedContourNotes = $derived(JSON.stringify(contourNotes) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.contourNotes ?? []));
+	let transformEdits = $state.raw<SceneObjectTransformEditV1[]>([]);
+	const hasUnsavedTransformEdits = $derived(polygonDraftsReady && JSON.stringify(transformEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.transformEdits ?? []));
 	let polygonSourceImageError = $state(false);
 	let activePolygonDrag: { ring: 'outer' | 'hole'; vertexIndex: number; holeIndex?: number } | null = null;
-	$effect(() => { onPolygonEditsChanged?.(hasUnsavedPolygonEdits || hasUnsavedContourNotes); });
+	$effect(() => { onPolygonEditsChanged?.(hasUnsavedPolygonEdits || hasUnsavedContourNotes || hasUnsavedTransformEdits); });
 	let saveError = $state('');
 	let reportStatus = $state('');
 	let deformationReceipt = $state.raw<DeformationRevisionReceiptV1 | null>(null);
@@ -412,7 +415,30 @@
 		if (object) onObjectSelected?.(object.id);
 	}
 
-	const sceneController = new SceneControllerV1();
+	const transformContext = new SceneTransformEditContextV1((edits) => { transformEdits = edits; });
+	const sceneController = new SceneControllerV1(transformContext);
+	const selectedTransform = $derived.by(() => {
+		void transformEdits;
+		return polygonDraftsReady && houseObject ? transformContext.getObject(houseObject.id)?.transform ?? null : null;
+	});
+
+	function moveSelectedObject(axis: 0 | 1 | 2, value: number) {
+		if (!houseObject || !selectedTransform || !Number.isFinite(value)) return;
+		const position: [number, number, number] = [...selectedTransform.position];
+		position[axis] = value;
+		editSelectedTransform({ ...selectedTransform, position });
+	}
+
+	function editSelectedTransform(next: NonNullable<typeof selectedTransform>) {
+		if (!houseObject || saving || preparing) return;
+		try {
+			sceneController.transformObject(houseObject.id, next);
+			materialStatus = 'Moved locally. Not stored until you save the scene.';
+		} catch {
+			materialStatus = 'That position or size is outside the allowed range.';
+		}
+		syncUndoRedoFlags();
+	}
 	let activeRuntime: ReturnType<typeof import('$lib/reconstruction/scene-runtime-three-v1.js').createSceneRuntimeThreeV1> | null = null;
 	let demoCatalog: CharacterCatalog | null = null;
 	let demoMotionClips: MotionDescriptor[] = [];
@@ -520,13 +546,13 @@
 	function undoSelectedMaterial() {
 		if (!sceneController.undo()) return;
 		syncUndoRedoFlags();
-		materialStatus = `Undid material edit (${materialState.shader}, ${materialState.tiling}× UV, ${materialState.uvMode})`;
+		materialStatus = 'Undid the last local edit.';
 	}
 
 	function redoSelectedMaterial() {
 		if (!sceneController.redo()) return;
 		syncUndoRedoFlags();
-		materialStatus = `Redid material edit (${materialState.shader}, ${materialState.tiling}× UV, ${materialState.uvMode})`;
+		materialStatus = 'Redid the last local edit.';
 	}
 
 	function handleInspectorKeydown(event: KeyboardEvent) {
@@ -692,6 +718,7 @@
 			plan,
 			annotations: $state.snapshot(annotations),
 			...(contourNotes.length ? { contourNotes } : {}),
+			...(transformEdits.length ? { transformEdits } : {}),
 			imagePolygonDrafts: polygonEdits.map((edit) => ({ ...edit, coordinateSpace: 'SOURCE_IMAGE_PIXELS' }))
 		};
 		const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
@@ -740,7 +767,8 @@
 		try {
 			const expectedRevision = saved?.manifest.revision ?? 0;
 			const draft = { schema: 'parent-atlas.scene-preview-draft/v1' as const, plan, annotations: $state.snapshot(annotations),
-				...(polygonEdits.length ? { polygonEdits } : {}), ...(contourNotes.length ? { contourNotes } : {}) };
+				...(polygonEdits.length ? { polygonEdits } : {}), ...(contourNotes.length ? { contourNotes } : {}),
+				...(transformEdits.length ? { transformEdits } : {}) };
 			const key = JSON.stringify({ expectedRevision, draft });
 			if (pendingSave?.key !== key) {
 				const evidenceBindings = new Map((saved?.manifest.evidenceBindings ?? []).map((binding) => [binding.evidenceId, binding]));
@@ -802,6 +830,7 @@
 				if (disposed) return;
 				runtime = runtimeModule.createSceneRuntimeThreeV1(recipe);
 				activeRuntime = runtime;
+				transformContext.attach(runtime, saved?.manifest.proceduralPreviewDraft?.transformEdits);
 				void loadSyntheticCharacters('retro');
 				const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
 				const scene = new THREE.Scene(); scene.background = new THREE.Color('#172630'); scene.add(runtime.root);
@@ -1197,6 +1226,20 @@
 						<button type="button" disabled={!canUndoMaterial} onclick={undoSelectedMaterial}>Undo</button>
 						<button type="button" disabled={!canRedoMaterial} onclick={redoSelectedMaterial}>Redo</button>
 					</div>
+					{#if selectedTransform}
+						<fieldset data-testid="object-transform-editor" disabled={saving || preparing}>
+							<legend>Move object (illustrative units, not a measurement)</legend>
+							<div style="display:flex;gap:.35rem;align-items:center;flex-wrap:wrap">
+								{#each ['X', 'Y (up)', 'Z'] as label, axis (label)}
+									<label>{label} <input type="number" step="0.1" style="width:5.5rem" value={Number(selectedTransform.position[axis].toFixed(3))}
+										onchange={(event) => moveSelectedObject(axis as 0 | 1 | 2, (event.currentTarget as HTMLInputElement).valueAsNumber)} /></label>
+								{/each}
+								<button type="button" aria-label="Turn left 15 degrees" onclick={() => editSelectedTransform(yawTransformV1(selectedTransform, 15))}>⟲ 15°</button>
+								<button type="button" aria-label="Turn right 15 degrees" onclick={() => editSelectedTransform(yawTransformV1(selectedTransform, -15))}>⟳ 15°</button>
+							</div>
+							{#if hasUnsavedTransformEdits}<small>Unsaved moves. Undo and redo stay in this browser until you save the scene.</small>{/if}
+						</fieldset>
+					{/if}
 					{#if materialStatus}<small role="status">{materialStatus}</small>{/if}
 				</div>
 			{:else}

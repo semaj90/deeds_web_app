@@ -6,6 +6,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { ENV } from "../env.server.js";
+import { resolveSharedPurposeBucket } from "./storage-buckets.js";
 
 /**
  * SeaweedFS S3-compatible client.
@@ -21,11 +22,12 @@ export const seaweed = new S3Client({
   }
 });
 
-export const seaweedBucket = ENV.SEAWEED_S3_BUCKET;
+/** Bucket for general file uploads. Evidence and artifact callers pass their own bucket. */
+export const seaweedBucket = resolveSharedPurposeBucket("generalUploads", ENV);
 
 function requireSeaweedBucket(bucket?: string): string {
   const resolved = bucket ?? seaweedBucket;
-  if (!resolved) throw new Error("SEAWEED_S3_BUCKET is not configured");
+  if (!resolved) throw new Error("SEAWEED_GENERAL_UPLOADS_BUCKET is not configured");
   return resolved;
 }
 

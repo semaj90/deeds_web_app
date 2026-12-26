@@ -15,6 +15,11 @@ describe('scene authoring catalog v1', () => {
 		expect(searchSceneAuthoringCatalogV1('no matching recipe')).toEqual([]);
 	});
 
+	it('labels the hexagon as a placeholder shape and every recipe as illustrative', () => {
+		expect(searchSceneAuthoringCatalogV1('hexagon')[0].label).toMatch(/placeholder/);
+		expect(searchSceneAuthoringCatalogV1('').every((entry) => entry.authority === 'generated_illustrative_recipe')).toBe(true);
+	});
+
 	it('rejects unbounded result limits', () => {
 		expect(() => searchSceneAuthoringCatalogV1('', 101)).toThrow(/limit/);
 	});

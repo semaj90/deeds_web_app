@@ -9,6 +9,7 @@ Scope: the investigation layer only. Scene markers and the Noir view are tracked
 - [x] 1.2 `investigation_facet_notes` (junction to `case_notes`), `case_ai_summary_export_sources` (lineage, append-only), `case_ai_summary_export_reviews` (review ledger, append-only), `evidence_analysis_cache` review columns, multi-column indexes, facet to `persons_of_interest` FK. File: `drizzle/manual/20261116_investigation_relations_review_v2_DRAFT.sql`.
 - [x] 1.3 Drizzle declarations match live columns: 44 columns across six tables, counted. File: `src/lib/server/db/schema/investigation.ts`.
 - [ ] 1.4 Rename `_DRAFT` files once no further change is expected, and update the registry entries to match. Not renamed yet, deliberately, so registry and file names stay aligned.
+  - 2026-12-26 read-only catalog check: every table, constraint, index, trigger and review column from both files is live in `legal_ai_db`, with 0 facet rows. Neither file needs another apply. The rename is still waiting: `drizzle/sidecar-migrations.json` has another author's uncommitted edits, and decision 5.3 may add a further change. The first file's header still says "not applied"; the registry correctly says applied.
 - [ ] 1.5 Rehearse 1.1 and 1.2 on a disposable PostgreSQL 18 database as the project rule asks. Only live rehearsal (rolled back) has been run. Deferred 2026-12-21: operator rule, no throwaway PostgreSQL container until this file is almost 80% complete.
 
 ## 2. Service and API
@@ -18,8 +19,10 @@ Scope: the investigation layer only. Scene markers and the Noir view are tracked
 - [x] 2.3 Four-eyes review: the export's author cannot review it (403, tested). Review rows are append-only (update and delete rejected, tested).
 - [x] 2.4 Analysis review status (accept, reject, unreviewed), scoped to the case, tested.
 - [x] 2.5 Manifest contract: deterministic hashing, citation extraction, fail-closed on unsupported citations (`investigation-manifest-v1.spec.ts`, 11 tests).
+  - 2026-12-26 fix: `boundEvidenceText` no longer uses `evidence.aiSummary` when it is only the 240-character excerpt that document processing stores there. Before this, a processed document reached the model as its first 240 characters. Test added to the manifest spec.
 - [x] 2.6 Concurrent duplicate `commandId` no longer returns 500: a unique violation on `command_id` now returns the committed revision as a replay (`isCommandUniqueViolation` in `investigation-v1.ts`). Tested by `investigation-race.scratch.spec.ts`: two concurrent requests give one row, one replay. Caveat: that test does not prove the catch path ran, because the second request may have seen the first commit in its pre-check.
 - [~] 2.7 WHY and HOW sections without facets: the prompt now says to write a section only when a facet of that kind exists, and otherwise to write "No facet recorded." Unit-tested for the prompt text only. Not yet verified: a live model summary on a case with no WHY facet. Needs one real run before it is marked done.
+  - 2026-12-26: the server also enforces this. `unsupportedSections` in `investigation-v1.ts` checks the model's text and names any section written without a facet (manifest spec passes). The live model run is still missing.
 
 ## 3. UI
 

@@ -1,31 +1,41 @@
 ## 1. Confirm Existing Owners and Contracts
 
-- [ ] 1.1 Trace the current modal depth URL to its authenticated route and define the canonical manifest fields without adding a parallel route.
+- [x] 1.1 Trace the current modal depth URL to its authenticated route and define the canonical manifest fields without adding a parallel route.
+  - 2026-12-26: done by code trace. `Evidence3DModal` and `board/relief` both use `/api/evidence/[id]/depth-map` (owner of authorization, digest and dimension checks). Order of sources: canonical `evidence_multimodal_vectors.metadata.visualAnalysis.depthMap`, then legacy `evidence.ai_analysis.depthAnalysis`. Manifest fields are fixed in `src/lib/server/evidence/depth-artifact-manifest-v1.ts`. No parallel route was added.
 - [ ] 1.2 Select the existing case/evidence authorization helper and verify the disposable PostgreSQL and SeaweedFS integration targets are independently allowlisted.
-- [ ] 1.3 Confirm the annotation owner and migration entrypoint; do not reuse generic canvas JSON unless it can enforce the complete source/depth contract.
+  - 2026-12-26: helper selected: `authorizeSceneAccess`, which calls `getAuthorizedCase`. PostgreSQL is limited to `legal_ai_live_integration_scratch` by the scratch specs, and `test-store-isolation-guard.ts` requires a `_scratch` or `_test` name. Open: that guard has no SeaweedFS check, so no disposable bucket or prefix is allowlisted yet.
+- [x] 1.3 Confirm the annotation owner and migration entrypoint; do not reuse generic canvas JSON unless it can enforce the complete source/depth contract.
+  - 2026-12-26: owner confirmed as `scene_markers` plus `scene_events` (writer `src/lib/server/scene-markers/move-marker.ts`); migrations go to `drizzle/manual/`. The source revision is a column. The depth digest is kept in the append-only `scene_events.payload`, so no new column is needed. Canvas JSON is not used.
 
 ## 2. Verify Source-Bound Depth Artifacts
 
 - [ ] 2.1 Add manifest schema validation for evidence ID, source digest/revision, frame identity, dimensions, depth digest, and model revision.
+  - 2026-12-26: `buildDepthArtifactManifestV1` validates all of these and the depth route refuses to serve without it (13 route + 9 manifest tests pass). The response now names the source revision, depth digest and model-revision status. Open: the spec makes the model revision mandatory; today a missing one is served but reported as `UNRECORDED`. Decide whether to refuse it. Live read-only count: 15 legacy depth records, none with a digest, so none is served; 0 canonical depth records.
 - [x] 2.2 Verify the exact fetched depth bytes by SHA-256 and validate decoded dimensions before labeling/rendering the artifact as stored depth. The route now requires the recorded digest and manifest dimensions, verifies the fetched PNG bytes and IHDR dimensions, and the viewer decodes both images and requires exact source/depth pixel-dimension parity; focused route/geometry tests pass. A live authorized evidence row currently has no source-bound depth artifact, so real artifact readback is still a separate open gate.
 - [ ] 2.3 Add real-dependency API tests for valid, stale, wrong-source, corrupt, missing, and unauthorized artifacts using disposable fixtures.
 
 ## 3. Persist Revision-Bound Markers
 
 - [ ] 3.1 Implement normalized UV marker validation, stable IDs, idempotency, actor/audit fields, and optimistic concurrency in the canonical writer.
+  - 2026-12-26: UV range, client-supplied stable ID, `commandId` replay, actor, audit event and expected-revision checks are all in `move-marker.ts`. New: a create or move that names a depth map is refused with 422 when that map is no longer the stored one, and the digest is saved in the event. 80 focused tests pass, 21 scratch-database tests skipped. Open: the depth check has not run against a real database write.
 - [ ] 3.2 Generate and review the migration; rehearse it on disposable PostgreSQL 18 and verify catalog, constraints, migration journal, and exact tuple readback.
 - [ ] 3.3 Implement authorized marker read/write routes that reject stale source/depth bindings and preserve stable JSON response shapes.
+  - 2026-12-26: `markers/+server.ts` and `[markerId]/+server.ts` enforce case access, current source revision and (when sent) current depth digest; the marker list returns the digest of the latest placement. A read-only call to the running app returned 200 for an owned case and 404 for another user's case. Open: PostgreSQL write and readback with a depth digest (3.4).
 - [ ] 3.4 Run real PostgreSQL and SeaweedFS save/readback integration tests against only the allowlisted disposable database and isolated object prefix.
 
 ## 4. Connect the Existing Viewer
 
 - [ ] 4.1 Use source UV anchors with the active displaced relief geometry for marker placement, picking, dragging, projection, and LOD changes.
+  - 2026-12-26: implemented in `DepthReliefViewer.svelte` (raycast on the active relief mesh for placing and dragging; projection from UV on the current LOD grid). Open: browser proof across a LOD change.
 - [ ] 4.2 Load and save annotations through the authorized routes while retaining the current modal, editor controls, clear unavailable-depth fallback, and cleanup behavior.
+  - 2026-12-26: implemented in `Evidence3DModal.svelte` through `marker-save-machine.ts`; markers now also carry the depth digest shown on screen. Open: live save, close and reopen run.
 - [ ] 4.3 Add stale-revision and concurrent-edit conflict UI without silently overwriting or rebinding annotations.
+  - 2026-12-26: a 409 shows a conflict message and does not overwrite; markers placed on an earlier depth map are counted in a notice and are only rebound when the user moves them. Open: browser proof of the 409 path.
 
 ## 5. Prove End-to-End Behavior and Gate Promotion
 
 - [ ] 5.1 Run authenticated Playwright against the actual app and disposable dependencies: open evidence, verify paired depth, place/move/delete, save, close/reopen, and verify exact UV/readback.
+  - 2026-12-26: not proven. One scripted browser run on the running app, with depth, markers and saves stubbed, showed the stored-depth label, the earlier-depth notice, a centre marker at u=0.5 v=0.5 and the 409 conflict message. A repeat of that script did not show the relief, and the committed spec `tests/e2e/evidence-relief-depth-binding.spec.ts` (config `playwright.relief-binding.config.ts`, no writes) failed on every run at or before the relief view. The cause is not known. `evidence-relief-actions-diagnostic.spec.ts` was not run: its global setup creates cases in the live database, and its selectors (`.evidence-card`, `3D Relief View`) no longer match the board.
 - [ ] 5.2 Verify unauthorized access, wrong-source/depth rejection, duplicate retries, concurrent edits, resize/close disposal, and zero page/console errors.
 - [ ] 5.3 Record separate results for live read-path proof, disposable write/readback proof, browser proof, and hardware WebGPU; mark any unavailable service or hardware gate BLOCKED.
 - [ ] 5.4 Obtain separate operator approval before any production migration, source/depth artifact write, evidence URI rewrite, or production annotation write.
@@ -48,6 +58,8 @@ Status key: DONE = verified by a test named below. PARTIAL = implemented, not co
 | Schema for `scene_markers` anchors (IMAGE_UV columns, source revision columns) | DONE (live, applied 2026-11-15 after rehearsal) | `drizzle/manual/scene_markers_anchor.sql`, sidecar registry |
 
 ### What is not done
+
+> Correction 2026-12-26, checked in code: the first and fourth points below are out of date. The marker routes accept `IMAGE_UV` anchors (u and v limited to 0..1) and refuse a stale source revision, and the relief viewer is connected to them through `Evidence3DModal`. The depth route also hashes the fetched PNG bytes against the recorded digest. The "Next safe milestone" below is done except for the disposable-database rehearsal.
 
 - **Marker create and move do not accept UV anchors.** The `scene_markers` table has `anchor_kind`, `anchor_u`, `anchor_v` and the source-revision columns, but the marker routes accept only x, y, z. This is task 3.1 and 3.3 in part: UV validation and revision binding are missing from the writer.
 - **Task 3.2 is not met.** The anchor migration was applied to the live database after a rollback rehearsal on live. The task asks for a disposable PostgreSQL 18 rehearsal, not live.

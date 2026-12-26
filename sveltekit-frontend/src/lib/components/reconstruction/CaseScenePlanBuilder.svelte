@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { createActor } from 'xstate';
+import type { CaseScenePlanAuditV1 } from '$lib/server/scene/case-scene-plan-audit-v1.js';
 import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstruction/request-scene-preview-v1.js';
 	import { z } from 'zod';
 	import { CaseSceneFetchParametersInputV1Schema } from '$lib/reconstruction/case-scene-fetch-contract-v1.js';
@@ -59,6 +60,7 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 		revision?: { manifest: SceneDocumentV1; manifestSha256: string };
 	} | null>(null);
 	let proposal = $state.raw<typeof preview>(null);
+	let planAudit = $state.raw<CaseScenePlanAuditV1 | null>(null);
 	let contourBase = $state.raw<NonNullable<NonNullable<typeof preview>['revision']> | null>(null);
 	let polygonEditsDirty = $state(false);
 	let busy = $state(false);
@@ -473,7 +475,8 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 			const result = await requestScenePreviewV1({
 				caseId: scope.caseId, parameters: fetchInput, signal: controller.signal,
 				buildCandidate: (parameters) => buildCaseScenePlanDraftV1({ ...scope, parameters, seed: 1, ...edits, basePlan }),
-				onValidate: () => { previewStage = 'plan'; }
+				onValidate: () => { previewStage = 'plan'; },
+				onAudit: (audit) => { planAudit = audit as CaseScenePlanAuditV1 | null; }
 			});
 			if (activeRequest !== controller || controller.signal.aborted) return;
 			const plan = SceneGenerationPlanV1Schema.parse(result);
@@ -704,13 +707,24 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 				<h4>Timed events and assumptions</h4>
 				<ul>{#each proposal.plan.events as event (event.eventId)}<li>{event.label} · {event.status} · {event.clock.clockId}: {event.clock.startMs}–{event.clock.endMs} ms</li>{/each}</ul>
 				<p>Independent source clocks remain separate. Motive and method: {proposal.plan.narrative.why.status} / {proposal.plan.narrative.how.status}.</p>
+				{#if planAudit?.planHash === proposal.plan.planHash}
+					{@const parts = planAudit.epistemic}
+					<h4>Plan check</h4>
+					<ul data-testid="plan-audit">
+						<li>Based on a reviewed source event: {parts.sourceBackedEventIds.length} · cited hypothesis: {parts.citedHypothesisEventIds.length} · disputed: {parts.disputedEventIds.length} · unknown: {parts.unknownStatusEventIds.length}</li>
+						<li>Your own blockout, not observed: {parts.userBlockoutEventIds.length} event(s), {parts.userBlockoutActorIds.length} actor(s), {parts.userBlockoutObjectIds.length} object(s)</li>
+						<li>Instances {planAudit.budgets.instances} of {planAudit.budgets.maxInstances} · primitive triangles {planAudit.budgets.primitiveTriangles} of {planAudit.budgets.maxTriangles}</li>
+						{#each planAudit.blockers as blocker (blocker)}<li><b>Blocks the worker queue:</b> {blocker}</li>{/each}
+						{#each planAudit.warnings as warning (warning)}<li>Warning: {warning}</li>{/each}
+					</ul>
+				{/if}
 				<h4>Source citations</h4><ul>{#each proposal.plan.sources as source (source.evidenceId)}<li><a href={`/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(source.evidenceId)}`}>{evidenceItems.find((item) => item.id === source.evidenceId)?.title || source.evidenceId}</a> · {source.sourceRevision}</li>{/each}</ul>
 				<button class="generate" type="button" onclick={loadScenePreview} disabled={busy || saving}>Generate Preview</button>
 			</section>
 		{/if}
 		{#if sceneGenerationJobsEnabled}
 			{#key caseId}
-				<SceneGenerationJobPanel {caseId} plan={proposal?.plan ?? null} disabled={busy || saving}
+				<SceneGenerationJobPanel {caseId} plan={proposal?.plan ?? null} disabled={busy || saving || (planAudit?.planHash === proposal?.plan.planHash && !!planAudit?.blockers.length)}
 					openPlanHash={(proposal ?? preview)?.plan.planHash ?? null} onOpenRecipe={openWorkerRecipe} />
 			{/key}
 		{/if}

@@ -82,6 +82,30 @@ function dependencies(overrides: Partial<Parameters<typeof processCanonicalVideo
 }
 
 describe('durable video analysis worker stage', () => {
+	it('stores a 128 px copy of each keyframe with its scale, and records UNAVAILABLE when one cannot be made', async () => {
+		const bytes = Buffer.from('preview-fixture-video');
+		const { default: sharp } = await import('sharp');
+		const jpeg = await sharp({ create: { width: 768, height: 432, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+		const ocrFrame = vi.fn().mockResolvedValue({ text: '' });
+		mocks.extractFrames.mockResolvedValue([
+			{ timestampMs: 1000, buffer: jpeg },
+			{ timestampMs: 2000, buffer: Buffer.from('not-an-image') },
+		]);
+		await processCanonicalVideoAnalysisV1({
+			evidenceId: EVIDENCE_ID, caseId: CASE_ID, analysisJobId: JOB_ID, uploadedBy: 7, sourceRevision: sourceRevision(bytes),
+			fileName: 'fixture-ocr.mp4',
+			bytes,
+		}, dependencies({ ocrFrame }));
+		const frames = mocks.persist.mock.calls.at(-1)?.[0].frames;
+		expect(frames[0]).toMatchObject({ timestampMs: 1000, preview128: { status: 'STORED', artifact: {
+			objectKey: expect.stringMatching(/frame-0000\.preview128\.png$/), contentType: 'image/png', width: 128, height: 72,
+			analysisRevision: frames[0].analysisRevision } } });
+		expect(frames[0].preview128.scale).toBeCloseTo(128 / frames[0].width, 6);
+		expect(frames[1].preview128).toEqual({ status: 'UNAVAILABLE' });
+		expect(frames[1].artifact.objectKey).toMatch(/frame-0001\.jpg$/);
+		expect(ocrFrame).toHaveBeenCalledWith(jpeg);
+	});
+
 	it('records per-frame OCR text and keeps a failed OCR call non-fatal', async () => {
 		const bytes = Buffer.from('ocr-fixture-video');
 		const ocrFrame = vi.fn()

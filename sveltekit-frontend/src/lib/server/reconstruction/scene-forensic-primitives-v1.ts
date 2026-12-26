@@ -12,6 +12,10 @@
  * either one.
  */
 import { z } from 'zod';
+import type {
+	ForensicPrimitivesWireV1,
+	InstanceBufferWireV1,
+} from '$lib/reconstruction/forensic-primitives-three-v1.js';
 import type { CrimeScenePlan } from './crime-scene-schema.js';
 
 const finite = z.number().finite();
@@ -45,10 +49,13 @@ const CameraViewSchema = z
 		horizontalFovDeg: finite.gt(0).lt(180),
 		verticalFovDeg: finite.gt(0).lt(180),
 		far_m: finite.gt(0).max(1000),
+		/** Stated near distance. Without it no near plane is drawn; nothing is assumed. */
+		near_m: finite.gt(0).optional(),
 		evidence_ids: EvidenceIdsSchema,
 	})
 	.strict()
-	.refine((c) => length(cross(unit(c.up), unit(c.direction))) > 1e-3, 'up must not be parallel to direction');
+	.refine((c) => length(cross(unit(c.up), unit(c.direction))) > 1e-3, 'up must not be parallel to direction')
+	.refine((c) => c.near_m === undefined || c.near_m < c.far_m, 'near_m must be less than far_m');
 
 const uniqueIds = (items: { id: string }[]) => new Set(items.map((i) => i.id)).size === items.length;
 
@@ -74,8 +81,10 @@ export interface ForensicPrimitivesV1 {
 	markers: InstanceBuffer;
 	/** For a unit cone on +Y, centred, as `THREE.ConeGeometry(1, 1, n)`: tip lands on the apex. */
 	trajectoryCones: InstanceBuffer;
-	/** For `VIEW_PYRAMID_VERTICES`: apex at the camera, base at `far_m`. No near plane. */
+	/** For `VIEW_PYRAMID_VERTICES`: apex at the camera, base at `far_m`. */
 	cameraViews: InstanceBuffer;
+	/** For a 2x2 quad at local z = 0: only views that state `near_m`. */
+	cameraNearPlanes: InstanceBuffer;
 	/** Annotations skipped because they carry no position. */
 	unplacedAnnotationCount: number;
 }
@@ -173,10 +182,51 @@ export function buildForensicPrimitivesV1(
 		};
 	});
 
+	const nearPlanes = views.flatMap((view, i): Placed[] => {
+		const { near_m, far_m } = cameraViews[i];
+		if (near_m === undefined) return [];
+		const ratio = near_m / far_m;
+		return [{
+			...view,
+			x: scale(view.x, ratio),
+			y: scale(view.y, ratio),
+			z: unit(view.z),
+			origin: add(view.origin, scale(view.z, ratio)),
+		}];
+	});
+
 	return {
 		markers: toBuffer(markers),
 		trajectoryCones: toBuffer(cones),
 		cameraViews: toBuffer(views),
+		cameraNearPlanes: toBuffer(nearPlanes),
 		unplacedAnnotationCount,
+	};
+}
+
+function toWire(buffer: InstanceBuffer): InstanceBufferWireV1 {
+	const bytes = Buffer.alloc(buffer.matrices.length * 4);
+	buffer.matrices.forEach((value, i) => bytes.writeFloatLE(value, i * 4));
+	return {
+		count: buffer.count,
+		matricesF32LeBase64: bytes.toString('base64'),
+		ids: buffer.ids,
+		evidenceIds: buffer.evidenceIds,
+	};
+}
+
+/** Response form for the compile route: labelled, with bulk floats kept out of JSON arrays. */
+export function toForensicPrimitivesWireV1(primitives: ForensicPrimitivesV1): ForensicPrimitivesWireV1 {
+	return {
+		schema: 'atlas.forensic-primitives-wire.v1',
+		frame: 'PLAN_Z_UP_METRES',
+		label: 'ILLUSTRATION_NOT_MEASURED',
+		evidenceIdsVerified: false,
+		viewPyramidVertices: VIEW_PYRAMID_VERTICES,
+		markers: toWire(primitives.markers),
+		trajectoryCones: toWire(primitives.trajectoryCones),
+		cameraViews: toWire(primitives.cameraViews),
+		cameraNearPlanes: toWire(primitives.cameraNearPlanes),
+		unplacedAnnotationCount: primitives.unplacedAnnotationCount,
 	};
 }

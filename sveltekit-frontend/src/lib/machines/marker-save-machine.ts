@@ -14,7 +14,7 @@ export type MarkerPosition = { x: number; y: number; z: number };
 export type MarkerAnchorV1 =
 	| { kind: 'IMAGE_UV'; u: number; v: number }
 	| { kind: 'MESH_SURFACE'; meshId: string; triangleIndex: number; barycentric: [number, number, number] };
-export type MarkerAnchorProvenanceV1 = { sourceRevision: string | null; sourceSha256: string | null };
+export type MarkerAnchorProvenanceV1 = { sourceRevision: string | null; sourceSha256: string | null; depthSha256?: string | null };
 
 export type MarkerSaveCommand = {
 	kind: 'create' | 'move';

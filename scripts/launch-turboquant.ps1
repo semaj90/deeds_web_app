@@ -1027,6 +1027,26 @@ $targetReasoningMode = if ($activeTurboProfile) {
     'off'
 }
 
+# Stop the server on a port only when it is a llama-server started for that port.
+# Any other owner is left running and the launch is refused. The image name alone is
+# not enough: Ollama's runner is also called llama-server.exe.
+function Stop-OwnedLlamaServer {
+    param([Parameter(Mandatory)][int]$Port)
+    $owners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($owners.Count -eq 0) { return }
+    foreach ($ownerPid in $owners) {
+        $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $ownerPid" -ErrorAction SilentlyContinue
+        if (-not $owner -or $owner.Name -ne 'llama-server.exe' -or $owner.CommandLine -notmatch "--port[ =]+$Port(?!\d)") {
+            $ownerName = if ($owner) { $owner.Name } else { 'unknown process' }
+            Write-Host "Port $Port is held by $ownerName (PID $ownerPid), which this launcher did not start. Leaving it running; stop it yourself or choose another port." -ForegroundColor Red
+            exit 1
+        }
+    }
+    Write-Host "Stopping llama-server on port ${Port}: $($owners -join ', ')" -ForegroundColor Cyan
+    $owners | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+}
+
 if (-not $StatusOnly) {
     try {
         $slotsInfo = Invoke-RestMethod ("http://127.0.0.1:$port/slots") -TimeoutSec 2 -ErrorAction Stop
@@ -1088,12 +1108,7 @@ if (-not $StatusOnly) {
                 if (-not $reasoningOk) { $reason += "reasoning mismatch: running=$runningReasoningFormat target=$reasoningMode" }
                 if (-not $visionOk)    { $reason += "vision mismatch: profile wants vision but running server reports modalities.vision=false (started without --mmproj)" }
                 Write-Host ("TurboQuant on :$port needs restart — $($reason -join '; ')") -ForegroundColor Cyan
-                $runningPids = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
-                if ($runningPids) {
-                    Write-Host "Stopping process(es) using port ${port}: $($runningPids -join ', ')" -ForegroundColor Cyan
-                    $runningPids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
-                    Start-Sleep -Seconds 2
-                }
+                Stop-OwnedLlamaServer -Port $port
             }
         } else {
             # /slots returned empty — fall back to /props check before accepting
@@ -1118,20 +1133,12 @@ if (-not $StatusOnly) {
                     if (-not $reasoningOk) { $reason2 += "reasoning mismatch: running=$runningReasoningFormat target=$reasoningMode" }
                     if (-not $visionOk)    { $reason2 += "vision mismatch: profile wants vision but running server reports modalities.vision=false" }
                     Write-Host "TurboQuant on :$port needs restart — $($reason2 -join '; ')" -ForegroundColor Cyan
-                    $runningPids = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
-                    if ($runningPids) {
-                        $runningPids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
-                        Start-Sleep -Seconds 2
-                    }
+                    Stop-OwnedLlamaServer -Port $port
                 }
             } catch {
                 # /props also unavailable — kill anything on the port and restart clean
                 Write-Host "TurboQuant on :$port did not respond to /props — forcing restart" -ForegroundColor Yellow
-                $runningPids = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
-                if ($runningPids) {
-                    $runningPids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
-                    Start-Sleep -Seconds 2
-                }
+                Stop-OwnedLlamaServer -Port $port
             }
         }
     } catch {

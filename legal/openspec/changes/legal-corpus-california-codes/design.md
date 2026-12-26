@@ -12,8 +12,8 @@ PostgreSQL (`library_documents`, `legal_nodes`, `legal_chunks`) is truth. Search
 
 ## Embedding recipe
 
-Corpus vectors are raw `chunk_text` with `embeddinggemma:latest`, 768-d, and queries embed raw (LC-EMBED-03). They are not comparable with EmbeddingGemma 2 vectors.
+Corpus vectors are raw `chunk_text` with `embeddinggemma:latest`, 768-d, and queries embed raw (LC-EMBED-03). They are not comparable with EmbeddingGemma 2 vectors. EmbeddingGemma 2 vectors belong in `legal_chunks_eg2_embeddings`, which exists and is empty (2026-12-26).
 
 ## Open
 
-The open items table in `tasks.md` is authoritative. `openspec validate --strict` fails for this change because it has no requirement deltas under `specs/`; writing requirements is a separate decision.
+The open items table in `tasks.md` is authoritative. Requirements are in `specs/california-codes-corpus/spec.md`; they restate only behaviour this design or the code already commits to.

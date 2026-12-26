@@ -136,6 +136,27 @@ export function toOrWebSearchQuery(text: string, maxTerms = 12): string {
 	return [...seen].join(' or ');
 }
 
+/** True only for models that produce vectors in the stored `legal_chunks.embedding` space. */
+export function isStatuteEmbeddingModel(model: string | null | undefined): boolean {
+	return model === STATUTE_EMBEDDING_RECIPE_V1.model
+		|| STATUTE_EMBEDDING_RECIPE_V1.compatibleTwins.some((twin) => twin === model);
+}
+
+/** Query vector from an embedding-client result, or null when its model or shape does not match the stored vectors. */
+export function statuteQueryVectorOrNull(result: { model: string; vectors: number[][] } | null | undefined): number[] | null {
+	if (!result || !isStatuteEmbeddingModel(result.model)) return null;
+	const check = validateQueryEmbedding(result.vectors[0]);
+	return check.ok ? check.vector : null;
+}
+
+const MAX_BM25_TERMS = 12;
+
+/** Safe ParadeDB term query against idx_legal_chunks_pgsearch_bm25 (strips operators and quotes). */
+export function buildLegalChunkBm25Query(raw: string): string | null {
+	const terms = [...new Set(String(raw ?? '').toLowerCase().split(/[^a-z0-9_]+/).filter((t) => t.length >= 2))];
+	return terms.length > 0 ? terms.slice(0, MAX_BM25_TERMS).map((t) => `chunk_text:${t}`).join(' AND ') : null;
+}
+
 export interface StatuteHit {
 	sourceType: CorpusSourceType;
 	chunkId: string;

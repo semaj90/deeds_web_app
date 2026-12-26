@@ -89,7 +89,8 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 			...(parsed.data.videoFrame ? { videoFrame: parsed.data.videoFrame } : {}),
 			...(parsed.data.provenance ? {
 				sourceRevision: parsed.data.provenance.sourceRevision,
-				sourceSha256: parsed.data.provenance.sourceSha256
+				sourceSha256: parsed.data.provenance.sourceSha256,
+				depthSha256: parsed.data.provenance.depthSha256
 			} : {}),
 			userId: Number.isNaN(userId) ? 0 : userId
 		});

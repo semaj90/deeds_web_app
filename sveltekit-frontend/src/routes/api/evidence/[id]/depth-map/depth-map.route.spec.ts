@@ -224,6 +224,15 @@ describe('evidence depth-map route', () => {
 		expect(await response.json()).toEqual({ error: 'Depth map failed digest verification' });
 	});
 
+	it('returns the source and depth identity of the served artifact, with a missing model revision left visible', async () => {
+		mocks.limit.mockResolvedValue([evidenceRow()]);
+		const response = await GET(event({ id: '42' }));
+		expect(response.status).toBe(200);
+		expect(response.headers.get('x-depth-sha256')).toBe(`sha256:${depthSha256}`);
+		expect(response.headers.get('x-source-revision')).toBe(sourceRevision);
+		expect(response.headers.get('x-depth-model-revision-status')).toBe('UNRECORDED');
+	});
+
 	it('fails closed on a malformed recorded digest', async () => {
 		mocks.limit.mockResolvedValue([evidenceRow({
 			aiAnalysis: { depthAnalysis: { depthMapUrl: `seaweed://evidence/evidence/4fe33e08-dc1e-47dd-9da5-37b4cc81a9fc/${evidenceId}-depth-${depthSha256}.png`, sourceRevision, depthSha256: 'not-a-digest', width: 1, height: 1 } },

@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { createUploadIdempotencyKeys, uploadRetryMessage } from '$lib/client/upload-idempotency-keys-v1.js';
 	import EvidenceFilesManager from '$lib/components/evidence/EvidenceFilesManager.svelte';
 	import type { EvidenceFile } from '$lib/components/evidence/EvidenceFilesManager.svelte';
 	import type { PageData } from './$types';
+
+	const uploadKeys = createUploadIdempotencyKeys();
 
 	const { data }: { data: PageData } = $props();
 
@@ -29,12 +32,14 @@
 
 				const response = await fetch('/api/evidence/upload', {
 					method: 'POST',
+					headers: { 'Idempotency-Key': uploadKeys.keyFor(null, file) },
 					body: formData,
 					signal: AbortSignal.timeout(120_000)
 				});
 
 				if (response.ok) {
 					const result = await response.json();
+					uploadKeys.settle(null, file, true);
 					files = [...files, {
 						name: file.name,
 						size: file.size,
@@ -44,7 +49,9 @@
 					}];
 					uploadStatus = `Uploaded: ${file.name}`;
 				} else {
-					uploadStatus = `Failed to upload: ${file.name}`;
+					const err = await response.json().catch(() => ({}));
+					uploadKeys.settle(null, file, false, err.error);
+					uploadStatus = uploadRetryMessage(err.error) ?? `Failed to upload: ${file.name}`;
 				}
 			} catch {
 				uploadStatus = `Error uploading: ${file.name}`;

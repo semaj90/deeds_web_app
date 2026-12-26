@@ -4,6 +4,7 @@ import type { RequestHandler } from './$types';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { parseWholeImageAnalysisRowV1 } from '$lib/server/evidence/whole-image-analysis-readback-v1.js';
+import { buildDepthArtifactManifestV1 } from '$lib/server/evidence/depth-artifact-manifest-v1.js';
 import { db } from '$lib/server/db/client';
 import { cases, evidence } from '$lib/server/db/schema-postgres.js';
 import { ENV } from '$lib/server/env.server.js';
@@ -86,6 +87,8 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		let recordedSha: unknown = null;
 		let expectedWidth: unknown = null;
 		let expectedHeight: unknown = null;
+		let modelRevision: unknown = null;
+		let modelRevisionStatus: unknown = null;
 		let canonicalDepthManifestPresent = false;
 		try {
 			const result = await db.execute(sql`
@@ -114,6 +117,8 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 					recordedSha = depth.artifactSha256;
 					expectedWidth = depth.width;
 					expectedHeight = depth.height;
+					modelRevision = depth.modelRevision;
+					modelRevisionStatus = depth.modelRevisionStatus;
 					bucket = typeof depth.bucket === 'string' ? depth.bucket : null;
 					key = typeof depth.objectKey === 'string' ? depth.objectKey : null;
 					if (visual?.sourceRevision !== sourceRevision || depth.status !== 'ESTIMATED' || bucket !== ENV.SEAWEED_ARTIFACTS_BUCKET) {
@@ -145,6 +150,8 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 			recordedSha = legacyDepth.depthSha256;
 			expectedWidth = legacyDepth.width;
 			expectedHeight = legacyDepth.height;
+			modelRevision = legacyDepth.modelRevision;
+			modelRevisionStatus = legacyDepth.modelRevisionStatus;
 		}
 		if (!bucket || !key) return json({ error: 'Depth map location is invalid' }, { status: 404 });
 		if (recordedSha === undefined || recordedSha === null) {
@@ -166,6 +173,11 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 			typeof expectedHeight !== 'number' || !Number.isInteger(expectedHeight) || expectedHeight <= 0) {
 			return json({ error: 'Depth map dimensions are invalid' }, { status: 422 });
 		}
+		const manifest = buildDepthArtifactManifestV1({
+			evidenceId: item.id, sourceRevision, width: expectedWidth, height: expectedHeight,
+			depthSha256: recordedSha, modelRevision, modelRevisionStatus,
+		});
+		if (!manifest) return json({ error: 'Depth map manifest is invalid' }, { status: 422 });
 
 		const bytes = await getSeaweedFile(bucket, key);
 		if (bytes.length > MAX_DEPTH_BYTES) return json({ error: 'Depth map too large' }, { status: 413 });
@@ -188,6 +200,9 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 				'Cache-Control': 'private, no-store',
 				'X-Content-Type-Options': 'nosniff',
 				'X-Depth-Verification': 'sha256-verified',
+				'X-Depth-Sha256': `sha256:${manifest.depthSha256}`,
+				'X-Source-Revision': manifest.sourceRevision,
+				'X-Depth-Model-Revision-Status': manifest.modelRevisionStatus,
 			},
 		});
 	} catch (cause) {

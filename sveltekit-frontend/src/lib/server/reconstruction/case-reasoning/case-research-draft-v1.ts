@@ -203,7 +203,7 @@ export async function generateCaseResearchDraftV1(input: {
 	const validated = validateCaseResearchResponseV1(raw, sources);
 	// Readback check: access may have been revoked while retrieval or the model ran.
 	if (!(await isCaseResearchAuthorizedV1(scope, input.authorize))) return { status: 'DENIED' };
-	if ('errors' in validated) return { status: 'REJECTED', errors: validated.errors };
+	if (validated.ok === false) return { status: 'REJECTED', errors: validated.errors };
 	if (!validated.statements.length) return { status: 'NO_RECOMMENDATION', reason: 'MODEL_ABSTAINED' };
 
 	const body = {

@@ -146,6 +146,19 @@ Mastra is not used. The repo already has an orchestration owner, and adding a se
 - Which browsers/devices are supported for WebGL2 and what minimum GPU-memory budget applies?
 - What native packaging targets are required: Windows x64, Linux x64, or Linux ARM64, and does an N-API addon outperform a standalone worker executable enough to justify it?
 
+## Viewer support policy
+
+Owner: `sveltekit-frontend/src/lib/splat/splat-viewer-policy-v1.ts`. It covers the case viewer, `EvidenceSpzViewer.svelte`.
+
+- **Browsers:** qualified by capability, not by name. The viewer needs Web Workers and either a WebGPU adapter or WebGL2. WebGPU is preferred.
+- **Splat limits:** 1,100,000 on WebGPU, the same as the server admission cap, and 650,000 on WebGL2. These are policy choices, not measured GPU limits. Task 5.4 and the hardware tests may change them.
+- **Byte limits:** 64 MiB source and 512 MiB decoded, enforced by the SPZ loader.
+- **No WebGPU:** render with WebGL2.
+- **Neither backend, or no workers:** explain why and download nothing.
+- **Over the splat limit, or a lost graphics device:** stop, explain why and release the scene. Image exhibits also offer the image relief.
+- **No saved scene, or a saved scene that does not match the current bytes:** show the verified source as a labelled preview. The saved classification is not applied.
+- **Derived asset unavailable:** the case viewer renders only the verified SPZ source, so it does not depend on one. It must not substitute another asset silently.
+
 ## Reconciliation 2026-12-26
 
 Read-only PostgreSQL check: `analysis_jobs` exists; `scene_generation_jobs` does not. They are separate owners. `analysis_jobs` stays the proposed owner for SPZ processing. Scene generation has its own job code (`sveltekit-frontend/src/lib/server/db/schema/scene-generation-jobs.ts`, `legal/openspec/changes/crime-scene-reconstruction`), so task 4.1 should not move scene generation back onto `analysis_jobs`.

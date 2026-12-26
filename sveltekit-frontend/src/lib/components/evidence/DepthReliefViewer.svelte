@@ -55,7 +55,7 @@
 		draggingAnnotationId?: string | null;
 		onStatus?: (s: ViewerStatus) => void;
 		onLoadState?: (state: 'loading' | 'ready' | 'error') => void;
-		onDepthSource?: (mode: DepthSourceMode) => void;
+		onDepthSource?: (mode: DepthSourceMode, depthSha256: string | null) => void;
 		onAnnotationPositions?: (positions: AnnotationScreenPositions) => void;
 		onPlaceAnnotation?: (x: number, y: number) => void;
 		onMoveAnnotation?: (id: string, x: number, y: number) => void;
@@ -220,9 +220,11 @@
 				const THREE: any = await import('three/webgpu');
 				const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
 				if (disposed) return;
-				const fetchBitmap = async (url: string, expectedDigest?: string) => {
+				let servedDepthSha256: string | null = null;
+				const fetchBitmap = async (url: string, expectedDigest?: string, onServedDigest?: (digest: string | null) => void) => {
 					const response = await fetch(url, { credentials: 'same-origin', ...(expectedDigest ? { cache: 'no-store' as const } : {}) });
 					if (!response.ok) throw new Error(`Image HTTP ${response.status}`);
+					onServedDigest?.(response.headers.get('X-Depth-Sha256'));
 					if (expectedDigest && Number(response.headers.get('content-length')) > 32 * 1024 * 1024) throw new Error('Preview artifact exceeds the size limit.');
 					const blob = await response.blob();
 					if (expectedDigest) {
@@ -240,7 +242,7 @@
 				let depthSourceMode: DepthSourceMode = 'DEPTH_UNAVAILABLE';
 				if (depthUrl) {
 					try {
-						const candidateDepth = await fetchBitmap(depthUrl, artifactDigests?.depth);
+						const candidateDepth = await fetchBitmap(depthUrl, artifactDigests?.depth, (digest) => (servedDepthSha256 = digest));
 						const depthAspect = candidateDepth.width / candidateDepth.height;
 						if (candidateDepth.width !== colorBitmap.width || candidateDepth.height !== colorBitmap.height || Math.abs(imageAspect - depthAspect) > 0.001) {
 							candidateDepth.close();
@@ -280,7 +282,7 @@
 				}
 				if (disposed) return;
 				sourceMode = depthSourceMode;
-				onDepthSource?.(depthSourceMode);
+				onDepthSource?.(depthSourceMode, depthSourceMode === 'STORED_MONOCULAR_DEPTH' ? servedDepthSha256 : null);
 
 				const gpuInfo = await detectGpu();
 				if (disposed) return;

@@ -1,3 +1,9 @@
+import {
+  analysisRevisionDigest,
+  analysisRevisionState,
+  currentAnalysisRevision,
+} from '$lib/server/analysis/analysis-cache-identity-v1.js';
+import { LOCAL_VLM_MODEL } from '$lib/server/ai/local-llama-provider.js';
 import { pgRows } from '$lib/server/db/client';
 /**
  * GET /api/evidence/analysis/cache?evidenceId=...&caseId=...&type=...
@@ -64,6 +70,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
     return json({ error: 'Not found', data: [], cacheHit: false, count: 0 }, { status: 404 });
   }
 
+  let revisionScope = 'none';
   try {
     const ownershipRows = evidenceId
       ? await db.execute(sql`
@@ -72,9 +79,11 @@ export const GET: RequestHandler = async ({ url, locals }) => {
             FROM evidence e
             LEFT JOIN cases c ON c.id = e.case_id
             WHERE e.id = ${evidenceId}::uuid
+              AND e.deleted_at IS NULL
               ${caseId ? sql`AND e.case_id = ${caseId}::uuid` : sql``}
               AND (e.user_id = ${ownerId} OR c.user_id = ${ownerId} OR c.assigned_attorney = ${ownerId})
-          ) AS authorized
+          ) AS authorized,
+          (SELECT hash FROM evidence WHERE id = ${evidenceId}::uuid) AS revision_scope
         `)
       : await db.execute(sql`
           SELECT EXISTS (
@@ -82,19 +91,25 @@ export const GET: RequestHandler = async ({ url, locals }) => {
             FROM cases c
             WHERE c.id = ${caseId}::uuid
               AND (c.user_id = ${ownerId} OR c.assigned_attorney = ${ownerId})
-          ) AS authorized
+          ) AS authorized,
+          (SELECT md5(string_agg(coalesce(hash, ''), ',' ORDER BY id)) FROM evidence
+            WHERE case_id = ${caseId}::uuid AND deleted_at IS NULL) AS revision_scope
         `);
-    const ownership = pgRows(ownershipRows)[0] as { authorized?: boolean | string } | undefined;
+    const ownership = pgRows(ownershipRows)[0] as
+      | { authorized?: boolean | string; revision_scope?: string | null }
+      | undefined;
     if (ownership?.authorized !== true && ownership?.authorized !== 'true') {
       return json({ error: 'Not found', data: [], cacheHit: false, count: 0 }, { status: 404 });
     }
+    revisionScope = ownership.revision_scope ?? 'none';
   } catch (err) {
     console.error('[analysis/cache] Ownership check failed:', err);
     return json({ error: 'Unavailable', data: [], cacheHit: false, count: 0 }, { status: 503 });
   }
 
   // L0: Memory cache check
-  const cacheKey = `analysis_cache:${ownerId}:${evidenceId ?? ''}:${caseId ?? ''}:${analysisType ?? 'all'}:${limit}`;
+  const analysisRevision = currentAnalysisRevision(LOCAL_VLM_MODEL);
+  const cacheKey = `analysis_cache:v3:${ownerId}:${revisionScope}:${analysisRevisionDigest(analysisRevision)}:${evidenceId ?? ''}:${caseId ?? ''}:${analysisType ?? 'all'}:${limit}`;
   const mem = getFromMemoryCache(cacheKey);
   if (mem.found) {
     const data = Array.isArray(mem.value) ? mem.value : [];
@@ -120,7 +135,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
     if (evidenceId && !caseId && !analysisType) {
       rows = await db.execute(
         sql`SELECT id, evidence_id, case_id, analysis_type, result, confidence,
-					object_count, tags, llm_escalated, processing_time_ms, created_at
+					object_count, tags, llm_escalated, processing_time_ms, created_at,
+					(SELECT e.hash FROM evidence e WHERE e.id = evidence_analysis_cache.evidence_id AND e.deleted_at IS NULL) AS current_source_revision
 				FROM evidence_analysis_cache
 				WHERE evidence_id = ${evidenceId}
 				AND (expires_at IS NULL OR expires_at > NOW())
@@ -130,7 +146,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
     } else if (caseId && !evidenceId) {
       rows = await db.execute(
         sql`SELECT id, evidence_id, case_id, analysis_type, result, confidence,
-					object_count, tags, llm_escalated, processing_time_ms, created_at
+					object_count, tags, llm_escalated, processing_time_ms, created_at,
+					(SELECT e.hash FROM evidence e WHERE e.id = evidence_analysis_cache.evidence_id AND e.deleted_at IS NULL) AS current_source_revision
 				FROM evidence_analysis_cache
 				WHERE case_id = ${caseId}
 				${analysisType ? sql`AND analysis_type = ${analysisType}` : sql``}
@@ -141,7 +158,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
     } else {
       rows = await db.execute(
         sql`SELECT id, evidence_id, case_id, analysis_type, result, confidence,
-					object_count, tags, llm_escalated, processing_time_ms, created_at
+					object_count, tags, llm_escalated, processing_time_ms, created_at,
+					(SELECT e.hash FROM evidence e WHERE e.id = evidence_analysis_cache.evidence_id AND e.deleted_at IS NULL) AS current_source_revision
 				FROM evidence_analysis_cache
 				WHERE evidence_id = ${evidenceId}
 				${caseId ? sql`AND case_id = ${caseId}` : sql``}
@@ -152,7 +170,14 @@ export const GET: RequestHandler = async ({ url, locals }) => {
       );
     }
 
-    const data = pgRows(rows) ?? [];
+    // Analysis of earlier bytes, or by a different detector, model or prompt, is not returned.
+    // Rows whose revisions cannot be proven say UNVERIFIED.
+    const data = (pgRows(rows) ?? [])
+      .map(({ current_source_revision, ...row }: Record<string, unknown>) => ({
+        ...row,
+        revision_state: analysisRevisionState(row.result, current_source_revision, analysisRevision)
+      }))
+      .filter((row) => row.revision_state !== 'STALE');
 
     // Cache for 5 minutes (memory + Redis)
     await setCache(cacheKey, data, 5 * 60 * 1000).catch(() => {});

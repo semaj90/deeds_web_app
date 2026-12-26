@@ -77,10 +77,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const embedding = await embedQuery(query);
 	timing.embed_ms = Math.round(performance.now() - embedStart);
 
-	if (!embedding) {
-		return json({ error: 'Embedding service unavailable' }, { status: 503 });
-	}
-
 	// 2. Search legal_chunks (shared read-only owner: $lib/server/legal/statute-search-v1)
 	const searchStart = performance.now();
 	const toResult = (h: StatuteHit) => ({
@@ -99,6 +95,22 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		sourceConfidence: h.sourceConfidence ?? 'medium'
 	});
 
+	const textSearch = async (reason: 'embedding_unavailable' | 'vector_query_failed') => {
+		try {
+			const found = await searchStatuteChunksText(pool, query, limit);
+			timing.search_ms = Math.round(performance.now() - searchStart);
+			timing.total_ms = Math.round(performance.now() - start);
+			timing.fallback = 1;
+			return json({ results: found.hits.map(toResult), count: found.hits.length, timing, model: 'text-search-fallback', fallbackReason: reason });
+		} catch (fallbackErr) {
+			console.error('[Statutes Search] Fallback failed:', fallbackErr);
+			return json({ error: 'Search unavailable', results: [], count: 0, timing }, { status: 503 });
+		}
+	};
+
+	// No comparable query vector (EG1 embedding is retired or offline): text search, never an EG2 vector.
+	if (!embedding) return textSearch('embedding_unavailable');
+
 	try {
 		const found = await searchStatuteChunks(pool, embedding, limit);
 		if (found.status !== 'OK') {
@@ -109,17 +121,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ results: found.hits.map(toResult), count: found.hits.length, timing, model: EMBEDDING_MODEL });
 	} catch (err) {
 		console.error('[Statutes Search] Vector query failed:', err);
-
-		// Fallback: OR-style full-text search
-		try {
-			const found = await searchStatuteChunksText(pool, query, limit);
-			timing.search_ms = Math.round(performance.now() - searchStart);
-			timing.total_ms = Math.round(performance.now() - start);
-			timing.fallback = 1;
-			return json({ results: found.hits.map(toResult), count: found.hits.length, timing, model: 'text-search-fallback' });
-		} catch (fallbackErr) {
-			console.error('[Statutes Search] Fallback failed:', fallbackErr);
-			return json({ error: 'Search unavailable', results: [], timing }, { status: 503 });
-		}
+		return textSearch('vector_query_failed');
 	}
 };

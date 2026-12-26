@@ -32,6 +32,7 @@ export interface SceneIntentExtractInput {
   caseId?:       string;
   evidenceIds?:  string[];
   aceContext?:   string;
+  beatSegments?: string;
   storybookPrefill?: string;
   storybookImagePrefill?: StorybookImagePrefillV1;
   aestheticHint?: 'ps1' | 'n64' | 'modern-low-poly';
@@ -49,6 +50,7 @@ export interface SceneIntentExtractResult {
     rawLength:    number;
     parseError?:  string;
     rawPreview?:  string;   // first 240 chars for debugging
+    rawOutput?:   string;   // full model text, set only when beatSegments were supplied
   };
 }
 
@@ -240,6 +242,7 @@ export async function extractSceneIntent(
       durationMs: Date.now() - startedAt,
       model,
       rawLength:  raw.length,
+      ...(input.beatSegments ? { rawOutput: raw } : {}),
     },
   };
 }
