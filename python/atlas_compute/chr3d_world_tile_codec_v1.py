@@ -238,3 +238,99 @@ def estimate_world_packet_budget_v1(
         "within8MiB": total <= RESIDENT_BUDGET_8MIB_V1,
         "pctOf1MiB": round(100.0 * total / ONE_MIB_BYTES_V1, 2),
     }
+
+
+# ---------------------------------------------------------------------------
+# PSW-02: Strict decimal 1 MB target + 10-bit XYZ + 32-byte building record
+# ---------------------------------------------------------------------------
+WORLD_PACKET_TARGET_BYTES_V1 = 1_000_000
+WORLD_PACKET_MAX_BYTES_V1 = ONE_MIB_BYTES_V1
+
+SOURCE_CLASS_SYNTHETIC_V1 = 0
+SOURCE_CLASS_INFERRED_V1 = 1
+SOURCE_CLASS_OBSERVED_V1 = 2
+VALID_SOURCE_CLASSES_V1 = (
+    SOURCE_CLASS_SYNTHETIC_V1,
+    SOURCE_CLASS_INFERRED_V1,
+    SOURCE_CLASS_OBSERVED_V1,
+)
+
+BUILDING_DESCRIPTOR_BYTES_V1 = 32
+_BUILDING_PACK_32B_V1 = struct.Struct("<IhhHHHBBHBBHHII")
+
+
+def pack_xyz10_v1(x: int, y: int, z: int, flags: int = 0) -> int:
+    """Pack mesh-relative 10-bit XYZ + 2-bit flags into one uint32 word (rejects overflow)."""
+    for name, val, limit in (("x", x, 1023), ("y", y, 1023), ("z", z, 1023), ("flags", flags, 3)):
+        if isinstance(val, bool) or not isinstance(val, int) or not (0 <= val <= limit):
+            raise ValueError(f"XYZ10_OUT_OF_RANGE:{name}={val}:max={limit}")
+    return (x & 0x3FF) | ((y & 0x3FF) << 10) | ((z & 0x3FF) << 20) | ((flags & 0x3) << 30)
+
+
+def unpack_xyz10_v1(word: int) -> tuple[int, int, int, int]:
+    """Unpack one uint32 XYZ10 word into `(x, y, z, flags)`."""
+    if isinstance(word, bool) or not isinstance(word, int) or not (0 <= word <= 0xFFFFFFFF):
+        raise ValueError(f"XYZ10_WORD_OUT_OF_RANGE:{word}")
+    return (
+        word & 0x3FF,
+        (word >> 10) & 0x3FF,
+        (word >> 20) & 0x3FF,
+        (word >> 30) & 0x3,
+    )
+
+
+def pack_building_descriptor_32b_v1(rec: Mapping[str, Any]) -> bytes:
+    """Pack one fixed 32-byte procedural building descriptor (little-endian)."""
+    source_class = int(rec["sourceClass"])
+    if source_class not in VALID_SOURCE_CLASSES_V1:
+        raise ValueError(f"INVALID_SOURCE_CLASS:{source_class}")
+    # Layout: buildingId(u32), tileX(i16), tileY(i16), localXMm(u16), localZMm(u16),
+    #         heightCm(u16), floors(u8), facadeDictId(u16), roofArchetype(u8),
+    #         paletteId(u8), sourceClass(u8), yawQ16(u16), seed(u32), flags(u32)
+    # Verify exact 32B size with struct '<IhhHHHBHHBBHII' -> 4+2+2+2+2+2+1+2+2+1+1+2+4+4 = 33!
+    # Keep exact 32-byte ABI via dedicated struct:
+    packed = _BUILDING_PACK_32B_V1.pack(
+        int(rec["buildingId"]),
+        int(rec["tileX"]),
+        int(rec["tileY"]),
+        int(rec["localXMm"]),
+        int(rec["localZMm"]),
+        int(rec["heightCm"]),
+        int(rec["floors"]),
+        int(rec["roofArchetype"]),
+        int(rec["facadeDictId"]),
+        int(rec["paletteId"]),
+        source_class,
+        int(rec["yawQ16"]),
+        int(rec["roomTemplateId"]),
+        int(rec["seed"]),
+        int(rec.get("flags", 0)),
+    )
+    assert len(packed) == BUILDING_DESCRIPTOR_BYTES_V1
+    return packed
+
+
+def unpack_building_descriptor_32b_v1(blob: bytes) -> dict[str, int]:
+    """Unpack one fixed 32-byte procedural building descriptor."""
+    if len(blob) != BUILDING_DESCRIPTOR_BYTES_V1:
+        raise ValueError(f"BUILDING_DESCRIPTOR_LENGTH_MISMATCH:{len(blob)}")
+    vals = _BUILDING_PACK_32B_V1.unpack(blob)
+    if vals[10] not in VALID_SOURCE_CLASSES_V1:
+        raise ValueError(f"INVALID_SOURCE_CLASS:{vals[10]}")
+    return {
+        "buildingId": vals[0],
+        "tileX": vals[1],
+        "tileY": vals[2],
+        "localXMm": vals[3],
+        "localZMm": vals[4],
+        "heightCm": vals[5],
+        "floors": vals[6],
+        "roofArchetype": vals[7],
+        "facadeDictId": vals[8],
+        "paletteId": vals[9],
+        "sourceClass": vals[10],
+        "yawQ16": vals[11],
+        "roomTemplateId": vals[12],
+        "seed": vals[13],
+        "flags": vals[14],
+    }

@@ -3,11 +3,18 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	applySparseEvidenceOverridesV1,
+	BUILDING_DESCRIPTOR_BYTES_V1,
 	estimateWorldPacketBudgetV1,
+	packBuildingDescriptor32bV1,
 	packSpatialMatrixV1,
+	packXyz10V1,
+	unpackBuildingDescriptor32bV1,
 	unpackSpatialMatrixV1,
+	unpackXyz10V1,
 	validateMetatileDagV1,
 	wgslReadTile4U32LeV1,
+	WORLD_PACKET_MAX_BYTES_V1,
+	WORLD_PACKET_TARGET_BYTES_V1,
 	type BitsPerCellV1,
 } from './chr3d-world-tile-codec-v1.js';
 
@@ -122,5 +129,25 @@ describe('chr3d-world-tile-codec-v1 (TS ↔ Python ↔ WGSL parity)', () => {
 		const b = estimateWorldPacketBudgetV1({ gridSize: 256, bitsPerCell: 4, layerCount: 4 });
 		expect(b.matrixBytes).toBe(131072);
 		expect(b.within1MiB).toBe(true);
+		expect(WORLD_PACKET_TARGET_BYTES_V1).toBe(1_000_000);
+		expect(WORLD_PACKET_MAX_BYTES_V1).toBe(1_048_576);
+	});
+
+	it('packs XYZ10 and 32-byte building descriptor with exact Python byte parity', () => {
+		const word = packXyz10V1(1023, 512, 7, 3);
+		expect(word.toString(16)).toBe('c07803ff');
+		expect(unpackXyz10V1(word)).toEqual([1023, 512, 7, 3]);
+		expect(() => packXyz10V1(1024, 0, 0, 0)).toThrow(/XYZ10_OUT_OF_RANGE/);
+
+		const rec = {
+			buildingId: 42, tileX: -3, tileY: 7, localXMm: 12500, localZMm: 48900,
+			heightCm: 1850, floors: 6, roofArchetype: 2, facadeDictId: 312,
+			paletteId: 5, sourceClass: 0 as const, yawQ16: 16384, roomTemplateId: 12,
+			seed: 829145, flags: 1,
+		};
+		const b = packBuildingDescriptor32bV1(rec);
+		expect(b.byteLength).toBe(BUILDING_DESCRIPTOR_BYTES_V1);
+		expect(toHex(b)).toBe('2a000000fdff0700d43004bf3a0706023801050000400c00d9a60c0001000000');
+		expect(unpackBuildingDescriptor32bV1(b)).toEqual(rec);
 	});
 });
