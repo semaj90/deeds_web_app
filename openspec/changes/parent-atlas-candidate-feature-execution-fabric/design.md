@@ -10,3 +10,7 @@ Join only through CandidateFeatureSnapshotV1 and its admitted ordinal map. A lex
 cluster is routing metadata, not identity or a new RRF lane. KMeans remains optional and
 evaluation-gated. Reuse WorkflowExecutionCoordinatesV1 for orchestration/checkpoint
 coordinates; no second workflow identity. Develop implementation in scripts/atlas first.
+
+## Reconciliation 2026-12-26
+
+This design is a short entry point. The detail is in this change's addendum files (candidate snapshot contract, fan-out admission, ordinal normalization, GPU parity and residency, graph snapshot revision owner) and in `tasks.md`.

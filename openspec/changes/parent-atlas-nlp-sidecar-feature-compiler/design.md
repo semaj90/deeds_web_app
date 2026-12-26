@@ -407,3 +407,7 @@ endpoint's behavior. Rollback is "stop requesting the new pass names."
   breaking replacement — the existing `extractionMode`-based callers must
   keep working unchanged. This is now a required design constraint, not an
   open question.
+
+## Reconciliation 2026-12-26
+
+The statements that the sidecar has no bind mount are out of date: `docker/miniforge-nlp-sidecar/docker-compose.yml` declares `../..:/workspace:ro` and `../../python:/app/python:ro`. Whether the running container has them was not checked. The `upstream_file_id` versus `stable_file_id` question is still open.

@@ -118,3 +118,7 @@ canonical dimension.
   `CANONICAL_OWNER` for the new "Parent Atlas Workstation domain classification" capability,
   once the first real end-to-end run is proven (not before — registry entries should describe
   proven capability, not aspirational capability).
+
+## Reconciliation 2026-12-26
+
+The `:8090` model reading above is a dated observation, not current state. Root `CLAUDE.md` names Ornith 1.5 9B as the configured model; check `GET :8090/props` for the running one.

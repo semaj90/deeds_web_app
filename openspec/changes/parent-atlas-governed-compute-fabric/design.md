@@ -53,3 +53,7 @@ Generated from `simd-bridge/cpp/binding.cc` (`sha256:0b5b7d8fcfc96917a22b4d69989
 - **Retained Compatibility — Direct (`51`)**: CUDA/LibTorch graph/clustering/SOM/PCA/autoencoder ops, `simdJson*`, explicit scalar/AVX2 NES LUT wrappers, `hilbert4dEncode`, `slerpEmbeddings`, `manifoldInterpolate4D`, `forestPredict`, `atlasPageRank`, and diagnostic/counter exports — retained pending per-op C-ABI migration and usage-trace verification (`20.4`).
 - **Deprecated Compatibility (`3`)**: `attentionScoreGPU_fp16`, `rewardScoreGPU_fp16`, `batchCosineSimilarity_fp16` (FP16 convenience aliases; canonical EG2 policy forbids FP16 inference and they silently alias FP32 without LibTorch).
 - **Removable Stubs (`2`)**: `bridgeSIMD`, `cuvsCompressEmbedding` (already classified `unavailable / implementation_missing_or_known_stub` in `binding.cc`; archive proof scripts rather than deleting evidence).
+
+## Reconciliation 2026-12-26
+
+`packages/atlas-orchestrator/package.json` declares `@langchain/langgraph`, `@mastra/core` and `deepagents`. A declared dependency is not adoption or runtime proof, so the `NOT_ADOPTED` decision above stands as an architecture choice, not as a statement that the package is absent.
