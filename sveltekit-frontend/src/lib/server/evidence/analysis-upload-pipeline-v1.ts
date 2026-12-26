@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ENV } from '$lib/server/env.server.js';
 import { EvidenceProcessPayloadV1Schema } from './evidence-process-payload-v1.js';
@@ -21,6 +22,9 @@ const AnalysisUploadMetadataV1Schema = z.object({
 	contentType: z.string().max(255).nullable().optional(),
 	uploadedBy: z.number().int().positive(),
 }).passthrough();
+
+/** 3D files hold geometry, not text: decoding them produces junk that must not be embedded. */
+const GEOMETRY_FILE_NAME = /\.(spz|splat|ksplat|ply|glb|gltf|obj|fbx|stl)$/i;
 
 export function buildAnalysisUploadEvidencePayloadV1(input: {
 	evidenceId: string;
@@ -82,8 +86,27 @@ export async function executeAnalysisUploadPipelineV1(input: {
 		onProgress?: (stage: AnalysisJobProgressStageV1) => Promise<void> | void,
 	) => Promise<AnalysisUploadReceiptV1>;
 	onProgress?: (stage: AnalysisJobProgressStageV1) => Promise<void> | void;
+	readSource?: (bucket: string, objectKey: string) => Promise<Uint8Array>;
 }): Promise<Record<string, unknown>> {
 	const payload = buildAnalysisUploadEvidencePayloadV1(input);
+	const { fileName, object_bucket: bucket, objectKey } = payload.metadata as { fileName: string; object_bucket: string; objectKey: string };
+	if (GEOMETRY_FILE_NAME.test(fileName)) {
+		const read = input.readSource ?? (await import('$lib/server/seaweed-client.js')).getSeaweedFile;
+		const bytes = await read(bucket, objectKey);
+		if (`sha256:${createHash('sha256').update(bytes).digest('hex')}` !== payload.sourceRevision) {
+			throw new Error('EVIDENCE_SOURCE_REVISION_READBACK_MISMATCH');
+		}
+		return {
+			status: 'processed',
+			evidenceId: payload.evidenceId,
+			sourceRevision: payload.sourceRevision,
+			representationId: 'none',
+			canonicalStore: 'postgresql.evidence',
+			canonicalReceiptVerified: true,
+			chunkCount: 0,
+			persistedCount: 0,
+		};
+	}
 	const receipt = await input.processEvidence(payload, input.onProgress);
 	const verifiedNonVectorReceipt = receipt?.canonicalReceiptVerified === true &&
 		receipt.chunkCount === 0 && receipt.persistedCount === 0;

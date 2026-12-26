@@ -1138,11 +1138,11 @@ Follow-ups to items left partial above. Order within a group is the suggested or
 
 ### B. Browser proof (dev server only)
 - [~] BATCH-08 Detective Mode toolbar: layout, drag, IndexedDB save and reload. — 2026-12-25 (agent report): browser proof on demo page: keyboard link, drag, commit and reload, 0 errors (agent run).
-- [ ] BATCH-09 SPZ viewer: marker size and picking at several zooms, metric size against a calibrated splat. — 2026-12-25 (agent report): NOT PROVEN: needs a case SPZ item and database writes; no browser run.
+- [ ] BATCH-09 SPZ viewer: marker size and picking at several zooms, metric size against a calibrated splat. — 2026-12-25 (agent report): NOT PROVEN: needs a case SPZ item and database writes; no browser run. — 2026-12-25 upload: SPZ fixture stored on the TEST ONLY case (evidence 41d6b964), SHA-256 matches, spz-source returns SOURCE_VERIFIED (5 points). Its processing job FAILED: the SPZ bytes were read as text and the vector insert was rejected. Marker size and picking still not browser-checked. Fixed the same day: 3D files now skip text extraction and embedding; live SPZ upload a4cea413 completed with 0 vector rows (9 specs, svelte-check-native 0 errors).
 - [~] BATCH-10 Evidence page: partial state from live SSE and after reload; run the detail route query against the database. — 2026-12-25 (agent report): detail queries ran READ ONLY; mocked Playwright passed for live SSE and reload (`tests/e2e/evidence-partial-analysis.spec.ts`). Open: 0 of 187 analysis jobs have `stageFailures`, so no real partial data.
 
 ### C. Needs approval, data or a decision
-- [ ] BATCH-11 (E2E-06) Live upload readback (writes to PostgreSQL and storage).
+- [ ] BATCH-11 (E2E-06) Live upload readback (writes to PostgreSQL and storage). — 2026-12-25 live uploads on the TEST ONLY case: image 5a287c68 completed, 2 vector rows, stored SHA-256 matches. Broken MP4 39e0a450 failed at ffprobe. Browser-recorded WebM 8f9cde83 failed with VIDEO_FRAME_SAMPLING_INPUT_INVALID (likely no duration in header). No PARTIAL job produced, so partial SSE/browser readback is still open. Found: enableAiAnalysis/enableOcr/enableEmbeddings/enableSummarization are saved on the evidence row and never read.
 - [ ] BATCH-12 (SCENE-12) Persisted calibration read back on a real case with a measured scene.
 - [ ] BATCH-13 (MAP-01) Choose the map provider; provider adapter, attribution and renderer follow.
 

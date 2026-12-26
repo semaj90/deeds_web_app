@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	buildAnalysisUploadEvidencePayloadV1,
@@ -174,5 +175,22 @@ describe('upload pipeline stage failures', () => {
 			}),
 		});
 		expect(result).not.toHaveProperty('stageFailures');
+	});
+
+	it('stores 3D files without reading them as text or embedding them', async () => {
+		const bytes = new Uint8Array([78, 71, 83, 80, 0, 0]);
+		const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+		const processEvidence = vi.fn();
+		const run = (sha: string) => executeAnalysisUploadPipelineV1({
+			evidenceId, analysisJobId,
+			metadata: { ...metadata, fileName: 'room.SPZ', objectKey: 'evidence/5/room.spz', sourceSha256: sha },
+			processEvidence,
+			readSource: async () => bytes,
+		});
+		await expect(run(digest)).resolves.toMatchObject({
+			status: 'processed', chunkCount: 0, persistedCount: 0, canonicalReceiptVerified: true,
+		});
+		await expect(run(sourceSha256)).rejects.toThrow('EVIDENCE_SOURCE_REVISION_READBACK_MISMATCH');
+		expect(processEvidence).not.toHaveBeenCalled();
 	});
 });
