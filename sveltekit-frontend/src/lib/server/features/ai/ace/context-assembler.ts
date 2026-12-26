@@ -4114,7 +4114,7 @@ export async function assembleACEContext(opts: {
                   directoryKagCount: (directoryKagContext ?? []).length,
                 },
                 lane: 'ace_context',
-                model: (packet as any).model ?? 'gemma4-legal-iq4xs-direct.gguf',
+                model: (packet as any).model ?? 'ornith-1.5-9b',
                 tokenBudget: packet.tokenBudget?.estimatedInputTokens ?? null,
               },
               packetHits

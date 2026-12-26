@@ -65,6 +65,11 @@ export const VECTOR_CONFIG = {
     codebase_chunks: 'codebase_chunks_768',
     codebase_chunks_768_v2: 'codebase_chunks_768_v2',
     codebase_chunks_768: 'codebase_chunks_768',
+    codebase_chunks_eg2_768_turbo8: 'codebase_chunks_eg2_768_turbo8',
+    codebase_chunks_eg2_mrl512_turbo8: 'codebase_chunks_eg2_mrl512_turbo8',
+    codebase_chunks_eg2_mrl128_turbo8: 'codebase_chunks_eg2_mrl128_turbo8',
+    atlas_codebase_eg2_mrl_v1: 'atlas_codebase_eg2_mrl_v1',
+    codebase_chunks_eg2_768_q8: 'codebase_chunks_eg2_768_q8',
     codebase_chunks_384_hybrid: 'codebase_chunks_384_hybrid',
     codebase_chunks_384: 'codebase_chunks_384',
     codebase_topology_128: 'codebase_topology_128',
@@ -83,6 +88,7 @@ export const VECTOR_CONFIG = {
     document_knowledge: 'document_knowledge_768',
     programming_docs: 'external_programming_docs_768',
     feature_maps: 'feature_maps',
+    research_memory: 'research_memory_768',
   },
 
   /** Per-collection vector schema (vector name → used by health checks + init) */
@@ -102,11 +108,31 @@ export const VECTOR_CONFIG = {
     legal_canon_chunks: { vectors: ['content'], on_disk_payload: true },
     fictional_case_chunks: { vectors: ['content'], on_disk_payload: true },
     codebase_chunks_768_v2: {
-      vectors: ['content'],
+      vectors: ['content', 'error', 'signature'],
       on_disk_payload: true,
     },
     codebase_chunks_768: {
       vectors: ['content', 'signature', 'error'],
+      on_disk_payload: true,
+    },
+    codebase_chunks_eg2_768_turbo8: {
+      vectors: ['content', 'error', 'signature'],
+      on_disk_payload: true,
+    },
+    codebase_chunks_eg2_mrl512_turbo8: {
+      vectors: ['content', 'error', 'signature'],
+      on_disk_payload: true,
+    },
+    codebase_chunks_eg2_mrl128_turbo8: {
+      vectors: ['content', 'error', 'signature'],
+      on_disk_payload: true,
+    },
+    atlas_codebase_eg2_mrl_v1: {
+      vectors: ['eg2_768', 'eg2_256'],
+      on_disk_payload: true,
+    },
+    codebase_chunks_eg2_768_q8: {
+      vectors: ['default'],
       on_disk_payload: true,
     },
     codebase_topology_128: {
@@ -192,6 +218,48 @@ export const VECTOR_LANES = {
     collections: ['codebase_chunks_768'],
     evidenceAuthority: true,
   },
+  eg2_768: {
+    kind: 'dense',
+    dimension: SEMANTIC_DIMENSION,
+    modelId: 'google/embeddinggemma-2',
+    laneId: 'eg2_768',
+    role: 'eg2_semantic_projection',
+    status: 'EXPERIMENTAL',
+    sourceDimension: 768,
+    projectionMethod: 'none',
+    projectionVersion: 'semantic_768_eg2_trt_rtx_v1',
+    normalization: 'L2',
+    collections: ['codebase_chunks_eg2_768_turbo8', 'atlas_codebase_eg2_mrl_v1', 'codebase_chunks_eg2_768_q8'],
+    evidenceAuthority: false,
+  },
+  eg2_mrl512: {
+    kind: 'dense',
+    dimension: 512,
+    modelId: 'google/embeddinggemma-2',
+    laneId: 'eg2_mrl512',
+    role: 'eg2_mrl_projection',
+    status: 'EXPERIMENTAL',
+    sourceDimension: 768,
+    projectionMethod: 'mrl_prefix_l2',
+    projectionVersion: 'eg2-mrl-prefix-l2-f32-v1',
+    normalization: 'L2',
+    collections: ['codebase_chunks_eg2_mrl512_turbo8'],
+    evidenceAuthority: false,
+  },
+  eg2_mrl128: {
+    kind: 'dense',
+    dimension: 128,
+    modelId: 'google/embeddinggemma-2',
+    laneId: 'eg2_mrl128',
+    role: 'eg2_mrl_projection',
+    status: 'EXPERIMENTAL',
+    sourceDimension: 768,
+    projectionMethod: 'mrl_prefix_l2',
+    projectionVersion: 'eg2-mrl-prefix-l2-f32-v1',
+    normalization: 'L2',
+    collections: ['codebase_chunks_eg2_mrl128_turbo8'],
+    evidenceAuthority: false,
+  },
   sparse_bm42: {
     kind: 'sparse',
     laneId: 'bm42', // Canonical sparse vector name per qdrant-collection-contracts.ts
@@ -253,6 +321,11 @@ const COLLECTION_DIMENSIONS: Record<string, number> = {
   fictional_case_chunks: 768,
   codebase_chunks_768: 768,
   codebase_chunks_768_v2: 768,
+  codebase_chunks_eg2_768_turbo8: 768,
+  codebase_chunks_eg2_mrl512_turbo8: 512,
+  codebase_chunks_eg2_mrl128_turbo8: 128,
+  atlas_codebase_eg2_mrl_v1: 768,
+  codebase_chunks_eg2_768_q8: 768,
   codebase_chunks_384_hybrid: 384,
   codebase_chunks_384: 384,
   codebase_topology_128: 128,
@@ -368,6 +441,19 @@ export function assertCollectionSlot(collection: string, slot: string): void {
     collection === VECTOR_CONFIG.COLLECTIONS.codebase_chunks_768_v2;
 
   if (isCodebase768Collection && slot !== 'dense_768' && slot !== 'embeddinggemma_768') {
+    throw new Error(`Invalid vector slot ${slot} for ${collection}`);
+  }
+  if (
+    (collection === VECTOR_CONFIG.COLLECTIONS.codebase_chunks_eg2_768_turbo8 ||
+      collection === VECTOR_CONFIG.COLLECTIONS.codebase_chunks_eg2_768_q8) &&
+    slot !== 'eg2_768'
+  ) {
+    throw new Error(`Invalid vector slot ${slot} for ${collection}`);
+  }
+  if (collection === VECTOR_CONFIG.COLLECTIONS.codebase_chunks_eg2_mrl512_turbo8 && slot !== 'eg2_mrl512') {
+    throw new Error(`Invalid vector slot ${slot} for ${collection}`);
+  }
+  if (collection === VECTOR_CONFIG.COLLECTIONS.codebase_chunks_eg2_mrl128_turbo8 && slot !== 'eg2_mrl128') {
     throw new Error(`Invalid vector slot ${slot} for ${collection}`);
   }
   if (collection === VECTOR_CONFIG.COLLECTIONS.codebase_topology_128 && slot !== 'latent_128') {

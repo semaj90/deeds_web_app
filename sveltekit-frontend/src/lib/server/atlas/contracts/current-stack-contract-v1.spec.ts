@@ -24,7 +24,14 @@ describe('current-stack-contract-v1', () => {
 		expect(result.status).toBe('STALE_OR_SUPERSEDED');
 	});
 
-	it('flags superseded Ornith 1.5 and legacy embeddinggemma_300m_onnx / 384-dim configs', () => {
+	it('accepts whichever synthesis model is loaded on :8090 while rejecting legacy embeddinggemma_300m_onnx / 384-dim configs', () => {
+		expect(
+			auditCurrentStackContractV1({
+				...CURRENT_WORKSTATION_STACK_V1,
+				synthesis8090: { port: 8090, modelId: 'gemma4-legal-iq4xs-direct.gguf' },
+			}),
+		).toEqual({ status: 'CURRENT', issues: [] });
+
 		const stale = {
 			...CURRENT_WORKSTATION_STACK_V1,
 			synthesis8090: { port: 8090, modelId: 'ornith-1.5-9b' },
@@ -38,7 +45,6 @@ describe('current-stack-contract-v1', () => {
 		};
 		const result = auditCurrentStackContractV1(stale);
 		expect(result.status).toBe('STALE_OR_SUPERSEDED');
-		expect(result.issues.some((m) => m.includes('SUPERSEDED_SYNTHESIS_MODEL'))).toBe(true);
 		expect(result.issues.some((m) => m.includes('SUPERSEDED_EMBEDDING_MODEL'))).toBe(true);
 	});
 

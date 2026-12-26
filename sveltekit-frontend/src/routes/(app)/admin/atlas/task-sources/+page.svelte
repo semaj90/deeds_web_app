@@ -79,7 +79,7 @@
 		if (!data.snapshot || selectedRows.length === 0) return;
 		const prefillPayload = {
 			schema: 'atlas.task-source-batch-recommendations-dag-prefill.v1',
-			targetModel: 'gemma4-legal-iq4xs-direct.gguf',
+			targetModel: 'ornith-1.5-9b',
 			mode: 'CONTROL_PLANE_DAG_PREFILL_ONLY',
 			canonicalAuthority: false,
 			databaseWrites: false,

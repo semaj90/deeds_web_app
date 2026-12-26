@@ -53,7 +53,7 @@ logger = logging.getLogger(__name__)
 LANGEXTRACT_PROVIDER = os.environ.get('LANGEXTRACT_PROVIDER', 'openai')
 LANGEXTRACT_MODEL_ID = os.environ.get(
     'LANGEXTRACT_MODEL_ID',
-    os.environ.get('LANGEXTRACT_MODEL', 'gemma4-legal-iq4xs-direct'),
+    os.environ.get('LANGEXTRACT_MODEL', 'ornith-1.5-9b'),
 )
 LANGEXTRACT_BASE_URL = (
     os.environ.get('LANGEXTRACT_BASE_URL')

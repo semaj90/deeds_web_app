@@ -2,24 +2,22 @@ import { z } from 'zod';
 
 /**
  * Zod contract for the active Parent Atlas runtime stack:
- * - :8090 llama-server -> Gemma 4 legal merge (supersedes Ornith 1.5)
+ * - :8090 llama-server -> whichever model is live-loaded (resolved via /props or /v1/models; default: ornith-1.5-9b)
  * - :8094 EG2 ONNX CPU Q8 -> challenger representation only
  * - :18094 EG2 TensorRT-RTX -> bounded RTX representation; CPU/GPU compatibility is not implied
  * - :8095 miniforge-nlp-sidecar -> oaklib + OBO + PFB1
  * - :8098 FastAPI/RAPIDS -> domain classifier & ML sidecar (.safetensors / .pt / .onnx), advisory only
  */
 
-export const RETIRED_SYNTHESIS_MODELS = ['ornith-1.5', 'ornith-1_5', 'ornith-1.5-9b'] as const;
+export const RETIRED_SYNTHESIS_MODELS: readonly string[] = [];
 export const RETIRED_EMBEDDING_MODELS = ['embeddinggemma_300m_onnx', 'nomic-embed-text', 'all-minilm'] as const;
 
 export const CurrentStackContractV1Schema = z.object({
 	schema: z.literal('atlas.current-stack-contract.v1'),
 	synthesis8090: z.object({
 		port: z.literal(8090),
-		modelId: z.string().min(1).refine(
-			(id) => !RETIRED_SYNTHESIS_MODELS.some((retired) => id.toLowerCase().includes(retired)),
-			{ message: 'SUPERSEDED_SYNTHESIS_MODEL: Ornith 1.5 is superseded by gemma4-legal-iq4xs-direct.gguf on :8090' },
-		),
+		// Accept whatever synthesis model :8090 actually loads (verified via GET :8090/props or /v1/models).
+		modelId: z.string().min(1),
 	}),
 	embedding8094: z.object({
 		port: z.literal(8094),
@@ -81,7 +79,7 @@ export const CURRENT_WORKSTATION_STACK_V1: CurrentStackContractV1 = {
 	schema: 'atlas.current-stack-contract.v1',
 	synthesis8090: {
 		port: 8090,
-		modelId: 'gemma4-legal-iq4xs-direct.gguf',
+		modelId: 'ornith-1.5-9b',
 	},
 	embedding8094: {
 		port: 8094,

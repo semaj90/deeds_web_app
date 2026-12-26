@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { db } from '$lib/server/db/client.js';
 import { nesChromPackets, nesChromKagDagHits } from '$lib/server/db/schema/nes-chrom-packets.js';
 
-export const DEFAULT_NES_CHROM_MODEL = 'gemma4-legal-iq4xs-direct.gguf';
+export const DEFAULT_NES_CHROM_MODEL = 'ornith-1.5-9b';
 
 export interface NesChromPacketInput {
   queryHash: string;
