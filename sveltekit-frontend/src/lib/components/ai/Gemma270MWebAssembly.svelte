@@ -337,7 +337,7 @@
 		<div class="model-item">
 			<span class="i-lucide-scan w-3 h-3 inline-block"></span>
 			<span class="model-label">YOLO:</span>
-			<span class="status-ok">yolov8-doc ONNX</span>
+			<span class="status-ok">yolo-doc ONNX</span>
 		</div>
 	</div>
 
