@@ -1426,6 +1426,73 @@ server.registerTool(
 );
 
 server.registerTool(
+  'dspy_build_agent_handoff',
+  {
+    description:
+      'Build a read-only, SHA-256-sealed PROPOSAL_ONLY DSPy handoff packet for Claude Code, Codex, Antigravity, or OpenCode using KPARAM-04 signature/policy validation plus optional live :8122 (DSPy) and :8095 (NLP/OAK) probes.',
+    inputSchema: z.object({
+      source_agent: z.enum(['claude_code', 'codex', 'antigravity', 'opencode']),
+      target_agent: z.enum(['claude_code', 'codex', 'antigravity', 'opencode']),
+      task_id: z.string().min(1).max(128),
+      query: z.string().min(1).max(2000),
+      signature_id: z.string().min(1).max(128).default('ace_grounded_recommendation'),
+      policy_id: z.string().min(1).max(128).optional(),
+      probe_live_services: z.boolean().default(true),
+      include_nlp_analyze: z.boolean().default(false),
+    }),
+  },
+  async ({ source_agent, target_agent, task_id, query, signature_id, policy_id, probe_live_services, include_nlp_analyze }) => {
+    const { existsSync } = await import('node:fs');
+    const pathMod = await import('node:path');
+    const cwd = process.cwd();
+    const candidates = [
+      pathMod.resolve(cwd, 'python/atlas_compute/dspy_agent_handoff_v1.py'),
+      pathMod.resolve(cwd, '../python/atlas_compute/dspy_agent_handoff_v1.py'),
+    ];
+    const scriptPath = candidates.find((p) => existsSync(p));
+    if (!scriptPath) {
+      return {
+        isError: true,
+        content: [{ type: 'text' as const, text: JSON.stringify({ error: 'HANDOFF_SCRIPT_NOT_FOUND', candidates }) }],
+      };
+    }
+    const repoRoot = pathMod.resolve(pathMod.dirname(scriptPath), '../..');
+    const args = [
+      '-3.13',
+      scriptPath,
+      '--source',
+      source_agent,
+      '--target',
+      target_agent,
+      '--task-id',
+      task_id,
+      '--query',
+      query,
+      '--signature-id',
+      signature_id,
+      ...(policy_id ? ['--policy-id', policy_id] : []),
+      ...(probe_live_services ? [] : ['--no-probe']),
+      ...(include_nlp_analyze ? ['--include-nlp-analyze'] : []),
+    ];
+    try {
+      const { stdout } = await execFileAsync('py', args, { cwd: repoRoot, timeout: 25_000, maxBuffer: 2 * 1024 * 1024 });
+      return { content: [{ type: 'text' as const, text: stdout.trim() }] };
+    } catch (err) {
+      return {
+        isError: true,
+        content: [{
+          type: 'text' as const,
+          text: JSON.stringify({
+            error: 'DSPY_HANDOFF_EXEC_FAILED',
+            message: err instanceof Error ? err.message.slice(0, 240) : String(err).slice(0, 240),
+          }),
+        }],
+      };
+    }
+  }
+);
+
+server.registerTool(
   'wiki.status',
   {
     description:
