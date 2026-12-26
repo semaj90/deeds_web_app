@@ -36,9 +36,16 @@
  */
 
 import { createAtlasRedisClient, getAtlasRedisConfig } from './lib/redis-client-factory.mjs';
+import { loadRepoEnv, resolveRedisConfig } from './connection-config.mjs';
 import { loadRuntimeEnv } from '../../sveltekit-frontend/src/lib/server/config/load-runtime-env.js';
 
 loadRuntimeEnv(); // REDIS_PASSWORD lives in the env files; without this Valkey answers NOAUTH
+{
+  const rc = resolveRedisConfig(loadRepoEnv(process.env));
+  if (!process.env.REDIS_PASSWORD && rc.password) process.env.REDIS_PASSWORD = rc.password;
+  if (!process.env.REDIS_HOST && rc.host) process.env.REDIS_HOST = rc.host;
+  if (!process.env.REDIS_PORT && rc.port) process.env.REDIS_PORT = String(rc.port);
+}
 
 const INDEX_NAME = 'atlas_hot_vectors_v1';
 const KEY_PREFIX = 'atlas:hot-vector:';
