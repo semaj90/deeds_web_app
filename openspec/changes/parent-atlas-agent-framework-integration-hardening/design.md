@@ -51,5 +51,6 @@ Rollback is removal/disablement of the read-only adapter and Studio panel; exist
 
 - Which exact Hermes runtime/service is intended, and what existing local owner/endpoint exposes it?
 - Is Deep Agents already present as a package/runtime, or should it remain a documented optional adapter until an owner is found?
+  - **2026-12-26 EGM reconciliation note:** `packages/atlas-orchestrator/package.json:31-36` already declares `@mastra/core: 1.71.0`, `@mastra/pg: 1.27.1`, `@mastra/redis: 1.4.6`, and `deepagents: 1.14.1`. Reconcile adoption policy with `parent-atlas-governed-compute-fabric` (which still marks `LANGCHAIN_DEEP_AGENTS = NOT_ADOPTED`).
 - Which existing evidence receipt format should be composed for per-integration live health and replay proofs?
 - Which agent rules TOC is the authoritative source file in this repository, and is it generated?

@@ -20,7 +20,7 @@ The frozen snapshot has no `node_modules`, but its Svelte configuration imports 
 
 ## Feature identity and vocabularies
 
-- Canonical concepts, source-local identities, reviewed crosswalks, and labels are separate tables (see `drizzle/manual/20261021_feature_identity_v2.sql`).
+- Canonical concepts, source-local identities, reviewed crosswalks, and labels are separate tables (see `sveltekit-frontend/drizzle/manual/20261021_feature_identity_v2.sql`).
 - `atlas_features` and `atlas_fi_features` keep their roles and are not reused as canonical registries.
 - Domain, capability, ontology, and source-string vocabularies each carry an owner, revision, and meaning. Mappings between them are typed, reviewed crosswalks. Name similarity alone never maps them.
 - Vocabulary membership checks (such as the nine-domain normalizer) validate format and membership. They do not decide semantic equivalence.

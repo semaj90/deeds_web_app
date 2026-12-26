@@ -42,7 +42,7 @@
 
 - [ ] 4.1 PSW-14: surface toon shader (quantized light bands, zero-length normal guard) using the existing CHR palette banks; unit-test the band math
   - 2026-12-26: `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` (MeshToonMaterial gradient map, normal guard, CHR index-to-RGBA), spec 3/3 passed; native type check 2207 files, 0 errors.
-  - Open: not used by any viewer, not rendered on screen.
+  - 2026-12-26 EGM reconciliation: `createToonMaterialV1({ bands: 4 })` and `sanitizeNormalsV1` from `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` ARE wired into `sveltekit-frontend/src/routes/demos/procedural-world-canary/+page.svelte` (commit `17c2f351fe6`, browser verified `final_step_22.png`, Toon ON/OFF/ON, `backend=webgl2`, 0 console errors). Remains `[ ]` only pending formal independent receipt/case-viewer adoption.
 - [ ] 4.2 PSW-15: before any video code, agree with the legal crime-scene change (`SCENE-25`, `VR-00`, `VR-01`) who owns derived video and what it records
 - [ ] 4.3 PSW-16: CPU FFmpeg cartoon filter on a synthetic test clip; record source SHA-256, command, FFmpeg version and output SHA-256; label the output as a derivative
 

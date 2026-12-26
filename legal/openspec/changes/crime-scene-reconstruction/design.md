@@ -1,5 +1,11 @@
 # Design: Crime-scene reconstruction
 
+## Objective and scope boundary (reconciled 2026-12-26)
+
+- **Current slice:** Saved, source-bound 2D image chapter with explicit evidence revision/SHA-256 verification and demonstrative labeling on every browser view.
+- **Deferred lanes:** Full multi-view 3D calibration (`Frame 2`), populated city/beach world streaming, RabbitMQ wake-up workers, and ML perception pipelines. Companion spatial-world spec: [`openspec/changes/parent-atlas-procedural-spatial-world-v1/design.md`](../../../openspec/changes/parent-atlas-procedural-spatial-world-v1/design.md).
+- **Canonical owners (pinned):** `sveltekit-frontend/src/lib/spatial/chr3d-world-tile-codec-v1.ts` (`BuildingDescriptor32B_v1`, `1_000_000` / `1_048_576` B), `sveltekit-frontend/src/lib/spatial/provenance-plane-v1.ts` (`packSourcePlane2BitV1`, `IndependentMemoryCountersV1`), `python/atlas_compute/validation_receipt_kernel_v1.py` (`QUAL_BITS_V1`, `OP_MASK_*_V1`).
+
 ## Objective and scope
 
 - **Objective:** a reviewable, interactive browser reconstruction of a case scene that always shows what is observed, inferred, synthetic or unknown.
@@ -25,9 +31,9 @@
 2. **Beats:** derive beats from the authorized timeline, transcript segments and summaries. Summaries are derived features; a beat that cites only a summary is marked hypothesis. The planner's output is validated against `SceneIntent` v1, and every uncited beat is rejected. Raw model output and rejected beats are kept for audit, after `hiddenThoughts`, `chainOfThought`, `kv_cache` and `tensor` fields are removed.
 3. **Clip window:** a deterministic selector (policy `atlas.scene-clip-window.v1`) scores each 20 s window (the DEC-A storyboard length) by transcript words and scene cuts, with earliest-start tie-break. For the 3D pilot, the selector is replaced by a rule that requires a visible person and usable camera geometry. The DEC-E 10 s pilot is a perception test and does not change this length.
 4. **Camera track:** keyframes `{t, position, lookAt, fov}` stored in the manifest. The renderer interpolates them; no runtime code chooses camera moves.
-5. **Primitives:** `src/lib/splat/scene-primitive-registry-v1.ts` (box, sphere, cylinder, cone, torus, rectangle, circle, and the sword's polygon-prism parts). A courtroom kit is a parent/child tree with positions in meters. Each kit entry needs a measured or documented size before it is used as evidence.
+5. **Primitives:** `sveltekit-frontend/src/lib/splat/scene-primitive-registry-v1.ts` (box, sphere, cylinder, cone, torus, rectangle, circle, and the sword's polygon-prism parts). A courtroom kit is a parent/child tree with positions in meters. Each kit entry needs a measured or documented size before it is used as evidence.
 6. **Anchors:** markers and evidence cards create anchors. An anchor is `measured` only when its source is a calibrated measurement; otherwise it is `hypothesis`. Placement never comes from FFT, cosine similarity, Hilbert transforms, PageRank or top-k ranking.
-7. **Output:** the primary output is a revision-pinned browser scene and event timeline; optional storyboard panels record source revisions, the SceneIntent SHA-256, render settings, and the label "Demonstrative reconstruction — not original footage".
+7. **Output:** the primary output is a revision-pinned browser scene and event timeline; **every** primary browser scene view and optional storyboard panel records source revisions, the SceneIntent SHA-256, render settings, and the persistent label `"Demonstrative reconstruction — not original footage"`.
 
 ## Browser scene experience and event model
 
@@ -65,7 +71,7 @@ All paths below are under `/api/cases/[id]`; route files are under `sveltekit-fr
 
 ### Generation jobs (implemented in code, not runnable)
 
-Route `scene-reconstruction/jobs/+server.ts`. Envelope `{ ok, job, error }`. Gate `ENV.SCENE_GENERATION_JOBS_ENABLED` (default off; 503 when off). The tables are absent from the live database (checked 2026-12-26).
+Route `sveltekit-frontend/src/routes/api/cases/[id]/scene-reconstruction/jobs/+server.ts`. Envelope `{ ok, job, error }`. Gate `ENV.SCENE_GENERATION_JOBS_ENABLED` (default off; 503 when off). The tables are absent from the live database (checked 2026-12-26).
 
 | Method | Behavior |
 |---|---|
@@ -73,7 +79,7 @@ Route `scene-reconstruction/jobs/+server.ts`. Envelope `{ ok, job, error }`. Gat
 | `GET .../scene-reconstruction/jobs?jobId=<uuid>` | Status and progress. `view=recent` returns the caller's latest job; `view=recipe` returns the recipe of a completed job (409 if not ready or inputs changed). |
 | `PATCH .../scene-reconstruction/jobs` | `{ action: 'cancel', jobId }`. |
 
-Code: `src/lib/server/reconstruction/{enqueue-scene-generation-job-v1,scene-generation-job-lifecycle-v1,dispatch-scene-generation-jobs-v1,run-scene-generation-job-v1,scene-generation-worker-v1}.ts`, schema `src/lib/server/db/schema/scene-generation-jobs.ts`, SQL `drizzle/manual/scene_generation_jobs_v1.sql` (all under `sveltekit-frontend/`).
+Code: `sveltekit-frontend/src/lib/server/reconstruction/{enqueue-scene-generation-job-v1,scene-generation-job-lifecycle-v1,dispatch-scene-generation-jobs-v1,run-scene-generation-job-v1,scene-generation-worker-v1}.ts`, schema `sveltekit-frontend/src/lib/server/db/schema/scene-generation-jobs.ts`, SQL `sveltekit-frontend/drizzle/manual/scene_generation_jobs_v1.sql`.
 
 Rules:
 - Upload never creates a scene-generation job. Only an explicit user action can queue long-running work (SCENE-01).

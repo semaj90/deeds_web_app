@@ -25,7 +25,7 @@ must not be conflated (per root `CLAUDE.md`'s Embedding Dimensions Policy hard r
   `openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md:1646,7477` both confirm
   it's live, HNSW-indexed, and independently model-derived. `latent_128` does not exist anywhere —
   only an unapplied `CANDIDATE/UNVERIFIED` draft registry row
-  (`drizzle/manual/20260903_nested_latent_representation_registry_v1.sql`) defining it as
+  (`sveltekit-frontend/drizzle/manual/20260903_nested_latent_representation_registry_v1.sql`) defining it as
   `dimension_method: SLICE_FIRST_N` of `latent_256` (i.e. a *slice of the autoencoder output*, not
   a separately-trained head — cheap to build, not a new training run).
 
