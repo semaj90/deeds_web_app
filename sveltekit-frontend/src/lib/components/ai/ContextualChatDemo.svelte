@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import type { ContextualState, LegalEntity, ConversationTurn, NextStepPrediction } from '$lib/types/sharedTypes';
+	import JesterCompanionViewport from './JesterCompanionViewport.svelte';
 
 	interface Props {
 		sessionId?: string;
@@ -183,7 +184,7 @@
 	});
 </script>
 
-<div class="contextual-chat-demo">
+<div class="contextual-chat-demo keep-dark-shell">
 	<div class="demo-header">
 		<h2>Contextual Chat with HMM State Machine</h2>
 		<div class="session-info">
@@ -248,8 +249,13 @@
 			</div>
 		</div>
 
-		<!-- Right Panel: HMM State & Predictions -->
+		<!-- Right Panel: 3D Companion + HMM State & Predictions -->
 		<div class="state-panel">
+			<JesterCompanionViewport
+				stateLabel={isLoading ? 'Analyzing' : (contextualState ? currentStateName : 'Listening')}
+				busy={isLoading}
+				confidence={contextualState ? confidencePercentage : null}
+			/>
 			<!-- Current State -->
 			<div class="state-card">
 				<h3>Current State</h3>
