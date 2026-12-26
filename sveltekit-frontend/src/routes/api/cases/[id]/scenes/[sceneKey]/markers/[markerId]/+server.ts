@@ -2,7 +2,7 @@
  * PATCH /api/cases/[id]/scenes/[sceneKey]/markers/[markerId]
  *
  * Commits one marker move (pointer release, not per frame). Requires an authenticated user
- * who owns the case (or is an admin). Body: commandId, evidenceId, expectedRevision, position.
+ * who owns the case or is its assigned attorney. Body: commandId, evidenceId, expectedRevision, position.
  * Response envelope: { success, data | null, message }.
  */
 import { json } from '@sveltejs/kit';

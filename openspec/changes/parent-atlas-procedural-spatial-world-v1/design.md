@@ -6,18 +6,22 @@
 - **Precision is stated, not implied.** Rounding error per axis is `L / (2 * (2^b - 1))`: about 0.76 mm for 100 m at 16 bits and 4.89 cm at 10 bits. It says nothing about GPS accuracy.
 - **Evidence references are packet-local ordinals** resolved through a dictionary in the same packet to evidence id and revision.
 
-## Candidate object record (32 bytes, little-endian, not yet accepted)
+## Object record (32 bytes, little-endian)
 
-`ordinal u32 @0, x y z u16 @4, width depth height u16 @10, rotation u16 @16, archetype u16 @18, material u8 @20, roof u8 @21, floors u8 @22, window u8 @23, seed u32 @24, features u16 @28, evidenceOrdinal u16 @30`
+`BuildingDescriptor32B_v1`, `<IhhHHHBBHBBHHII`: `buildingId u32 @0, tileX tileY i16 @4, localXMm localZMm heightCm u16 @8, floors u8 @14, roofArchetype u8 @15, facadeDictId u16 @16, paletteId u8 @18, sourceClass u8 @19, yawQ16 u16 @20, roomTemplateId u16 @22, seed u32 @24, flags u32 @28`. Owner: `sveltekit-frontend/src/lib/spatial/chr3d-world-tile-codec-v1.ts`, with Python and C++ parity (PSW-05). It replaces the earlier unaccepted draft layout.
 
-Footprint polygons are a separate variable-length stream. Source class needs a place in the record or the dictionary (open).
+`sourceClass`: 0 synthetic, 1 inferred, 2 observed. The separate 2-bit plane in `provenance-plane-v1.ts` uses its own codes (`00` unknown to `11` observed-bound, which needs an evidence binding).
+
+Footprint polygons are a separate variable-length stream.
+
+## Byte budget
+
+Target 1,000,000 bytes (`WORLD_PACKET_TARGET_BYTES_V1`); hard limit 1,048,576 bytes (`WORLD_PACKET_MAX_BYTES_V1`).
 
 ## Open questions
 
-1. Byte budget: the CHR3D codec checks 1,048,576 bytes; the design note says 1,000,000.
-2. The codec's docstring names a proposed `atlas_world_tile_layers` table; the note proposes `atlas_world_tiles` and `atlas_world_objects`. One schema must be chosen before any DDL.
-3. Are x, y, z unsigned tile offsets (implies a tile origin at the minimum corner)?
-4. Is PostGIS wanted, or are bounding boxes in plain columns enough?
+1. The codec's docstring names a proposed `atlas_world_tile_layers` table; the note proposes `atlas_world_tiles` and `atlas_world_objects`. One schema must be chosen before any DDL.
+2. Is PostGIS wanted, or are bounding boxes in plain columns enough?
 
 ## Risks
 

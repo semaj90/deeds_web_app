@@ -2,7 +2,7 @@
  * POST /api/cases/[id]/scenes/[sceneKey]/markers
  *
  * Creates a marker (client supplies markerId and commandId). Same auth rule as the PATCH move:
- * an authenticated user who owns the case, or an admin. Response envelope: { success, data, message }.
+ * an authenticated user who owns the case or is its assigned attorney. Response envelope: { success, data, message }.
  */
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
