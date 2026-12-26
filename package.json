@@ -519,7 +519,7 @@
     "@langchain/langgraph": "1.4.7",
     "@langchain/langgraph-checkpoint-postgres": "1.0.4",
     "@langchain/ollama": "^1.0.0",
-    "@langchain/openai": "^1.0.0",
+    "@langchain/openai": "1.5.3",
     "@langchain/textsplitters": "^1.0.0",
     "@modelcontextprotocol/sdk": "1.22.0",
     "@mozilla/readability": "0.6.0",
