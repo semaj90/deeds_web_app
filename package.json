@@ -577,7 +577,7 @@
     "prettier": "^3.0.0",
     "prettier-plugin-svelte": "^3.0.0",
     "svelte": "^5.0.0",
-    "svelte-check": "^4.0.0",
+    "svelte-check": "4.7.8",
     "ts-morph": "27.0.2",
     "tsx": "4.20.6",
     "typescript": "5.9.3",

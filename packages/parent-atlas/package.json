@@ -158,13 +158,13 @@
   },
   "dependencies": {
     "@deeds/atlas-core": "file:../atlas-core",
-    "ioredis": "^5.3.2",
-    "pg": "^8.11.3",
+    "ioredis": "^5.0.0",
+    "pg": "8.22.0",
     "zod": "4.4.3"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@types/pg": "^8.11.6",
+    "@types/pg": "8.20.0",
     "typescript": "5.9.3"
   },
   "engines": {
