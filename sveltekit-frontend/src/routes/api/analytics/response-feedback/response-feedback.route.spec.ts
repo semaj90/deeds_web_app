@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
 	select: vi.fn(),
 	insert: vi.fn(),
 	delete: vi.fn(),
+	execute: vi.fn(),
 	values: vi.fn(),
 	conflict: vi.fn(),
 	record: vi.fn(),
@@ -16,13 +17,16 @@ vi.mock('$lib/server/analytics/reward-events.js', () => ({
 	rewardForSignal: (signal: string) => (signal === 'thumbs_up' ? 1 : -1),
 }));
 
-vi.mock('$lib/server/db/client.js', () => ({
-	db: {
+vi.mock('$lib/server/db/client.js', () => {
+	const dbMock = {
 		select: (...args: unknown[]) => mocks.select(...args),
 		insert: (...args: unknown[]) => mocks.insert(...args),
 		delete: (...args: unknown[]) => mocks.delete(...args),
-	},
-}));
+		execute: (...args: unknown[]) => mocks.execute(...args),
+		transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(dbMock),
+	};
+	return { db: dbMock };
+});
 vi.mock('$lib/server/db/schema/search-analytics.js', () => ({ responseFeedback: { rating: {}, queryHash: {}, userId: {} } }));
 vi.mock('drizzle-orm', () => ({
 	and: (...args: unknown[]) => args,
@@ -69,6 +73,7 @@ describe('response feedback route', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mocks.select.mockReset();
+		mocks.execute.mockResolvedValue({ rowCount: 1 });
 		mocks.record.mockResolvedValue(undefined);
 		mocks.values.mockReturnValue({ onConflictDoUpdate: mocks.conflict });
 		mocks.conflict.mockResolvedValue(undefined);
@@ -125,11 +130,13 @@ describe('response feedback route', () => {
 		mockVoteReads('up', 'up');
 		await vote('up');
 		expect(mocks.record).not.toHaveBeenCalled();
+		expect(mocks.execute).not.toHaveBeenCalled();
 
 		mockVoteReads('up', 'down');
 		await vote('down');
 		expect(mocks.record).toHaveBeenCalledTimes(1);
 		expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ signal: 'thumbs_down', reward: -1 }));
+		expect(mocks.execute).toHaveBeenCalledTimes(1);
 	});
 
 	it('queues nothing when a vote is removed or cannot be saved', async () => {
@@ -142,5 +149,6 @@ describe('response feedback route', () => {
 		mocks.conflict.mockRejectedValueOnce(new Error('down'));
 		expect((await vote('up')).status).toBe(500);
 		expect(mocks.record).not.toHaveBeenCalled();
+		expect(mocks.execute).not.toHaveBeenCalled();
 	});
 });
