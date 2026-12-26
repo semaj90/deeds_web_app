@@ -57,6 +57,35 @@ function assertSha256(value: string, field: string): void {
 	}
 }
 
+/** 0 synthetic < 1 inferred < 2 observed. */
+function assertSourceClass(value: number): void {
+	if (value !== 0 && value !== 1 && value !== 2) throw new Error(`INVALID_SOURCE_CLASS:${value}`);
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+	const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
+	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Snapshot of the exact imported bytes. `inputSha256` is computed here, and `snapshotId` is derived
+ * from (sourceRef, sourceRevision, inputSha256, sourceClass), so importing the same input again
+ * yields the same ID and a unique constraint can deduplicate it.
+ */
+export async function createSceneImportSnapshotFromBytesV1(opts: {
+	sourceRef: string;
+	sourceRevision: string;
+	bytes: Uint8Array;
+	sourceClass: WorldSourceClassV1;
+}): Promise<SceneImportSnapshotV1> {
+	if (opts.bytes.byteLength === 0) throw new Error('EMPTY_IMPORT');
+	const inputSha256 = `sha256:${await sha256Hex(opts.bytes)}`;
+	const identity = JSON.stringify([opts.sourceRef, opts.sourceRevision, inputSha256, opts.sourceClass]);
+	const snapshotId = `snapshot:${await sha256Hex(new TextEncoder().encode(identity))}`;
+	const { bytes: _bytes, ...rest } = opts;
+	return createSceneImportSnapshotV1({ ...rest, snapshotId, inputSha256 });
+}
+
 export function createSceneImportSnapshotV1(opts: {
 	snapshotId: string;
 	sourceRef: string;
@@ -69,6 +98,7 @@ export function createSceneImportSnapshotV1(opts: {
 	}
 	assertSha256(opts.sourceRevision, 'sourceRevision');
 	assertSha256(opts.inputSha256, 'inputSha256');
+	assertSourceClass(opts.sourceClass);
 	return Object.freeze({
 		schema: 'atlas.scene-import-snapshot.v1',
 		snapshotId: opts.snapshotId,
@@ -100,6 +130,11 @@ export function addSceneVariantV1(
 		throw new Error(`DUPLICATE_VARIANT_ID:${opts.variantId}`);
 	}
 	assertSha256(opts.configDigest, 'configDigest');
+	assertSourceClass(opts.sourceClass);
+	// A variant is derived from its snapshot, so it can never claim stronger provenance.
+	if (opts.sourceClass > registry.snapshot.sourceClass) {
+		throw new Error(`VARIANT_SOURCE_CLASS_EXCEEDS_SNAPSHOT:${opts.sourceClass}>${registry.snapshot.sourceClass}`);
+	}
 	const next: SceneVariantV1 = Object.freeze({
 		variantId: opts.variantId,
 		snapshotId: registry.snapshot.snapshotId,

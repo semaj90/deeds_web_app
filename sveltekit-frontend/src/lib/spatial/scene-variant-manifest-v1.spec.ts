@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	addSceneVariantV1,
+	createSceneImportSnapshotFromBytesV1,
 	createSceneImportSnapshotV1,
 	createSceneVariantRegistryV1,
 	detectRendererBackendV1,
@@ -61,5 +62,34 @@ describe('scene-variant-manifest-v1', () => {
 		expect(detectRendererBackendV1({ capabilities: { isWebGL2: true } })).toBe('webgl2');
 		expect(detectRendererBackendV1({ capabilities: { isWebGL2: false } })).toBe('webgl1');
 		expect(detectRendererBackendV1(null)).toBe('unknown');
+	});
+});
+
+describe('import snapshot provenance', () => {
+	const input = {
+		sourceRef: 'overture/footprints.json',
+		sourceRevision: `sha256:${'a'.repeat(64)}`,
+		sourceClass: 0 as const,
+	};
+	const bytes = (text: string) => new TextEncoder().encode(text);
+
+	it('hashes the imported bytes and gives the same ID for the same input', async () => {
+		const first = await createSceneImportSnapshotFromBytesV1({ ...input, bytes: bytes('abc') });
+		expect(first.inputSha256).toBe('sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+		expect(await createSceneImportSnapshotFromBytesV1({ ...input, bytes: bytes('abc') })).toEqual(first);
+		const edited = await createSceneImportSnapshotFromBytesV1({ ...input, bytes: bytes('abd') });
+		expect(edited.snapshotId).not.toBe(first.snapshotId);
+		await expect(createSceneImportSnapshotFromBytesV1({ ...input, bytes: bytes('') })).rejects.toThrow(/EMPTY_IMPORT/);
+	});
+
+	it('never lets a variant claim stronger provenance than its snapshot', async () => {
+		const snapshot = await createSceneImportSnapshotFromBytesV1({ ...input, bytes: bytes('abc') });
+		const registry = createSceneVariantRegistryV1(snapshot);
+		const variant = { variantId: 'v', seed: 1, label: 'x', configDigest: input.sourceRevision };
+		expect(() => addSceneVariantV1(registry, { ...variant, sourceClass: 2 })).toThrow(
+			/VARIANT_SOURCE_CLASS_EXCEEDS_SNAPSHOT/,
+		);
+		expect(() => addSceneVariantV1(registry, { ...variant, sourceClass: 7 as 0 })).toThrow(/INVALID_SOURCE_CLASS/);
+		expect(addSceneVariantV1(registry, { ...variant, sourceClass: 0 }).variants).toHaveLength(1);
 	});
 });
