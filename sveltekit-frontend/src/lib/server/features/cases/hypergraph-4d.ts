@@ -1464,6 +1464,11 @@ export async function selectAdaptiveMemory(
  * Always fire-and-forget — never throws, never delays the response path.
  */
 export async function adaptFromAnalytics(signal: AnalyticsSignal): Promise<void> {
+  // FB-03: Fail-closed — live Redis/Valkey weight mutation is disabled by default.
+  // Production weight updates require offline evaluation + approved CAS admission (FB-04).
+  if (process.env.ALLOW_LIVE_RL_WEIGHT_MUTATION !== 'true') {
+    return;
+  }
   try {
     const redis = getRedis();
     const delta = SIGNAL_DELTA[signal.signal] ?? 0;
