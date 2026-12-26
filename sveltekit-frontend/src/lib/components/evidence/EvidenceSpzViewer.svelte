@@ -6,7 +6,8 @@
 	import { calibrationForEvidenceV1, createSceneCalibrationV1, createSceneQualityReceiptV1, SPZ_DECODER_REVISION_V1, SPZ_GAUSSIAN_REPRESENTATION_REVISION_V1 } from '$lib/splat/scene-document-v1.js';
 	import { evidenceSceneIdV1, fetchSceneRevisionV1, saveSceneManifestRevisionV1 } from '$lib/splat/scene-persistence-client-v1.js';
 	import { createCalibratedGroup } from '$lib/splat/three-calibrated-markers.js';
-	import type { CalibrationAnchor } from '$lib/splat/calibration.js';
+	import type { CalibrationAnchor, CalibrationEvidence } from '$lib/splat/calibration.js';
+	import { resolveSpzMarkerSizingV1, spzMarkerWorldDiametersV1 } from '$lib/splat/spz-marker-sizing-v1.js';
 
 	let { caseId, evidenceId }: { caseId: string; evidenceId: string } = $props();
 	let canvas: HTMLCanvasElement;
@@ -37,7 +38,10 @@
 	let raycaster: any = null;
 	let markerRoot: any = null;
 	let calibratedFrame: any = null;
-	let markerWorldRadius = 0.02;
+	// Set only for a calibration bound to the loaded splat; drives metric marker sizing.
+	let activeCalibration = $state.raw<CalibrationEvidence | null>(null);
+	let markerObjectSizeM = $state<number | null>(null);
+	let markerSizing = $derived(resolveSpzMarkerSizingV1(activeCalibration, markerObjectSizeM));
 	let markerDrag: { markerId: string; revision: number; original: { x: number; y: number; z: number } } | null = null;
 	let placePointerStart: { pointerId: number; x: number; y: number } | null = null;
 	let removeMarkerListeners: (() => void) | null = null;
@@ -61,16 +65,36 @@
 		group.position.set(marker.position.x, marker.position.y, marker.position.z);
 		const gold = new THREE.MeshBasicMaterial({ color: 0xffd56a, depthTest: false });
 		const glow = new THREE.MeshBasicMaterial({ color: 0x35e6e2, transparent: true, opacity: 0.5, depthTest: false });
-		const ring = new THREE.Mesh(new THREE.TorusGeometry(markerWorldRadius * 1.45, markerWorldRadius * 0.16, 6, 16), gold);
+		// Unit outer diameter; sizeMarkerVisuals() scales it each frame.
+		const unit = 0.5 / (1.45 + 0.16);
+		const ring = new THREE.Mesh(new THREE.TorusGeometry(unit * 1.45, unit * 0.16, 6, 16), gold);
 		ring.name = 'evidence-anchor-ring';
 		ring.renderOrder = 1001;
 		ring.userData.markerId = marker.markerId;
-		const center = new THREE.Mesh(new THREE.SphereGeometry(markerWorldRadius * 0.46, 10, 8), glow);
+		const center = new THREE.Mesh(new THREE.SphereGeometry(unit * 0.46, 10, 8), glow);
 		center.name = 'evidence-anchor-core';
 		center.renderOrder = 1002;
 		center.userData.markerId = marker.markerId;
-		group.add(ring, center);
+		const glyph = new THREE.Group();
+		glyph.name = 'evidence-anchor-glyph';
+		glyph.add(ring, center);
+		const hit = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+		hit.name = 'evidence-anchor-hit';
+		hit.userData.markerId = marker.markerId;
+		group.add(glyph, hit);
 		markerRoot.add(group);
+	}
+
+	function sizeMarkerVisuals() {
+		if (!markerRoot || !camera || !canvas || !calibratedFrame) return;
+		const frameScale = calibratedFrame.scale.x || 1;
+		const viewportHeight = canvas.clientHeight;
+		for (const group of markerRoot.children) {
+			const distance = camera.position.distanceTo(group.getWorldPosition(new THREERef.Vector3()));
+			const size = spzMarkerWorldDiametersV1(markerSizing, distance, camera.fov, viewportHeight);
+			group.getObjectByName('evidence-anchor-glyph')?.scale.setScalar(size.glyph / frameScale);
+			group.getObjectByName('evidence-anchor-hit')?.scale.setScalar(size.hit / frameScale);
+		}
 	}
 
 	function disposeMarkerVisuals() {
@@ -169,6 +193,7 @@
 		calibratedFrame.rotation.set(0, calibration.transform.yawRad, 0);
 		calibratedFrame.position.set(...calibration.transform.translation);
 		calibratedFrame.updateMatrixWorld(true);
+		activeCalibration = calibration as unknown as CalibrationEvidence | null;
 		camera.position.copy(calibratedFrame.localToWorld(cameraInSourceFrame));
 		controls.target.copy(calibratedFrame.localToWorld(targetInSourceFrame));
 		camera.lookAt(controls.target);
@@ -365,6 +390,8 @@
 		placePointerStart = null;
 		disposeMarkerVisuals();
 		markerRoot = null;
+		activeCalibration = null;
+		markerObjectSizeM = null;
 		raycaster = null;
 		try { decodeClient?.dispose(); } catch { /* continue teardown */ }
 		decodeClient = null;
@@ -462,6 +489,7 @@
 				: new THREE.Group();
 			calibratedFrame.name = calibration ? 'case-evidence-calibrated-frame' : 'case-evidence-source-frame';
 			scene.add(calibratedFrame);
+			activeCalibration = calibration as unknown as CalibrationEvidence | null;
 			calibratedFrame.add(splat);
 			markerRoot = new THREE.Group();
 			markerRoot.name = 'case-evidence-anchors';
@@ -473,7 +501,6 @@
 			calibratedFrame.updateMatrixWorld(true);
 			const worldCenter = center.clone().applyMatrix4(calibratedFrame.matrixWorld);
 			const radius = Math.max(bounds?.radius ?? 1, 0.1) * calibratedFrame.scale.x;
-			markerWorldRadius = Math.max(0.006, Math.min(radius * 0.012, 0.045));
 			camera.position.set(worldCenter.x + radius * 0.15, worldCenter.y + radius * 0.1, worldCenter.z + radius * 6);
 			camera.lookAt(worldCenter);
 			controls = new OrbitControls(camera, renderer.domElement);
@@ -486,6 +513,8 @@
 			canvas.addEventListener('pointercancel', onMarkerPointerUp);
 			const onKeyDown = (event: KeyboardEvent) => {
 				if (event.key === 'Escape') placeMarkerMode = false;
+				// Backspace in a number field must edit the field, not delete a marker.
+				if (event.target instanceof HTMLInputElement) return;
 				if ((event.key === 'Delete' || event.key === 'Backspace') && selectedMarkerId) {
 					event.preventDefault();
 					void deleteSelectedMarker();
@@ -511,7 +540,7 @@
 			resizeObserver = new ResizeObserver(resize);
 			resizeObserver.observe(canvas);
 			resize();
-			renderer.setAnimationLoop(() => { controls?.update(); renderer?.render(scene, camera); });
+			renderer.setAnimationLoop(() => { controls?.update(); sizeMarkerVisuals(); renderer?.render(scene, camera); });
 			pointCount = decoded.numPoints;
 			sourceDigest = decoded.sourceSha256;
 			try { await loadSceneMarkers(sourceDigest, THREE, currentGeneration); }
@@ -557,9 +586,13 @@
 			</label>
 		{/if}
 		{#if selectedMarkerId}<button type="button" class="spz-delete-marker" onclick={deleteSelectedMarker}>Delete selected marker</button>{/if}
+		<label class="spz-marker-select-label">Marked object size (m)
+			<input class="spz-marker-size" type="number" min="0.001" step="any" bind:value={markerObjectSizeM} disabled={!activeCalibration} title={activeCalibration ? 'Real size of the marked object; not saved' : 'Needs a calibration for this splat'} />
+		</label>
 		<span class="spz-status" role="status">{status}</span>
 	</div>
 	<p class="spz-note">3D markers are saved as source-frame hypothesis anchors keyed to the verified SPZ hash. They are not survey-calibrated or GPS coordinates. Drag a marker to move it; a changed source hash starts a separate marker set.</p>
+	<p class="spz-note" data-testid="spz-marker-sizing">{markerSizing.label}</p>
 	<section class="spz-calibration" aria-label="Local scene calibration">
 		<strong>Local scene calibration</strong>
 		<p>Capture SPZ points and enter corresponding surveyed local X/Y/Z meters. Use three or more non-collinear control points; this local frame is not GPS.</p>
@@ -595,6 +628,7 @@
 	.spz-marker-select-label { display:flex; align-items:center; gap:.25rem; font-size:.72rem; }
 	.spz-marker-select-label select { max-width:12rem; border:1px solid #596172; border-radius:5px; padding:.35rem; color:#e8ecf4; background:#1b2432; }
 	.spz-toolbar button:disabled { opacity:.65; cursor:wait; }
+	.spz-marker-size { width:5rem; border:1px solid #596172; border-radius:5px; padding:.3rem; color:#e8ecf4; background:#1b2432; }
 	.spz-load { border-color:#b99d50 !important; }
 	.spz-place-marker[aria-pressed="true"] { border-color:#35e6e2; color:#081116; background:#69eee4; }
 	.spz-sampling { display:flex; gap:.25rem; }

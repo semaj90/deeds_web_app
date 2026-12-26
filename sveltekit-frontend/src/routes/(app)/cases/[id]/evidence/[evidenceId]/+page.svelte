@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { estimateEtaSeconds, formatEta } from '$lib/utils/progress-eta.js';
 	import { onDestroy } from 'svelte';
+	import { readAnalysisCompletionV1, type ClientStageFailureV1 } from '$lib/components/evidence/analysis-completion-state-v1.js';
 	import { page } from '$app/state';
 
 	type Detail = {
@@ -29,6 +30,8 @@
 			updatedAt: string;
 			progressStep?: string;
 			progressMessage?: string;
+			analysisStatus?: string;
+			stageFailures?: ClientStageFailureV1[];
 		}>;
 		vectors: Array<{
 			modality: string;
@@ -112,8 +115,16 @@ function connectJobProgressStreams(jobs: Detail['jobs']): void {
 				updatedAt: new Date().toISOString(),
 			});
 		});
-		source.addEventListener('complete', () => {
-			updateJobProgress(job.id, { progress: 100, status: 'completed', progressStep: 'complete', progressMessage: 'Processing complete.' });
+		source.addEventListener('complete', (event) => {
+			const completion = readAnalysisCompletionV1((event as MessageEvent<string>).data);
+			updateJobProgress(job.id, {
+				progress: 100,
+				status: 'completed',
+				progressStep: 'complete',
+				progressMessage: completion.message,
+				analysisStatus: completion.partial ? 'PARTIAL' : undefined,
+				stageFailures: completion.stageFailures,
+			});
 			source.close();
 			jobProgressStreams.delete(job.id);
 		});
@@ -283,9 +294,10 @@ $effect(() => {
 				<ul class="space-y-1 text-xs">
 					{#each detail.jobs as job (job.id)}
 						{@const progressValue = Math.max(0, Math.min(100, Number(job.progress) || 0))}
+						{@const completion = readAnalysisCompletionV1(job)}
 						<li class="analysis-job-progress">
 							<div class="analysis-job-progress-label">
-								<span><span class="font-mono">{job.jobType}</span> · {job.status}</span>
+								<span><span class="font-mono">{job.jobType}</span> · {job.status}{completion.partial ? ' · partial analysis' : ''}</span>
 								<span class="flex items-center gap-2">
 									{#if job.status.toLowerCase() === 'running' && estimateEtaSeconds(job.createdAt, progressValue, Date.now()) !== null}
 										<span class="analysis-job-eta font-mono" title="Linear estimate from job start; approximate">~{formatEta(estimateEtaSeconds(job.createdAt, progressValue, Date.now()) ?? 0)} left</span>
@@ -306,8 +318,15 @@ $effect(() => {
 								<span class="analysis-progress-fill" style={`--progress: ${progressValue}%`}></span>
 							</div>
 							<p class="analysis-job-progress-note" aria-live="polite">
-				{job.status === 'queued' ? 'Waiting for an available worker.' : job.status === 'completed' ? 'Processing complete.' : job.status === 'failed' ? job.progressMessage ?? 'Processing failed.' : progressValue === 0 ? 'The worker has not reported a percentage yet.' : `Durable worker reported ${Math.round(progressValue)}% completion.`}
+				{job.status === 'queued' ? 'Waiting for an available worker.' : job.status === 'completed' ? completion.message : job.status === 'failed' ? job.progressMessage ?? 'Processing failed.' : progressValue === 0 ? 'The worker has not reported a percentage yet.' : `Durable worker reported ${Math.round(progressValue)}% completion.`}
 							</p>
+							{#if completion.stageFailures.length > 0}
+								<ul class="mt-1 list-disc pl-4 text-amber-300" aria-label="Failed analysis stages">
+									{#each completion.stageFailures as failed (failed.stage)}
+										<li class="break-words"><span class="font-mono">{failed.stage}</span> {failed.status}{failed.error ? `: ${failed.error}` : ''}</li>
+									{/each}
+								</ul>
+							{/if}
 						</li>
 					{/each}
 				</ul>

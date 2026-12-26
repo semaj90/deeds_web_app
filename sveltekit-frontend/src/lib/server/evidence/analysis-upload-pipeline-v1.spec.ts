@@ -135,3 +135,44 @@ describe('DB-backed evidence upload pipeline contract', () => {
 		expect(result).toMatchObject({ status: 'processed', sourceRevision: sourceSha256 });
 	});
 });
+
+describe('upload pipeline stage failures', () => {
+	const receipt = (analysis: unknown) => async () => ({
+		chunkCount: 0, persistedCount: 0, canonicalReceiptVerified: true,
+		sourceRevision: sourceSha256, analysis,
+	});
+
+	it('records failed stages with their error text on the job result', async () => {
+		const result = await executeAnalysisUploadPipelineV1({
+			evidenceId, analysisJobId, metadata,
+			processEvidence: receipt({
+				status: 'PARTIAL',
+				substages: {
+					transcription: { status: 'FAILED', error: 'path outside ASR_ALLOWED_ROOTS' },
+					keyframes: { status: 'FAILED', count: 0 },
+					yolo: { status: 'COMPLETED' },
+				},
+			}),
+		});
+		expect(result.status).toBe('processed');
+		expect(result.stageFailures).toEqual([
+			{ stage: 'transcription', status: 'FAILED', error: 'path outside ASR_ALLOWED_ROOTS' },
+			{ stage: 'keyframes', status: 'FAILED', error: 'NO_ERROR_TEXT_RECORDED' },
+		]);
+	});
+
+	it('adds nothing when no stage failed, including a silent video', async () => {
+		const result = await executeAnalysisUploadPipelineV1({
+			evidenceId, analysisJobId, metadata,
+			processEvidence: receipt({
+				substages: {
+					transcription: { status: 'SKIPPED_NO_AUDIO' },
+					audioEmbedding: { status: 'SKIPPED_NO_AUDIO' },
+					keyframes: { status: 'COMPLETED', count: 3 },
+					adaptiveKeyframeSelection: { status: 'UNAVAILABLE' },
+				},
+			}),
+		});
+		expect(result).not.toHaveProperty('stageFailures');
+	});
+});

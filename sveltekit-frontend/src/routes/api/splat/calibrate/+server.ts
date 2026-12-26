@@ -42,6 +42,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 	return json({
 		status: result.pass ? 'PASS' : 'FAIL',
+		failureReason: result.failureReason,
+		independentCheckCount: result.independentCheckCount,
 		splat: { format: splat.format, sha256: splat.sha256, uri: splat.uri ?? null },
 		transform: result.transform,
 		residualsM: result.residualsM,

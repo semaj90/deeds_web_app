@@ -51,6 +51,12 @@ export type CalibrationRequest = z.infer<typeof calibrationRequestSchema>;
 
 const EPS = 1e-9;
 
+function assertFinitePoints(anchor: CalibrationAnchor): void {
+	if (![...anchor.splat, ...anchor.worldM].every((v) => Number.isFinite(v))) {
+		throw new Error('CALIBRATION_ANCHOR_NOT_FINITE');
+	}
+}
+
 function dist3(a: Vec3, b: Vec3): number {
 	return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }
@@ -79,6 +85,8 @@ export function applyTransform(t: SimilarityTransform, p: Vec3): Vec3 {
  * Throws if the anchors coincide, since the transform is then undefined.
  */
 export function solveTwoAnchorTransform(a: CalibrationAnchor, b: CalibrationAnchor): SimilarityTransform {
+	assertFinitePoints(a);
+	assertFinitePoints(b);
 	const splatDist = dist3(a.splat, b.splat);
 	const worldDist = dist3(a.worldM, b.worldM);
 	if (splatDist < EPS) throw new Error('CALIBRATION_ANCHORS_COINCIDE_IN_SPLAT_SPACE');
@@ -114,35 +122,74 @@ export interface CalibrationResult {
 	residualsM: Array<{ id: string; residualM: number }>;
 	maxResidualM: number;
 	toleranceM: number;
+	/** Anchors beyond the two fitted ones that are distinct from both in splat and world space. */
+	independentCheckCount: number;
 	pass: boolean;
+	failureReason: 'NO_INDEPENDENT_CHECK_ANCHOR' | 'RESIDUAL_EXCEEDS_TOLERANCE' | null;
+}
+
+/** The inputs a calibration verdict is recomputed from, e.g. the manifest's `calibration` block. */
+export interface CalibrationEvidence {
+	anchors: readonly CalibrationAnchor[];
+	toleranceM: number;
 }
 
 /**
  * Solve from the first two anchors, then measure residuals on every anchor.
- * Anchors 0 and 1 are fitted exactly, so their residuals are ~0. Extra anchors are independent checks.
+ * Anchors 0 and 1 are used by the fit (A is exact; B keeps any scale/height mismatch as residual).
+ * PASS needs at least one independent check anchor and every residual within tolerance.
  */
 export function calibrate(anchors: readonly CalibrationAnchor[], toleranceM: number): CalibrationResult {
 	if (anchors.length < 2) throw new Error('CALIBRATION_NEEDS_TWO_ANCHORS');
+	if (!Number.isFinite(toleranceM) || toleranceM <= 0) throw new Error('CALIBRATION_TOLERANCE_INVALID');
+	anchors.forEach(assertFinitePoints);
+	if (new Set(anchors.map((a) => a.id)).size !== anchors.length) {
+		throw new Error('CALIBRATION_ANCHOR_IDS_NOT_UNIQUE');
+	}
 	const transform = solveTwoAnchorTransform(anchors[0], anchors[1]);
 	const residualsM = anchors.map((anc) => ({
 		id: anc.id,
 		residualM: dist3(applyTransform(transform, anc.splat), anc.worldM)
 	}));
 	const maxResidualM = Math.max(...residualsM.map((r) => r.residualM));
+	const fitted = anchors.slice(0, 2);
+	const independentCheckCount = anchors
+		.slice(2)
+		.filter((check) =>
+			fitted.every(
+				(f) => dist3(f.splat, check.splat) >= EPS && dist3(f.worldM, check.worldM) >= EPS
+			)
+		).length;
+	const failureReason = !(maxResidualM <= toleranceM)
+		? 'RESIDUAL_EXCEEDS_TOLERANCE'
+		: independentCheckCount === 0
+			? 'NO_INDEPENDENT_CHECK_ANCHOR'
+			: null;
 	return {
 		transform,
 		residualsM,
 		maxResidualM,
 		toleranceM,
-		pass: maxResidualM <= toleranceM
+		independentCheckCount,
+		pass: failureReason === null,
+		failureReason
 	};
 }
 
 /**
  * Marker size is a real-world quantity. Diameter is in meters of the physical object.
  * Do not derive it from screen pixels. Screen-constant size is only for UI handles.
+ *
+ * An uncalibrated splat has no metric claims, so the calibration is recomputed here from its
+ * anchors. Binding it to a particular splat is the caller's job (`calibrationForEvidenceV1`).
  */
-export function markerDiameterM(realObjectSizeM: number): number {
+export function markerDiameterM(
+	realObjectSizeM: number,
+	calibration: CalibrationEvidence | null | undefined
+): number {
+	if (!calibration || !calibrate(calibration.anchors, calibration.toleranceM).pass) {
+		throw new Error('SPLAT_UNCALIBRATED_NO_METRIC_SIZE');
+	}
 	if (!Number.isFinite(realObjectSizeM) || realObjectSizeM <= 0) {
 		throw new Error('MARKER_SIZE_MUST_BE_POSITIVE_METERS');
 	}

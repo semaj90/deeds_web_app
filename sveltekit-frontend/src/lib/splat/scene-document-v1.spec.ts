@@ -311,6 +311,11 @@ describe('scene document v1', () => {
 		const document = createSceneDocumentV1(fixture({ coordinateFrame: 'GLTF_Y_UP_METERS', evidenceSources: [source], calibration }));
 		expect(document.calibration?.targetCoordinateSystem).toBe('GLTF_Y_UP_METERS');
 		expect(document.calibration?.transform.scale).toBeCloseTo(2.5, 8);
+		expect(document.calibration?.residualsM?.map((entry) => entry.id)).toEqual(['survey-0', 'survey-1', 'survey-2']);
+		const forged = calibration.residualsM?.map((entry, index) => (index === 2 ? { ...entry, residualM: 0.01 } : entry));
+		expect(() => createSceneDocumentV1(fixture({ coordinateFrame: 'GLTF_Y_UP_METERS', evidenceSources: [source], calibration: { ...calibration, residualsM: forged } }))).toThrow(/per-anchor residuals/);
+		const noCheck = [anchors[0], anchors[1], { ...anchors[0], id: 'copy' }];
+		expect(() => createSceneCalibrationV1({ sourceSha256: hash, anchors: noCheck, toleranceM: 0.02 })).toThrow('SCENE_CALIBRATION_NO_INDEPENDENT_CHECK_ANCHOR');
 		expect(calibrationForEvidenceV1(document, objectId, source.sourceRevision)).toEqual(calibration);
 		expect(calibrationForEvidenceV1(document, objectId, `sha256:${'b'.repeat(64)}`)).toBeNull();
 		expect(calibrationForEvidenceV1(document, parentId, source.sourceRevision)).toBeNull();

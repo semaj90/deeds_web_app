@@ -1,3 +1,5 @@
+import { summarizeAnalysisStageFailuresV1 } from './analysis-stage-failures-v1.js';
+
 export type EvidenceProgressSseEventV1 = 'connected' | 'progress' | 'complete' | 'error';
 
 export type EvidenceAnalysisJobStatusV1 = 'queued' | 'running' | 'completed' | 'failed';
@@ -67,7 +69,10 @@ export function buildEvidenceProcessingCompletionV1(input: {
 		? `PostgreSQL indexed ${chunkCount} semantic_768 chunk${chunkCount === 1 ? '' : 's'}. Qdrant projection is ${input.projectionSchedulerEnabled ? 'not verified by this status stream' : 'not scheduled by this application instance'}.`
 		: 'The job completed, but its canonical PostgreSQL vector receipt is incomplete; verify before relying on search.';
 
+	const stageSummary = summarizeAnalysisStageFailuresV1(result.stageFailures);
+
 	return {
+		...(stageSummary ? { analysisStatus: 'PARTIAL', stageFailures: result.stageFailures } : {}),
 		jobId: input.jobId,
 		evidenceId: input.evidenceId,
 		canonicalStatus: canonicalIndexed ? 'postgresql_indexed' : 'completion_unverified',
@@ -75,6 +80,6 @@ export function buildEvidenceProcessingCompletionV1(input: {
 		representationId: canonicalIndexed ? 'semantic_768' : null,
 		chunkCount: canonicalIndexed ? chunkCount : null,
 		projectionStatus,
-		message,
+		message: stageSummary ? `${message} ${stageSummary}` : message,
 	};
 }

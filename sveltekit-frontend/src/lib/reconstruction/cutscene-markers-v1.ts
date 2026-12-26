@@ -59,9 +59,16 @@ export const closeMarkerV1 = (visit: MarkerVisitV1): MarkerVisitV1 => ({ ...visi
 export type CutsceneTipV1 = { id: string; text: string; factIds: readonly string[] };
 export type TipChoiceV1 = 'kept' | 'dismissed';
 
+export const shotFactIdsV1 = (shot: ShotV1): string[] => [shot.id, ...shot.objects.map(({ id }) => id)];
+/** The tips that cite any of these shots or objects. Check citations first. */
+export const tipsAboutV1 = (tips: readonly CutsceneTipV1[], ids: readonly string[]) => tips.filter(({ factIds }) => factIds.some((id) => ids.includes(id)));
+
 /** A tip is shown only if it cites at least one fact and every fact it cites is a shot or object in this cutscene. */
-export function citedCutsceneTipsV1(tips: readonly CutsceneTipV1[], shots: readonly ShotV1[]) {
-	const facts = new Set(shots.flatMap((shot) => [shot.id, ...shot.objects.map(({ id }) => id)]));
+export const citedCutsceneTipsV1 = (tips: readonly CutsceneTipV1[], shots: readonly ShotV1[]) => citedTipsV1(tips, shots.flatMap(shotFactIdsV1));
+
+/** The same rule for any set of known fact IDs. */
+export function citedTipsV1(tips: readonly CutsceneTipV1[], factIds: readonly string[]) {
+	const facts = new Set(factIds);
 	const cited = (tip: CutsceneTipV1) => tip.factIds.length > 0 && tip.factIds.every((id) => facts.has(id));
 	return { accepted: tips.filter(cited), rejectedIds: tips.filter((tip) => !cited(tip)).map(({ id }) => id) };
 }

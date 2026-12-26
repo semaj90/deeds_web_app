@@ -16,6 +16,15 @@
 		type MarkerSaveCommand
 	} from '$lib/machines/marker-save-machine.js';
 	import type { ScenePrimitiveSnapshot } from '$lib/n64-fsm/scene-primitive-sync.js';
+	import { loadLayout, saveLayout } from './board-persistence.svelte.js';
+	import {
+		autoLayout,
+		linkPath,
+		nextExhibitForCanvas,
+		restoreBoard,
+		toggleLink,
+		type BoardToolLink
+	} from './detective-board-tools.js';
 
 	interface Props {
 		caseId?: string;
@@ -803,10 +812,96 @@
 		draggingNodeId = null;
 	}
 
+	// Demo node-canvas toolbar. These nodes are synthetic, so the board is committed to this browser
+	// only (IndexedDB, separate key). The case canvas API holds one row per case and is not used here.
+	let canvasTool = $state<'select' | 'link'>('select');
+	let linkSourceId = $state<string | null>(null);
+	let canvasLinks = $state<BoardToolLink[]>([
+		{ from: 'node-contract', to: 'node-ledger' },
+		{ from: 'node-ledger', to: 'node-ari-3d' }
+	]);
+	let showCanvasGrid = $state(false);
+	let boardMessage = $state<string | null>(null);
+	let boardTouched = false;
+	const boardStorageKey = () => `detective-demo:${caseId}`;
+	const nextCanvasExhibit = $derived(nextExhibitForCanvas(galleryExhibits, nodes, selectedGalleryExhibitId));
+
+	onMount(() => {
+		if (!demoMode) return;
+		void loadLayout(boardStorageKey()).then((saved) => {
+			if (!saved || boardTouched) return;
+			const restored = restoreBoard(nodes, saved);
+			nodes = restored.nodes;
+			canvasLinks = restored.links;
+			canvasPan = { x: saved.viewport.panX, y: saved.viewport.panY };
+			zoom = saved.viewport.zoom;
+			boardMessage = 'Restored the board saved in this browser.';
+		});
+	});
+
+	function markBoardChanged(message: string | null = null) {
+		boardTouched = true;
+		boardMessage = message;
+	}
+
+	function useCanvasTool(tool: 'select' | 'link') {
+		centerMode = 'canvas-nodes';
+		canvasTool = tool;
+		linkSourceId = null;
+		boardMessage = tool === 'link' ? 'Click two cards to link or unlink them.' : null;
+	}
+
+	function pickLinkNode(id: string) {
+		if (!linkSourceId || linkSourceId === id) {
+			linkSourceId = linkSourceId === id ? null : id;
+			return;
+		}
+		const before = canvasLinks.length;
+		canvasLinks = toggleLink(canvasLinks, linkSourceId, id);
+		linkSourceId = null;
+		markBoardChanged(canvasLinks.length > before ? 'Cards linked (not yet committed).' : 'Link removed (not yet committed).');
+	}
+
+	function toggleCanvasGrid() {
+		centerMode = 'canvas-nodes';
+		showCanvasGrid = !showCanvasGrid;
+	}
+
+	function addCanvasNode() {
+		const item = nextCanvasExhibit;
+		if (!item) return;
+		handleDropItemOnCanvas(item);
+		markBoardChanged(`Added ${item.exhibitNumber} (not yet committed).`);
+	}
+
+	function arrangeCanvas() {
+		centerMode = 'canvas-nodes';
+		nodes = autoLayout(nodes);
+		canvasPan = { x: 40, y: 30 };
+		markBoardChanged('Cards arranged (not yet committed).');
+	}
+
+	async function commitBoardState() {
+		boardTouched = true;
+		const ok = await saveLayout({
+			caseId: boardStorageKey(),
+			nodes: $state.snapshot(nodes),
+			connections: $state.snapshot(canvasLinks),
+			viewport: { zoom, panX: canvasPan.x, panY: canvasPan.y },
+			timestamp: Date.now()
+		});
+		boardMessage = ok ? 'Committed in this browser only, not to the case record.' : 'Commit failed: browser storage unavailable.';
+	}
+
 	function startDragNode(e: MouseEvent, id: string) {
 		e.stopPropagation();
 		const node = nodes.find((n) => n.id === id);
 		if (!node) return;
+		if (canvasTool === 'link') {
+			if (!(e.target as HTMLElement).closest('button')) pickLinkNode(id);
+			return;
+		}
+		markBoardChanged();
 		selectedNodeId = id;
 		draggingNodeId = id;
 		const canvasX = (e.clientX - canvasPan.x) / zoom;
@@ -1380,18 +1475,20 @@
 
 	<!-- LAYER 3: Action Toolbar -->
 	<div class="canvas-action-toolbar">
-		<div class="toolbar-tools">
-			<button class="tool-btn active" title="Select / Pointer"><Icon name="mouse-pointer" size={14} /></button>
-			<button class="tool-btn" title="Link Nodes"><Icon name="git-merge" size={14} /></button>
-			<button class="tool-btn" title="Bounding Box"><Icon name="bounding-box" size={14} /></button>
-			<button class="tool-btn" title="Toggle Grid"><Icon name="grid" size={14} /></button>
-			<button class="tool-btn primary-btn"><Icon name="plus" size={13} /> Node</button>
-			<button class="tool-btn auto-layout-btn"><Icon name="zap" size={13} /> Auto-Layout</button>
+		<div class="toolbar-tools" role="toolbar" aria-label="Evidence canvas tools">
+			<button type="button" class="tool-btn" class:active={canvasTool === 'select'} aria-pressed={canvasTool === 'select'} aria-label="Select / Pointer" title="Select / Pointer: drag cards" onclick={() => useCanvasTool('select')}><Icon name="mouse-pointer" size={14} /></button>
+			<button type="button" class="tool-btn" class:active={canvasTool === 'link'} aria-pressed={canvasTool === 'link'} aria-label="Link Nodes" title="Link Nodes: click two cards" onclick={() => useCanvasTool('link')}><Icon name="git-merge" size={14} /></button>
+			<button type="button" class="tool-btn" disabled aria-label="Bounding Box" title="Unavailable: this canvas has no region annotation tool" aria-describedby="bbox-unavailable"><Icon name="bounding-box" size={14} /></button>
+			<button type="button" class="tool-btn" class:active={showCanvasGrid} aria-pressed={showCanvasGrid} aria-label="Toggle Grid" title="Toggle Grid" onclick={toggleCanvasGrid}><Icon name="grid" size={14} /></button>
+			<button type="button" class="tool-btn primary-btn" disabled={!nextCanvasExhibit} title={nextCanvasExhibit ? `Add ${nextCanvasExhibit.exhibitNumber} to the canvas` : 'Every exhibit is already on the canvas'} onclick={addCanvasNode}><Icon name="plus" size={13} /> Node</button>
+			<button type="button" class="tool-btn auto-layout-btn" onclick={arrangeCanvas}><Icon name="zap" size={13} /> Auto-Layout</button>
+			<span class="tool-note" id="bbox-unavailable">Box: no region tool here</span>
 		</div>
 
 		<div class="toolbar-status">
 			<span class="cluster-tag">CLUSTER: #{caseId.slice(0, 8)}</span>
-			<button class="tool-btn state-btn"><Icon name="save" size={13} /> Commit State</button>
+			<span class="tool-note" role="status">{boardMessage ?? ''}</span>
+			<button type="button" class="tool-btn state-btn" title="Save card positions and links in this browser" onclick={commitBoardState}><Icon name="save" size={13} /> Commit State (this browser)</button>
 			<button
 				class="tool-btn analysis-btn"
 				class:loading={isAnalysisRunning}
@@ -1828,30 +1925,25 @@
 					class="tactical-mint-canvas-viewport"
 					onmousedown={handleCanvasMouseDown}
 				>
+					{#if showCanvasGrid}
+						<div class="canvas-grid-overlay" aria-hidden="true" style="background-position: {canvasPan.x}px {canvasPan.y}px; background-size: {40 * zoom}px {40 * zoom}px;"></div>
+					{/if}
 					<div
 						class="canvas-substrate"
 						style="transform: translate({canvasPan.x}px, {canvasPan.y}px) scale({zoom});"
 					>
 						<!-- SVG Curved Cables -->
 						<svg class="canvas-cables-layer" width="3200" height="2400">
-							<defs>
-								<linearGradient id="mint-gold-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-									<stop offset="0%" stop-color="#f59e0b" />
-									<stop offset="100%" stop-color="#ef4444" />
-								</linearGradient>
-								<linearGradient id="mint-purple-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-									<stop offset="0%" stop-color="#8b5cf6" />
-									<stop offset="100%" stop-color="#0284c7" />
-								</linearGradient>
-							</defs>
-							<path d="M 440 220 C 510 220, 520 460, 420 500" stroke="url(#mint-gold-grad)" stroke-width="3" stroke-dasharray="6,4" fill="none" />
-							<path d="M 500 540 C 620 540, 540 380, 680 320" stroke="url(#mint-purple-grad)" stroke-width="3" stroke-dasharray="6,4" fill="none" />
+							{#each canvasLinks as link, i (`${link.from}>${link.to}`)}
+								<path d={linkPath(nodes, link)} stroke={i % 2 ? '#8b5cf6' : '#f59e0b'} stroke-width="3" stroke-dasharray="6,4" fill="none" />
+							{/each}
 						</svg>
 
 						<!-- Card 1: CONTRACT #4029-A -->
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
 						<div
 							class="tactical-card"
+							class:link-source={linkSourceId === 'node-contract'}
 							style="left: {nodes[0].x}px; top: {nodes[0].y}px; width: {nodes[0].w}px;"
 							onmousedown={(e) => startDragNode(e, 'node-contract')}
 						>
@@ -1879,6 +1971,7 @@
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
 						<div
 							class="tactical-card"
+							class:link-source={linkSourceId === 'node-ledger'}
 							style="left: {nodes[1].x}px; top: {nodes[1].y}px; width: {nodes[1].w}px;"
 							onmousedown={(e) => startDragNode(e, 'node-ledger')}
 						>
@@ -1905,6 +1998,7 @@
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
 						<div
 							class="tactical-card cyan-border"
+							class:link-source={linkSourceId === 'node-ari-3d'}
 							style="left: {nodes[2].x}px; top: {nodes[2].y}px; width: {nodes[2].w}px;"
 							onmousedown={(e) => startDragNode(e, 'node-ari-3d')}
 						>
@@ -1924,6 +2018,22 @@
 								</div>
 							</div>
 						</div>
+
+						<!-- Cards added from exhibits -->
+						{#each nodes.slice(3) as node (node.id)}
+							<!-- svelte-ignore a11y_no_static_element_interactions -->
+							<div
+								class="tactical-card"
+								class:link-source={linkSourceId === node.id}
+								style="left: {node.x}px; top: {node.y}px; width: {node.w ?? 280}px;"
+								onmousedown={(e) => startDragNode(e, node.id)}
+							>
+								<div class="tc-head">
+									<span class="grip"><Icon name="grip-vertical" size={12} /> {node.title}</span>
+								</div>
+								<div class="tc-body">{node.subtitle}</div>
+							</div>
+						{/each}
 					</div>
 
 					<div class="canvas-zoom-dock">
@@ -2850,6 +2960,25 @@
 	}
 	.tool-btn.auto-layout-btn {
 		color: #cbd5e1;
+	}
+	.tool-btn:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.tool-note {
+		color: #94a3b8;
+		font-size: 10px;
+	}
+	.canvas-grid-overlay {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background-image:
+			linear-gradient(to right, rgba(15, 76, 44, 0.12) 1px, transparent 1px),
+			linear-gradient(to bottom, rgba(15, 76, 44, 0.12) 1px, transparent 1px);
+	}
+	.tactical-card.link-source {
+		outline: 3px solid #0284c7;
 	}
 	.toolbar-status {
 		display: flex;

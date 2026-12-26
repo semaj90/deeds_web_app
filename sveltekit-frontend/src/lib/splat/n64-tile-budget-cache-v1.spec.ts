@@ -1,3 +1,5 @@
+import { tileMemoryV1 } from './n64-tile-budget-cache-v1.js';
+import { decodeIndexed4BppToRgbaV1, quantizeRgbaToIndexed4BppV1 } from './indexed-palette-texture-v1.js';
 import { describe, expect, it } from 'vitest';
 import {
 	PACKED_ASSET_BUDGET_BYTES_V1,
@@ -97,5 +99,29 @@ describe('packedBudgetReportV1', () => {
 	it('rejects unknown categories and invalid byte counts', () => {
 		expect(() => packedBudgetReportV1([{ category: 'nope' as never, bytes: 1 }])).toThrow('PACKED_ASSET_CATEGORY_UNKNOWN');
 		expect(() => packedBudgetReportV1([{ category: 'metadataAndReserved', bytes: -5 }])).toThrow('PACKED_ASSET_BYTES_INVALID');
+	});
+});
+
+describe('tileMemoryV1', () => {
+	it('keeps packed, decoded and texture sizes apart, matching the real codec', () => {
+		const memory = tileMemoryV1(64, 64);
+		expect(memory).toEqual({ indexBytes: 2048, paletteBytes: 64, packedBytes: 2112, decodedBytes: 16384, estimatedTextureBytes: 21844 });
+		const tile = quantizeRgbaToIndexed4BppV1(64, 64, new Uint8ClampedArray(64 * 64 * 4));
+		expect(tile.packedIndices.byteLength).toBe(memory.indexBytes);
+		expect(decodeIndexed4BppToRgbaV1(tile).byteLength).toBe(memory.decodedBytes);
+		expect(() => tileMemoryV1(0, 64)).toThrow('TILE_SIZE_INVALID');
+	});
+});
+
+describe('cache holding 4bpp tiles by packed size', () => {
+	it('counts packed bytes, not decoded ones, and evicts the least recently used', () => {
+		const { packedBytes } = tileMemoryV1(64, 64);
+		const cache = createTileBudgetCacheV1<string>(2 * packedBytes);
+		cache.put('a', 'a', packedBytes);
+		cache.put('b', 'b', packedBytes);
+		cache.get('a');
+		cache.put('c', 'c', packedBytes);
+		expect([cache.has('a'), cache.has('b'), cache.has('c')]).toEqual([true, false, true]);
+		expect(cache.stats()).toMatchObject({ bytes: 4224, count: 2, evictions: 1 });
 	});
 });

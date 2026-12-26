@@ -1,3 +1,4 @@
+import { citedTipsV1, tipsAboutV1 } from './cutscene-markers-v1.js';
 import { describe, expect, it } from 'vitest';
 import { parseCutsceneCsvV1 } from './cutscene-csv-v1.js';
 import { buildCutsceneShotsV1 } from './cutscene-shots-v1.js';
@@ -45,5 +46,14 @@ describe('cutscene tips', () => {
 		const result = citedCutsceneTipsV1([tip('ok', ['shot-1', 'shot-1:prop']), tip('none', []), tip('mixed', ['shot-1', 'shot-9'])], shots);
 		expect(result.accepted.map(({ id }) => id)).toEqual(['ok']);
 		expect(result.rejectedIds).toEqual(['none', 'mixed']);
+	});
+});
+
+describe('tips for one object', () => {
+	it('lists only cited tips about it', () => {
+		const tips = [{ id: 'a', text: 'a', factIds: ['crate'] }, { id: 'b', text: 'b', factIds: ['chair'] }, { id: 'c', text: 'c', factIds: [] }];
+		const checked = citedTipsV1(tips, ['crate', 'chair']);
+		expect(checked.rejectedIds).toEqual(['c']);
+		expect(tipsAboutV1(checked.accepted, ['crate']).map(({ id }) => id)).toEqual(['a']);
 	});
 });

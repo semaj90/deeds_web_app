@@ -2,7 +2,7 @@
 	import { Dialog } from 'bits-ui';
 	import CrimeSceneViewer3D from '$lib/components/evidence/CrimeSceneViewer3D.svelte';
 	import { applyShotBudgetV1, shotIndexAtV1, type ShotV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
-	import { citedCutsceneTipsV1, type CutsceneTipV1, type TipChoiceV1 } from '$lib/reconstruction/cutscene-markers-v1.js';
+	import { citedCutsceneTipsV1, shotFactIdsV1, tipsAboutV1, type CutsceneTipV1, type TipChoiceV1 } from '$lib/reconstruction/cutscene-markers-v1.js';
 	import { buildShotCameraTrackV1, shotActorPositionV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
 
 	// Reads the shot list only: nothing here writes to evidence or a scene revision.
@@ -23,6 +23,7 @@
 	const budget = $derived(applyShotBudgetV1(shot?.objects ?? []));
 	const removed = $derived([...budget.rejected, ...budget.hidden]);
 	const checkedTips = $derived(citedCutsceneTipsV1(tips, shots));
+	const shownTips = $derived(shot ? tipsAboutV1(checkedTips.accepted, actorSelected && shot.objects[0] ? [shot.objects[0].id] : shotFactIdsV1(shot)) : []);
 	const track = $derived(buildShotCameraTrackV1(shots, CLOCK, sourceRevision));
 
 	$effect(() => {
@@ -99,12 +100,14 @@
 					<section aria-label="AI suggestions">
 						<h3>AI suggestions, not findings</h3>
 						<ul>
-							{#each checkedTips.accepted as tip (tip.id)}
+							{#each shownTips as tip (tip.id)}
 								<li data-tip={tip.id}>
 									{tip.text} <small>Based on {tip.factIds.join(', ')}</small>
 									<button type="button" aria-pressed={tipChoices[tip.id] === 'kept'} onclick={() => onTipChoice?.(tip.id, 'kept')}>Keep</button>
 									<button type="button" aria-pressed={tipChoices[tip.id] === 'dismissed'} onclick={() => onTipChoice?.(tip.id, 'dismissed')}>Dismiss</button>
 								</li>
+							{:else}
+								<li>None for this {actorSelected ? 'actor' : 'shot'}.</li>
 							{/each}
 						</ul>
 						{#if checkedTips.rejectedIds.length}

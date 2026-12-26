@@ -80,3 +80,20 @@ describe('evidence progress SSE framing', () => {
 		expect(completion.canonicalStore).toBeNull();
 	});
 });
+
+describe('completion event with stage failures', () => {
+	const input = { jobId: 'job', evidenceId: 'evidence', projectionSchedulerEnabled: false };
+
+	it('reports partial analysis with the failure reason', () => {
+		const stageFailures = [{ stage: 'transcription', status: 'FAILED', error: 'ASR 403' }];
+		const event = buildEvidenceProcessingCompletionV1({ ...input, result: { stageFailures } });
+		expect(event).toMatchObject({ analysisStatus: 'PARTIAL', stageFailures });
+		expect(event.message).toContain('transcription FAILED: ASR 403');
+	});
+
+	it('keeps the previous shape when nothing failed', () => {
+		const event = buildEvidenceProcessingCompletionV1({ ...input, result: {} });
+		expect(event).not.toHaveProperty('analysisStatus');
+		expect(event).not.toHaveProperty('stageFailures');
+	});
+});

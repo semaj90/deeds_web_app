@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { addEvidenceMarker, createCalibratedGroup, measureMarkerWorldDiameterM } from './three-calibrated-markers.js';
 import {
 	applyTransform,
 	calibrate,
@@ -83,7 +85,7 @@ describe('marker sizing in calibrated meters', () => {
 		const a = anchors();
 		const t = solveTwoAnchorTransform(a[0], a[1]);
 		// Marker endpoints of a 0.5 m object, defined in splat space by the same scale ratio
-		const diameter = markerDiameterM(0.5);
+		const diameter = markerDiameterM(0.5, { anchors: a, toleranceM: 0.02 });
 		const p0 = a[0].splat;
 		// Choose a splat-space offset whose calibrated length is exactly `diameter`
 		const offsetSplat: [number, number, number] = [diameter / TRUE_SCALE, 0, 0];
@@ -93,8 +95,82 @@ describe('marker sizing in calibrated meters', () => {
 	});
 
 	it('rejects non-positive or non-finite sizes', () => {
-		expect(() => markerDiameterM(0)).toThrow('MARKER_SIZE_MUST_BE_POSITIVE_METERS');
-		expect(() => markerDiameterM(-1)).toThrow();
-		expect(() => markerDiameterM(Number.NaN)).toThrow();
+		const calibration = { anchors: anchors(), toleranceM: 0.02 };
+		expect(() => markerDiameterM(0, calibration)).toThrow('MARKER_SIZE_MUST_BE_POSITIVE_METERS');
+		expect(() => markerDiameterM(-1, calibration)).toThrow('MARKER_SIZE_MUST_BE_POSITIVE_METERS');
+		expect(() => markerDiameterM(Number.NaN, calibration)).toThrow('MARKER_SIZE_MUST_BE_POSITIVE_METERS');
+	});
+});
+
+describe('calibration receipt fails closed', () => {
+	it('records per-anchor residuals and independent check count', () => {
+		const r = calibrate(anchors(), 0.02);
+		expect(r.residualsM.map((x) => x.id)).toEqual(['a0', 'a1', 'a2', 'a3']);
+		expect(r.independentCheckCount).toBe(2);
+		expect(r.failureReason).toBeNull();
+	});
+
+	it('does not pass on the two fitted anchors alone', () => {
+		const r = calibrate(anchors().slice(0, 2), 0.02);
+		expect(r.pass).toBe(false);
+		expect(r.failureReason).toBe('NO_INDEPENDENT_CHECK_ANCHOR');
+	});
+
+	it('does not count a re-entered fit anchor as an independent check', () => {
+		const a = anchors();
+		const r = calibrate([a[0], a[1], { ...a[0], id: 'copy' }], 0.02);
+		expect(r.pass).toBe(false);
+		expect(r.independentCheckCount).toBe(0);
+	});
+
+	it('rejects degenerate, non-finite and ambiguous input', () => {
+		const a = anchors();
+		const vertical = { id: 'up', splat: [0.1, 2, 0.2] as const, worldM: [1, 5, 1] as const };
+		expect(() => calibrate([a[0], vertical, a[2]], 0.02)).toThrow('CALIBRATION_ANCHORS_VERTICAL_UNSUPPORTED');
+		expect(() => calibrate([a[0], { ...a[1], worldM: a[0].worldM }, a[2]], 0.02)).toThrow(
+			'CALIBRATION_ANCHORS_COINCIDE_IN_WORLD_SPACE'
+		);
+		expect(() => calibrate([a[0], a[1], { ...a[2], worldM: [Number.NaN, 0, 0] }], 0.02)).toThrow(
+			'CALIBRATION_ANCHOR_NOT_FINITE'
+		);
+		expect(() => calibrate(a, Number.POSITIVE_INFINITY)).toThrow('CALIBRATION_TOLERANCE_INVALID');
+		expect(() => calibrate([a[0], a[1], { ...a[2], id: 'a0' }], 0.02)).toThrow(
+			'CALIBRATION_ANCHOR_IDS_NOT_UNIQUE'
+		);
+	});
+
+	it('never yields a metric marker size for an uncalibrated or failed splat', () => {
+		const a = anchors();
+		const off = { ...a[2], worldM: [a[2].worldM[0] + 1, a[2].worldM[1], a[2].worldM[2]] as const };
+		for (const calibration of [
+			null,
+			undefined,
+			{ anchors: a.slice(0, 2), toleranceM: 0.02 },
+			{ anchors: [a[0], a[1], off], toleranceM: 0.02 }
+		]) {
+			expect(() => markerDiameterM(0.5, calibration)).toThrow('SPLAT_UNCALIBRATED_NO_METRIC_SIZE');
+		}
+	});
+});
+
+describe('Three.js marker adapter', () => {
+	const calibration = { anchors: anchors(), toleranceM: 0.02 };
+
+	it('a 0.5 m object marker measures 0.5 m in the calibrated scene', () => {
+		const scene = new THREE.Scene();
+		const frame = createCalibratedGroup(calibrate(calibration.anchors, 0.02).transform);
+		scene.add(frame);
+		const mesh = addEvidenceMarker(scene, { id: 'm', realSizeM: 0.5, positionM: [1, 0, 1] }, calibration);
+		scene.updateMatrixWorld(true);
+		expect(frame.scale.x).toBeCloseTo(TRUE_SCALE, 9);
+		expect(measureMarkerWorldDiameterM(mesh)).toBeCloseTo(0.5, 6);
+	});
+
+	it('adds nothing to the scene without a calibration', () => {
+		const scene = new THREE.Scene();
+		expect(() => addEvidenceMarker(scene, { id: 'm', realSizeM: 0.5, positionM: [0, 0, 0] }, null)).toThrow(
+			'SPLAT_UNCALIBRATED_NO_METRIC_SIZE'
+		);
+		expect(scene.children).toHaveLength(0);
 	});
 });

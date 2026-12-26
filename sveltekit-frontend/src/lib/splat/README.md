@@ -39,8 +39,8 @@ The full list is in `spz-loader.ts`.
 ## Calibration
 
 - `solveTwoAnchorTransform(a, b)`: scale from the distance ratio, yaw from the XZ direction, translation from anchor A.
-- `calibrate(anchors, toleranceM)`: fits the first two anchors, then reports residuals for all anchors. PASS only when every residual is within tolerance.
-- `markerDiameterM(realSizeM)`: markers are sized in meters of the real object, never in screen pixels.
+- `calibrate(anchors, toleranceM)`: fits the first two anchors, then reports residuals for all anchors. PASS needs at least one independent check anchor (distinct from both fitted anchors) and every residual within tolerance.
+- `markerDiameterM(realSizeM, calibration)`: markers are sized in meters of the real object, never in screen pixels. Throws without a passing calibration.
 
 ## Provenance of fixtures
 

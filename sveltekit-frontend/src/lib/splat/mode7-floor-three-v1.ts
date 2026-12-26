@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { buildParentAtlasChrRom8KiB } from '$lib/atlas/chr-glyph-atlas-v1.js';
 import { CHR_BANK_TEXTURE_COLUMNS_V1, CHR_BANK_TEXTURE_WIDTH_V1, chrBankToIndexPixelsV1 } from '$lib/atlas/chr-bank-texture-v1.js';
+import { tileMemoryV1 } from './n64-tile-budget-cache-v1.js';
 import { parseMode7UvAffineV1, transformMode7UvV1, type Mode7UvAffineV1 } from './mode7-uv-affine-v1.js';
 
 export type Mode7FloorViewV1 = { degrees: number; zoom: number; panX?: number; panY?: number };
@@ -12,6 +13,9 @@ export type Mode7FloorViewV1 = { degrees: number; zoom: number; panX?: number; p
 const TILES = 10; // tiles per side before the map repeats
 const TILE_PX = 32;
 const SIDE = TILES * TILE_PX;
+const CHR_BANK_BYTES = 8192;
+/** The glyph bank as stored, then the floor picture made from it. The texture size is an estimate, not a GPU reading. */
+export const MODE7_FLOOR_MEMORY_V1 = Object.freeze({ packedBytes: CHR_BANK_BYTES, decodedBytes: tileMemoryV1(SIDE, SIDE).decodedBytes, estimatedTextureBytes: tileMemoryV1(SIDE, SIDE).estimatedTextureBytes });
 const GLYPH_COLORS = [[0, 0, 0], [25, 75, 100], [61, 148, 155], [114, 202, 193]] as const;
 const wrap = (value: number) => ((value % TILES) + TILES) % TILES;
 const digitAt = (column: number, row: number) => (17 * column + 7 * row) % 10;

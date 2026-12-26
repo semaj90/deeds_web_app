@@ -49,6 +49,14 @@ export function unpackPoseV1(bytes: Uint8Array, lo: PoseBoundsV1, hi: PoseBounds
 	return out as unknown as PoseV1;
 }
 
+/** Evenly spaced keyframes for a scene-dynamics keyframe actor. Keeps position and heading; tilt and scale are dropped. */
+export function packedPoseKeyframesV1(clip: { data: Uint8Array; read(index: number): PoseV1 }, stepMs: number) {
+	return Array.from({ length: clip.data.byteLength / PACKED_POSE_BYTES_V1 }, (_, i) => {
+		const [x, y, z, qx, qy, qz, qw] = clip.read(i);
+		return { tMs: i * stepMs, positionMeters: [x, y, z] as [number, number, number], yawRad: Math.atan2(2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy)) };
+	});
+}
+
 /** Packs the samples and keeps the most recently used unpacked poses, with hit and miss counts. */
 export function createPackedPoseClipV1(samples: readonly PoseV1[], lo: PoseBoundsV1, hi: PoseBoundsV1) {
 	const data = new Uint8Array(samples.length * PACKED_POSE_BYTES_V1);

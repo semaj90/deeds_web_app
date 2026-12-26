@@ -43,7 +43,9 @@
 	// State
 	let container: HTMLDivElement = $state() as HTMLDivElement;
 	let svg: SVGSVGElement = $state() as SVGSVGElement;
-	let simulation: any = $state(null);
+	// Not $state: initializeGraph() assigns and then reads it inside the re-init $effect,
+	// which re-triggered that effect (effect_update_depth_exceeded).
+	let simulation: any = null;
 	let d3Module: any = $state(null);
 	let isLoading = $state(true);
 	let transform = $state({ x: 0, y: 0, k: 1 });
@@ -137,7 +139,8 @@
 			.filter(e => nodeMap.has(e.source) && nodeMap.has(e.target))
 			.map(e => ({ ...e, source: e.source, target:e.target }));
 
-		// Create force simulation
+		// Create force simulation (stop the previous one so its tick loop ends)
+		simulation?.stop();
 		simulation = d3.forceSimulation(simNodes)
 			.force('link', d3.forceLink(simEdges).id((d: any) => d.id).distance(100))
 			.force('charge', d3.forceManyBody().strength(-300))

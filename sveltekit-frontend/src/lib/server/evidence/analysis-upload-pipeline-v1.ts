@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ENV } from '$lib/server/env.server.js';
 import { EvidenceProcessPayloadV1Schema } from './evidence-process-payload-v1.js';
+import { collectAnalysisStageFailuresV1 } from './analysis-stage-failures-v1.js';
 import type { EvidenceSynthesisResultV1 } from './synthesis/evidence-synthesis-v1.js';
 import type { AnalysisJobProgressStageV1 } from '$lib/server/analysis/analysis-job-progress-events-v1.js';
 
@@ -95,6 +96,7 @@ export async function executeAnalysisUploadPipelineV1(input: {
 	) {
 		throw new Error('ANALYSIS_UPLOAD_CANONICAL_RECEIPT_INVALID');
 	}
+	const stageFailures = collectAnalysisStageFailuresV1(receipt.analysis);
 	return {
 		status: 'processed',
 		evidenceId: payload.evidenceId,
@@ -103,6 +105,7 @@ export async function executeAnalysisUploadPipelineV1(input: {
 		canonicalStore: receipt.canonicalStore ?? 'postgresql.evidence_vectors',
 		...(receipt.canonicalStores ? { canonicalStores: receipt.canonicalStores } : {}),
 		...(receipt.analysis ? { analysis: receipt.analysis } : {}),
+		...(stageFailures.length ? { stageFailures } : {}),
 		...(receipt.vectorId ? { vectorId: receipt.vectorId } : {}),
 		...(receipt.qdrantPointId ? { qdrantPointId: receipt.qdrantPointId } : {}),
 		...(receipt.outputSha256 ? { outputSha256: receipt.outputSha256 } : {}),

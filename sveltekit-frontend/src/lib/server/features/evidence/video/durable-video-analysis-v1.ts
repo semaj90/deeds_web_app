@@ -183,6 +183,8 @@ export interface CanonicalVideoAnalysisV1Receipt {
 		coverage: 'BOUNDED_SAMPLE_NOT_FULL_VIDEO_COVERAGE';
 		skimPreviewStatus: 'COMPLETED' | 'FAILED' | 'UNAVAILABLE';
 		skimPreviewSampleCount: number;
+		skimPreviewError?: string;
+		motionSampleError?: string;
 		embeddingStatus?: 'COMPLETED' | 'UNAVAILABLE' | 'SKIPPED_NO_CONTENT';
 		embeddingError?: string;
 		audioEmbeddingStatus?: 'COMPLETED' | 'UNAVAILABLE' | 'SKIPPED_NO_AUDIO' | 'SKIPPED_FEATURE_DISABLED';
@@ -897,6 +899,7 @@ export async function processCanonicalVideoAnalysisV1(
 		}
 		const motionSampleFps = computeVideoMotionSampleRateV1(probe.durationSeconds);
 		let motionSampleStatus: 'COMPLETED' | 'FAILED' | 'UNAVAILABLE' = 'UNAVAILABLE';
+		let motionSampleError: string | undefined;
 		let motionSamples: Array<Omit<VideoMotionSampleManifestV1, 'analysisRevision' | 'artifact'> & {
 			artifact: Omit<VideoMotionSampleManifestV1['artifact'], 'analysisRevision'>;
 		}> = [];
@@ -949,6 +952,7 @@ export async function processCanonicalVideoAnalysisV1(
 		} catch (error) {
 			motionSamples = [];
 			motionSampleStatus = 'FAILED';
+			motionSampleError = (error instanceof Error ? error.message : String(error)).slice(0, 180);
 			console.warn('[VideoAnalysis] separate motion sampling unavailable:', error instanceof Error ? error.message : String(error));
 		}
 		const skimPreviewAssets: VideoSkimPreviewTileV1[] = [];
@@ -1346,11 +1350,13 @@ export async function processCanonicalVideoAnalysisV1(
 				frameCount: revisionBoundFrames.length,
 				coverage: 'BOUNDED_SAMPLE_NOT_FULL_VIDEO_COVERAGE',
 				skimPreviewStatus,
+				...(skimPreviewError ? { skimPreviewError } : {}),
 				skimPreviewSampleCount: skimPreview?.sampleTimestampsMs.length ?? 0,
 				frameSamplingPolicy: VIDEO_FRAME_SAMPLING_POLICY_V1,
 				keyframeSelection,
 				frameSampleRateFps: samplingFps,
 				motionSampleStatus,
+				...(motionSampleError ? { motionSampleError } : {}),
 				motionSampleCount: revisionBoundMotionSamples.length,
 				motionSampleRateFps: motionSampleFps,
 				embeddingStatus,

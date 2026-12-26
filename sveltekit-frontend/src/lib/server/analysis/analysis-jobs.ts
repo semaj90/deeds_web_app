@@ -14,6 +14,7 @@ import {
 import { and, eq, or, sql, type SQL } from 'drizzle-orm';
 import { postgresErrorDetails } from '$lib/server/db/postgres-error-details.js';
 import { classifyPostgresError } from '$lib/server/db/readiness.js';
+import { summarizeAnalysisStageFailuresV1 } from '$lib/server/evidence/analysis-stage-failures-v1.js';
 
 export type JobType = 'upload_pipeline' | 'entity_extraction' | 'forensics' | 'summarization' | 'code_feature_registry' | 'lexical_feature_registry' | 'scene_palette';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed';
@@ -391,13 +392,16 @@ export async function updateAnalysisJob(
 export async function completeAnalysisJob(
   id: string,
   result: AnalysisJobPayload,
-  executor: { execute(query: SQL): Promise<unknown> } = db
+  executor: { execute(query: SQL): Promise<unknown> } = db,
+  /** Omit to leave the error column untouched; null clears it. */
+  errorText?: string | null
 ): Promise<void> {
   const normalizedResult = normalizeAnalysisJobPayload(result, 'analysis', true);
+  const errorAssignment = errorText === undefined ? sql`` : sql`, error = ${errorText}`;
   const updated = await executor.execute(sql`
     UPDATE analysis_jobs
     SET status = 'completed', progress = '100', result = ${JSON.stringify(normalizedResult)}::jsonb,
-        completed_at = NOW(), updated_at = NOW()
+        completed_at = NOW(), updated_at = NOW()${errorAssignment}
     WHERE id = ${id}::uuid
     RETURNING id
   `);
@@ -621,7 +625,8 @@ export async function completeEvidenceUploadJobV1(
       sourceRevision: receipt.sourceRevision,
       processingCompletedAt: new Date().toISOString(),
     });
-    await completeAnalysisJob(jobId, result, tx);
+    // A completed job keeps its stage failure reasons; a clean run clears any earlier retry error.
+    await completeAnalysisJob(jobId, result, tx, summarizeAnalysisStageFailuresV1(receipt.stageFailures));
   });
 }
 

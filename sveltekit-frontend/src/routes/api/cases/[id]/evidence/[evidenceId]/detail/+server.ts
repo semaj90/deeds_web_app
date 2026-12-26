@@ -44,7 +44,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 	const jobs = pgRows<EvidenceRow>(
 		await db.execute(sql`
-			select id, job_type, status, progress, created_at, updated_at
+			select id, job_type, status, progress, created_at, updated_at,
+			       result->'stageFailures' as stage_failures
 			from analysis_jobs
 			where evidence_id = ${evidenceId}::uuid
 			order by created_at desc
@@ -126,6 +127,9 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			progress: j.progress,
 			createdAt: j.created_at,
 			updatedAt: j.updated_at,
+			...(Array.isArray(j.stage_failures) && j.stage_failures.length
+				? { analysisStatus: 'PARTIAL', stageFailures: j.stage_failures.slice(0, 20) }
+				: {}),
 		})),
 		vectors: vectors.map((v) => ({
 			modality: v.modality,

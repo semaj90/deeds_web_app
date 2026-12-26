@@ -1,3 +1,4 @@
+import { packedPoseKeyframesV1 } from './packed-pose-clip-v1.js';
 import { describe, expect, it } from 'vitest';
 import { createPackedPoseClipV1, packPoseV1, unpackPoseV1, type PoseBoundsV1, type PoseV1 } from './packed-pose-clip-v1.js';
 
@@ -34,5 +35,16 @@ describe('packed pose clip v1', () => {
 		expect(() => packPoseV1(at(6), lo, hi)).toThrow('PACKED_POSE_OUT_OF_BOUNDS');
 		expect(() => packPoseV1([0, 0, 0, 0, 0, 0, 0, 1, 1, 1], lo, hi)).toThrow('PACKED_POSE_INVALID');
 		expect(() => createPackedPoseClipV1([at(0)], lo, hi).read(1)).toThrow('PACKED_POSE_INDEX_INVALID');
+	});
+});
+
+describe('packedPoseKeyframesV1', () => {
+	it('keeps time, position and heading', () => {
+		const half = Math.PI / 4;
+		const clip = createPackedPoseClipV1([[0, 0, 0, 0, 0, 0, 1, 1, 1, 1], [1, 0, 0, 0, Math.sin(half), 0, Math.cos(half), 1, 1, 1]], [0, 0, 0, 1, 1, 1], [1, 0, 0, 1, 1, 1]);
+		const [first, second] = packedPoseKeyframesV1(clip, 250);
+		expect(first).toMatchObject({ tMs: 0, positionMeters: [0, 0, 0] });
+		expect(second).toMatchObject({ tMs: 250, positionMeters: [1, 0, 0] });
+		expect(second!.yawRad).toBeCloseTo(Math.PI / 2, 2);
 	});
 });

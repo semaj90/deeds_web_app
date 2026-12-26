@@ -1,12 +1,14 @@
 <script lang="ts">
 	import CrimeSceneViewer3D from '$lib/components/evidence/CrimeSceneViewer3D.svelte';
 	import CutsceneModal from './CutsceneModal.svelte';
-	import { clickMarkerV1, closeMarkerV1, NO_MARKER_VISIT_V1, walkMarkersV1, type CutsceneMarkerV1, type CutsceneTipV1, type TipChoiceV1 } from '$lib/reconstruction/cutscene-markers-v1.js';
+	import { citedTipsV1, clickMarkerV1, closeMarkerV1, NO_MARKER_VISIT_V1, tipsAboutV1, walkMarkersV1, type CutsceneMarkerV1, type CutsceneTipV1, type TipChoiceV1 } from '$lib/reconstruction/cutscene-markers-v1.js';
 	import { applyShotBudgetV1, type SavedObjectOriginV1, type ShotObjectV1, type ShotV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 
 	type Cutscene = { shots: readonly ShotV1[]; tips?: readonly CutsceneTipV1[] };
-	let { markers, cutscenes, sourceRevision, objects = [], origins = {} }: {
+	let { markers, cutscenes, sourceRevision, objects = [], origins = {}, objectTips = [] }: {
 		markers: readonly CutsceneMarkerV1[]; cutscenes: Readonly<Record<string, Cutscene>>; sourceRevision: string; objects?: readonly ShotObjectV1[]; origins?: Readonly<Record<string, SavedObjectOriginV1>>;
+		/** Suggestions about the scene's objects. Each must cite object IDs from this scene. */
+		objectTips?: readonly CutsceneTipV1[];
 	} = $props();
 
 	const ORIGIN_LABELS = { observed: 'Observed', source: 'Linked to evidence, no observation', illustrative: 'Illustrative, no evidence link' } as const;
@@ -21,6 +23,8 @@
 	let selectedId = $state<string | null>(null);
 	const selected = $derived(placed.visible.find(({ id }) => id === selectedId));
 	const origin = $derived(selected && origins[selected.id]);
+	const checkedObjectTips = $derived(citedTipsV1(objectTips, objects.map(({ id }) => id)));
+	const selectedTips = $derived(selected ? tipsAboutV1(checkedObjectTips.accepted, [selected.id]) : []);
 	const active = $derived(markers.find(({ marker_id }) => marker_id === visit.openId));
 	const cutscene = $derived(active ? cutscenes[active.cutscene_id] : undefined);
 	const open = (id: string) => (visit = clickMarkerV1(visit, id));
@@ -62,6 +66,17 @@
 				<dt>Frame time</dt><dd>{origin?.frameTimeUs == null ? 'Not recorded' : `${(origin.frameTimeUs / 1e6).toFixed(3)} s`}</dd>
 				<dt>Position</dt><dd>{origin?.calibrated ? 'Saved as calibrated' : 'Not calibrated'}</dd>
 			</dl>
+			{#if objectTips.length}
+				<h4>AI suggestions, not findings</h4>
+				<ul data-testid="object-tips">
+					{#each selectedTips as tip (tip.id)}
+						<li>{tip.text} <small>Based on {tip.factIds.join(', ')}</small></li>
+					{:else}
+						<li>None for this object.</li>
+					{/each}
+				</ul>
+				{#if checkedObjectTips.rejectedIds.length}<p>{checkedObjectTips.rejectedIds.length} not shown: no valid source cited.</p>{/if}
+			{/if}
 		{/if}
 	</div>
 {/if}

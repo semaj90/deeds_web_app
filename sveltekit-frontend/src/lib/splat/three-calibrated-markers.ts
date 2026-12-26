@@ -7,7 +7,7 @@
  * No camera-dependent scaling: marker size is the physical object's diameter.
  */
 import * as THREE from 'three';
-import type { SimilarityTransform } from './calibration.js';
+import type { CalibrationEvidence, SimilarityTransform } from './calibration.js';
 import { markerDiameterM } from './calibration.js';
 
 /** Create a group that carries the splat's calibrated similarity transform. */
@@ -29,9 +29,16 @@ export interface EvidenceMarkerSpec {
 	color?: number;
 }
 
-/** Add a marker to a scene in meters. Scale is 1; geometry radius is half the real diameter. */
-export function addEvidenceMarker(scene: THREE.Object3D, spec: EvidenceMarkerSpec): THREE.Mesh {
-	const diameter = markerDiameterM(spec.realSizeM);
+/**
+ * Add a marker to a scene in meters. Scale is 1; geometry radius is half the real diameter.
+ * Throws without a passing calibration.
+ */
+export function addEvidenceMarker(
+	scene: THREE.Object3D,
+	spec: EvidenceMarkerSpec,
+	calibration: CalibrationEvidence | null | undefined
+): THREE.Mesh {
+	const diameter = markerDiameterM(spec.realSizeM, calibration);
 	const geometry = new THREE.SphereGeometry(diameter / 2, 16, 12);
 	const material = new THREE.MeshStandardMaterial({ color: spec.color ?? 0xe11d48 });
 	const mesh = new THREE.Mesh(geometry, material);

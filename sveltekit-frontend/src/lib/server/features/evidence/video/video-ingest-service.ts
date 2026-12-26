@@ -27,6 +27,10 @@ import {
 import { summarizeVideoTranscript } from './video-summary-service.js';
 import { checkVideoUploadSizeV1, MAX_VIDEO_UPLOAD_BYTES_V1 } from './video-upload-policy-v1.js';
 import { detectVideoAndAudioStreamsV1 } from './storyboard-manifest-contract-v1.js';
+import {
+  collectAnalysisStageFailuresV1,
+  summarizeAnalysisStageFailuresV1,
+} from '$lib/server/evidence/analysis-stage-failures-v1.js';
 import { VisionService } from '$lib/server/evidence/video/vision-service.js';
 import type {
   VideoAdmissionResultV1,
@@ -602,7 +606,7 @@ export async function ingestVideoEvidence(request: VideoIngestRequest, ownerId: 
           status: 'completed',
           progress: '100',
           updatedAt: new Date(),
-          errorText: null,
+          errorText: summarizeAnalysisStageFailuresV1(collectAnalysisStageFailuresV1({ substages })),
         })
         .where(eq(evidenceProcessingJobs.id, jobId));
     }

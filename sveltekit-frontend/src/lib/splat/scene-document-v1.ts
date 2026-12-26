@@ -103,7 +103,9 @@ export const sceneCalibrationV1Schema = z.object({
 	anchors: z.array(calibrationAnchorV1Schema).min(3).max(16),
 	toleranceM: finite.positive().max(0.5),
 	transform: calibrationTransformV1Schema,
-	maxResidualM: finite.nonnegative()
+	maxResidualM: finite.nonnegative(),
+	// Optional to preserve hashes of existing v1 manifests.
+	residualsM: z.array(z.object({ id: z.string().min(1).max(100), residualM: finite.nonnegative() }).strict()).max(16).optional()
 }).strict().superRefine((calibration, context) => {
 	const ids = new Set<string>();
 	for (const [index, anchor] of calibration.anchors.entries()) {
@@ -121,7 +123,13 @@ export const sceneCalibrationV1Schema = z.object({
 				return Math.abs(value - expected) <= 1e-8;
 			});
 		if (!valuesMatch) context.addIssue({ code: 'custom', message: 'Calibration transform must match the anchor-derived transform', path: ['transform'] });
-		if (!result.pass) context.addIssue({ code: 'custom', message: 'Calibration anchor residual exceeds tolerance', path: ['toleranceM'] });
+		if (result.failureReason === 'RESIDUAL_EXCEEDS_TOLERANCE') context.addIssue({ code: 'custom', message: 'Calibration anchor residual exceeds tolerance', path: ['toleranceM'] });
+		if (result.failureReason === 'NO_INDEPENDENT_CHECK_ANCHOR') context.addIssue({ code: 'custom', message: 'Calibration needs an independent check anchor', path: ['anchors'] });
+		if (calibration.residualsM && (calibration.residualsM.length !== result.residualsM.length
+			|| result.residualsM.some((expected, index) => calibration.residualsM?.[index]?.id !== expected.id
+				|| Math.abs((calibration.residualsM?.[index]?.residualM ?? Number.NaN) - expected.residualM) > 1e-8))) {
+			context.addIssue({ code: 'custom', message: 'Calibration per-anchor residuals must match recomputed anchors', path: ['residualsM'] });
+		}
 		if (Math.abs(result.maxResidualM - calibration.maxResidualM) > 1e-8) context.addIssue({ code: 'custom', message: 'Calibration residual receipt must match recomputed anchors', path: ['maxResidualM'] });
 	} catch {
 		context.addIssue({ code: 'custom', message: 'Calibration anchors do not define a valid transform', path: ['anchors'] });
@@ -250,7 +258,7 @@ export function createSceneCalibrationV1(input: {
 	toleranceM: number;
 }) {
 	const result = calibrate(input.anchors, input.toleranceM);
-	if (!result.pass) throw new Error('SCENE_CALIBRATION_RESIDUAL_EXCEEDS_TOLERANCE');
+	if (result.failureReason) throw new Error(`SCENE_CALIBRATION_${result.failureReason}`);
 	return sceneCalibrationV1Schema.parse({
 		sourceSha256: input.sourceSha256,
 		sourceCoordinateSystem: 'RUB',
@@ -258,7 +266,8 @@ export function createSceneCalibrationV1(input: {
 		anchors: input.anchors,
 		toleranceM: input.toleranceM,
 		transform: result.transform,
-		maxResidualM: result.maxResidualM
+		maxResidualM: result.maxResidualM,
+		residualsM: result.residualsM
 	});
 }
 export type SurfaceMarkerV1 = {

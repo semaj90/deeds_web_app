@@ -99,6 +99,21 @@ export function createTileBudgetCacheV1<T>(maxBytes: number): TileBudgetCacheV1<
 	};
 }
 
+/**
+ * Sizes of one 4bpp tile, kept apart: only `packedBytes` counts toward the packed budget. The texture
+ * figure is arithmetic for RGBA8 with a full mip chain, not a measurement of GPU memory.
+ */
+export function tileMemoryV1(width: number, height: number, paletteBytes = 64) {
+	if (![width, height].every((n) => Number.isInteger(n) && n > 0) || !Number.isInteger(paletteBytes) || paletteBytes < 0) throw new Error('TILE_SIZE_INVALID');
+	let mipTexels = 0;
+	for (let w = width, h = height; ; w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) {
+		mipTexels += w * h;
+		if (w === 1 && h === 1) break;
+	}
+	const indexBytes = Math.ceil((width * height) / 2);
+	return { indexBytes, paletteBytes, packedBytes: indexBytes + paletteBytes, decodedBytes: width * height * 4, estimatedTextureBytes: mipTexels * 4 };
+}
+
 export type PackedAssetV1 = { category: keyof typeof PACKED_ASSET_CATEGORY_BUDGET_V1; bytes: number; label?: string };
 
 export type PackedBudgetReportV1 = {

@@ -71,6 +71,8 @@ test('scene markers open and close cutscenes by walking and by click', async ({ 
 	// A click keeps it open; only the cited tip shows, and the choice survives reopening.
 	await page.getByRole('button', { name: 'The desk' }).click();
 	await expect(dialog.getByText('AI suggestions, not findings')).toBeVisible();
+	await expect(dialog.getByText('None for this shot.')).toBeVisible(); // the tip is about shot 2 (DET-03)
+	await dialog.getByRole('button', { name: 'Next shot' }).click();
 	await expect(dialog.locator('[data-tip]')).toHaveCount(1);
 	await expect(dialog.getByText('The clerk took the file.')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Keep' }).click();
@@ -78,6 +80,7 @@ test('scene markers open and close cutscenes by walking and by click', async ({ 
 	await dialog.getByRole('button', { name: 'Close cutscene' }).click();
 	await expect(dialog).toHaveCount(0);
 	await page.getByRole('button', { name: 'The desk' }).click();
+	await dialog.getByRole('button', { name: 'Next shot' }).click();
 	await expect(dialog.getByRole('button', { name: 'Keep' })).toHaveAttribute('aria-pressed', 'true');
 
 	expect(problems).toEqual([]);
@@ -152,6 +155,8 @@ test('selecting an object shows where it came from (DET-02)', async ({ page }) =
 	await expect(origin).toContainText('Observed');
 	await expect(origin).toContainText('fixture-observation-1');
 	await expect(origin).toContainText('1.250 s');
+	await expect(page.getByTestId('object-tips').getByRole('listitem')).toHaveText([/Based on crate/]);
+	await expect(page.getByText('The crate was moved on purpose.')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Crate', exact: true })).toHaveAttribute('aria-pressed', 'true');
 	expect(problems).toEqual([]);
 	expect(writes).toEqual([]);
@@ -168,6 +173,7 @@ test('a scene time always gives the same picture (SCENE-DYN-02)', async ({ page 
 	const canvas = page.locator('canvas.three-crime-canvas');
 	await expect(canvas).toHaveAttribute('data-guide', 'rigged', { timeout: 20_000 });
 	await expect(canvas).toHaveAttribute('data-dynamics-at', '0', { timeout: 20_000 });
+	await expect(page.getByTestId('packed-sizes')).toContainText('25 poses, 400 bytes packed');
 	const slider = page.getByLabel('Scene time');
 	const shoot = async (ms: number) => {
 		await slider.fill(String(ms));
