@@ -511,10 +511,7 @@ async function main() {
     };
 
     if (DRY_RUN) {
-      console.log('\n(dry-run — CSV not written; run with --apply to write)');
-      mkdirSync(REPORT_DIR, { recursive: true });
-      writeJsonAtomic(META_PATH, meta);
-      console.log(`Meta: ${META_PATH}`);
+      console.log('\n(dry-run — CSV and metadata not written; run with --apply to persist both)');
       return;
     }
 

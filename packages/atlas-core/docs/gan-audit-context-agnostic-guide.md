@@ -1,7 +1,7 @@
 # GAN Audit Context-Agnostic Integration
 
-**Status**: ✅ COMPLETE  
-**Phase**: Phase 2 Real Client Wiring  
+**Status**: ✅ COMPLETE
+**Phase**: Phase 2 Real Client Wiring
 **Date**: June 26, 2026
 
 ## Overview
@@ -128,7 +128,7 @@ const result = await orchestrator.execute();
 The factory:
 1. Attempts to import `$lib/server/db/client` → if available, uses it
 2. Falls back gracefully (logs warning, continues)
-3. Applies same logic to Redis and NATS
+3. Applies same logic to Redis-valkey NATS
 4. Sets up auto-tracing to Postgres/Redis
 
 ---
@@ -345,7 +345,7 @@ No code changes needed; just add dependency injection where needed.
 
 ---
 
-**Maintained by**: Claude (Anthropic)  
-**Last Updated**: June 26, 2026 @ 17:45 UTC  
-**Session**: 82 (Continuation)  
+**Maintained by**: Claude (Anthropic)
+**Last Updated**: June 26, 2026 @ 17:45 UTC
+**Session**: 82 (Continuation)
 **Status**: ✅ CONTEXT-AGNOSTIC INTEGRATION COMPLETE

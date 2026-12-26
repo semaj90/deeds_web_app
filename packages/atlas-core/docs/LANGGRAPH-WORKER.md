@@ -1,7 +1,7 @@
 # LangGraph Agent Worker — Architecture & Integration
 
-**Status**: Implementation Complete (TODO sections wired)  
-**Last Updated**: June 26, 2026  
+**Status**: Implementation Complete (TODO sections wired)
+**Last Updated**: June 26, 2026
 **Location**: `packages/atlas-core/src/langgraph/`
 
 ---
@@ -38,7 +38,7 @@ optionalGpuRerank       (NATS gpu.cuda.rank, optional)
   ↓
 packetTruthValidate     (enforce canonical truth flow)
   ↓ (if error: end)
-gemma4Synthesis         (LLM generation via TurboQuant)
+local llama-server 8090 v1/model gemma4Synthesis         (LLM generation via TurboQuant)
   ↓
 writeTraceEvent         (Postgres write → Redis invalidate → NATS emit)
   ↓
@@ -289,7 +289,7 @@ await nats.publish(SUBJECTS.TRACE_CHECKPOINT, {
 
 ### 4. Query Embedding (hybridRetrieval node)
 
-Current implementation fetches via `qdrant.fetchPoint()` (naive).  
+Current implementation fetches via `qdrant.fetchPoint()` (naive).
 **TODO**: Wire upstream to extract/embed the actual query before retrieval.
 
 ---

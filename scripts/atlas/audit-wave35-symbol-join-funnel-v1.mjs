@@ -1,12 +1,23 @@
 import pg from 'pg';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 const sha = b => createHash('sha256').update(b).digest('hex');
 const python = process.argv.includes('--python');
-const raw = readFileSync(python ? '.tmp/review/wave35-python-symbol-proposals-v1.json' : '.tmp/review/wave35-typescript-symbol-observations-v1.json');
-const input = JSON.parse(raw);
-const rows = input.results.flatMap(r => r.declarations.map(d => ({
+const args = process.argv.slice(2).filter(arg => arg !== '--python');
+const inputPath = args[0] ?? (python ? '.tmp/review/wave35-python-symbol-proposals-v1.json' : '.tmp/review/wave35-typescript-symbol-observations-v1.json');
+const outputArg = args[1];
+const reviewRoot = resolve('.tmp/review');
+const outputPath = outputArg ? resolve(outputArg) : resolve(reviewRoot, python ? 'wave35-python-symbol-join-funnel-v1.json' : 'wave35-symbol-join-funnel-v1.json');
+const outputRelative = relative(reviewRoot, outputPath);
+if (outputRelative === '' || outputRelative.startsWith('..') || isAbsolute(outputRelative)) throw Error('OUTPUT_MUST_BE_UNDER_TMP_REVIEW');
+const raw = readFileSync(inputPath);
+const inputRows = inputPath.endsWith('.ndjson')
+  ? raw.toString('utf8').split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
+  : JSON.parse(raw).results;
+if (!Array.isArray(inputRows)) throw Error('DECLARATION_ROWS_REQUIRED');
+const rows = inputRows.flatMap(r => (r.declarations ?? []).map(d => ({
   sourceRef: r.sourceRef, sourceRevision: r.sourceRevision, workspaceRevision: r.workspaceRevision,
   byteStart: d.byteStart, byteEnd: d.byteEnd, hash: d.sha256
 })));
@@ -60,8 +71,8 @@ try {
   }
   await db.query('ROLLBACK');
 } finally { await db.end(); }
-const report = { schema: 'atlas.wave35.symbol-join-funnel.v1', inputSha256: sha(raw), counts, workspaceStates,
+const report = { schema: 'atlas.wave35.symbol-join-funnel.v1', inputPath, inputSha256: sha(raw), counts, workspaceStates,
   observedWorkspaceRevisions: [...otherRevisions].sort(),
   canonicalAuthority: false, productionAdmission: false, writesPerformed: false };
-writeFileSync(python ? '.tmp/review/wave35-python-symbol-join-funnel-v1.json' : '.tmp/review/wave35-symbol-join-funnel-v1.json', JSON.stringify(report, null, 2) + '\n');
+writeFileSync(outputPath, JSON.stringify(report, null, 2) + '\n', outputArg ? { flag: 'wx' } : undefined);
 console.log(JSON.stringify(counts));

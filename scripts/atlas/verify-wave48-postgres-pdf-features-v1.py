@@ -3,8 +3,12 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import sys
 
 BASE = Path(__file__).resolve().parents[2] / ".tmp/review/wave48-postgresql-local-index-v1"
+OUTPUT = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / "feature-readback-v1.json"
+if OUTPUT.parent.resolve() != BASE.resolve() or not OUTPUT.name.startswith("feature-readback-v") or OUTPUT.suffix != ".json":
+    raise ValueError("SCRATCH_OUTPUT_REQUIRED")
 
 
 def sha(b):
@@ -63,7 +67,7 @@ def main():
     report = {"schema": "atlas.wave48.pdf-feature-readback.v1", "rowsChecked": checked,
         "featurePayloadSha256": sha((BASE/"feature-diagnostic-v1.json").read_bytes()),
         "scope": "LOCAL_DIAGNOSTIC", "workspaceQualified": False, "productionAdmission": False}
-    with (BASE / "feature-readback-v1.json").open("x", encoding="utf8") as out:
+    with OUTPUT.open("x", encoding="utf8") as out:
         json.dump(report, out, indent=2)
     print(json.dumps(report))
 

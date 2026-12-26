@@ -112,6 +112,33 @@ class AstParserObservationV1(BaseModel):
     missing_node_count: int = Field(ge=0)
 
 
+class AstChunkProvenanceBindingV1(BaseModel):
+    """Fail-closed common identity for one structural chunk observation.
+
+    ``workspace_revision`` is caller supplied, not an admission claim. A digest
+    is emitted only when source bytes, source reference, workspace revision,
+    native node id, parser identity, and the chunk span are all present.
+    """
+
+    schema_: Literal["atlas.ast-chunk-provenance-binding.v1"] = Field(
+        default="atlas.ast-chunk-provenance-binding.v1", alias="schema"
+    )
+    status: Literal["BOUND_OBSERVATION", "INCOMPLETE_BINDING"]
+    source_ref: Optional[str] = None
+    source_revision: str
+    source_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    workspace_revision: Optional[str] = None
+    workspace_revision_status: Literal["CALLER_SUPPLIED_NOT_ADMITTED", "MISSING"]
+    node_id: Optional[str] = None
+    parser_engine: str
+    parser_version: str
+    byte_start: int = Field(ge=0)
+    byte_end: int = Field(gt=0)
+    node_type: str
+    provenance_digest: Optional[str] = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    missing_fields: list[str] = Field(default_factory=list)
+
+
 class AstEvidenceResponseV2(BaseModel):
     schema_: Literal["atlas.ast.evidence.v1"] = Field(alias="schema")
     engine: str
@@ -135,6 +162,101 @@ class AstEvidenceResponseV2(BaseModel):
     scan_completeness: Literal["COMPLETE", "PARTIAL_AST_FAILED"] = "COMPLETE"
     scan_failure: Optional[str] = None
     parser_observation: Optional[AstParserObservationV1] = None
+    provenance_bindings: list[AstChunkProvenanceBindingV1] = Field(default_factory=list)
+
+
+def build_ast_chunk_provenance_bindings_v1(
+    *,
+    source_ref: Optional[str],
+    source_revision: str,
+    workspace_revision: Optional[str],
+    parser_engine: str,
+    parser_version: str,
+    chunks: list[AstEvidenceChunkV2],
+    source_bytes: bytes,
+) -> list[AstChunkProvenanceBindingV1]:
+    """Bind exact chunk observations without upgrading caller identity to authority."""
+
+    source_sha256 = hashlib.sha256(source_bytes).hexdigest()
+    source_revision_verified = source_revision.startswith("sha256:") and _source_revision_is_consistent(
+        source_bytes.decode("utf-8"), source_revision
+    )
+    output: list[AstChunkProvenanceBindingV1] = []
+    for chunk in chunks:
+        span_valid = (
+            0 <= chunk.start_byte < chunk.end_byte <= len(source_bytes)
+            and _is_utf8_boundary(source_bytes, chunk.start_byte)
+            and _is_utf8_boundary(source_bytes, chunk.end_byte)
+        )
+        missing: list[str] = []
+        if not source_ref:
+            missing.append("sourceRef")
+        if not source_revision_verified:
+            missing.append("verifiedSourceRevision")
+        if not workspace_revision:
+            missing.append("workspaceRevision")
+        if not chunk.upstream_node_id:
+            missing.append("nativeNodeId")
+        if not parser_engine or parser_engine == "unavailable":
+            missing.append("parserEngine")
+        if not parser_version or parser_version == "unknown":
+            missing.append("parserVersion")
+        if not span_valid:
+            missing.append("exactUtf8Span")
+
+        digest = None
+        if not missing:
+            binding_identity = {
+                "schema": "atlas.ast-chunk-provenance-binding.v1",
+                "sourceRef": source_ref,
+                "sourceRevision": source_revision,
+                "sourceSha256": source_sha256,
+                "workspaceRevision": workspace_revision,
+                "nodeId": chunk.upstream_node_id,
+                "parserEngine": parser_engine,
+                "parserVersion": parser_version,
+                "byteStart": chunk.start_byte,
+                "byteEnd": chunk.end_byte,
+                "nodeType": chunk.node_type,
+            }
+            digest = hashlib.sha256(
+                json.dumps(
+                    binding_identity,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+        output.append(AstChunkProvenanceBindingV1(
+            status="BOUND_OBSERVATION" if digest else "INCOMPLETE_BINDING",
+            source_ref=source_ref,
+            source_revision=source_revision,
+            source_sha256=source_sha256,
+            workspace_revision=workspace_revision,
+            workspace_revision_status=(
+                "CALLER_SUPPLIED_NOT_ADMITTED" if workspace_revision else "MISSING"
+            ),
+            node_id=chunk.upstream_node_id,
+            parser_engine=parser_engine,
+            parser_version=parser_version,
+            byte_start=chunk.start_byte,
+            byte_end=chunk.end_byte,
+            node_type=chunk.node_type,
+            provenance_digest=digest,
+            missing_fields=missing,
+        ))
+    return output
+
+
+def _is_utf8_boundary(source_bytes: bytes, offset: int) -> bool:
+    if offset < 0 or offset > len(source_bytes):
+        return False
+    try:
+        source_bytes[:offset].decode("utf-8", errors="strict")
+        source_bytes[offset:].decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def validate_ast_evidence_byte_spans(chunks: list[AstEvidenceChunkV2], source_bytes: bytes) -> list[dict[str, Any]]:
@@ -1904,6 +2026,15 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
         scan_completeness="PARTIAL_AST_FAILED" if scan_failure else "COMPLETE",
         scan_failure=scan_failure,
         parser_observation=_parser_observation(syntax_root, syntax_node_index, source_bytes),
+        provenance_bindings=build_ast_chunk_provenance_bindings_v1(
+            source_ref=req.source_ref,
+            source_revision=req.source_revision,
+            workspace_revision=req.workspace_revision,
+            parser_engine=response_engine,
+            parser_version=response_engine_version,
+            chunks=evidence_chunks,
+            source_bytes=source_bytes,
+        ),
     )
 
 

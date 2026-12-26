@@ -1,6 +1,6 @@
 -- scripts/db/migrations/20261106_atlas_spatial_keyframes_v1.sql
--- Candidate sidecar SQL: PostgreSQL 18 AIO Bitmap & Keyframe occupancy bitset table.
--- Candidate only; not applied to live PostgreSQL 18 database without scratch DB authorization.
+-- Sidecar SQL: PostgreSQL 18 AIO Bitmap & Keyframe occupancy bitset table.
+-- APPLIED 2026-12-26 to legal_ai_db with operator approval, after a rollback rehearsal.
 
 CREATE TABLE IF NOT EXISTS public.atlas_spatial_keyframes_v1 (
     case_id UUID NOT NULL REFERENCES public.cases(id) ON DELETE RESTRICT,

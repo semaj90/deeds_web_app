@@ -1,5 +1,19 @@
 import { createHash } from 'node:crypto';
 
+function sameSourceSpanMetadataV1(expected, stored) {
+  if (!expected || !stored) return false;
+  for (const field of ['status', 'sourceRef', 'sourceRevision', 'startByte', 'endByte']) {
+    if (stored[field] !== expected[field]) return false;
+  }
+  const expectedDigest = expected.sourceSpanDigest ?? expected.spanSha256;
+  const storedDigest = stored.sourceSpanDigest ?? stored.spanSha256;
+  if (typeof expectedDigest !== 'string' || storedDigest !== expectedDigest) return false;
+  for (const field of ['method', 'sourceByteLength', 'sourceAuthority', 'evidenceAdmitted']) {
+    if (Object.hasOwn(expected, field) && stored[field] !== expected[field]) return false;
+  }
+  return true;
+}
+
 /** True only when the stored chunk text is present in the file (BOM, CRLF and outer whitespace ignored). */
 export function isChunkTextInFileV1(fileText, content) {
   const normalize = (value) => value.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
@@ -51,12 +65,7 @@ export function classifyIndexedChunkReuseV1(expectedChunks, storedRows) {
       const expectedSpan = expected.metadata?.source_span;
       if (expectedSpan?.status === 'BYTE_MATCH_NOT_ADMITTED') {
         const storedSpan = stored.metadata?.source_span;
-        status = storedSpan && storedSpan.status === expectedSpan.status
-          && storedSpan.sourceRef === expectedSpan.sourceRef
-          && storedSpan.sourceRevision === expectedSpan.sourceRevision
-          && storedSpan.startByte === expectedSpan.startByte
-          && storedSpan.endByte === expectedSpan.endByte
-          && storedSpan.spanSha256 === expectedSpan.spanSha256
+        status = sameSourceSpanMetadataV1(expectedSpan, storedSpan)
           ? 'EXACT_MATCH'
           : 'SOURCE_SPAN_METADATA_MISMATCH';
       } else {

@@ -2,11 +2,15 @@
 import hashlib
 import json
 from pathlib import Path
+import sys
 from tokenizers import Tokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / '.tmp/review/wave48-oak-capture-index-v3'
 SNAP = ROOT / '.okf/docs/oaklib/snapshots/20261223T173315Z'
+OUTPUT = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / 'independent-readback.json'
+if OUTPUT.parent.resolve() != BASE.resolve() or not OUTPUT.name.startswith('independent-readback-v') or OUTPUT.suffix != '.json':
+    raise ValueError('SCRATCH_OUTPUT_REQUIRED')
 sha = lambda b: hashlib.sha256(b).hexdigest()
 receipt = json.loads((BASE / 'receipt.json').read_bytes())
 manifest_raw = (SNAP / 'manifest.json').read_bytes()
@@ -48,6 +52,6 @@ if (len(pages), len(chunks), len(symbols)) != (receipt['pages'], receipt['chunks
 result = {'schema': 'atlas.wave48.oak-capture-readback.v1', 'pages': len(pages), 'chunks': len(chunks),
           'symbols': len(symbols), 'indexReceiptSha256': sha((BASE / 'receipt.json').read_bytes()),
           'canonicalAuthority': False, 'productionAdmission': False, 'databaseWrites': False}
-with (BASE / 'independent-readback.json').open('x', encoding='utf8') as f:
+with OUTPUT.open('x', encoding='utf8') as f:
     json.dump(result, f, indent=2); f.write('\n')
 print(json.dumps(result))

@@ -41,3 +41,19 @@ def test_keyword_matcher_routes_pg18_gin_svelte5_and_pfb1_with_bitmask() -> None
 
     pfb = mod.match_keywords_to_feature_labels_v1("Pack PFB1 104B nibble bitset with Arrow IPC")
     assert pfb["hits"][0]["featureLabel"] == "binary.pfb1.nibble"
+
+
+def test_aho_corasick_word_boundary_suppression_and_roaring64_roundtrip() -> None:
+    # 'gin' must NOT false-positive inside 'engine', 'login', 'begin', or 'margin'
+    false_pos = mod.match_keywords_to_feature_labels_v1("The login engine will begin rendering margin layout")
+    matched_labels = {h["featureLabel"] for h in false_pos["hits"]}
+    assert "database.postgresql.indexing.gin" not in matched_labels
+
+    # Valid match round-trips through the little-endian Roaring64 array container
+    hit = mod.match_keywords_to_feature_labels_v1("CREATE INDEX USING gin WITH jsonb_path_ops")
+    assert hit["matcherEngine"] == "aho_corasick_word_boundary_v1"
+    mask_int = int(hit["pfb1BitmaskHex"], 16)
+    assert mask_int > 0
+    blob = bytes.fromhex(hit["pfb1Roaring64Hex"])
+    assert mod.unpack_pfb1_roaring64_container_v1(blob) == mask_int
+    assert mod.unpack_pfb1_roaring64_container_v1(mod.pack_pfb1_roaring64_container_v1(0)) == 0

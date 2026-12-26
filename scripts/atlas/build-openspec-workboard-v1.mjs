@@ -725,6 +725,7 @@ if (taskSnapshotMode) {
       unblocksGateCount: task.unblocksGateCount ?? null,
       controllerState: task.controllerState,
       gateState: task.gateState,
+      mutationClass: task.mutationClass,
       schedulerPermission: task.schedulerPermission,
       program: task.program,
     })),

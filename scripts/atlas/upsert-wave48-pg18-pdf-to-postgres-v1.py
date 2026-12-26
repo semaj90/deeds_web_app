@@ -29,6 +29,20 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def byte_offset_to_char_index(text: str, byte_offset: int) -> int:
+    raw = text.encode("utf-8")
+    if not 0 <= byte_offset <= len(raw):
+        raise ValueError("BYTE_OFFSET_OUT_OF_RANGE")
+    prefix = raw[:byte_offset]
+    try:
+        decoded = prefix.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError("BYTE_OFFSET_NOT_UTF8_BOUNDARY") from error
+    if len(decoded.encode("utf-8")) != byte_offset:
+        raise ValueError("BYTE_OFFSET_NOT_UTF8_BOUNDARY")
+    return len(decoded)
+
+
 def _load_env(repo_root: Path = ROOT) -> None:
     for rel in (".env", ".env.local"):
         p = repo_root / rel
@@ -45,15 +59,22 @@ def load_verified_wave48_payloads_v1(base_dir: Path = DEFAULT_BASE) -> tuple[dic
     kv_receipt = json.loads((base_dir / "api-kv-receipt-v1.json").read_bytes())
 
     chunks_p = base_dir / "chunks.ndjson"
+    pages_p = base_dir / "pages.ndjson"
     cards_p = base_dir / "api-kv-proposals-v1.ndjson"
     if sha256_file(chunks_p) != receipt["chunkPayloadSha256"]:
         raise ValueError("CHUNKS_SHA256_MISMATCH")
+    if sha256_file(pages_p) != receipt["pagePayloadSha256"]:
+        raise ValueError("PAGES_SHA256_MISMATCH")
     if sha256_file(cards_p) != kv_receipt["cardsPayloadSha256"]:
         raise ValueError("CARDS_SHA256_MISMATCH")
 
     chunks_by_id = {
         row["candidateId"]: row
         for row in (json.loads(l) for l in chunks_p.read_text(encoding="utf-8").splitlines() if l.strip())
+    }
+    pages_by_number = {
+        row["page"]: row["text"]
+        for row in (json.loads(l) for l in pages_p.read_text(encoding="utf-8").splitlines() if l.strip())
     }
     cards = [json.loads(l) for l in cards_p.read_text(encoding="utf-8").splitlines() if l.strip()]
 
@@ -63,6 +84,13 @@ def load_verified_wave48_payloads_v1(base_dir: Path = DEFAULT_BASE) -> tuple[dic
         chunk = chunks_by_id.get(cid)
         if chunk is None:
             raise ValueError(f"CHUNK_MISSING_FOR_CARD:{cid}")
+        page_text = pages_by_number.get(chunk["page"])
+        if page_text is None:
+            raise ValueError(f"PAGE_MISSING_FOR_CHUNK:{cid}")
+        page_bytes = page_text.encode("utf-8")
+        start_byte, end_byte = int(chunk["startByte"]), int(chunk["endByte"])
+        if page_bytes[start_byte:end_byte] != chunk["text"].encode("utf-8"):
+            raise ValueError(f"CHUNK_SPAN_MISMATCH:{cid}")
         sql_kv = card.get("sqlKvFeatures") or []
         api_sigs = sorted({kv["statement_kind"] for kv in sql_kv if kv.get("statement_kind")})
         symbols = sorted({kv["access_method"].upper() for kv in sql_kv if kv.get("access_method")})
@@ -71,10 +99,10 @@ def load_verified_wave48_payloads_v1(base_dir: Path = DEFAULT_BASE) -> tuple[dic
             "ordinal": int(chunk["ordinal"]),
             "heading_path": card["source"].get("headingPath") or [],
             "section_anchor": f"page-{chunk['page']}",
-            "start_char": int(chunk["startByte"]),
-            "end_char": int(chunk["endByte"]),
-            "start_byte": int(chunk["startByte"]),
-            "end_byte": int(chunk["endByte"]),
+            "start_char": byte_offset_to_char_index(page_text, start_byte),
+            "end_char": byte_offset_to_char_index(page_text, end_byte),
+            "start_byte": start_byte,
+            "end_byte": end_byte,
             "text": chunk["text"],
             "domain_class": card["featureLabel"],
             "ontology_classes": [card["ontologyRef"]] if card.get("ontologyRef") else [],

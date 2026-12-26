@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { Node, Project } from 'ts-morph';
+import { Node, Project, SyntaxKind } from 'ts-morph';
 import { parseNodeTreeSitterSourceV1 } from './node-tree-sitter-ast-provider';
 import { createEmbeddingGemma2Onnx8094ExecutorV1, EG2_VERIFIED_8094_MANIFEST_SHA256 } from '../embedding/embeddinggemma2-challenger-executor-v1.js';
 import { buildAcePacketV3, verifyAcePacketV3 } from '../../../../../../packages/parent-atlas/src/core/ace-packet-v3';
@@ -54,7 +54,7 @@ export function maskSvelteScripts(text: string) {
 const REGISTRY_CODES = ['NOT_CHECKED', 'CURRENT', 'OTHER_REVISION', 'NOT_REGISTERED', 'AMBIGUOUS', 'NOT_APPLICABLE'] as const;
 
 const LANGUAGES: Record<string, string> = { '.ts': 'typescript', '.tsx': 'tsx', '.js': 'javascript', '.jsx': 'jsx', '.mjs': 'javascript', '.mts': 'typescript', '.svelte': 'svelte' };
-const CST_KINDS = new Set(['function_declaration', 'generator_function_declaration', 'class_declaration', 'abstract_class_declaration', 'interface_declaration', 'type_alias_declaration', 'enum_declaration', 'variable_declarator', 'method_definition']);
+const CST_KINDS = new Set(['function_declaration', 'generator_function_declaration', 'class_declaration', 'abstract_class_declaration', 'interface_declaration', 'type_alias_declaration', 'enum_declaration', 'variable_declarator', 'method_definition', 'method_signature']);
 
 type Decl = { name: string; kind: string; start: number; end: number; nameStart: number; nameEnd: number; registryKind?: string | null };
 
@@ -93,7 +93,7 @@ function registryKindOf(node: Node): string | null {
   if (Node.isInterfaceDeclaration(node)) return 'interface';
   if (Node.isTypeAliasDeclaration(node)) return 'type';
   if (Node.isEnumDeclaration(node)) return 'enum';
-  if (Node.isMethodDeclaration(node)) return 'method';
+  if (Node.isMethodDeclaration(node) || Node.isMethodSignature(node) || Node.isConstructorDeclaration(node)) return 'method';
   const init = Node.isVariableDeclaration(node) ? node.getInitializer() : undefined;
   return init && (Node.isArrowFunction(init) || Node.isFunctionExpression(init)) ? 'function' : null;
 }
@@ -103,11 +103,56 @@ export function astDecls(source: string, rel: string) {
   const file = project.createSourceFile(`/${path.basename(rel).replace(/\.m([jt]s)$/, '.$1')}`, source);
   const out: Decl[] = [];
   file.forEachDescendant((node) => {
-    if (!(Node.isFunctionDeclaration(node) || Node.isClassDeclaration(node) || Node.isInterfaceDeclaration(node) || Node.isTypeAliasDeclaration(node) || Node.isEnumDeclaration(node) || Node.isVariableDeclaration(node) || Node.isMethodDeclaration(node))) return;
-    const name = node.getNameNode();
+    if (!(Node.isFunctionDeclaration(node) || Node.isClassDeclaration(node) || Node.isInterfaceDeclaration(node) || Node.isTypeAliasDeclaration(node) || Node.isEnumDeclaration(node) || Node.isVariableDeclaration(node) || Node.isMethodDeclaration(node) || Node.isMethodSignature(node) || Node.isConstructorDeclaration(node))) return;
+    const name = Node.isConstructorDeclaration(node) ? node.getFirstChildByKind(SyntaxKind.ConstructorKeyword) : node.getNameNode();
     if (name) out.push({ name: name.getText(), kind: node.getKindName(), start: node.getStart(), end: node.getEnd(), nameStart: name.getStart(), nameEnd: name.getEnd(), registryKind: registryKindOf(node) });
   });
   return out;
+}
+
+export type DeclarationSpanV1 = { provider: string; startByte: number; endByte: number };
+export type DeclarationSpanComparisonV1 = {
+  status: 'EXACT_SPAN_MATCH' | 'LEADING_EXPORT_MODIFIER_BOUNDARY_VARIANT' | 'TERMINAL_SEMICOLON_BOUNDARY_VARIANT' | 'SPAN_BOUNDARY_DIFFERENCE';
+  left: DeclarationSpanV1 & { spanSha256: string; byteLength: number };
+  right: DeclarationSpanV1 & { spanSha256: string; byteLength: number };
+  canonicalSpanSelected: false;
+};
+
+/**
+ * Compare parser-owned declaration spans without selecting a canonical boundary.
+ * Coordinates are UTF-8 byte offsets into the same frozen source bytes.
+ */
+export function compareDeclarationSpansV1(sourceBytes: Uint8Array, left: DeclarationSpanV1, right: DeclarationSpanV1): DeclarationSpanComparisonV1 {
+  const source = Buffer.from(sourceBytes);
+  const describe = (span: DeclarationSpanV1) => {
+    if (!span.provider || !Number.isInteger(span.startByte) || !Number.isInteger(span.endByte)
+      || span.startByte < 0 || span.endByte <= span.startByte || span.endByte > source.length) {
+      throw new Error('DECLARATION_SPAN_OUT_OF_BOUNDS');
+    }
+    const bytes = source.subarray(span.startByte, span.endByte);
+    // Reject offsets that split a UTF-8 code point rather than hashing ambiguous slices.
+    try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { throw new Error('DECLARATION_SPAN_NOT_UTF8_ALIGNED'); }
+    return { ...span, spanSha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length };
+  };
+  const a = describe(left);
+  const b = describe(right);
+  let status: DeclarationSpanComparisonV1['status'] = 'SPAN_BOUNDARY_DIFFERENCE';
+  if (a.startByte === b.startByte && a.endByte === b.endByte && a.spanSha256 === b.spanSha256) {
+    status = 'EXACT_SPAN_MATCH';
+  } else {
+    const shorterEnd = Math.min(a.endByte, b.endByte);
+    const longerEnd = Math.max(a.endByte, b.endByte);
+    if (a.startByte === b.startByte && longerEnd === shorterEnd + 1 && source[shorterEnd] === 0x3b) {
+      status = 'TERMINAL_SEMICOLON_BOUNDARY_VARIANT';
+    } else if (a.endByte === b.endByte && a.startByte !== b.startByte) {
+      const prefixStart = Math.min(a.startByte, b.startByte);
+      const prefixEnd = Math.max(a.startByte, b.startByte);
+      const prefix = source.subarray(prefixStart, prefixEnd).toString('utf8');
+      if (prefix === 'export ' || prefix === 'export default ') status = 'LEADING_EXPORT_MODIFIER_BOUNDARY_VARIANT';
+    }
+  }
+  return { status, left: a, right: b, canonicalSpanSelected: false };
 }
 
 type OrdinalSymbol = { name: string; nameStartByte: number; nameEndByte: number; alignment: string; recommendation: string; registryState: string };
@@ -219,6 +264,7 @@ export async function alignSymbols(
   const astByKey = new Map(ast.map((d) => [key(d), d]));
   const cstKeys = new Set(cst.decls.map(key));
   const ordered = [...cst.decls, ...ast.filter((d) => !cstKeys.has(key(d)))].sort((a, b) => a.nameStart - b.nameStart);
+  const bytes = Buffer.concat([source.bomBytes ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(source.text)]);
 
   const symbols = ordered.slice(0, max).map((d) => {
     const inCst = cstKeys.has(key(d));
@@ -239,12 +285,16 @@ export async function alignSymbols(
       nameStartByte: byteAt(d.nameStart), nameEndByte: byteAt(d.nameEnd),
       startByte: byteAt(d.start), endByte: byteAt(d.end),
       fullSpanEqual: other && inCst ? other.start === d.start && other.end === d.end : null,
+      spanComparison: other && inCst ? compareDeclarationSpansV1(bytes, {
+        provider: 'tree-sitter', startByte: byteAt(d.start), endByte: byteAt(d.end),
+      }, {
+        provider: 'typescript-compiler', startByte: byteAt(other.start), endByte: byteAt(other.end),
+      }) : null,
       alignment, registryKind, registryState, stableSymbolIds: current.map((r) => r.stable_symbol_id), recommendation,
     };
   });
 
   // Version evidence is independent of registry creation metadata and workspace admission.
-  const bytes = Buffer.concat([source.bomBytes ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(source.text)]);
   // Stored version spans include `export`, as the ts-morph span does; the tree-sitter node does not.
   const versionInputs = symbols.flatMap((s, i) => {
     const declared = astByKey.get(key(ordered[i]!));

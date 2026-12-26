@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
@@ -6,6 +7,13 @@ import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.
 import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1 } from './lib/chunk-source-span-v1.mjs';
 const sha = b => createHash('sha256').update(b).digest('hex');
 const prior = JSON.parse(readFileSync('.tmp/review/wave35-lineage-cas-v5.json', 'utf8'));
+const requestedReportPath = process.argv[2] ?? '.tmp/review/wave35-rejected-lineage-source-v1.json';
+const reviewRoot = resolve(REPO_ROOT, '.tmp/review');
+const reportPath = resolve(REPO_ROOT, requestedReportPath);
+const reportRelativePath = relative(reviewRoot, reportPath);
+if (reportRelativePath === '' || reportRelativePath.startsWith('..') || isAbsolute(reportRelativePath)) {
+  throw Error('REPORT_PATH_MUST_BE_UNDER_TMP_REVIEW');
+}
 const keys = prior.rejected.map(r => r.packetKey);
 if (!keys.length || keys.length > 8) throw Error('REJECTION_SCOPE');
 const db = new pg.Client({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)) });
@@ -78,6 +86,6 @@ const report = { schema: 'atlas.wave35.rejected-lineage-source.v1', packetKeys: 
   canonicalCardHashMatches: results.filter(r => r.canonicalCardHashMatches).length,
   results, writesPerformed: false,
   canonicalAuthority: false, productionAdmission: false };
-writeFileSync('.tmp/review/wave35-rejected-lineage-source-v1.json', JSON.stringify(report, null, 2) + '\n');
+writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
 console.log(JSON.stringify({ rows: results.length, matched: results.filter(r => r.witnesses.length).length,
   classifications: [...new Set(results.map(r => r.classification))] }));

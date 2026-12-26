@@ -16,7 +16,7 @@ const bit256 = customType<{ data: string; driverData: string }>({
 
 /**
  * PostgreSQL 18 AIO Bitmap & Keyframe occupancy bitset table.
- * Candidate sidecar schema: unapplied until isolated scratch DB rehearsal is authorized.
+ * Applied to legal_ai_db on 2026-12-26. Nothing has written a row yet.
  */
 export const atlasSpatialKeyframes = pgTable('atlas_spatial_keyframes_v1', {
 	caseId: uuid('case_id').notNull().references(() => cases.id, { onDelete: 'restrict' }),

@@ -48,11 +48,24 @@ inline uint8_t unpack_code(const uint8_t* in_bytes, size_t index, BitWidth bits)
     const size_t shift = bit_offset & 7;
 
     const uint16_t b0 = in_bytes[byte_index];
-    const uint16_t b1 = in_bytes[byte_index + 1];
+    const uint16_t b1 = (shift + bits > 8) ? static_cast<uint16_t>(in_bytes[byte_index + 1]) : 0;
     const uint16_t word = b0 | (b1 << 8);
 
     const uint8_t mask = (1 << bits) - 1;
     return static_cast<uint8_t>((word >> shift) & mask);
+}
+
+inline uint8_t unpack_code_checked(
+    const uint8_t* in_bytes,
+    size_t buffer_len,
+    size_t index,
+    BitWidth bits
+) {
+    const size_t bit_offset = index * bits;
+    if (bit_offset + bits > buffer_len * 8) {
+        throw std::out_of_range("QUANT_INDEX_OUT_OF_RANGE");
+    }
+    return unpack_code(in_bytes, index, bits);
 }
 
 } // namespace atlas

@@ -47,7 +47,7 @@ describe('atlas_spatial_keyframes_v1 candidate schema contract', () => {
 		expect(table.primaryKeys[0].columns.map((column) => column.name)).toEqual(['case_id', 'scene_id', 'revision_id']);
 	});
 
-	it('is registered as an active candidate in sidecar-migrations.json', () => {
+	it('is registered as applied in sidecar-migrations.json', () => {
 		const sidecarPath = existsSync(resolve(root, 'drizzle/sidecar-migrations.json'))
 			? resolve(root, 'drizzle/sidecar-migrations.json')
 			: resolve(process.cwd(), 'sveltekit-frontend/drizzle/sidecar-migrations.json');
@@ -56,6 +56,6 @@ describe('atlas_spatial_keyframes_v1 candidate schema contract', () => {
 		};
 		const candidate = sidecars.sidecars.find((entry) => entry.file === 'manual/20261106_atlas_spatial_keyframes_v1.sql');
 		expect(candidate).toBeDefined();
-		expect(candidate?.status).toBe('active_candidate');
+		expect(candidate?.status).toBe('applied');
 	});
 });

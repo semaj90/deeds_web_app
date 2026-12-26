@@ -1,12 +1,23 @@
 import pg from 'pg';
 import {readFileSync,writeFileSync} from 'node:fs';
+import {isAbsolute,relative,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {loadRepoEnv,resolveDatabaseUrl} from './connection-config.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const raw=readFileSync('.tmp/review/wave35-typescript-symbol-observations-v1.json');
-const input=JSON.parse(raw), db=new pg.Client({connectionString:resolveDatabaseUrl(loadRepoEnv()),
+const inputPath=process.argv[2]??'.tmp/review/wave35-typescript-symbol-observations-v1.json';
+const outputArg=process.argv[3];
+const reviewRoot=resolve('.tmp/review');
+const outputPath=outputArg?resolve(outputArg):resolve(reviewRoot,'wave35-canonical-symbol-join-v1.json');
+const rel=relative(reviewRoot,outputPath);
+if(rel===''||rel.startsWith('..')||isAbsolute(rel))throw Error('OUTPUT_MUST_BE_UNDER_TMP_REVIEW');
+const raw=readFileSync(inputPath);
+const inputRows=inputPath.endsWith('.ndjson')
+  ? raw.toString('utf8').split(/\r?\n/).filter(Boolean).map(line=>JSON.parse(line))
+  : JSON.parse(raw).results;
+if(!Array.isArray(inputRows))throw Error('DECLARATION_ROWS_REQUIRED');
+const db=new pg.Client({connectionString:resolveDatabaseUrl(loadRepoEnv()),
   options:'-c default_transaction_read_only=on -c statement_timeout=15000'});
-const candidates=input.results.flatMap(r=>r.declarations.map(d=>({candidateId:r.candidateId,sourceRef:r.sourceRef,
+const candidates=inputRows.flatMap(r=>(r.declarations??[]).map(d=>({candidateId:r.candidateId,sourceRef:r.sourceRef,
   sourceRevision:r.sourceRevision,workspaceRevision:r.workspaceRevision,...d})));
 await db.connect(); const matches=[],counts={examined:candidates.length,exact:0,ambiguous:0,unbound:0};
 try{
@@ -31,7 +42,7 @@ try{
   }
   await db.query('ROLLBACK');
 }finally{await db.end();}
-const report={schema:'atlas.wave35.canonical-symbol-join.v1',inputSha256:sha(raw),counts,matches,
+const report={schema:'atlas.wave35.canonical-symbol-join.v1',inputPath,inputSha256:sha(raw),counts,matches,
   scope:'EXACT_REGISTRY_READBACK_ONLY',canonicalAuthority:false,productionAdmission:false,trainingEligible:false,writesPerformed:false};
-writeFileSync('.tmp/review/wave35-canonical-symbol-join-v1.json',JSON.stringify(report,null,2)+'\n');
+writeFileSync(outputPath,JSON.stringify(report,null,2)+'\n',outputArg?{flag:'wx'}:undefined);
 console.log(JSON.stringify(counts));

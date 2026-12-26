@@ -1,4 +1,5 @@
-import { pgTable, text, integer, bigint, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { pgTable, text, integer, bigint, timestamp, index, uniqueIndex, uuid, jsonb } from 'drizzle-orm/pg-core';
 
 /**
  * atlas_ast_nodes
@@ -16,7 +17,7 @@ export const atlasAstNodes = pgTable('atlas_ast_nodes', {
   // stable identity
   treeNodeId:           text('tree_node_id').primaryKey(),               // sha256 hex 64 chars
   structuralKey:        text('structural_key').notNull().unique(),        // human-readable identity string
-  repoId:               text('repo_id').notNull().default('deeds-web-app'),
+  repoId:               uuid('repo_id').notNull(),
   workspaceId:          text('workspace_id'),                             // added 2026-08-02: distinct from repoId (multi-repo/workspace scoping)
   relativePath:         text('relative_path').notNull(),
   nodeKind:             text('node_kind').notNull(),                      // file|class|function|method|...
@@ -32,8 +33,8 @@ export const atlasAstNodes = pgTable('atlas_ast_nodes', {
   // versioned span metadata (NOT part of identity)
   startByte:            bigint('start_byte', { mode: 'number' }),
   endByte:              bigint('end_byte', { mode: 'number' }),
-  lineStart:            integer('line_start').notNull().default(0),
-  lineEnd:              integer('line_end').notNull().default(0),
+  lineStart:            integer('line_start'),
+  lineEnd:              integer('line_end'),
 
   // version hashes
   normalizedNodeHash:   text('normalized_node_hash').notNull(),           // sha256 of normalized AST/node content (NORMALIZED_NODE_V1)
@@ -47,9 +48,10 @@ export const atlasAstNodes = pgTable('atlas_ast_nodes', {
   sourceRevision:       text('source_revision'),
 
   // parser
-  parserName:           text('parser_name').notNull().default('tree-sitter'),
-  parserVersion:        text('parser_version'),
+  parserName:           text('parser_name').notNull(),
+  parserVersion:        text('parser_version').notNull(),
   grammarVersion:       text('grammar_version'),                         // added 2026-08-02
+  astGeneration:        text('ast_generation'),                          // nullable generation contract; see manual 20260920 migration
 
   // supersession
   supersededBy:         text('superseded_by'),                           // FK → self (deferred in DB)
@@ -66,6 +68,7 @@ export const atlasAstNodes = pgTable('atlas_ast_nodes', {
   symbolIdx:         index('idx_atlas_ast_nodes_symbol').on(t.qualifiedSymbol),
   parentIdx:         index('idx_atlas_ast_nodes_parent').on(t.parentTreeNodeId),
   contentHashIdx:    index('idx_atlas_ast_nodes_source_content_hash').on(t.sourceContentHash),
+  astGenerationIdx: index('idx_atlas_ast_nodes_generation').on(t.astGeneration).where(sql`${t.astGeneration} IS NOT NULL`),
 }));
 
 export type AtlasAstNode    = typeof atlasAstNodes.$inferSelect;
@@ -144,6 +147,13 @@ export const atlasDirectories = pgTable('atlas_directories', {
   depth:               integer('depth').notNull(),
   createdAt:           timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt:           timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  // Derived search hints (drizzle/manual/20261225_atlas_directories_summary.sql); not source authority.
+  title:               text('title'),
+  summary:             text('summary'),
+  summaryModel:        text('summary_model'),
+  summaryInputSha256:  text('summary_input_sha256'),
+  stats:               jsonb('stats').$type<Record<string, unknown>>(),
+  summarizedAt:        timestamp('summarized_at', { withTimezone: true }),
 }, (t) => [
   uniqueIndex('atlas_directories_repo_path_uq').on(t.repoId, t.directoryPath),
   index('atlas_directories_parent_idx').on(t.repoId, t.parentDirectoryPath),

@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { writeFileSync } from 'node:fs';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
 // Count the Go canonical-row predicate, including its repo-bound workspace join.
@@ -35,7 +36,13 @@ try {
   ) SELECT classification, representation_present, binding_present, count(*)::text AS rows FROM classified
     GROUP BY classification, representation_present, binding_present ORDER BY classification, representation_present, binding_present`)).rows;
   await db.query('ROLLBACK');
-  console.log(JSON.stringify({ schema: 'atlas.wave35.canonical-lineage-predicate.v1', readOnly: true,
+  const report = { schema: 'atlas.wave35.canonical-lineage-predicate.v1', readOnly: true,
     scope: 'codebase_chunk_index canonical row identity; first failing condition; deeds-web-app',
-    rows, sourceBytesVerified: false, writesPerformed: false, productionAdmission: false }, null, 2));
+    rows, sourceBytesVerified: false, writesPerformed: false, productionAdmission: false };
+  const output = process.argv[2];
+  if (output) {
+    if (!/^\.tmp\/review\/wave48-canonical-lineage-census-v\d+\.json$/.test(output)) throw Error('SCRATCH_OUTPUT_REQUIRED');
+    writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
+  }
+  console.log(JSON.stringify(report, null, 2));
 } finally { await db.end(); }

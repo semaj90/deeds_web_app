@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  buildGraphifyQueryEvidenceAdapterV1,
   buildGraphifyStructuralStageReceiptsV1,
   compileGraphifyStructuralIntelligence,
 } from './graphify-structural-intelligence-adapter.js';
+import { classifyAtlasQuery } from '../agentic-file-compiler/query-classifier.js';
 import { mapStructuralFabricToGraphifyProjectionV1 } from './graphify-symbol-projection-v1.js';
 import type { StructuralMaterializationResult } from './graphify-structural-materializer.js';
 
@@ -76,6 +78,70 @@ const revisions = {
 };
 
 describe('Graphify structural intelligence adapter', () => {
+  it('binds query routing hints to exact structural evidence and keeps domains out of facts', () => {
+    const sourceRevision = `sha256:${createHash('sha256').update(source, 'utf8').digest('hex')}`;
+    const workspaceRevision = `sha256:${createHash('sha256').update('workspace snapshot', 'utf8').digest('hex')}`;
+    const exactMaterialization = materialization('PROVEN');
+    exactMaterialization.sourceRevision = sourceRevision;
+    exactMaterialization.parserSourceRevisionToken = sourceRevision;
+    exactMaterialization.evidence!.source_revision = sourceRevision;
+    const classification = classifyAtlasQuery({ requestId: 'query-1', query: 'inspect retrieval candidates' });
+    const compiled = compileGraphifyStructuralIntelligence({
+      parserBuffer: Buffer.from(source, 'utf8'),
+      source,
+      workspaceRevision,
+      materialization: exactMaterialization,
+      queryClassification: classification,
+      graphRevision: null,
+      modelRevision: null,
+      featureRevision: null,
+      revisions,
+    });
+    const envelope = compiled.queryEvidenceAdapter;
+
+    expect(envelope).not.toBeNull();
+    expect(envelope.status).toBe('PROPOSAL_ONLY');
+    expect(envelope.evidenceRefs).toEqual([`${exactMaterialization.sourceRef}#0-${Buffer.byteLength(source, 'utf8')}`]);
+    expect(envelope.groundedFacts).toEqual([]);
+    expect(envelope.queryRoutingHints).not.toHaveProperty('domains');
+    expect(envelope.revisions).toEqual({ graphRevision: null, taxonomyRevision: null, modelRevision: null, featureRevision: null });
+    expect(envelope.canonicalAuthority).toBe(false);
+    expect(envelope.trainingEligible).toBe(false);
+    expect(envelope.checksum).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('rejects tampered classifications and leaves stale-source evidence incomplete', () => {
+    const classification = classifyAtlasQuery({ requestId: 'query-2', query: 'inspect retrieval candidates' });
+    expect(() => buildGraphifyQueryEvidenceAdapterV1({
+      classification: { ...classification, operation: 'FILE_MUTATION' },
+      source,
+      sourceRef: 'src/a.ts',
+      sourceRevision: 'sha256:stale',
+      workspaceRevision: 'ws-1',
+      graphRevision: null,
+      taxonomyRevision: null,
+      modelRevision: null,
+      featureRevision: null,
+      structural: null,
+    })).toThrow('GRAPHIFY_QUERY_CLASSIFICATION_CHECKSUM_MISMATCH');
+
+    const incomplete = buildGraphifyQueryEvidenceAdapterV1({
+      classification,
+      source,
+      sourceRef: 'src/a.ts',
+      sourceRevision: 'sha256:stale',
+      workspaceRevision: 'ws-1',
+      graphRevision: null,
+      taxonomyRevision: null,
+      modelRevision: null,
+      featureRevision: null,
+      structural: null,
+    });
+    expect(incomplete.status).toBe('INCOMPLETE_EVIDENCE');
+    expect(incomplete.evidenceRefs).toEqual([]);
+    expect(incomplete.groundedFacts).toEqual([]);
+  });
+
   it('exposes a relation graph only when source bytes and both revisions are exact digests', () => {
     const sourceRevision = `sha256:${createHash('sha256').update(source, 'utf8').digest('hex')}`;
     const workspaceRevision = `sha256:${createHash('sha256').update('workspace snapshot', 'utf8').digest('hex')}`;

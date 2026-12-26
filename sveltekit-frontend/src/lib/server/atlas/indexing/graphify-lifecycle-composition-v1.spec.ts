@@ -1,9 +1,43 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { WorkspaceRevisionRecordV1, WorkspaceSourceBindingV1 } from '../identity/workspace-source-binding-v1.js';
+import { deriveCodeSourceRevisionV1 } from '../identity/code-source-revision-v1.js';
+import {
+  buildWorkspaceRevisionRecordV1,
+  buildWorkspaceSourceBindingsV1,
+  type WorkspaceRevisionRecordV1,
+  type WorkspaceSourceBindingV1,
+} from '../identity/workspace-source-binding-v1.js';
 import { createGraphifyLifecycleWriterDepsV1, runGraphifyLifecycleCompositionV1 } from './graphify-lifecycle-composition-v1.js';
 
-const record = { workspaceRevision: 'sha256:workspace', repositoryId: 'repo' } as WorkspaceRevisionRecordV1;
-const bindings = [{ sourceRef: 'src/a.ts', sourceRevision: 'sha256:source' }] as WorkspaceSourceBindingV1[];
+function fixture(): { record: WorkspaceRevisionRecordV1; bindings: WorkspaceSourceBindingV1[] } {
+  const producerRevision = 'graphify-lifecycle-composition-v1:test';
+  const source = deriveCodeSourceRevisionV1('export const a = 1;\n');
+  const entry = {
+    sourceRef: 'src/a.ts',
+    sourceRevision: source.sourceRevision,
+    contentDigest: source.contentDigest,
+    byteLength: source.byteLength,
+    gitBlobOid: null,
+  };
+  const workspace = buildWorkspaceRevisionRecordV1({
+    repositoryId: 'fixture/parent-atlas',
+    gitObjectFormat: 'sha1',
+    baseCommitOid: 'a'.repeat(40),
+    baseTreeOid: 'b'.repeat(40),
+    gitHeadRef: 'refs/heads/fixture',
+    dirty: true,
+    entries: [entry],
+    generatedAt: '2026-12-26T00:00:00.000Z',
+    producerRevision,
+  });
+  const bindings = buildWorkspaceSourceBindingsV1({
+    record: workspace.record,
+    entries: workspace.entries,
+    trackedAtBaseCommit: new Map([['src/a.ts', false]]),
+    dirtyRelativeToBaseCommit: new Map([['src/a.ts', true]]),
+    producerRevision,
+  });
+  return { record: workspace.record, bindings };
+}
 
 describe('runGraphifyLifecycleCompositionV1', () => {
   it('constructs an explicit writer adapter without invoking any owner', () => {
@@ -25,6 +59,7 @@ describe('runGraphifyLifecycleCompositionV1', () => {
   });
 
   it('opens, propagates the exact run id through fanout, then closes it', async () => {
+    const { record, bindings } = fixture();
     const events: string[] = [];
     const deps = {
       open: vi.fn(async (input: { record: WorkspaceRevisionRecordV1; bindings: readonly WorkspaceSourceBindingV1[] }) => {
@@ -48,6 +83,7 @@ describe('runGraphifyLifecycleCompositionV1', () => {
   });
 
   it('does not close when fanout fails', async () => {
+    const { record, bindings } = fixture();
     const close = vi.fn();
     const deps = {
       open: async () => ({ runId: 'run-2', status: 'RUNNING' }),
@@ -60,6 +96,7 @@ describe('runGraphifyLifecycleCompositionV1', () => {
   });
 
   it('fails closed when the opener returns no run id', async () => {
+    const { record, bindings } = fixture();
     const fanout = vi.fn();
     const close = vi.fn();
     const deps = {
@@ -72,5 +109,34 @@ describe('runGraphifyLifecycleCompositionV1', () => {
       .rejects.toThrow('GRAPHIFY_LIFECYCLE_OPEN_MISSING_RUN_ID');
     expect(fanout).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('refuses an incomplete or cross-workspace binding set before opening a run', async () => {
+    const { record, bindings } = fixture();
+    const open = vi.fn(async () => ({ runId: 'must-not-open' }));
+    const deps = { open, fanout: vi.fn(), close: vi.fn() };
+
+    await expect(runGraphifyLifecycleCompositionV1({ record, bindings: [], deps }))
+      .rejects.toThrow('GRAPHIFY_LIFECYCLE_SOURCE_BINDING_COUNT_MISMATCH');
+    expect(open).not.toHaveBeenCalled();
+
+    const mismatched = [{
+      ...bindings[0],
+      workspaceRevision: `sha256:${'c'.repeat(64)}`,
+    }];
+    await expect(runGraphifyLifecycleCompositionV1({ record, bindings: mismatched, deps }))
+      .rejects.toThrow('GRAPHIFY_LIFECYCLE_WORKSPACE_REVISION_MISMATCH');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('refuses a type-cast workspace record without the canonical schema before opening', async () => {
+    const { bindings } = fixture();
+    const open = vi.fn(async () => ({ runId: 'must-not-open' }));
+    const deps = { open, fanout: vi.fn(), close: vi.fn() };
+    const invalid = { workspaceRevision: 'sha256:workspace', repositoryId: 'repo' } as WorkspaceRevisionRecordV1;
+
+    await expect(runGraphifyLifecycleCompositionV1({ record: invalid, bindings, deps }))
+      .rejects.toThrow('GRAPHIFY_LIFECYCLE_WORKSPACE_RECORD_INVALID');
+    expect(open).not.toHaveBeenCalled();
   });
 });

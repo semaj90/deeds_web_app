@@ -56,6 +56,26 @@ describe('contextual-25-to-rank-13-v1', () => {
     expect([...ATLAS_RANK_FEATURE_NAMES_V1]).toEqual(py13);
     expect(CONTEXTUAL_25_TO_RANK_13_V1.map((m) => m.rank)).toEqual(py13);
 
+    expect(CONTEXTUAL_25_TO_RANK_13_V1.map((m) => ({
+      rank: m.rank,
+      direct: m.direct ?? null,
+      proxies: [...(m.proxies ?? [])],
+    }))).toEqual([
+      { rank: 'eg2_768_cos', direct: 'semantic_similarity_768', proxies: [] },
+      { rank: 'eg2_512_cos', direct: null, proxies: [] },
+      { rank: 'eg2_256_cos', direct: null, proxies: [] },
+      { rank: 'eg2_128_cos', direct: null, proxies: [] },
+      { rank: 'bm25_csr_norm', direct: 'lexical_score', proxies: [] },
+      { rank: 'byte_ngram_csr_norm', direct: null, proxies: [] },
+      { rank: 'obo_overlap', direct: null, proxies: ['concept_fit'] },
+      { rank: 'tree_graphsage_cos', direct: null, proxies: [] },
+      { rank: 'ppr_score', direct: null, proxies: ['authority_norm', 'graph_distance'] },
+      { rank: 'explicit_symbol_hit', direct: 'exact_symbol_match', proxies: [] },
+      { rank: 'user_term_weight_norm', direct: null, proxies: [] },
+      { rank: 'ast_depth_norm', direct: null, proxies: ['ast_signal'] },
+      { rank: 'byte_span_log_norm', direct: null, proxies: [] },
+    ]);
+
     expect(CONTEXTUAL_25_TO_RANK_13_V1.filter((m) => m.direct).length).toBe(3);
     expect(CONTEXTUAL_25_TO_RANK_13_V1.filter((m) => m.proxies).length).toBe(3);
     expect(CONTEXTUAL_25_TO_RANK_13_V1.filter((m) => !m.direct && !m.proxies).length).toBe(7);

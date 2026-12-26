@@ -5,8 +5,14 @@ import httpx
 
 from pydantic import ValidationError
 
-from python.miniforge_nlp_sidecar import AstChunkRequest, AstEvidenceChunk, _ast_evidence, app
-from python.miniforge_nlp_sidecar_v2 import _native_ast_evidence, _span_matches_original
+from python.miniforge_nlp_sidecar import AstChunkRequest, AstEvidenceChunk, _ast_evidence
+from python.miniforge_nlp_sidecar_v2 import (
+    AstEvidenceChunkV2,
+    _native_ast_evidence,
+    _span_matches_original,
+    app as provenance_v2_app,
+    build_ast_chunk_provenance_bindings_v1,
+)
 
 
 def test_crlf_span_accepts_exact_original_bytes_before_lf_fallback():
@@ -170,7 +176,7 @@ def test_ast_chunk_http_response_echoes_source_ref_and_revision_bindings():
 
     async def post_ast_chunk():
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app),
+            transport=httpx.ASGITransport(app=provenance_v2_app),
             base_url="http://testserver",
         ) as client:
             return await client.post("/ast/chunk", json={
@@ -190,6 +196,115 @@ def test_ast_chunk_http_response_echoes_source_ref_and_revision_bindings():
     assert payload.get("source_revision", payload.get("sourceRevision")) == revision
     assert payload.get("workspace_revision", payload.get("workspaceRevision")) == workspace_revision
     assert payload["scan_completeness"] == "COMPLETE"
+    chunks = payload["chunks"]
+    bindings = payload.get("provenance_bindings", payload.get("provenanceBindings"))
+    assert len(bindings) == len(chunks)
+    for chunk, binding in zip(chunks, bindings, strict=True):
+        assert binding.get("source_ref", binding.get("sourceRef")) == source_ref
+        assert binding.get("source_revision", binding.get("sourceRevision")) == revision
+        assert binding.get("workspace_revision", binding.get("workspaceRevision")) == workspace_revision
+        assert binding.get("node_id", binding.get("nodeId")) == chunk.get(
+            "upstream_node_id", chunk.get("upstreamNodeId")
+        )
+        if binding["status"] == "BOUND_OBSERVATION":
+            assert len(binding.get("provenance_digest", binding.get("provenanceDigest"))) == 64
+        else:
+            assert binding.get("provenance_digest", binding.get("provenanceDigest")) is None
+
+
+def test_ast_chunk_provenance_digest_binds_all_required_observation_identity():
+    source_bytes = b"def retry_job():\n    return True\n"
+    revision = "sha256:" + hashlib.sha256(source_bytes).hexdigest()
+    chunk = AstEvidenceChunkV2(
+        upstream_node_id="native-node-17",
+        node_type="function_definition",
+        kind="function",
+        start_byte=0,
+        end_byte=len(source_bytes),
+        start_line=1,
+        start_column=0,
+        end_line=2,
+        end_column=16,
+    )
+    identity = {
+        "source_ref": "repo:root/retry.py",
+        "source_revision": revision,
+        "workspace_revision": "sha256:" + "a" * 64,
+        "parser_engine": "treesitter-chunker",
+        "parser_version": "1.2.3",
+        "chunks": [chunk],
+        "source_bytes": source_bytes,
+    }
+
+    binding = build_ast_chunk_provenance_bindings_v1(**identity)[0]
+
+    assert binding.status == "BOUND_OBSERVATION"
+    assert binding.provenance_digest is not None
+    assert binding.node_id == "native-node-17"
+    assert binding.workspace_revision_status == "CALLER_SUPPLIED_NOT_ADMITTED"
+    assert binding.missing_fields == []
+    changed = build_ast_chunk_provenance_bindings_v1(
+        **{**identity, "workspace_revision": "sha256:" + "b" * 64}
+    )[0]
+    assert changed.provenance_digest != binding.provenance_digest
+
+
+def test_ast_chunk_provenance_refuses_missing_caller_or_native_identity():
+    source_bytes = b"def retry_job():\n    return True\n"
+    revision = "sha256:" + hashlib.sha256(source_bytes).hexdigest()
+    chunk = AstEvidenceChunkV2(
+        node_type="function_definition",
+        kind="function",
+        start_byte=0,
+        end_byte=len(source_bytes),
+        start_line=1,
+        start_column=0,
+        end_line=2,
+        end_column=16,
+    )
+
+    binding = build_ast_chunk_provenance_bindings_v1(
+        source_ref=None,
+        source_revision=revision,
+        workspace_revision=None,
+        parser_engine="tree-sitter-language-pack",
+        parser_version="1.2.3",
+        chunks=[chunk],
+        source_bytes=source_bytes,
+    )[0]
+
+    assert binding.status == "INCOMPLETE_BINDING"
+    assert binding.provenance_digest is None
+    assert binding.missing_fields == ["sourceRef", "workspaceRevision", "nativeNodeId"]
+
+
+def test_ast_chunk_provenance_does_not_treat_opaque_source_revision_as_verified():
+    source_bytes = b"def retry_job():\n    return True\n"
+    chunk = AstEvidenceChunkV2(
+        upstream_node_id="native-node-17",
+        node_type="function_definition",
+        kind="function",
+        start_byte=0,
+        end_byte=len(source_bytes),
+        start_line=1,
+        start_column=0,
+        end_line=2,
+        end_column=16,
+    )
+
+    binding = build_ast_chunk_provenance_bindings_v1(
+        source_ref="repo:root/retry.py",
+        source_revision="git:abc123",
+        workspace_revision="sha256:" + "a" * 64,
+        parser_engine="treesitter-chunker",
+        parser_version="1.2.3",
+        chunks=[chunk],
+        source_bytes=source_bytes,
+    )[0]
+
+    assert binding.status == "INCOMPLETE_BINDING"
+    assert binding.provenance_digest is None
+    assert "verifiedSourceRevision" in binding.missing_fields
 
 
 def test_ast_evidence_chunk_requires_valid_upstream_chunk_id():

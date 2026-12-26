@@ -89,11 +89,13 @@ test('physical source-ref chunk observations stay revision-unqualified diagnosti
 	const end = auditSql.indexOf('identityClassifications = identityRows.rows.map', start);
 	const query = auditSql.slice(start, end);
 	assert.match(query, /source_chunk_diagnostic AS MATERIALIZED/);
-	assert.match(query, /c\.source_ref::text = s\.source_ref/);
-	assert.match(query, /'revisionQualified', false/);
-	assert.match(query, /CODEBASE_CHUNK_INDEX_SOURCE_REVISION_COLUMN_UNAVAILABLE/);
-	assert.doesNotMatch(query, /c\.code_source_revision|c\.source_revision/);
-	assert.doesNotMatch(query, /source_chunk_diagnostic[\s\S]*?JOIN public\.atlas_packet_chunk_lineage/);
+	assert.match(query, /lower\(regexp_replace\(regexp_replace\(btrim\(c\.source_ref\),/);
+	assert.match(query, /lower\(regexp_replace\(regexp_replace\(btrim\(c\.relative_path\),/);
+	assert.match(query, /'sourceWorkspaceRevisionMatchCount', source_chunk_diagnostic\.source_workspace_revision_match_count/);
+	assert.match(query, /'sourceRevisionAndWorkspaceColumnsVerified', true/);
+	const diagnostic = query.slice(query.indexOf('source_chunk_diagnostic AS MATERIALIZED'), query.indexOf('SELECT s.source_ref, s.workspace_revision', query.indexOf('source_chunk_diagnostic AS MATERIALIZED')));
+	assert.doesNotMatch(diagnostic, /c\.code_source_revision/);
+	assert.doesNotMatch(diagnostic, /JOIN public\.atlas_packet_chunk_lineage/);
 });
 
 test('aggregate exact packet-chunk lineage requires the same qualified unique packet key', () => {

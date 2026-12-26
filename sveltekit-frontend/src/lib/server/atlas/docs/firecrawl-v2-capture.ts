@@ -5,6 +5,7 @@ import {
   type ArchivedExternalDocCaptureV1,
 } from '@deeds/parent-atlas';
 import { ENV } from '../../env.server.js';
+import { resolveSharedPurposeBucket } from '../../storage/storage-buckets.js';
 import { createSeaweedColdObjectStore } from './seaweed-cold-object-store.js';
 
 export type FirecrawlV2CaptureOptions = {
@@ -156,12 +157,13 @@ export async function captureExternalDocWithFirecrawlV2(options: FirecrawlV2Capt
     canonical_authority: false,
   });
 
-  if (!ENV.SEAWEED_S3_BUCKET) throw new Error('SEAWEED_S3_BUCKET is not configured');
+  const bucket = options.bucket ?? resolveSharedPurposeBucket('documentCaptures', ENV);
+  if (!bucket) throw new Error('SEAWEED_DOCUMENT_CAPTURES_BUCKET is not configured');
   return archiveExternalDocCapture({
     store: createSeaweedColdObjectStore(),
     capture,
     endpointId: options.endpointId ?? 'seaweed-s3',
-    bucket: options.bucket ?? ENV.SEAWEED_S3_BUCKET,
+    bucket,
     namespace: options.namespace,
     parserRevision: options.parserRevision ?? 'firecrawl-v2',
     producerRevision: options.producerRevision ?? 'parent-atlas-firecrawl-v2',

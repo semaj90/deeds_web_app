@@ -366,16 +366,16 @@ def main():
             p_evidence = "Defined by buildBeachNightPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; not connected to live scene plan/render targets"
             cid = "pa:space.site.beach"
         elif p["draftPrefabKey"] == "atlas.prefab.office.v1":
-            p_status = "MISSING"
-            p_evidence = "P1 assembly target"
+            p_status = "EXISTS_NEEDS_REPAIR"
+            p_evidence = "Defined by buildOfficePrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that"
             cid = "pa:space.building.office"
         elif p["draftPrefabKey"] == "atlas.prefab.road.parking_lot.v1":
-            p_status = "MISSING"
-            p_evidence = "P1 assembly target"
+            p_status = "EXISTS_NEEDS_REPAIR"
+            p_evidence = "Defined by buildParkingLotPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that"
             cid = "pa:space.outdoor-zone.parking-lot"
         else:
             p_status = "EXISTS_NEEDS_REPAIR"
-            p_evidence = "Static courtroom GLBs exist in static/models/courtroom/, but there is no generic courtroom prefab assembly wired to the case scene"
+            p_evidence = "Defined by buildCourtroomGenericPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that"
             cid = "pa:space.building.courthouse"
 
         prefab_rows.append({

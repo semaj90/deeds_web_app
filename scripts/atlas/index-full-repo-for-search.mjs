@@ -54,6 +54,7 @@ import { DEFAULT_SCAN_ROOTS, parseRoots, shouldSkipIndexPath } from './lib/repo-
 import { filterGitIgnoredFiles } from './lib/git-ignore-file-filter-v1.mjs';
 import { buildTopologyEnvelope, deriveDomainClass, deriveFeatureId, deriveCentroidKeys } from './lib/topology-ontology.mjs';
 import { qualifyChunkSourceSpanV1 } from './lib/chunk-source-span-v1.mjs';
+import { buildChunkExtractionRecipeRevisionV1, buildChunkProvenanceMetadataV1 } from './lib/chunk-provenance-metadata-v1.mjs';
 import { classifyIndexedChunkReuseV1, findEg2ContentConflictIdsV1, planLexicalInsertOnlyV1, qualifyChunksBySourceRevisionV1, WORKSPACE_REVISION_ON_CONFLICT_SQL } from './lib/indexed-chunk-reuse-v1.mjs';
 import { resolveExactIndexFileTargetV1, resolveIndexFileListV1 } from './lib/exact-index-file-target-v1.mjs';
 import {
@@ -67,6 +68,12 @@ import {
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dir, '../..');
+const EXTRACTION_RECIPE_REVISION = buildChunkExtractionRecipeRevisionV1([
+  { sourceRef: 'scripts/atlas/index-full-repo-for-search.mjs', bytes: fs.readFileSync(fileURLToPath(import.meta.url)) },
+  { sourceRef: 'scripts/atlas/lib/source-span-aware-chunk-metadata-v1.mjs', bytes: fs.readFileSync(path.join(__dir, 'lib/source-span-aware-chunk-metadata-v1.mjs')) },
+  { sourceRef: 'scripts/atlas/lib/chunk-source-span-v1.mjs', bytes: fs.readFileSync(path.join(__dir, 'lib/chunk-source-span-v1.mjs')) },
+  { sourceRef: 'scripts/atlas/lib/chunk-provenance-metadata-v1.mjs', bytes: fs.readFileSync(path.join(__dir, 'lib/chunk-provenance-metadata-v1.mjs')) },
+]);
 
 process.stdout.on('error', (err) => {
   if (err?.code === 'EPIPE') {
@@ -855,7 +862,11 @@ async function processFile(
           'fullrepo',
         ].filter(Boolean),
         source_ref: relPath,
-        source_span: sourceSpan.status === 'BYTE_MATCH_NOT_ADMITTED' ? sourceSpan : null,
+        ...buildChunkProvenanceMetadataV1({
+          sourceSpan,
+          extractionRecipeRevision: EXTRACTION_RECIPE_REVISION,
+          tokenizerRevision: null,
+        }),
       },
     };
   });

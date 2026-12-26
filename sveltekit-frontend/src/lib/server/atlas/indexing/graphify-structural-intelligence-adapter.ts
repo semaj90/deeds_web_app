@@ -16,6 +16,8 @@ import {
 import type { ExtractedFeature } from '$lib/server/analysis/ast-grep-extractor.js';
 import type { StructuralMaterializationResult } from './graphify-structural-materializer.js';
 import type { ExecutionStageReceiptV1 } from './graphify-daily-coordinator-v1.js';
+import type { QueryClassificationV1 } from '../agentic-file-compiler/query-classifier.js';
+import { sha256Stable } from '../agentic-file-compiler/contracts.js';
 import type {
   GraphifyNativeSymbolCoordinateV1,
   GraphifyReferenceEvidenceV1,
@@ -74,6 +76,7 @@ export type GraphifyStructuralIntelligenceReceipt = {
 };
 
 export type GraphifyStructuralIntelligenceResult = {
+  queryEvidenceAdapter: GraphifyQueryEvidenceAdapterV1 | null;
   fabric: StructuralExtractionFabricResultV1 | null;
   relationGraph: AstRelationGraphAdapterResultV1 | null;
   edgeEligibility: AstEdgeEligibilityReportV1 | null;
@@ -92,6 +95,117 @@ export type GraphifyStructuralIntelligenceResult = {
   } | null;
   receipt: GraphifyStructuralIntelligenceReceipt;
 };
+
+export type GraphifyQueryEvidenceAdapterV1 = {
+  schema: 'atlas.graphify-query-evidence-adapter.v1';
+  status: 'PROPOSAL_ONLY' | 'INCOMPLETE_EVIDENCE';
+  requestId: string;
+  queryClassificationChecksum: string;
+  queryRoutingHints: {
+    operation: QueryClassificationV1['operation'];
+    targetHints: string[];
+    symbols: string[];
+    exactTerms: string[];
+    retrievalNeeds: QueryClassificationV1['retrievalNeeds'];
+  };
+  sourceRef: string;
+  sourceRevision: string;
+  workspaceRevision: string;
+  revisions: {
+    graphRevision: string | null;
+    taxonomyRevision: string | null;
+    modelRevision: string | null;
+    featureRevision: string | null;
+  };
+  evidenceRefs: string[];
+  rejectedEvidenceCount: number;
+  groundedFacts: [];
+  classificationDomainsAreRoutingHints: true;
+  canonicalAuthority: false;
+  writesPerformed: false;
+  trainingEligible: false;
+  checksum: string;
+};
+
+/**
+ * Bind query intent to exact Graphify structural spans without upgrading
+ * heuristic query domains into facts. Null graph/taxonomy/model/feature
+ * revisions are preserved as unknown and do not authorize fanout or writes.
+ */
+export function buildGraphifyQueryEvidenceAdapterV1(input: {
+  classification: QueryClassificationV1;
+  source: string;
+  sourceRef: string;
+  sourceRevision: string;
+  workspaceRevision: string;
+  graphRevision: string | null;
+  taxonomyRevision: string | null;
+  modelRevision: string | null;
+  featureRevision: string | null;
+  structural: StructuralExtractionFabricResultV1 | null;
+}): GraphifyQueryEvidenceAdapterV1 {
+  const { checksum, ...classificationBase } = input.classification;
+  if (!checksum || sha256Stable(classificationBase) !== checksum) {
+    throw new Error('GRAPHIFY_QUERY_CLASSIFICATION_CHECKSUM_MISMATCH');
+  }
+  if (!input.sourceRef.trim() || !input.workspaceRevision.trim()) {
+    throw new Error('GRAPHIFY_QUERY_SOURCE_BINDING_REQUIRED');
+  }
+
+  const sourceBytes = Buffer.from(input.source, 'utf8');
+  const sourceDigest = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
+  const sourceRevisionMatches = input.sourceRevision === sourceDigest;
+  const evidenceRefs = new Set<string>();
+  let rejectedEvidenceCount = 0;
+  for (const chunk of input.structural?.chunks ?? []) {
+    const start = chunk.byte_start;
+    const end = chunk.byte_end;
+    const nodeId = chunk.upstream_node_id;
+    if (!sourceRevisionMatches || !nodeId || !Number.isInteger(start) || !Number.isInteger(end)
+      || start < 0 || end <= start || end > sourceBytes.length) {
+      rejectedEvidenceCount += 1;
+      continue;
+    }
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(sourceBytes.subarray(start, end));
+    } catch {
+      rejectedEvidenceCount += 1;
+      continue;
+    }
+    evidenceRefs.add(`${input.sourceRef}#${start}-${end}`);
+  }
+
+  const base = {
+    schema: 'atlas.graphify-query-evidence-adapter.v1' as const,
+    status: sourceRevisionMatches && evidenceRefs.size > 0 ? 'PROPOSAL_ONLY' as const : 'INCOMPLETE_EVIDENCE' as const,
+    requestId: input.classification.requestId,
+    queryClassificationChecksum: checksum,
+    queryRoutingHints: {
+      operation: input.classification.operation,
+      targetHints: [...input.classification.targetHints],
+      symbols: [...input.classification.symbols],
+      exactTerms: [...input.classification.exactTerms],
+      retrievalNeeds: { ...input.classification.retrievalNeeds },
+    },
+    sourceRef: input.sourceRef,
+    sourceRevision: input.sourceRevision,
+    workspaceRevision: input.workspaceRevision,
+    revisions: {
+      graphRevision: input.graphRevision,
+      taxonomyRevision: input.taxonomyRevision,
+      modelRevision: input.modelRevision,
+      featureRevision: input.featureRevision,
+    },
+    evidenceRefs: [...evidenceRefs].sort(),
+    rejectedEvidenceCount,
+    groundedFacts: [] as [],
+    classificationDomainsAreRoutingHints: true as const,
+    canonicalAuthority: false as const,
+    writesPerformed: false as const,
+    trainingEligible: false as const,
+  };
+  return { ...base, checksum: sha256Stable(base) };
+}
 
 function structuralStageChecksum(value: unknown): string {
   return `sha256:${createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex')}`;
@@ -302,6 +416,10 @@ export function compileGraphifyStructuralIntelligence(input: {
   parserBuffer?: Uint8Array;
   workspaceRevision: string;
   materialization: StructuralMaterializationResult;
+  queryClassification?: QueryClassificationV1;
+  graphRevision?: string | null;
+  modelRevision?: string | null;
+  featureRevision?: string | null;
   astGrepFeatures?: ExtractedFeature[];
   langExtractMetadata?: Record<string, unknown>;
   revisions: {
@@ -320,7 +438,8 @@ export function compileGraphifyStructuralIntelligence(input: {
   const { materialization } = input;
   if (!materialization.evidence) {
     return {
-        fabric: null,
+      queryEvidenceAdapter: null,
+      fabric: null,
       relationGraph: null,
       edgeEligibility: null,
       groundedDomainCandidates: [],
@@ -501,6 +620,21 @@ export function compileGraphifyStructuralIntelligence(input: {
     })
     : [];
 
+  const queryEvidenceAdapter = input.queryClassification
+    ? buildGraphifyQueryEvidenceAdapterV1({
+      classification: input.queryClassification,
+      source: input.source,
+      sourceRef: materialization.sourceRef,
+      sourceRevision: materialization.sourceRevision ?? '',
+      workspaceRevision: input.workspaceRevision,
+      graphRevision: input.graphRevision ?? null,
+      taxonomyRevision: input.groundedDomainMapping?.taxonomyRevision ?? null,
+      modelRevision: input.modelRevision ?? null,
+      featureRevision: input.featureRevision ?? null,
+      structural: fabric,
+    })
+    : null;
+
   const compatibilityCount =
     enriched.receipt.compatibility_node_id_count
     + enriched.receipt.compatibility_file_id_count
@@ -522,6 +656,7 @@ export function compileGraphifyStructuralIntelligence(input: {
   ];
 
   return {
+    queryEvidenceAdapter,
     fabric,
     relationGraph,
     edgeEligibility,

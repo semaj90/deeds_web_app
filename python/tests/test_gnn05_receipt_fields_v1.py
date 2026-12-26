@@ -64,6 +64,23 @@ class Gnn05ReceiptFieldTests(unittest.TestCase):
         self.assertEqual(sum(1 for _, dst in sampled if dst == 0), 2)
         self.assertEqual(receipt()["inputGraphChecksum"], graph_checksum("graph:rev:gnn05-fixture", sampled))
 
+    def test_edge_checksums_and_split_are_bound_to_the_fixture(self):
+        out = receipt()
+        recomputed = ["sha256:" + hashlib.sha256(f"{src}->{dst}".encode()).hexdigest() for src, dst in EDGES]
+        self.assertEqual(out["edgeEvidenceChecksums"], recomputed)
+        self.assertEqual(out["trainSplit"], {
+            "trainQueryGroups": ["q_train_1", "q_train_2"],
+            "evalQueryGroups": ["q_eval_1"],
+            "overlapCount": 0,
+        })
+
+    def test_model_receipt_and_per_query_rows_are_deterministic_and_eval_only(self):
+        out = receipt()
+        self.assertRegex(out["modelChecksum"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual([x["queryGroup"] for x in out["perQueryReadback"]], ["q_eval_1"])
+        self.assertEqual([c["nodeOrdinal"] for c in out["perQueryReadback"][0]["candidates"]], [4, 5])
+        self.assertEqual(out["perQueryReadback"], receipt()["perQueryReadback"])
+
     def test_budget_and_revision_change_the_graph_checksum(self):
         base = receipt()["inputGraphChecksum"]
         self.assertNotEqual(base, receipt(neighborhood_budget=4)["inputGraphChecksum"])

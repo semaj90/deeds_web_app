@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import sys
 import fitz
 from tokenizers import Tokenizer
 from tree_sitter_language_pack import get_parser
@@ -14,6 +15,9 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 def main():
+    output = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE / "independent-readback-v1.json"
+    if output.parent.resolve() != BASE.resolve() or not output.name.startswith("independent-readback-v") or output.suffix != ".json":
+        raise ValueError("SCRATCH_OUTPUT_REQUIRED")
     receipt = json.loads((BASE / "receipt.json").read_bytes())
     if (sha(PDF.read_bytes()) != receipt["sourceSha256"] or sha(TOK.read_bytes()) != receipt["tokenizerSha256"]
             or sha((BASE / "pages.ndjson").read_bytes()) != receipt["pagePayloadSha256"]
@@ -49,7 +53,7 @@ def main():
     result = {"schema":"atlas.wave48.postgres-index-readback.v1", "pages":len(pages),
         "chunks":count, "sqlCstProposals":sql_count, "sourceSha256":receipt["sourceSha256"],
         "chunkPayloadSha256":receipt["chunkPayloadSha256"], "canonicalAuthority":False, "databaseWrites":False}
-    with (BASE / "independent-readback-v1.json").open("x", encoding="utf8") as f:
+    with output.open("x", encoding="utf8") as f:
         json.dump(result, f, indent=2)
     print(json.dumps(result))
 

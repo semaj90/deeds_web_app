@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { buildParentAtlasChrRom8KiB, nesPixel } from './chr-glyph-atlas-v1.js';
 import { buildChrTileUvLutV1, chrBankToIndexPixelsV1, CHR_BANK_TEXTURE_HEIGHT_V1, CHR_BANK_TEXTURE_WIDTH_V1 } from './chr-bank-texture-v1.js';
@@ -21,6 +22,14 @@ describe('chr bank texture v1', () => {
 		}
 		expect(mismatches).toBe(0);
 		expect(pixels.some((p) => p !== 0)).toBe(true);
+	});
+
+	// simd-bridge/cpp/chr_bank_texture_v1_parity.cpp must produce these same hashes.
+	it('keeps the reference bytes shared with the C++ port', () => {
+		const bank = Uint8Array.from({ length: 8192 }, (_, i) => (i * 73 + 41) ^ (i >> 8));
+		const sha256 = (view: Uint8Array | Float32Array) => createHash('sha256').update(Buffer.from(view.buffer, view.byteOffset, view.byteLength)).digest('hex');
+		expect(sha256(chrBankToIndexPixelsV1(bank))).toBe('b195c0a80356c4b9baf2a0819fbda9f336763119adf967c0c6ce7e45b3def3b1');
+		expect(sha256(buildChrTileUvLutV1())).toBe('34a830d87eaf273e723393269ac1dcd934d6af326f0b9a59739f3d44e08b8837');
 	});
 
 	it('rejects a bank of the wrong size', () => {

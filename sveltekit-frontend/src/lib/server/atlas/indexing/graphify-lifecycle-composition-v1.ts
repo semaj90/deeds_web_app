@@ -1,4 +1,9 @@
-import type { WorkspaceRevisionRecordV1, WorkspaceSourceBindingV1 } from '../identity/workspace-source-binding-v1.js';
+import {
+  workspaceRevisionRecordV1Schema,
+  workspaceSourceBindingV1Schema,
+  type WorkspaceRevisionRecordV1,
+  type WorkspaceSourceBindingV1,
+} from '../identity/workspace-source-binding-v1.js';
 import {
   completeGraphifyRunV2,
   writeGraphifySourceInventoryV2,
@@ -19,6 +24,28 @@ export async function runGraphifyLifecycleCompositionV1<OpenReceipt, CloseReceip
   bindings: readonly WorkspaceSourceBindingV1[];
   deps: GraphifyLifecycleCompositionDepsV1<OpenReceipt, CloseReceipt, FanoutReceipt>;
 }): Promise<{ open: OpenReceipt & { runId: string }; fanout: FanoutReceipt; close: CloseReceipt }> {
+  const parsedRecord = workspaceRevisionRecordV1Schema.safeParse(input.record);
+  if (!parsedRecord.success) throw new Error('GRAPHIFY_LIFECYCLE_WORKSPACE_RECORD_INVALID');
+  const bindings: WorkspaceSourceBindingV1[] = [];
+  for (const binding of input.bindings) {
+    const parsedBinding = workspaceSourceBindingV1Schema.safeParse(binding);
+    if (!parsedBinding.success) throw new Error('GRAPHIFY_LIFECYCLE_SOURCE_BINDING_INVALID');
+    bindings.push(parsedBinding.data);
+  }
+  if (bindings.length !== parsedRecord.data.sourceCount) {
+    throw new Error('GRAPHIFY_LIFECYCLE_SOURCE_BINDING_COUNT_MISMATCH');
+  }
+  const sourceRefs = new Set<string>();
+  for (const binding of bindings) {
+    if (binding.workspaceRevision !== parsedRecord.data.workspaceRevision) {
+      throw new Error('GRAPHIFY_LIFECYCLE_WORKSPACE_REVISION_MISMATCH');
+    }
+    if (sourceRefs.has(binding.sourceRef)) {
+      throw new Error('GRAPHIFY_LIFECYCLE_DUPLICATE_SOURCE_REF');
+    }
+    sourceRefs.add(binding.sourceRef);
+  }
+
   const opened = await input.deps.open({ record: input.record, bindings: input.bindings });
   if (!opened.runId) throw new Error('GRAPHIFY_LIFECYCLE_OPEN_MISSING_RUN_ID');
 

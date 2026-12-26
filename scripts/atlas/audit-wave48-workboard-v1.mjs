@@ -11,9 +11,14 @@ if (snapshot.schema !== 'atlas.openspec.workboard-task-snapshot.v1') throw Error
 const tasks = snapshot.tasks.filter(t => t.state === 'OPEN');
 const keys = new Set(tasks.map(t => t.taskKey));
 if (keys.size !== tasks.length) throw Error('DUPLICATE_TASK_KEY');
+const snapshotPackageKeys = new Set(tasks.map(t => t.program?.workPackageKey).filter(Boolean));
+if (tasks.some(t => t.program?.architecture?.programId && !t.mutationClass)) throw Error('SNAPSHOT_MUTATION_CLASS_MISSING');
+const feasibility = analyzeWorkPackageFeasibility(tasks);
+if (snapshotPackageKeys.size !== feasibility.currentPackageCount) {
+  throw Error(`PACKAGE_FEASIBILITY_COUNT_MISMATCH:${snapshotPackageKeys.size}:${feasibility.currentPackageCount}`);
+}
 const packages = buildProgramWorkPackages(tasks);
 const partition = verifyProgramWorkPackagePartitionV1(tasks, packages);
-const feasibility = analyzeWorkPackageFeasibility(tasks);
 const assigned = new Set(packages.flatMap(p => p.taskKeys));
 const review = tasks.filter(t => !assigned.has(t.taskKey));
 const ids = new Set(packages.map(p => p.id));
@@ -26,6 +31,7 @@ const targets = tasks.filter(t => /TOP10-0[1-7]/.test(t.text ?? '')).map(t => ({
 const report = { schema: 'atlas.wave48.workboard-audit.v1', status: 'PASS',
   snapshotSha256: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
   sourceFileHashes: snapshot.sourceFileHashes, openTasks: tasks.length, packageCount: packages.length,
+  snapshotPackageKeyCount: snapshotPackageKeys.size, packageFeasibilityMismatch: false,
   assignedTasks: assigned.size, reviewTasks: review.length, uniquePackageIds: ids.size,
   partition, feasibility, openTop10Tasks: targets, persistentWrites: false, schedulerSelections: 0 };
 writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });

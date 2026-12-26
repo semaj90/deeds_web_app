@@ -6,13 +6,12 @@
  *   --dry-run        (default) run gates AST_BF_01-06, skip 07-09, write receipt.
  *   --apply-bounded   attempt the real INSERT ... ON CONFLICT DO NOTHING for the frozen
  *                     selection. FAILS CLOSED (no writes) unless gates 01-06 all PASS,
- *                     which currently requires AST_BF_03 (source lineage) to be proven —
- *                     it is not, because graphify_files has 0 rows / lacks
- *                     workspace_revision. This is intentional: this script demonstrates
- *                     the fail-closed behavior, it does not bypass it.
+ *                     which requires AST_BF_03 to prove exact candidate-to-source bindings.
+ *                     Table/column existence alone is not source-lineage proof.
  *   --replay          re-run selection (gate 06) and, if a prior apply-bounded receipt
  *                     exists, verify selectionChecksum + zero-new-inserts (gate 09).
  *   --limit=N          bounded selection size (default 1000).
+ *   --out=PATH         write the receipt under repository .tmp/review (never overwrites).
  *
  * Never touches Qdrant/Neo4j/Redis. Postgres writes happen only in --apply-bounded mode,
  * and only past gate 03.
@@ -25,6 +24,7 @@ import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 import { connectionSource } from './lib/database-connection-fingerprint.mjs';
 import { buildAstSourceRefKey, normalizeAstNodeKind, normalizeAstQualifiedName, normalizeAstSourceRef } from './lib/ast-source-ref-key.mjs';
+import { assessAstBackfillLineageGateV1 } from './lib/ast-backfill-lineage-gate-v1.mjs';
 
 const args = new Map(process.argv.slice(2).map((arg) => {
   const [key, ...rest] = arg.replace(/^--/, '').split('=');
@@ -40,7 +40,16 @@ const NIL_REPO_ID = '00000000-0000-0000-0000-000000000000';
 const BASELINE_FINGERPRINT_REPORT = path.join(REPO_ROOT, 'docs/reports/live-source-lineage-table-audit.json');
 const SCOPE_REPORT = path.join(REPO_ROOT, 'docs/reports/graphify-ast-scope-active-app-v1.json');
 const CANDIDATE_ARTIFACT = path.join(REPO_ROOT, 'docs/reports/graphify-ast-declaration-candidates-v2.jsonl');
-const RECEIPT_PATH = path.join(REPO_ROOT, `docs/reports/atlas-ast-backfill-receipt-v1-${MODE.toLowerCase()}.json`);
+const defaultReceiptPath = path.join(REPO_ROOT, `docs/reports/atlas-ast-backfill-receipt-v1-${MODE.toLowerCase()}.json`);
+const scratchReceiptRoot = path.resolve(REPO_ROOT, '.tmp/review');
+const requestedReceiptPath = args.has('out') ? path.resolve(REPO_ROOT, String(args.get('out'))) : defaultReceiptPath;
+if (args.has('out') && !requestedReceiptPath.startsWith(`${scratchReceiptRoot}${path.sep}`)) {
+  throw new Error('--out must resolve to a file under .tmp/review');
+}
+if (args.has('out') && fs.existsSync(requestedReceiptPath)) {
+  throw new Error('--out refuses to overwrite an existing receipt');
+}
+const RECEIPT_PATH = requestedReceiptPath;
 
 // AST_BF_05 identity policy — provisional, pending AST-ID-06 operator freeze. Recorded
 // explicitly in the receipt so a later policy change is visibly a version bump, not a
@@ -190,7 +199,7 @@ try {
   });
   allGatesForApplyPass &&= bf02;
 
-  // ---- AST_BF_03 SOURCE_LINEAGE_PROVEN (the known hard blocker) ----
+  // ---- AST_BF_03 SOURCE_LINEAGE_PROVEN ----
   const lineage = await pool.query(`
     SELECT to_regclass('public.graphify_files') IS NOT NULL AS table_present,
       (SELECT count(*) FROM information_schema.columns
@@ -199,21 +208,26 @@ try {
       COALESCE((SELECT count(*) FROM public.graphify_files), 0)::int AS row_count
   `);
   const lin = lineage.rows[0];
-  const lineageProven = lin.table_present && lin.has_workspace_revision_column && Number(lin.row_count) > 0;
+  // The frozen v2 candidate artifact carries synthetic source/workspace revisions and no exact source-byte
+  // binding checksum. A populated graphify_files table is necessary, but cannot qualify these candidate rows.
+  const candidateBindingsVerified = false;
+  const lineageAssessment = assessAstBackfillLineageGateV1({
+    tablePresent: lin.table_present,
+    hasWorkspaceRevisionColumn: lin.has_workspace_revision_column,
+    rowCount: Number(lin.row_count),
+    candidateBindingsVerified,
+  });
+  const lineageProven = lineageAssessment.proven;
   const bf03 = gate('AST_BF_03', 'SOURCE_LINEAGE_PROVEN', lineageProven, {
     lineageOwner: 'public.graphify_files',
     requiredColumns: ['source_ref', 'source_revision', 'content_hash', 'workspace_revision'],
     tablePresent: lin.table_present,
     hasWorkspaceRevisionColumn: lin.has_workspace_revision_column,
     rowCount: Number(lin.row_count),
-    blockedReason: lineageProven ? null :
-      !lin.table_present ? 'graphify_files table missing'
-      : !lin.has_workspace_revision_column ? 'graphify_files missing workspace_revision column (compatibility migration unapplied)'
-      : 'graphify_files has 0 rows — no source-lineage data available for any candidate',
-    note: 'This is the current hard blocker (per DBCTX-01 correction entry, TABLE-AUDIT-02, ' +
-      'and audit-atlas-migration-owners.mjs). The candidate JSONL\'s own source_revision/' +
-      'workspace_revision fields are synthetic placeholders ("workspace:0", 0) baked in at ' +
-      'generation time, not derived from this table — they do not satisfy this gate.',
+    schemaAndRowsPresent: lineageAssessment.schemaAndRowsPresent,
+    candidateBindingsVerified,
+    blockedReason: lineageProven ? null : lineageAssessment.blockedReason,
+    note: 'The v2 candidate JSONL contains synthetic source_revision/workspace_revision placeholders and no exact source-byte binding checksum. This harness therefore fails closed until a source-qualified candidate artifact and exact live binding readback are supplied.',
   });
   allGatesForApplyPass &&= bf03;
 

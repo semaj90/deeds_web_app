@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 const db = new pg.Client({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)),
-  connectionTimeoutMillis:5000, statement_timeout:15000 });
+  connectionTimeoutMillis:5000, statement_timeout:60000 });
 const sha = b => 'sha256:' + createHash('sha256').update(b).digest('hex');
 try {
   await db.connect(); await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -32,6 +32,33 @@ try {
     count(*) FILTER (WHERE query_sha256 IS NOT NULL)::text AS query_bound,
     count(*) FILTER (WHERE feature_mask_u16 IS NOT NULL)::text AS masked
     FROM public.atlas_observation_feature_rows`)).rows[0];
+  // A logical manifest field may already be stored in the existing JSONB owner.
+  // Measure that before recommending duplicate scalar columns. The status is
+  // intentionally not treated as admission: the current span producer marks
+  // these observations BYTE_MATCH_NOT_ADMITTED / sourceAuthority NOT_VERIFIED.
+  const structuralJsonbCoverage = (await db.query(`SELECT count(*)::text AS total,
+    count(*) FILTER (WHERE jsonb_typeof(metadata->'source_span')='object')::text AS source_span_objects,
+    count(*) FILTER (WHERE jsonb_typeof(metadata->'source_span'->'startByte')='number'
+      AND jsonb_typeof(metadata->'source_span'->'endByte')='number')::text AS numeric_span_pairs,
+    count(*) FILTER (WHERE jsonb_typeof(metadata->'source_span'->'startByte')='number'
+      AND jsonb_typeof(metadata->'source_span'->'endByte')='number'
+      AND (metadata->'source_span'->>'startByte')::numeric >= 0
+      AND (metadata->'source_span'->>'endByte')::numeric > (metadata->'source_span'->>'startByte')::numeric)::text AS ordered_span_pairs,
+    count(*) FILTER (WHERE jsonb_typeof(metadata->'source_span'->'startByte')='number'
+      AND jsonb_typeof(metadata->'source_span'->'endByte')='number'
+      AND (metadata->'source_span'->>'endByte')::numeric - (metadata->'source_span'->>'startByte')::numeric = octet_length(content))::text AS span_length_matches_content,
+    count(*) FILTER (WHERE metadata->'source_span'->>'sourceSpanDigest' ~ '^sha256:[0-9a-f]{64}$')::text AS span_digest_well_formed,
+    count(*) FILTER (WHERE metadata->'source_span'->>'sourceRef'=source_ref)::text AS source_ref_matches,
+    count(*) FILTER (WHERE metadata->'source_span'->>'sourceRevision'=source_revision)::text AS source_revision_matches,
+    count(*) FILTER (WHERE metadata->'source_span'->>'method' IN ('EXACT_PRODUCER_BYTE_RANGE','UNIQUE_EXACT_CONTENT_MATCH'))::text AS exact_method_claims,
+    count(*) FILTER (WHERE metadata->'source_span'->>'status'='BYTE_MATCH_NOT_ADMITTED'
+      AND metadata->'source_span'->>'sourceAuthority'='NOT_VERIFIED'
+      AND metadata->'source_span'->'evidenceAdmitted'='false'::jsonb)::text AS explicitly_unadmitted,
+    count(*) FILTER (WHERE metadata ? 'tokenizer_revision' OR metadata ? 'tokenizerRevision'
+      OR metadata->'source_span' ? 'tokenizerRevision')::text AS tokenizer_revision_keys,
+    count(*) FILTER (WHERE metadata ? 'extraction_recipe_revision' OR metadata ? 'extractionRecipeRevision'
+      OR metadata->'source_span' ? 'extractionRecipeRevision')::text AS extraction_recipe_revision_keys
+    FROM public.codebase_chunk_index`)).rows[0];
   const migrationPath = 'sveltekit-frontend/drizzle/manual/20261222_atlas_observation_query_features_v1.sql';
   const migration = { path: migrationPath, sha256: sha(readFileSync(migrationPath)),
     catalogColumnsPresent: wanted.every(name => present.has(name)),
@@ -40,7 +67,7 @@ try {
     exactMigrationExecutionProven: false };
   const paths = ['.tmp/review/wave35-feature-observations-proposed-up.sql','.tmp/review/wave35-feature-observations-proposed-down.sql'];
   console.log(JSON.stringify({schema:'atlas.wave35-schema-gaps.v1', mode:'READ_ONLY', columns:cols,indexes,constraints,
-    indexUsage, featureCoverage, migration, queryFeatureOwner:'atlas_observation_feature_rows',missingColumns:wanted.filter(x=>!present.has(x)),
+    indexUsage, featureCoverage, structuralJsonbCoverage, migration, queryFeatureOwner:'atlas_observation_feature_rows',missingColumns:wanted.filter(x=>!present.has(x)),
     explain:plan, proposals:paths.map(path=>({path,sha256:sha(readFileSync(path))})),
     limitations:['Query-scoped rows need a distinct feature_revision and verified producer contract before use.',
       'Catalog inspection does not apply migrations or establish feature availability.'],

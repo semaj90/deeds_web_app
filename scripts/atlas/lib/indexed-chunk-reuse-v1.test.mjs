@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isChunkTextInFileV1, classifyIndexedChunkReuseV1, resolveReusableIndexedChunkIdsV1 } from './indexed-chunk-reuse-v1.mjs';
+import { qualifyChunkSourceSpanV1 } from './chunk-source-span-v1.mjs';
 
 const expected = (id, content = 'content-a', file = 'file-a') => ({
   qdrant_id: id,
@@ -44,6 +45,30 @@ test('reindexes an exact chunk when its verified diagnostic span is missing or s
     [...resolveReusableIndexedChunkIdsV1([chunk], [{ ...stored('same'), metadata: { source_span: span } }])],
     ['same'],
   );
+});
+
+test('reuses a producer span with sourceSpanDigest after exact span equality', () => {
+  const sourceBytes = Buffer.from('header\r\nconst label = "café";\r\nfooter\r\n', 'utf8');
+  const chunkContent = 'const label = "café";';
+  const startByte = sourceBytes.indexOf(Buffer.from(chunkContent, 'utf8'));
+  const sourceSpan = qualifyChunkSourceSpanV1({
+    sourceBytes,
+    chunkContent,
+    sourceRef: 'src/label.ts',
+    startByte,
+    endByte: startByte + Buffer.byteLength(chunkContent, 'utf8'),
+  });
+  assert.equal(sourceSpan.status, 'BYTE_MATCH_NOT_ADMITTED');
+  assert.equal(sourceSpan.sourceAuthority, 'NOT_VERIFIED');
+  assert.equal(sourceSpan.evidenceAdmitted, false);
+  const chunk = { ...expected('span'), source_revision: sourceSpan.sourceRevision, metadata: { source_span: sourceSpan } };
+  assert.equal(classifyIndexedChunkReuseV1([chunk], [{
+    ...stored('span'), source_revision: sourceSpan.sourceRevision, metadata: { source_span: sourceSpan },
+  }])[0].status, 'EXACT_MATCH');
+  assert.equal(classifyIndexedChunkReuseV1([chunk], [{
+    ...stored('span'), source_revision: sourceSpan.sourceRevision,
+    metadata: { source_span: { ...sourceSpan, sourceSpanDigest: `sha256:${'0'.repeat(64)}` } },
+  }])[0].status, 'SOURCE_SPAN_METADATA_MISMATCH');
 });
 
 test('ambiguous duplicate stored or expected identities are never reusable', () => {

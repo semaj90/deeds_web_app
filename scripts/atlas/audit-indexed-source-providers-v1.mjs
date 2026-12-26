@@ -61,6 +61,7 @@ async function loadExactIndexedSource(sourceRef) {
        JOIN graphify_files gf
          ON gf.source_ref = b.canonical_source_ref
         AND gf.code_source_revision = b.source_revision
+        AND gf.workspace_revision = b.workspace_revision
        WHERE b.canonical_source_ref = $1
          AND b.workspace_revision = $2
        ORDER BY gf.file_id

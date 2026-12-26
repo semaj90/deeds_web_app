@@ -39,6 +39,22 @@ def test_matches_js_25_col_and_13d_abi_exactly() -> None:
     assert CANDIDATE_FEATURE_NAMES_25[2] == "exact_symbol_match"
     assert tuple(m.rank for m in CONTEXTUAL_25_TO_RANK_13_V1) == ATLAS_RANK_FEATURE_NAMES_V1
 
+    assert [(m.rank, m.direct, m.proxies) for m in CONTEXTUAL_25_TO_RANK_13_V1] == [
+        ("eg2_768_cos", "semantic_similarity_768", ()),
+        ("eg2_512_cos", None, ()),
+        ("eg2_256_cos", None, ()),
+        ("eg2_128_cos", None, ()),
+        ("bm25_csr_norm", "lexical_score", ()),
+        ("byte_ngram_csr_norm", None, ()),
+        ("obo_overlap", None, ("concept_fit",)),
+        ("tree_graphsage_cos", None, ()),
+        ("ppr_score", None, ("authority_norm", "graph_distance")),
+        ("explicit_symbol_hit", "exact_symbol_match", ()),
+        ("user_term_weight_norm", None, ()),
+        ("ast_depth_norm", None, ("ast_signal",)),
+        ("byte_span_log_norm", None, ()),
+    ]
+
     assert sum(1 for m in CONTEXTUAL_25_TO_RANK_13_V1 if m.correspondence == "DIRECT_REQUIRES_QUALIFICATION") == 3
     assert sum(1 for m in CONTEXTUAL_25_TO_RANK_13_V1 if m.correspondence == "PROXY_ONLY") == 3
     assert sum(1 for m in CONTEXTUAL_25_TO_RANK_13_V1 if m.correspondence == "MISSING_FROM_CONTEXTUAL") == 7

@@ -3,6 +3,10 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const base = '.tmp/review/wave48-postgresql-local-index-v1';
+const output = process.argv[2] ?? base + '/ontology-readback-v1.json';
+if (!/^\.tmp\/review\/wave48-postgresql-local-index-v1\/ontology-readback-v\d+\.json$/.test(output)) {
+  throw new Error('SCRATCH_OUTPUT_REQUIRED');
+}
 const sha = value => createHash('sha256').update(value).digest('hex');
 const read = path => readFileSync(path);
 const receipt = JSON.parse(read(base + '/receipt.json'));
@@ -50,5 +54,5 @@ const result = {schema:'atlas.wave48.pdf-ontology-readback.v1', verified:ids.siz
   proposalSha256:sha(proposalBytes), sourceSha256:receipt.sourceSha256,
   ontologyRevision:proposal.ontologyRevision, state:'GATED', canonicalAuthority:false,
   productionAdmission:false, databaseWrites:false};
-writeFileSync(base + '/ontology-readback-v1.json', JSON.stringify(result,null,2) + '\n', {flag:'wx'});
+writeFileSync(output, JSON.stringify(result,null,2) + '\n', {flag:'wx'});
 console.log(JSON.stringify(result));
