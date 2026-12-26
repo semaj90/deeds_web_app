@@ -342,6 +342,22 @@ describe('scene document v1', () => {
 		expect(createSceneDocumentV1(earlierManifest)).not.toHaveProperty('evidenceBindings');
 	});
 
+	it('keeps placeholder primitives out of a measured scene and allows them in a hypothesis', () => {
+		const recipe = {
+			recipeId: 'hexagon-1', name: 'Hexagon (placeholder shape)', primitiveKind: 'polygon_prism', dimensions: { depth: 0.1 },
+			polygonVertices: [[0, 0], [1, 0], [1, 1], [0, 1]], extrusionDepth: 0.1, materialKey: 'steel', detailLevel: 'retro', recipeHash: hash
+		};
+		const manifest = (status: string, primitiveKind = 'polygon_prism') => {
+			const { polygonVertices, extrusionDepth, ...plain } = recipe;
+			const geometryRecipe = primitiveKind === 'polygon_prism' ? recipe : { ...plain, primitiveKind };
+			return fixture({ caseId: sceneId, status, evidenceBindings: [{ evidenceId: objectId, sourceRevision: `sha256:${hash}` }], geometryRecipes: [geometryRecipe] });
+		};
+		expect(createSceneDocumentV1(manifest('HYPOTHESIS')).geometryRecipes).toHaveLength(1);
+		expect(() => createSceneDocumentV1(manifest('MEASURED'))).toThrow(/Placeholder primitive geometry/);
+		expect(() => createSceneDocumentV1(manifest('MEASURED', 'box'))).toThrow(/Placeholder primitive geometry/);
+		expect(createSceneDocumentV1(manifest('MEASURED', 'glb')).geometryRecipes).toHaveLength(1);
+	});
+
 	it('requires streamed LOD chunks to retain parent hash and producer lineage', () => {
 		const sourceHash = 'b'.repeat(64);
 		const source = { evidenceId: objectId, sourceRevision: `sha256:${sourceHash}`, format: 'SPZ', coordinateSystem: 'RUB', decoderRevision: 'spz-v4-decoder-core-v1', representationRevision: 'three-gaussian-splat-v1' };

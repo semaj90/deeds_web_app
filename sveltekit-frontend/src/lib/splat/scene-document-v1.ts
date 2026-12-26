@@ -423,6 +423,9 @@ export const sceneDocumentV1Schema = z.object({
 			context.addIssue({ code: 'custom', message: 'Unlinked scene hypotheses cannot claim evidence bindings', path: ['evidenceBindings'] });
 		}
 	}
+	if (document.status === 'MEASURED' && document.geometryRecipes?.some((recipe) => recipe.primitiveKind !== 'glb' && recipe.primitiveKind !== 'instanced_mesh')) {
+		context.addIssue({ code: 'custom', message: 'Placeholder primitive geometry is illustrative and cannot appear in a measured scene', path: ['geometryRecipes'] });
+	}
 	if (document.sceneClassification === 'MEASURED_MULTI_IMAGE') {
 		const distinctSources = new Set([
 			...(document.evidenceBindings ?? []).map((binding) => binding.evidenceId),

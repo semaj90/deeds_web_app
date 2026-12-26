@@ -319,6 +319,15 @@ const stageConfig: Record<string, AnalysisStageConfig> = {
 			return executeScenePaletteJobV1(evidenceId, metadata, jobId);
 		},
 	},
+	spz_encode: {
+		gate: entityGate, concurrency: 1, family: 'structural',
+		passName: 'spz_encode', passRevision: 'spz-budget-encode-v1',
+		backend: 'native-ts', backendVersion: ANALYSIS_WORKER_REVISION, device: 'cpu',
+		run: async (evidenceId, metadata, jobId) => {
+			const { executeSpzEncodeJobV1 } = await import('./spz-encode-job-v1.js');
+			return executeSpzEncodeJobV1(evidenceId, metadata, jobId);
+		},
+	},
 	upload_pipeline: {
 		gate: entityGate,
 		concurrency: 1,
@@ -493,7 +502,7 @@ async function pollOnce(): Promise<void> {
 							});
 							return;
 						}
-						if (jobType === 'lexical_feature_registry' || jobType === 'scene_palette') {
+						if (jobType === 'lexical_feature_registry' || jobType === 'scene_palette' || jobType === 'spz_encode') {
 							await completeAnalysisJob(job.id, { ...result, durationMs: Date.now() - t0 });
 							return;
 						}
@@ -613,6 +622,12 @@ async function pollOnce(): Promise<void> {
 							}
 							await failEvidenceUploadJobV1(job.id, job.evidenceId, err);
 						})();
+						} else if (jobType === 'spz_encode') {
+							failureStatus = (async () => {
+								const { classifySpzEncodeFailureV1, retrySpzEncodeJobV1 } = await import('./spz-encode-job-v1.js');
+								if (await retrySpzEncodeJobV1(job.id, job.result as Record<string, unknown>, err)) return;
+								await failAnalysisJob(job.id, `${classifySpzEncodeFailureV1(err)}: ${String(err)}`);
+							})();
 						} else {
 							failureStatus = failAnalysisJob(job.id, String(err));
 						}

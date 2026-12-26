@@ -140,7 +140,7 @@ Mastra is not used. The repo already has an orchestration owner, and adding a se
 - What fixed view set and quality measures (for example, PSNR/SSIM/LPIPS plus expert review) are acceptable for each profile?
 - Which rights-cleared reconstruction model, if any, will supply single-image hypothesis scenes?
 - What benchmark cohort may be used, and which source images have rights to train/evaluate/render?
-- Does the current analysis worker need a new `analysis_jobs.job_type` constraint or only a TypeScript job-type extension?
+- Does the current analysis worker need a new `analysis_jobs.job_type` constraint or only a TypeScript job-type extension? Answered 2026-12-26: only a TypeScript extension. The live column is `varchar(64)` with no CHECK constraint.
 - Is the 8 MiB target a per-scene cap including headers/LOD, or only the base SPZ artifact? This design assumes an explicit cap per artifact and separate accounting for `.RAD`.
 - After the installed Three.js SPZ path is qualified, should the first larger-scene comparison prioritize Spark `.RAD` or PlayCanvas Streamed SOG delivery on the same fixture?
 - Which browsers/devices are supported for WebGL2 and what minimum GPU-memory budget applies?
@@ -162,3 +162,57 @@ Owner: `sveltekit-frontend/src/lib/splat/splat-viewer-policy-v1.ts`. It covers t
 ## Reconciliation 2026-12-26
 
 Read-only PostgreSQL check: `analysis_jobs` exists; `scene_generation_jobs` does not. They are separate owners. `analysis_jobs` stays the proposed owner for SPZ processing. Scene generation has its own job code (`sveltekit-frontend/src/lib/server/db/schema/scene-generation-jobs.ts`, `legal/openspec/changes/crime-scene-reconstruction`), so task 4.1 should not move scene generation back onto `analysis_jobs`.
+
+## SPZ encode job transitions
+
+Added 2026-12-26 for `spz_encode` on `analysis_jobs`.
+
+| Step | Rule |
+|---|---|
+| Identity | The job ID is derived from case, evidence, source hash, profile, encoder revision and rights declaration. The same request reuses the same job. |
+| Admission | The request checks case access, the current source hash and rights before a job exists. The worker checks all three again. |
+| Who may declare rights | The case owner (`cases.user_id`), or a user with an admin role in `users.role`. Both are read from PostgreSQL for the signed-in user, never from the request body. |
+| Retry | Only a storage outage is retried, up to three attempts. The next poll picks the job up. A new request after three failures starts again and records its own declarer. |
+| Final failure | Missing or changed source, hash mismatch, invalid file, blocked rights, failed readback. The error text starts with a stable code. |
+| Duplicate delivery | A completed job returns its stored result and writes nothing. |
+| Eligibility | An output within both limits is stored under its hash, read back, and marked `READY_FOR_REVIEW`. Everything else is `NOT_ELIGIBLE` and is not stored. No job promotes an output. |
+
+Known limit: a worker crash returns the job to the queue without counting an attempt (`resetStaleJobs`).
+
+### Rights declaration rule
+
+Added 2026-12-26 after a user decision. Case access (`authorizedCaseFilter`: case owner or assigned attorney) still decides who can see a job. Declaring rights needs more.
+
+| Person | Start or restart a job | Read status, download |
+|---|---|---|
+| Case owner | Yes | Yes |
+| Admin who is the assigned attorney | Yes | Yes |
+| Assigned attorney who is not an admin | 403 `RIGHTS_DECLARATION_FORBIDDEN`, nothing queued | Yes |
+| Anyone without case access, including an unattached admin | 404 | 404 |
+
+- The worker repeats the check before it reads the source. A declarer who lost the right fails the job with `RIGHTS_DECLARATION_FORBIDDEN`. A new request from someone who holds the right can restart it.
+- Open: a declarer who lost all case access fails the job as `SOURCE_MISSING`, which stays final for the same declaration.
+- Open: whether admins should reach cases they are not attached to. This change does not widen case access.
+
+### Quality floor measurement
+
+Measured 2026-12-26 with the existing encoder and `atlas.spz.fixed-view-ortho-psnr.v1`. This is a CPU proxy, not a human visual review. The floor was not changed.
+
+| File | Points | Original bytes | Output bytes | Points kept | Lowest PSNR (dB) | Passes 30 dB | Empty image (dB) |
+|---|---|---|---|---|---|---|---|
+| Niantic degree 0 | 5 | 257 | 197 | 40% | 37.93 | Yes | 26.67 |
+| Niantic degree 0 | 5 | 257 | 177 | 20% | 32.93 | Yes | 26.67 |
+| Niantic degree 1 | 3 | 269 | 177 | 33% | 31.64 | Yes | 28.77 |
+| Niantic degree 2 | 3 | 309 | 177 | 33% | 34.71 | Yes | 27.82 |
+| Niantic degree 3 | 3 | 340 | 177 | 33% | 48.46 | Yes | 45.80 |
+| Niantic degree 4 | 3 | 384 | 177 | 33% | 37.60 | Yes | 28.06 |
+| Synthetic source.spz | 1,024 | 3,468 | 4,409 | 100% | 99 | Yes | 3.68 |
+| Synthetic source.spz | 1,024 | 3,468 | 4,305 | 97.0% | 31.37 | Yes | 3.68 |
+| Synthetic source.spz | 1,024 | 3,468 | 4,133 | 93.1% | 18.93 | No | 3.68 |
+| Synthetic source.spz | 1,024 | 3,468 | 2,171 | 41.9% | 6.25 | No | 3.68 |
+
+- "Empty image" is the score of a blank picture against the source. The Niantic points cover 2% to 5% of each view, so the blank background carries the score and 30 dB lets heavy pruning through.
+- The synthetic file fills the whole front view, so small losses fail there.
+- Degrees 1 to 4 score 99 dB (no difference) after all spherical harmonics are dropped, because the check compares base color only.
+- Every file is far below 8 MiB, so no sample needed pruning under the real profile.
+- No number is recommended. Choosing one needs rights-cleared scenes above 8 MiB, a score limited to covered pixels (or compared with the empty image), and a person comparing the images.

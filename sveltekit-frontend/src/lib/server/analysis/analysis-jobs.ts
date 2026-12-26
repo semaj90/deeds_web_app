@@ -16,7 +16,7 @@ import { postgresErrorDetails } from '$lib/server/db/postgres-error-details.js';
 import { classifyPostgresError } from '$lib/server/db/readiness.js';
 import { summarizeAnalysisStageFailuresV1 } from '$lib/server/evidence/analysis-stage-failures-v1.js';
 
-export type JobType = 'upload_pipeline' | 'entity_extraction' | 'forensics' | 'summarization' | 'code_feature_registry' | 'lexical_feature_registry' | 'scene_palette';
+export type JobType = 'upload_pipeline' | 'entity_extraction' | 'forensics' | 'summarization' | 'code_feature_registry' | 'lexical_feature_registry' | 'scene_palette' | 'spz_encode';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed';
 
 export const ANALYSIS_JOBS_NOTIFY_CHANNEL = 'atlas_analysis_jobs';
@@ -663,6 +663,26 @@ export async function failAnalysisJob(
   if (pgRows(updated).length !== 1) {
     throw new Error('ANALYSIS_JOB_FAILURE_ROW_MISSING');
   }
+}
+
+/**
+ * Move one job back to 'queued' and record which attempt runs next. The status check in the WHERE clause
+ * makes this a no-op when another worker already changed the job. The next poll picks it up, which spaces retries.
+ * Pass actorId only when a new request restarts the job, so the job names the person who asked for this run.
+ */
+export async function requeueAnalysisJobV1(
+  params: { jobId: string; jobType: JobType; from: 'running' | 'failed'; attemptCount: number; actorId?: number },
+  executor: { execute(query: SQL): Promise<unknown> } = db
+): Promise<boolean> {
+  const actor = params.actorId === undefined ? sql`` : sql`, 'actorId', ${params.actorId}::int`;
+  const updated = await executor.execute(sql`
+    UPDATE analysis_jobs
+    SET status = 'queued', progress = '0', error = NULL, started_at = NULL, completed_at = NULL, updated_at = NOW(),
+        result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('attemptCount', ${params.attemptCount}::int${actor})
+    WHERE id = ${params.jobId}::uuid AND job_type = ${params.jobType} AND status = ${params.from}
+    RETURNING id
+  `);
+  return pgRows(updated).length === 1;
 }
 
 /**
