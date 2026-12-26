@@ -41,3 +41,27 @@
 ## 5. Deferred (needs a separate approval)
 
 - [ ] 5.1 PSW-13: decide on PostGIS and the database schema; rehearse any DDL before applying
+
+## 6. Native parity
+
+- [ ] 6.1 PSW-19 (proposed as PSW-NATIVE-01): C++ header byte parity with Python and TypeScript for XYZ10 and the 32-byte building record
+  - 2026-12-26: `chr3d_world_tile_codec_v1.h` (commit 6420e6e0472) now writes and reads the record byte by byte in little-endian (was `memcpy` of a packed struct). Harness `simd-bridge/cpp/chr3d_world_tile_codec_v1_parity.cpp`; test `sveltekit-frontend/src/lib/spatial/chr3d-world-tile-codec-native-parity-v1.spec.ts`: TypeScript, Python, MSVC and clang match one frozen fixture (4 records, 4 XYZ10 words). With `chr3d-world-tile-codec-v1.spec.ts`: 18/18 passed. Native type check 2208 files, 0 errors. Same-session run, no independent receipt.
+  - Open: GCC, N-API, WASM, WGSL GPU readback, CUDA. `pack_tiles4_v1` and the tile matrix have no C++ parity test.
+
+## 7. Proposed follow-ons mapped to what exists (checked by file and export names, 2026-12-26; no new IDs assigned)
+
+| Proposed | Exists | Still missing |
+|---|---|---|
+| NATIVE-02 | nothing found | N-API and WASM decoders |
+| GEO-01 | box, plane, wedge, stairs, cylinder, sphere, capsule, torus generators | shared geometry dictionary; registry wiring (PSW-17/18) |
+| GEO-02 | `extrudeBuildingMeshV1` (box only) | footprint extrusion (PSW-06, PSW-09) |
+| GEO-03 | `generateRoomMetatileLayoutV1` | floor assembly |
+| GEO-04 | WGSL `read_tile4` string only | WebGPU rendering (PSW-10) |
+| MESH-01..03 | A1DM mesh codec (not decomposition) | component DAG, convex decomposition, LOD |
+| CSG-01 | SDF union, intersection, difference | mesh Boolean operations |
+| SDF-01/02 | `createSparseSdfBrickStoreV1` | brush operations |
+| RET-01/02 | `scripts/atlas/retrieve-spatial-assets-v1.mjs` | ACE scene recipes |
+| PHYS-01..03 | XPBD distance constraints | rigid-body collision, cloth, soft body |
+| BVH-01 | flat AABB BVH | shared BLAS and scene TLAS |
+| MEM-01 | byte estimate functions | measured resident memory |
+| VIDEO-01 | covered by PSW-15/16 | all of it |

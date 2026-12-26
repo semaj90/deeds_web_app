@@ -12,7 +12,6 @@
  */
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 
 namespace atlas::chr3d::v1 {
 
@@ -60,7 +59,10 @@ constexpr void unpack_xyz10_v1(
     flags = (word >> 30u) & 0x3u;
 }
 
-#pragma pack(push, 1)
+inline constexpr std::size_t BUILDING_DESCRIPTOR_BYTES_V1 = 32u;
+
+// Host-side values only. The wire layout is defined by the byte offsets in the
+// read/write functions below, never by this struct's padding or host byte order.
 struct BuildingDescriptor32B_v1 {
     uint32_t building_id;       // @0
     int16_t  tile_x;            // @4
@@ -78,17 +80,67 @@ struct BuildingDescriptor32B_v1 {
     uint32_t seed;              // @24
     uint32_t flags;             // @28
 };
-#pragma pack(pop)
 
-static_assert(sizeof(BuildingDescriptor32B_v1) == 32, "BuildingDescriptor32B_v1 must be exactly 32 bytes");
-static_assert(offsetof(BuildingDescriptor32B_v1, source_class) == 19, "source_class must be at offset 19");
-static_assert(offsetof(BuildingDescriptor32B_v1, seed) == 24, "seed must be at offset 24");
+constexpr void store_u16le_v1(uint8_t* p, uint16_t v) noexcept {
+    p[0] = static_cast<uint8_t>(v & 0xFFu);
+    p[1] = static_cast<uint8_t>((v >> 8u) & 0xFFu);
+}
+
+constexpr void store_u32le_v1(uint8_t* p, uint32_t v) noexcept {
+    store_u16le_v1(p, static_cast<uint16_t>(v & 0xFFFFu));
+    store_u16le_v1(p + 2, static_cast<uint16_t>(v >> 16u));
+}
+
+constexpr uint16_t load_u16le_v1(const uint8_t* p) noexcept {
+    return static_cast<uint16_t>(static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8u));
+}
+
+constexpr uint32_t load_u32le_v1(const uint8_t* p) noexcept {
+    return static_cast<uint32_t>(load_u16le_v1(p))
+         | (static_cast<uint32_t>(load_u16le_v1(p + 2)) << 16u);
+}
 
 inline bool write_building_descriptor_32b_v1(
     const BuildingDescriptor32B_v1& rec, uint8_t out[32]
 ) noexcept {
     if (!is_valid_source_class_v1(rec.source_class)) return false;
-    std::memcpy(out, &rec, sizeof(BuildingDescriptor32B_v1));
+    store_u32le_v1(out + 0, rec.building_id);
+    store_u16le_v1(out + 4, static_cast<uint16_t>(rec.tile_x));
+    store_u16le_v1(out + 6, static_cast<uint16_t>(rec.tile_y));
+    store_u16le_v1(out + 8, rec.local_x_mm);
+    store_u16le_v1(out + 10, rec.local_z_mm);
+    store_u16le_v1(out + 12, rec.height_cm);
+    out[14] = rec.floors;
+    out[15] = rec.roof_archetype;
+    store_u16le_v1(out + 16, rec.facade_dict_id);
+    out[18] = rec.palette_id;
+    out[19] = rec.source_class;
+    store_u16le_v1(out + 20, rec.yaw_q16);
+    store_u16le_v1(out + 22, rec.room_template_id);
+    store_u32le_v1(out + 24, rec.seed);
+    store_u32le_v1(out + 28, rec.flags);
+    return true;
+}
+
+inline bool read_building_descriptor_32b_v1(
+    const uint8_t in[32], BuildingDescriptor32B_v1& rec
+) noexcept {
+    if (!is_valid_source_class_v1(in[19])) return false;
+    rec.building_id      = load_u32le_v1(in + 0);
+    rec.tile_x           = static_cast<int16_t>(load_u16le_v1(in + 4));
+    rec.tile_y           = static_cast<int16_t>(load_u16le_v1(in + 6));
+    rec.local_x_mm       = load_u16le_v1(in + 8);
+    rec.local_z_mm       = load_u16le_v1(in + 10);
+    rec.height_cm        = load_u16le_v1(in + 12);
+    rec.floors           = in[14];
+    rec.roof_archetype   = in[15];
+    rec.facade_dict_id   = load_u16le_v1(in + 16);
+    rec.palette_id       = in[18];
+    rec.source_class     = in[19];
+    rec.yaw_q16          = load_u16le_v1(in + 20);
+    rec.room_template_id = load_u16le_v1(in + 22);
+    rec.seed             = load_u32le_v1(in + 24);
+    rec.flags            = load_u32le_v1(in + 28);
     return true;
 }
 

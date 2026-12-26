@@ -1,0 +1,122 @@
+// @vitest-environment node
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+	packBuildingDescriptor32bV1,
+	packXyz10V1,
+	type BuildingDescriptorV1,
+} from './chr3d-world-tile-codec-v1.js';
+
+const repoRoot = path.resolve(process.cwd(), '..');
+const cppDir = path.join(repoRoot, 'simd-bridge', 'cpp');
+const harness = path.join(cppDir, 'chr3d_world_tile_codec_v1_parity.cpp');
+const VCVARS =
+	'C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat';
+const CLANG = 'C:\\Program Files\\LLVM\\bin\\clang++.exe';
+const hasMsvc = process.platform === 'win32' && existsSync(VCVARS);
+const hasClang = hasMsvc && existsSync(CLANG);
+
+// Field order is the wire order of `<IhhHHHBBHBBHHII`.
+const FIELDS = [
+	'buildingId', 'tileX', 'tileY', 'localXMm', 'localZMm', 'heightCm', 'floors', 'roofArchetype',
+	'facadeDictId', 'paletteId', 'sourceClass', 'yawQ16', 'roomTemplateId', 'seed', 'flags',
+] as const;
+
+// Frozen fixture: changing any hex string here is a wire-format change.
+const BUILDINGS: Array<{ values: number[]; hex: string }> = [
+	{
+		values: [42, -3, 7, 12500, 48900, 1850, 6, 2, 312, 5, 0, 16384, 12, 829145, 1],
+		hex: '2a000000fdff0700d43004bf3a0706023801050000400c00d9a60c0001000000',
+	},
+	{ values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], hex: '00'.repeat(32) },
+	{
+		values: [
+			4294967295, -32768, 32767, 65535, 65535, 65535, 255, 255, 65535, 255, 2, 65535, 65535,
+			4294967295, 4294967295,
+		],
+		hex: 'ffffffff0080ff7fffffffffffffffffffffff02ffffffffffffffffffffffff',
+	},
+	{
+		values: [16909060, 258, -258, 772, 1286, 1800, 9, 10, 2828, 13, 1, 3597, 4112, 286397204, 353769240],
+		hex: '04030201 0201fefe 04030605 0807090a 0c0b0d01 0d0e1010 14131211 18171615'.replaceAll(' ', ''),
+	},
+];
+const XYZ10: Array<{ values: [number, number, number, number]; hex: string }> = [
+	{ values: [1023, 512, 7, 3], hex: 'c07803ff' },
+	{ values: [0, 0, 0, 0], hex: '00000000' },
+	{ values: [1, 2, 3, 1], hex: '40300801' },
+	{ values: [1023, 1023, 1023, 3], hex: 'ffffffff' },
+];
+
+const toRecord = (values: number[]) =>
+	Object.fromEntries(FIELDS.map((name, i) => [name, values[i]])) as unknown as BuildingDescriptorV1;
+
+describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
+	it('TypeScript matches the frozen fixture', () => {
+		for (const b of BUILDINGS) {
+			expect(Buffer.from(packBuildingDescriptor32bV1(toRecord(b.values))).toString('hex')).toBe(b.hex);
+		}
+		for (const v of XYZ10) expect(packXyz10V1(...v.values).toString(16).padStart(8, '0')).toBe(v.hex);
+	});
+
+	it('Python matches the frozen fixture', () => {
+		const script = [
+			'import json, sys',
+			'sys.path.insert(0, "python")',
+			'from atlas_compute.chr3d_world_tile_codec_v1 import pack_building_descriptor_32b_v1, pack_xyz10_v1',
+			'd = json.load(sys.stdin)',
+			'print(json.dumps({"b": [pack_building_descriptor_32b_v1(r).hex() for r in d["b"]],',
+			'                  "x": ["%08x" % pack_xyz10_v1(*v) for v in d["x"]]}))',
+		].join('\n');
+		const out = JSON.parse(
+			execFileSync('py', ['-3.13', '-c', script], {
+				cwd: repoRoot,
+				input: JSON.stringify({ b: BUILDINGS.map((b) => toRecord(b.values)), x: XYZ10.map((v) => v.values) }),
+				encoding: 'utf8',
+			}),
+		);
+		expect(out.b).toEqual(BUILDINGS.map((b) => b.hex));
+		expect(out.x).toEqual(XYZ10.map((v) => v.hex));
+	});
+
+	const compilers = [
+		{ name: 'MSVC', available: hasMsvc, command: (exe: string, obj: string) => `cl /nologo /EHsc /W4 /WX /std:c++20 /I "${cppDir}" "${harness}" /Fo"${obj}" /Fe"${exe}"` },
+		{ name: 'clang', available: hasClang, command: (exe: string) => `"${CLANG}" -std=c++20 -Wall -Wextra -Werror -I "${cppDir}" "${harness}" -o "${exe}"` },
+	];
+
+	for (const compiler of compilers) {
+		describe.skipIf(!compiler.available)(`${compiler.name} build`, () => {
+			let exe = '';
+			const run = (args: Array<string | number>) =>
+				execFileSync(exe, args.map(String), { encoding: 'utf8' }).trim();
+
+			beforeAll(() => {
+				const dir = mkdtempSync(path.join(os.tmpdir(), 'chr3d-parity-'));
+				exe = path.join(dir, 'harness.exe');
+				const bat = path.join(dir, 'build.bat');
+				writeFileSync(
+					bat,
+					`@echo off\r\ncall "${VCVARS}" >nul 2>&1\r\n${compiler.command(exe, path.join(dir, 'harness.obj'))}\r\n`,
+				);
+				execFileSync('cmd', ['/c', bat], { cwd: dir, encoding: 'utf8' });
+			}, 120_000);
+
+			it('writes the frozen bytes and reads every field back', () => {
+				for (const b of BUILDINGS) {
+					expect(run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
+				}
+				for (const v of XYZ10) expect(run(['xyz10', ...v.values])).toBe(`${v.hex} ${v.values.join(' ')}`);
+			});
+
+			it('rejects an unknown source class and XYZ10 overflow', () => {
+				const bad = [...BUILDINGS[0].values];
+				bad[10] = 3;
+				expect(run(['building', ...bad])).toBe('REJECT');
+				expect(run(['xyz10', 1024, 0, 0, 0])).toBe('REJECT');
+			});
+		});
+	}
+});
