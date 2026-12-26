@@ -260,6 +260,7 @@
 				<a class="case-action primary" href={`/cases/${encodeURIComponent(data.caseId)}/board?view=detective`}>Choose exhibit · place marker</a>
 			</div>
 		{:else}
+			<p class="note" data-testid="image-coordinate-note">Image coordinates run from 0 to 1 across the photo or frame. They are not measured positions in the scene, because no calibrated mapping exists.</p>
 			<table>
 				<thead>
 					<tr><th>Scene</th><th>Marker</th><th>Evidence</th><th>Saved location</th><th>Source binding</th><th></th></tr>
@@ -272,7 +273,7 @@
 							<td>{marker.evidenceTitle}</td>
 							<td>
 								{#if marker.anchorKind === 'IMAGE_UV' && marker.anchorU !== null && marker.anchorV !== null}
-									Image point (u, v): {marker.anchorU.toFixed(3)}, {marker.anchorV.toFixed(3)}
+									Image coordinates (u, v): {marker.anchorU.toFixed(3)}, {marker.anchorV.toFixed(3)}
 								{:else}
 									Legacy scene position: {marker.posX.toFixed(2)}, {marker.posY.toFixed(2)}, {marker.posZ.toFixed(2)}
 								{/if}
@@ -300,7 +301,7 @@
 							<dt>Evidence</dt><dd>{marker.evidenceTitle}</dd>
 							<dt>Summary</dt><dd>{marker.evidenceAiSummary ?? marker.evidenceSummary ?? 'No summary recorded'}</dd>
 							<dt>Revision</dt><dd>{marker.revision}</dd>
-							<dt>Anchor</dt><dd>{marker.anchorKind === 'IMAGE_UV' && marker.anchorU !== null && marker.anchorV !== null ? `Image UV ${marker.anchorU.toFixed(4)}, ${marker.anchorV.toFixed(4)}` : marker.anchorKind ?? 'No source anchor'}</dd>
+							<dt>Anchor</dt><dd>{marker.anchorKind === 'IMAGE_UV' && marker.anchorU !== null && marker.anchorV !== null ? `Image coordinates (u, v): ${marker.anchorU.toFixed(4)}, ${marker.anchorV.toFixed(4)}` : marker.anchorKind ?? 'No source anchor'}</dd>
 							<dt>Source revision</dt><dd>{marker.sourceRevision ?? 'Not recorded'}</dd>
 						</dl>
 						<button type="submit">Close</button>
