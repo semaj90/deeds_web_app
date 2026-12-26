@@ -11,7 +11,8 @@ vi.mock('$lib/server/retrieval/canonical-rerank-executor.js', () => ({
   rerankCanonicalFeatureEnvelopes: (...args: unknown[]) => mocks.rerankCanonicalFeatureEnvelopes(...args),
 }));
 
-vi.mock('$lib/server/retrieval/feature-envelope.js', () => ({
+vi.mock('$lib/server/retrieval/feature-envelope.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$lib/server/retrieval/feature-envelope.js')>()),
   FeatureEnvelopeSchema: z.object({}).passthrough(),
 }));
 

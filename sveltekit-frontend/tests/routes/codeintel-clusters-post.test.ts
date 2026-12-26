@@ -17,16 +17,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ── hoisted mocks ─────────────────────────────────────────────────────────────
 
-const { mockDbExecute, mockFetch } = vi.hoisted(() => {
+const { mockDbExecute, mockFetch, mockBifrostChat } = vi.hoisted(() => {
   const mockDbExecute = vi.fn();
   const mockFetch = vi.fn();
-  return { mockDbExecute, mockFetch };
+  const mockBifrostChat = vi.fn();
+  return { mockDbExecute, mockFetch, mockBifrostChat };
 });
 
 // ── module mocks ──────────────────────────────────────────────────────────────
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
+
+// Summaries go to llama-server through bifrostChat; only embeddings use fetch.
+vi.mock('$lib/server/ollama.js', () => ({ bifrostChat: mockBifrostChat }));
 
 vi.mock('$lib/server/db/client', () => ({
   db: { execute: mockDbExecute },
@@ -114,24 +118,12 @@ function makeChunkRow(symbol = 'handleFoo', kind = 'function', path = 'src/foo.t
   return { symbol, kind, relative_path: path, content };
 }
 
-function makeOllamaGenOk(summaryText: string) {
-  return Promise.resolve({
-    ok: true,
-    status: 200,
-    json: () => Promise.resolve({ response: summaryText }),
-  } as unknown as Response);
-}
-
 function makeOllamaEmbedOk(vec: number[]) {
   return Promise.resolve({
     ok: true,
     status: 200,
     json: () => Promise.resolve({ embeddings: [vec] }),
   } as unknown as Response);
-}
-
-function makeOllamaDown() {
-  return Promise.reject(new Error('ECONNREFUSED 127.0.0.1:11434'));
 }
 
 // ── lazy handler import ───────────────────────────────────────────────────────
@@ -143,6 +135,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', mockFetch);
   mockDbExecute.mockReset();
   mockFetch.mockReset();
+  mockBifrostChat.mockReset();
 
   const mod = await import(
     '../../src/routes/api/codeintel/clusters/[id]/+server.js'
@@ -203,11 +196,11 @@ describe('POST /api/codeintel/clusters/[id] — shape contract', () => {
     assertNoLeak(body.error);
   });
 
-  it('207 Ollama generate failure — degraded shape, no raw Ollama error leaked', async () => {
+  it('207 summarization failure — degraded shape, no raw upstream error leaked', async () => {
     mockDbExecute.mockResolvedValueOnce({
       rows: [makeChunkRow(), makeChunkRow('parseDoc', 'function', 'src/parse.ts', 'export function parseDoc() {}')],
     });
-    mockFetch.mockImplementationOnce(() => makeOllamaDown());
+    mockBifrostChat.mockRejectedValueOnce(new Error('ECONNREFUSED 127.0.0.1:8090'));
 
     const res = await POST(makeRequest(2));
     expect(res.status).toBe(207);
@@ -224,9 +217,9 @@ describe('POST /api/codeintel/clusters/[id] — shape contract', () => {
     mockDbExecute.mockResolvedValueOnce({
       rows: [makeChunkRow()],
     });
-    // Ollama generate succeeds
-    mockFetch.mockImplementationOnce(() =>
-      makeOllamaGenOk('{"summary":"cluster does X","purpose":"handles X","patterns":[],"warnings":[],"tags":[]}')
+    // Summarization succeeds
+    mockBifrostChat.mockResolvedValueOnce(
+      '{"summary":"cluster does X","purpose":"handles X","patterns":[],"warnings":[],"tags":[]}'
     );
     // Ollama embed succeeds
     mockFetch.mockImplementationOnce(() =>
@@ -257,8 +250,8 @@ describe('POST /api/codeintel/clusters/[id] — shape contract', () => {
         makeChunkRow('requireAuth', 'function', 'src/auth.ts', 'export function requireAuth(locals: App.Locals) {}'),
       ],
     });
-    // Ollama generate
-    mockFetch.mockImplementationOnce(() => makeOllamaGenOk(summaryText));
+    // Summarization
+    mockBifrostChat.mockResolvedValueOnce(summaryText);
     // Ollama embed
     mockFetch.mockImplementationOnce(() => makeOllamaEmbedOk(new Array(768).fill(0.05)));
     // DB upsert
@@ -283,7 +276,7 @@ describe('POST /api/codeintel/clusters/[id] — shape contract', () => {
     const summaryText = 'short summary text';
 
     mockDbExecute.mockResolvedValueOnce({ rows: [makeChunkRow()] });
-    mockFetch.mockImplementationOnce(() => makeOllamaGenOk(summaryText));
+    mockBifrostChat.mockResolvedValueOnce(summaryText);
     // embed returns 256-dim (wrong) — should be non-fatal
     mockFetch.mockImplementationOnce(() => makeOllamaEmbedOk(new Array(256).fill(0.1)));
     mockDbExecute.mockResolvedValueOnce({ rows: [] });
@@ -298,7 +291,7 @@ describe('POST /api/codeintel/clusters/[id] — shape contract', () => {
 
   it('200 happy path — hasSummaryEmbedding false when embed call throws (non-fatal)', async () => {
     mockDbExecute.mockResolvedValueOnce({ rows: [makeChunkRow()] });
-    mockFetch.mockImplementationOnce(() => makeOllamaGenOk('summary text'));
+    mockBifrostChat.mockResolvedValueOnce('summary text');
     // embed throws (non-fatal)
     mockFetch.mockImplementationOnce(() => Promise.reject(new Error('embed timeout')));
     mockDbExecute.mockResolvedValueOnce({ rows: [] });

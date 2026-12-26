@@ -63,7 +63,10 @@ vi.mock('$lib/server/redis.js', () => ({
 const mockDbExecute = vi.fn(async () => ({ rows: [] }));
 vi.mock('$lib/server/db/client', () => ({
   pgRows: (r) => (Array.isArray(r) ? r : (r?.rows ?? [])),
-  db: { execute: (...args: any[]) => mockDbExecute(...args) },
+  db: {
+    execute: (...args: any[]) => mockDbExecute(...args),
+    insert: () => ({ values: () => Promise.resolve() }),
+  },
   pool: { query: vi.fn(async () => ({ rows: [] })) },
 }));
 
@@ -72,6 +75,9 @@ const mockQdrantSearch = vi.fn(async () => []);
 vi.mock('$lib/server/vector/qdrant-manager.js', () => ({
 	qdrant: {
 		client: { search: (...args: any[]) => mockQdrantSearch(...args) },
+		_denseSearch: async ({ collection }: { collection: string }) => ({
+			results: await mockQdrantSearch(collection),
+		}),
 		sectionFilteredSearch: vi.fn(async () => ({ results: [] })),
 		collections: {
 			documents: 'legal_documents',
@@ -101,6 +107,13 @@ vi.mock('$lib/server/ollama.js', () => ({
 	bifrostChat: vi.fn(async () => 'test response'),
 	getChatModelKeepAlive: vi.fn(() => '24h'),
 	getEmbeddingModelKeepAlive: vi.fn(() => '24h'),
+}));
+
+// Legacy embedding is retired; ranking tests supply their own query vector.
+vi.mock('$lib/server/embedding/embed.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/server/embedding/embed.js')>()),
+	embedText: vi.fn(async () => new Array(768).fill(0.1)),
+	embedTexts: vi.fn(async (texts: string[]) => texts.map(() => new Array(768).fill(0.1))),
 }));
 
 // ── Mock services that context-assembler imports ────────────────────────
@@ -220,6 +233,15 @@ describe('Graph-informed retrieval path wiring', () => {
         return [];
       });
 
+      // This lane embeds the query with its own Ollama request, which the retirement
+      // guard rejects. Supply the vector so ranking itself is what gets tested.
+      const realFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
+        String(input).endsWith('/api/embeddings')
+          ? new Response(JSON.stringify({ embedding: new Array(768).fill(0.1) }))
+          : realFetch(input, init),
+      );
+
       const { assembleACEContext } = await import('$lib/server/ace/context-assembler.js');
 
       const context = await assembleACEContext({
@@ -236,6 +258,7 @@ describe('Graph-informed retrieval path wiring', () => {
       );
       expect(contextualDoc).toBeDefined();
       expect(context.kbChunks[0]!.score).toBeGreaterThan(contextualDoc!.score ?? 0);
+      fetchSpy.mockRestore();
     });
 
 		it('buildGraphShouldFilter produces valid Qdrant filter shape', async () => {
@@ -476,7 +499,9 @@ describe('Graph-informed retrieval path wiring', () => {
 				qdrantUrl: 'http://localhost:6333',
 			});
 
-			expect(result.docs).toEqual(docs);
+			expect(result.docs).toMatchObject([
+				{ id: 'col:1', content: docs[0].content, score: docs[0].similarity, kind: 'legal_doc' },
+			]);
 			expect(result.hops).toBe(0);
 			expect(result.expanded).toBe(0);
 		});
@@ -498,7 +523,9 @@ describe('Graph-informed retrieval path wiring', () => {
 				{ qdrantUrl: 'http://localhost:6333' }
 			);
 
-			expect(result.docs).toEqual(docs);
+			expect(result.docs).toMatchObject([
+				{ id: 'col:1', content: docs[0].content, score: docs[0].similarity, kind: 'legal_doc' },
+			]);
 			expect(result.hops).toBe(0);
 			expect(result.expanded).toBe(0);
 			expect(embedFn).not.toHaveBeenCalled();
@@ -594,10 +621,18 @@ describe('Graph-informed retrieval path wiring', () => {
 
 		it('buildVectorPayload returns raw array for unknown collections', async () => {
 			const { buildVectorPayload } = await import('$lib/server/config/vector-config.js');
-			const vec = [0.1, 0.2, 0.3];
+			const vec = new Array(768).fill(0.5);
 
 			const payload = buildVectorPayload('nonexistent', vec);
-			expect(Array.isArray(payload)).toBe(true);
+			expect(payload).toBe(vec);
+		});
+
+		it('buildVectorPayload rejects unsupported vector dimensions', async () => {
+			const { buildVectorPayload } = await import('$lib/server/config/vector-config.js');
+
+			expect(() => buildVectorPayload('nonexistent', [0.1, 0.2, 0.3])).toThrow(
+				'Unsupported vector dimension: 3'
+			);
 		});
 
 		it('getVectorSearchConfig returns full config for known collections', async () => {

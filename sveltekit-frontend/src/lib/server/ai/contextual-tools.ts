@@ -531,11 +531,11 @@ export async function executeContextualTool(
             metadata,
           };
         const authLines = authResult.docs
-          .filter((d: any) => d.documentId !== 'query')
+          .filter((d) => d.id !== 'query')
           .slice(0, 6)
           .map(
-            (d: any, i: number) =>
-              `${i + 1}. [${(d.similarity * 100).toFixed(0)}%] ${d.content.slice(0, 300)}`
+            (d, i) =>
+              `${i + 1}. [${(d.score * 100).toFixed(0)}%] ${d.content.slice(0, 300)}`
           )
           .join('\n\n');
         const statutes = authResult.authorities.statutes.join(', ') || 'none';

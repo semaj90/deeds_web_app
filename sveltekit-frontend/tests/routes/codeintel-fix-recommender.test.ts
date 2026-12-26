@@ -50,7 +50,7 @@ vi.mock('$lib/server/ai/gemma4-agent.js', () => ({
   runGemma4Agent: mockRunGemma4Agent,
 }));
 
-vi.mock('$lib/server/retrieval/codebase-context.js', () => ({
+vi.mock('$lib/server/features/rag/index.js', () => ({
   rerankChunks: mockRerankChunks,
   loadCodebaseContext: vi.fn().mockResolvedValue({ chunks: [], metadata: {} }),
 }));
