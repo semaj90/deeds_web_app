@@ -1,15 +1,19 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { Dialog } from 'bits-ui';
 	import TocTree from '$lib/components/legal/TocTree.svelte';
 	import OfficialTextPane from '$lib/components/legal/OfficialTextPane.svelte';
 	import CitationDrawer from '$lib/components/legal/CitationDrawer.svelte';
+	import PDFViewer from '$lib/components/legal/PDFViewer.svelte';
 
 	let { data }: { data: PageData } = $props();
 
 	type Tab = 'text' | 'pdf' | 'image' | 'summary' | 'search';
-	let pdfPreviewDialog = $state<HTMLDialogElement>();
-	let pdfPreviewUrl = $state<string | null>(null);
+	let mounted = $state(false);
+	let pdfOpen = $state(false);
+	let pdfOpener: HTMLButtonElement | null = null;
+	onMount(() => { mounted = true; });
 
 	const isPdf = (mimeType: string | null | undefined) =>
 		String(mimeType ?? '').split(';', 1)[0].trim().toLowerCase() === 'application/pdf';
@@ -22,11 +26,6 @@
 		{ id: 'search' as const, label: 'Search' },
 		{ id: 'summary' as const, label: 'Summary' },
 	]);
-
-	function openPdfPreview(documentId: string) {
-		pdfPreviewDialog?.showModal();
-		pdfPreviewUrl ??= `/api/library/documents/${documentId}/pdf`;
-	}
 
 	let activeTab = $state<Tab>('text');
 	let selectedNodeId = $state<string | null>(untrack(() => data.selectedNodeId ?? null));
@@ -192,9 +191,11 @@
 				<div class="lr-tab-bar">
 					{#each visibleTabs as { id: tab, label }}
 						<button
-							onclick={() => {
+							aria-haspopup={tab === 'pdf' ? 'dialog' : undefined}
+							onclick={(event) => {
 								if (tab === 'pdf') {
-									openPdfPreview(doc.id);
+									pdfOpener = event.currentTarget as HTMLButtonElement;
+									pdfOpen = true;
 									return;
 								}
 								activeTab = tab;
@@ -358,19 +359,59 @@
 		</div>
 	</div>
 
-	<dialog bind:this={pdfPreviewDialog} class="lr-pdf-dialog" aria-label="PDF preview">
-		<div class="lr-pdf-dialog-header">
-			<strong>{doc.title}</strong>
-			<a href={`/api/library/documents/${encodeURIComponent(data.document.id)}/pdf`} target="_blank" rel="noopener noreferrer">Open in new tab</a>
-			<a href={`/api/library/documents/${encodeURIComponent(data.document.id)}/pdf?download=1`} download>Download</a>
-			<button type="button" class="lr-pdf-dialog-close" onclick={() => pdfPreviewDialog?.close()} aria-label="Close PDF preview">Close</button>
-		</div>
-		{#if pdfPreviewUrl}
-			<iframe title={`PDF preview: ${doc.title}`} src={pdfPreviewUrl} class="lr-pdf-frame"></iframe>
-		{:else}
-			<div class="lr-pdf-empty">Opening PDF preview…</div>
-		{/if}
-	</dialog>
+	<!-- Bits UI Dialog must not render during SSR here, so it mounts in the browser only. -->
+	{#if mounted}
+		<Dialog.Root bind:open={pdfOpen}>
+			<Dialog.Portal>
+				<Dialog.Overlay class="fixed inset-0 z-[1000] bg-black/70" />
+				<Dialog.Content
+					onCloseAutoFocus={(event) => {
+						event.preventDefault();
+						pdfOpener?.focus();
+					}}
+				>
+					{#snippet child({ props })}
+						<div
+							{...props}
+							class="fixed left-1/2 top-1/2 z-[1001] flex h-[94dvh] max-h-[1000px] w-[96vw] max-w-[1440px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-solid border-[var(--t-border)] bg-[var(--t-bg)] text-[var(--t-text)] shadow-2xl outline-none"
+						>
+							<div class="flex shrink-0 items-center gap-4 border-0 border-b border-solid border-[var(--t-border)] px-4 py-2">
+								<div class="min-w-0 flex-1">
+									<Dialog.Title>
+										{#snippet child({ props: titleProps })}
+											<h2 {...titleProps} class="m-0 truncate text-sm font-semibold normal-case tracking-normal text-[var(--t-text)]">{doc.title}</h2>
+										{/snippet}
+									</Dialog.Title>
+									<Dialog.Description>
+										{#snippet child({ props: descriptionProps })}
+											<p {...descriptionProps} class="m-0 text-xs text-[var(--t-text)]">Original PDF, shown by your browser's PDF viewer.</p>
+										{/snippet}
+									</Dialog.Description>
+								</div>
+								<Dialog.Close>
+									{#snippet child({ props: closeProps })}
+										<button
+											{...closeProps}
+											type="button"
+											aria-label="Close PDF preview"
+											class="min-h-9 cursor-pointer rounded border border-solid border-[var(--t-border)] bg-[var(--t-bg)] px-3 py-1 text-xs text-[var(--t-text)] hover:border-[var(--t-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--t-focus-ring)]"
+										>Close</button>
+									{/snippet}
+								</Dialog.Close>
+							</div>
+							<div class="min-h-0 flex-1">
+								<PDFViewer
+									title={`PDF preview: ${doc.title}`}
+									src={`/api/library/documents/${encodeURIComponent(doc.id)}/pdf`}
+									downloadHref={`/api/library/documents/${encodeURIComponent(doc.id)}/pdf?download=1`}
+								/>
+							</div>
+						</div>
+					{/snippet}
+				</Dialog.Content>
+			</Dialog.Portal>
+		</Dialog.Root>
+	{/if}
 	<CitationDrawer bind:open={drawerOpen} citation={activeCitation} />
 {/if}
 
@@ -378,33 +419,6 @@
 	/* ── Error ── */
 	.lr-error { padding: 2rem; text-align: center; color: #f87171; }
 
-	/* The native dialog opens synchronously; the browser owns PDF decoding. */
-	.lr-pdf-dialog {
-		width: min(96vw, 1440px);
-		height: min(94dvh, 1000px);
-		max-width: none;
-		max-height: none;
-		padding: 0;
-		border: 0;
-		border-radius: 12px;
-		background: #25282b;
-		color: #f8fafc;
-		box-shadow: 0 24px 80px rgb(0 0 0 / 45%);
-	}
-	.lr-pdf-dialog::backdrop { background: rgb(0 0 0 / 68%); }
-	.lr-pdf-dialog-header {
-		height: 48px;
-		padding: 0 12px 0 18px;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
-		border-bottom: 1px solid rgb(255 255 255 / 12%);
-	}
-	.lr-pdf-dialog-header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.lr-pdf-dialog-close { padding: 6px 12px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 6px; color: inherit; background: transparent; cursor: pointer; }
-	.lr-pdf-frame { display: block; width: 100%; height: calc(100% - 48px); border: 0; background: #525659; }
-	.lr-pdf-empty { height: calc(100% - 48px); display: grid; place-items: center; color: #cbd5e1; }
 	.lr-image-preview { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; overflow: auto; }
 	.lr-image-preview img { display: block; max-width: 100%; max-height: calc(100% - 2rem); object-fit: contain; }
 	.lr-image-preview p { color: rgba(212, 199, 163, 0.65); font-size: 0.75rem; }

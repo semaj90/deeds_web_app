@@ -3,6 +3,8 @@
 	import { onDestroy } from 'svelte';
 	import { readAnalysisCompletionV1, type ClientStageFailureV1 } from '$lib/components/evidence/analysis-completion-state-v1.js';
 	import { page } from '$app/state';
+	import LocationCandidates from '$lib/components/evidence/LocationCandidates.svelte';
+	import PDFViewer from '$lib/components/legal/PDFViewer.svelte';
 
 	type Detail = {
 		evidence: {
@@ -264,7 +266,7 @@ $effect(() => {
 			{:else if detail.evidence.fileType?.startsWith('image/')}
 				<img src={originalEvidenceUrl(true)} alt={`Original evidence: ${detail.evidence.fileName ?? 'image'}`} class="mx-auto max-h-[60vh] max-w-full object-contain" />
 			{:else if detail.evidence.fileType === 'application/pdf'}
-				<iframe title="Original evidence PDF" src={originalEvidenceUrl(true)} class="h-[65vh] w-full border-0"></iframe>
+				<div class="h-[65vh]"><PDFViewer title="Original evidence PDF" src={originalEvidenceUrl(true)} downloadHref={originalEvidenceUrl(false)} /></div>
 			{:else}
 				<p class="text-xs text-neutral-400">Preview is unavailable for this file type. Use Download original to inspect the admitted source.</p>
 			{/if}
@@ -332,6 +334,10 @@ $effect(() => {
 				</ul>
 			{/if}
 		</section>
+
+		{#if detail.evidence.fileType?.startsWith('image/') && page.params.id}
+			<LocationCandidates caseId={page.params.id} evidenceId={detail.evidence.id} hasText={detail.evidence.text.trim().length > 0} />
+		{/if}
 
 		<section class="mb-4" aria-labelledby="tags-h">
 			<h2 id="tags-h" class="mb-1 font-semibold">Detector labels and tags</h2>

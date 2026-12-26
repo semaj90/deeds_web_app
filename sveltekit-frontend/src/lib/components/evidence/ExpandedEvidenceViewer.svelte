@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { Dialog, Tabs, ScrollArea } from 'bits-ui';
 	import Icon from '$lib/components/ui/Icon.svelte';
+	import PDFViewer from '$lib/components/legal/PDFViewer.svelte';
 	import type { EvidenceItem } from './evidence-types.js';
 
 	interface Props {
@@ -173,7 +174,7 @@
 								{#if exhibit.previewUrl && /^image\/(png|jpeg|webp|gif)$/i.test(exhibit.mimeType)}
 									<div class="asset-preview-stage"><img src={exhibit.previewUrl} alt={`Preview of ${exhibit.title}`} loading="lazy" /></div>
 								{:else if exhibit.previewUrl && exhibit.mimeType === 'application/pdf'}
-									<div class="asset-preview-stage"><iframe src={exhibit.previewUrl} title={`PDF preview: ${exhibit.title}`} loading="lazy"></iframe></div>
+									<div class="asset-preview-stage"><PDFViewer src={exhibit.previewUrl} title={`PDF preview: ${exhibit.title}`} /></div>
 								{:else if exhibit.previewUrl && exhibit.mimeType.startsWith('video/')}
 									<div class="asset-preview-stage"><video controls preload="metadata" src={exhibit.previewUrl}><track kind="captions" />Video preview unavailable.</video></div>
 								{:else if exhibit.previewUrl && exhibit.mimeType.startsWith('audio/')}
@@ -793,14 +794,6 @@
 		object-fit: contain;
 		border-radius: 4px;
 		box-shadow: 0 8px 24px rgba(41, 35, 30, 0.14);
-	}
-	.asset-preview-stage iframe {
-		width: 100%;
-		height: 100%;
-		min-height: 340px;
-		border: 1px solid #d8cbb7;
-		border-radius: 4px;
-		background: #fff;
 	}
 	.audio-preview-stage audio { width: min(560px, 100%); }
 	.unsupported-preview { align-content: center; gap: 12px; color: #574638; }
