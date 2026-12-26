@@ -213,7 +213,80 @@ export function retrieveSpatialAssetsFromTextV1({
 	return recipe;
 }
 
+function cosineSim(a, b) {
+	if (!a || !b || a.length !== b.length || a.length === 0) return 0;
+	let dot = 0, na = 0, nb = 0;
+	for (let i = 0; i < a.length; i++) {
+		dot += a[i] * b[i];
+		na += a[i] * a[i];
+		nb += b[i] * b[i];
+	}
+	const denom = Math.sqrt(na) * Math.sqrt(nb);
+	return denom > 0 ? dot / denom : 0;
+}
+
+export async function computeEg2SemanticScoresV1({
+	query,
+	dictionary = STARTER_SPATIAL_ASSET_DICTIONARY_V1,
+	url = process.env.EG2_CPU_EMBED_URL || 'http://127.0.0.1:8094',
+	dim = 256,
+	batchSize = 4,
+} = {}) {
+	const cleanUrl = url.replace(/\/+$/, '');
+	const texts = [
+		String(query || ''),
+		...dictionary.map((a) => `${a.label} (${a.kind}): ${a.tags.join(', ')}`),
+	];
+	const allVecs = [];
+	let meta = null;
+	for (let i = 0; i < texts.length; i += batchSize) {
+		const slice = texts.slice(i, i + batchSize);
+		const res = await fetch(`${cleanUrl}/embed`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ texts: slice, dims: [dim] }),
+			signal: AbortSignal.timeout(25_000),
+		});
+		if (!res.ok) throw new Error(`EG2_EMBED_HTTP_${res.status}`);
+		const json = await res.json();
+		const vecs = json?.embeddings?.[String(dim)];
+		if (!Array.isArray(vecs) || vecs.length !== slice.length) {
+			throw new Error('EG2_EMBED_SHAPE_MISMATCH');
+		}
+		allVecs.push(...vecs);
+		if (!meta) {
+			meta = {
+				modelId: json.model_id ?? null,
+				artifactManifestSha256: json.artifact_manifest_sha256 ?? null,
+				dim,
+				executionProviders: json.execution_providers ?? null,
+			};
+		}
+	}
+	const qVec = allVecs[0];
+	const scoresById = {};
+	dictionary.forEach((a, idx) => {
+		scoresById[a.assetId] = cosineSim(qVec, allVecs[idx + 1]);
+	});
+	return { scoresById, meta };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	const query = process.argv.slice(2).join(' ') || 'small living room with a gray sofa, rectangular coffee table, wooden floor and two windows';
-	console.log(JSON.stringify(retrieveSpatialAssetsFromTextV1({ query, topK: 5 }), null, 2));
+	const args = process.argv.slice(2);
+	const useEg2 = args.includes('--eg2');
+	const query = args.filter((a) => a !== '--eg2').join(' ') || 'small living room with a gray sofa, rectangular coffee table, wooden floor and two windows';
+	let semanticScoresById = null;
+	let eg2Meta = null;
+	if (useEg2) {
+		try {
+			const live = await computeEg2SemanticScoresV1({ query });
+			semanticScoresById = live.scoresById;
+			eg2Meta = live.meta;
+		} catch (err) {
+			eg2Meta = { error: String(err?.message ?? err).slice(0, 160) };
+		}
+	}
+	const recipe = retrieveSpatialAssetsFromTextV1({ query, topK: 5, semanticScoresById });
+	if (eg2Meta) recipe.eg2 = eg2Meta;
+	console.log(JSON.stringify(recipe, null, 2));
 }
