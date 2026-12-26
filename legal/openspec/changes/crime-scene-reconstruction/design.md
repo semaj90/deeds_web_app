@@ -1,17 +1,13 @@
 # Design: Crime-scene reconstruction
 
-## Objective and scope boundary (reconciled 2026-12-26)
-
-- **Current slice:** Saved, source-bound 2D image chapter with explicit evidence revision/SHA-256 verification and demonstrative labeling on every browser view.
-- **Deferred lanes:** Full multi-view 3D calibration (`Frame 2`), populated city/beach world streaming, RabbitMQ wake-up workers, and ML perception pipelines. Companion spatial-world spec: [`openspec/changes/parent-atlas-procedural-spatial-world-v1/design.md`](../../../openspec/changes/parent-atlas-procedural-spatial-world-v1/design.md).
-- **Canonical owners (pinned):** `sveltekit-frontend/src/lib/spatial/chr3d-world-tile-codec-v1.ts` (`BuildingDescriptor32B_v1`, `1_000_000` / `1_048_576` B), `sveltekit-frontend/src/lib/spatial/provenance-plane-v1.ts` (`packSourcePlane2BitV1`, `IndependentMemoryCountersV1`), `python/atlas_compute/validation_receipt_kernel_v1.py` (`QUAL_BITS_V1`, `OP_MASK_*_V1`).
-
 ## Objective and scope
 
 - **Objective:** a reviewable, interactive browser reconstruction of a case scene that always shows what is observed, inferred, synthetic or unknown.
-- **Current scope (built):** a saved, source-bound 2D image chapter.
-- **Deferred lanes:** per-image label review, legal ContextManifest/DAG integration, cross-image 3D alignment, pose analysis, video reconstruction runs, proposal review routes.
-- **Label:** every primary browser scene output, not only optional storyboards, shows "Demonstrative reconstruction — not original footage".
+- **Current scope (built):** a saved, source-bound 2D image chapter with explicit evidence revision/SHA-256 verification and demonstrative labeling on every browser view.
+- **Deferred lanes:** per-image label review, legal ContextManifest/DAG integration, cross-image 3D alignment (`Frame 2`), pose analysis, video reconstruction runs, populated city/beach world streaming, RabbitMQ wake-up workers, ML perception pipelines, and proposal review routes.
+- **Companion spatial-world spec:** [`openspec/changes/parent-atlas-procedural-spatial-world-v1/design.md`](../../../openspec/changes/parent-atlas-procedural-spatial-world-v1/design.md).
+- **Canonical owners (pinned):** `sveltekit-frontend/src/lib/spatial/chr3d-world-tile-codec-v1.ts` (`BuildingDescriptor32B_v1`, `WORLD_PACKET_TARGET_BYTES_V1 = 1_000_000`, `WORLD_PACKET_MAX_BYTES_V1 = 1_048_576`), `sveltekit-frontend/src/lib/spatial/provenance-plane-v1.ts` (`packSourcePlane2BitV1`, `IndependentMemoryCountersV1`), and `python/atlas_compute/validation_receipt_kernel_v1.py` (`QUAL_BITS_V1`, `OP_MASK_*_V1`, `build_validation_receipt_v1`).
+- **Label:** every primary browser scene output, not only optional storyboards, shows `"Demonstrative reconstruction — not original footage"`.
 - **Task IDs** cited here (MAP, VR, AUD, REV, SCENE) are tracked in `tasks.md` of this change; several also appear in `legal/openspec/changes/courtroom-upload-story-pipeline/tasks.md`.
 
 ## Decisions
