@@ -70,11 +70,22 @@ def quantize_positions_to_int8(positions: List[List[float]], b_min: float = -50.
     return bytes(out)
 
 def pack_int4_nibbles(scores: List[float]) -> bytes:
+    """LEGACY MSB0 nibble packer (scores[i] in high nibble). Do NOT feed into PFB1/CHR3D/WGSL LSB0 decoders."""
     out = bytearray(math.ceil(len(scores) / 2))
     for i in range(0, len(scores), 2):
         high = max(0, min(15, int(round(scores[i] * 15.0))))
         low = max(0, min(15, int(round(scores[i + 1] * 15.0)))) if i + 1 < len(scores) else 0
         out[i // 2] = ((high & 0x0F) << 4) | (low & 0x0F)
+    return bytes(out)
+
+
+def pack_int4_nibbles_lsb0(scores: List[float]) -> bytes:
+    """Canonical LSB0 nibble packer matching PFB1, CHR3D, and WGSL read_tile4 (scores[i] in low nibble)."""
+    out = bytearray(math.ceil(len(scores) / 2))
+    for i in range(0, len(scores), 2):
+        low = max(0, min(15, int(round(scores[i] * 15.0))))
+        high = max(0, min(15, int(round(scores[i + 1] * 15.0)))) if i + 1 < len(scores) else 0
+        out[i // 2] = (low & 0x0F) | ((high & 0x0F) << 4)
     return bytes(out)
 
 def fnv1a_32(s: str) -> int:
