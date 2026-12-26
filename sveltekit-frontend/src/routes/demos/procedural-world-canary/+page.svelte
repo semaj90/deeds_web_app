@@ -17,6 +17,28 @@
 		type Aabb3V1,
 	} from '$lib/spatial/procedural-world-bvh-v1.js';
 	import { encodeCompactMeshV1 } from '$lib/spatial/mesh-delta-codec-v1.js';
+	import {
+		addSceneVariantV1,
+		createSceneImportSnapshotV1,
+		createSceneVariantRegistryV1,
+		detectRendererBackendV1,
+		type ActualRendererBackendV1,
+	} from '$lib/spatial/scene-variant-manifest-v1.js';
+
+	const demoSnapshot = createSceneImportSnapshotV1({
+		snapshotId: 'snap-psw10-canary',
+		sourceRef: 'fixtures/psw10-synthetic-neighborhood',
+		sourceRevision: 'sha256:e4d96a9fadc64a2ce28c82e931f5023be5f16c2fe62bc20521b17256418c2148',
+		inputSha256: 'sha256:afa1135cf4e63a93588a9550c819a0cee1bd86200d1c9b5bf49bea2c5b40e35d',
+		sourceClass: 0,
+	});
+	const demoRegistry = addSceneVariantV1(createSceneVariantRegistryV1(demoSnapshot), {
+		variantId: 'var-baseline-829145',
+		seed: 829145,
+		label: '100-building baseline',
+		sourceClass: 0,
+		configDigest: 'sha256:34691d2845de3b3caeea918baef876e31332b8d93074834135a2e26c4bedfd2b',
+	});
 
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let toonEnabled = $state(true);
@@ -26,6 +48,7 @@
 	let fps = $state<number>(0);
 	let packetBytes = $state<number>(0);
 	let a1dmBytes = $state<number>(0);
+	let actualBackend = $state<ActualRendererBackendV1>('unknown');
 	let renderError = $state<string | null>(null);
 
 	const packetPct = $derived(((packetBytes / WORLD_PACKET_TARGET_BYTES_V1) * 100).toFixed(2));
@@ -90,6 +113,7 @@
 		const height = canvasEl.clientHeight || 480;
 		renderer.setSize(width, height, false);
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+		actualBackend = detectRendererBackendV1(renderer);
 
 		const scene = new THREE.Scene();
 		scene.background = new THREE.Color(0x0c0e16);
@@ -213,6 +237,8 @@
 		</div>
 		<div class="flex flex-wrap gap-2 text-xs">
 			<span class="rounded border border-amber-500/60 bg-amber-950/70 px-2 py-1 text-amber-200">sourceClass=SYNTHETIC</span>
+			<span class="rounded border border-slate-500/60 bg-slate-900 px-2 py-1 text-slate-200">backend={actualBackend}</span>
+			<span class="rounded border border-slate-500/60 bg-slate-900 px-2 py-1 text-slate-200">v{demoRegistry.variants[0]?.variantNo}·seed={demoRegistry.variants[0]?.seed}</span>
 			<span class="rounded border border-emerald-500/60 bg-emerald-950/70 px-2 py-1 text-emerald-200">canonicalAuthority=false</span>
 			<button
 				type="button"
