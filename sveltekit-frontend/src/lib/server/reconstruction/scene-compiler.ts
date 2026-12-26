@@ -21,6 +21,11 @@ import {
   type CrimeScenePlan,
   type SceneMetadata,
 } from './crime-scene-schema.js';
+import {
+  buildForensicPrimitivesV1,
+  type ForensicPrimitiveInput,
+  type ForensicPrimitivesV1,
+} from './scene-forensic-primitives-v1.js';
 
 export const COMPILER_VERSION = 'scene-compiler-0.1.0-phase-0b';
 
@@ -28,6 +33,8 @@ export interface CompileResult {
   blenderScript:  string;   // Python script string, ready for `blender --background --python`
   sceneMetadata:  SceneMetadata;
   planHash:       string;   // sha256 of the canonical-JSON-serialized plan
+  forensicPrimitives: ForensicPrimitivesV1; // instanced buffers, plan frame
+  forensicInputHash: string; // cones and camera views are not part of planHash
 }
 
 function canonicalJson(value: unknown): string {
@@ -207,7 +214,10 @@ function buildSceneMetadata(plan: CrimeScenePlan, planHash: string, compiledAt: 
  * Caller is responsible for catching, logging, and surfacing errors to
  * the worker / API layer.
  */
-export function compileCrimeScene(planInput: unknown): CompileResult {
+export function compileCrimeScene(
+  planInput: unknown,
+  forensicInput: ForensicPrimitiveInput = {},
+): CompileResult {
   const plan       = CrimeScenePlanSchema.parse(planInput);
   const planHash   = hashPlan(plan);
   const compiledAt = new Date().toISOString();
@@ -215,5 +225,7 @@ export function compileCrimeScene(planInput: unknown): CompileResult {
     blenderScript: buildBlenderScript(plan, planHash),
     sceneMetadata: buildSceneMetadata(plan, planHash, compiledAt),
     planHash,
+    forensicPrimitives: buildForensicPrimitivesV1(plan, forensicInput),
+    forensicInputHash: createHash('sha256').update(canonicalJson(forensicInput)).digest('hex').slice(0, 32),
   };
 }
