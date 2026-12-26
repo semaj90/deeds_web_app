@@ -193,4 +193,37 @@ describe('upload pipeline stage failures', () => {
 		await expect(run(sourceSha256)).rejects.toThrow('EVIDENCE_SOURCE_REVISION_READBACK_MISMATCH');
 		expect(processEvidence).not.toHaveBeenCalled();
 	});
+
+	const runTable = (fileName: string, text: string) => {
+		const bytes = new TextEncoder().encode(text);
+		const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+		const persistTable = vi.fn(async (_id: string, _table: Record<string, unknown>) => {});
+		const processEvidence = vi.fn(async () => ({ chunkCount: 1, persistedCount: 1, sourceRevision: digest }));
+		const result = executeAnalysisUploadPipelineV1({
+			evidenceId, analysisJobId,
+			metadata: { ...metadata, fileName, objectKey: `evidence/5/${fileName}`, sourceSha256: digest },
+			processEvidence,
+			persistTable,
+			readSource: async () => bytes,
+		});
+		return { result, persistTable, processEvidence, digest };
+	};
+
+	it('persists schema, row count and row locators for a table, then processes it as before', async () => {
+		const { result, persistTable, processEvidence, digest } = runTable('calls.csv', 'who,minutes\nann,3\nbo,5\n');
+		await expect(result).resolves.toMatchObject({ status: 'processed', chunkCount: 1 });
+		expect(processEvidence).toHaveBeenCalledOnce();
+		expect(persistTable).toHaveBeenCalledWith(evidenceId, expect.objectContaining({
+			ok: true, format: 'csv', sourceRevision: digest, rowCount: 2,
+			chunks: [{ chunkIndex: 0, sheetName: null, rowStart: 0, rowEnd: 2 }],
+			sampleRowsTruncated: false,
+		}));
+	});
+
+	it('records a typed failure and never processes or completes a malformed table', async () => {
+		const { result, persistTable, processEvidence } = runTable('bad.json', '{"a": [1, ');
+		await expect(result).rejects.toThrow('EVIDENCE_TABLE_PARSE_FAILED');
+		expect(persistTable).toHaveBeenCalledWith(evidenceId, expect.objectContaining({ ok: false, errorCode: 'PARSE_FAILED' }));
+		expect(processEvidence).not.toHaveBeenCalled();
+	});
 });
