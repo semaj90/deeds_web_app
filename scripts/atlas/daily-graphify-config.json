@@ -67,26 +67,35 @@
       "stageId": 6,
       "name": "K-Means Clustering (20 clusters)",
       "script": "stage6-kmeans-clustering.mjs",
+      "enabled": false,
+      "status": "MISSING_UNIMPLEMENTED_LEGACY",
       "timeout_seconds": 180,
       "critical": false,
-      "description": "Cluster symbols via K-means++ on 768-dim embeddings"
+      "description": "Cluster symbols via K-means++ on 768-dim embeddings",
+      "note": "Legacy placeholder from 2026-07-23; script never existed. Separate candidate owners: cuml-kmeans-clustering.py, kmeans-multi-k-experiment.mjs."
     },
     {
       "stageId": 7,
       "name": "SOM Clustering (20x20 grid)",
       "script": "stage7-som-clustering.mjs",
+      "enabled": false,
+      "status": "MISSING_UNIMPLEMENTED_LEGACY",
       "timeout_seconds": 600,
       "critical": false,
       "runFrequency": "weekly",
-      "description": "Self-organizing map training (expensive; run weekly)"
+      "description": "Self-organizing map training (expensive; run weekly)",
+      "note": "Legacy placeholder from 2026-07-23; script never existed. Separate candidate owners: phase-16-train-som-20x20.mjs, train-som-20x20.mjs."
     },
     {
       "stageId": 8,
       "name": "Neo4j Topology Materialization",
       "script": "stage8-neo4j-topology-materialization.mjs",
+      "enabled": false,
+      "status": "MISSING_UNIMPLEMENTED_LEGACY",
       "timeout_seconds": 300,
       "critical": false,
-      "description": "Create SIMILAR_TOPOLOGY + MEMBER_OF edges in Neo4j"
+      "description": "Create SIMILAR_TOPOLOGY + MEMBER_OF edges in Neo4j",
+      "note": "Legacy placeholder from 2026-07-23; script never existed. Separate candidate owners: materialize-som-topology.mts, create-som-topology-edges.mjs."
     }
   ],
   "errorHandling": {

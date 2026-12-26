@@ -129,6 +129,7 @@ function inspectDailyConfig(repoRoot) {
 	const stages = Array.isArray(data?.stages) ? data.stages : [];
 	const presentScripts = [];
 	const missingScripts = [];
+	const disabledMissingScripts = [];
 	for (const stage of stages) {
 		const rawScript = typeof stage?.script === 'string' ? stage.script.trim() : '';
 		if (!rawScript) continue;
@@ -136,6 +137,8 @@ function inspectDailyConfig(repoRoot) {
 		const altResolved = path.resolve(repoRoot, 'scripts/atlas', rawScript);
 		if (existsSync(resolved) || existsSync(altResolved)) {
 			presentScripts.push(rawScript);
+		} else if (stage?.enabled === false) {
+			disabledMissingScripts.push({ stageId: stage?.stageId ?? null, script: rawScript, status: stage?.status ?? 'DISABLED' });
 		} else {
 			missingScripts.push({ stageId: stage?.stageId ?? null, script: rawScript });
 		}
@@ -149,6 +152,7 @@ function inspectDailyConfig(repoRoot) {
 		stageCount: stages.length,
 		presentScriptCount: presentScripts.length,
 		missingScripts,
+		disabledMissingScripts,
 	};
 }
 
