@@ -661,6 +661,7 @@ const batchInputSchemas = new Map<string, { safeParse: (value: unknown) => { suc
 // Engram/PostgreSQL write on either the success or error path.
 const NON_PERSISTENT_OBSERVABILITY_TOOLS = new Set([
   CAPTURED_DOC_TOOL_V1,
+  'atlas_daily_graphify_gan_audit',
   'db.schema_overview',
   'db.table_inspect',
   'ops.search_tools',
@@ -1484,6 +1485,74 @@ server.registerTool(
           type: 'text' as const,
           text: JSON.stringify({
             error: 'DSPY_HANDOFF_EXEC_FAILED',
+            message: err instanceof Error ? err.message.slice(0, 240) : String(err).slice(0, 240),
+          }),
+        }],
+      };
+    }
+  }
+);
+
+server.registerTool(
+  'atlas_tmp_script_inventory',
+  {
+    description:
+      'Read-only inventory of script files directly in .tmp/, .tmp/atlas/ and .tmp/review/: verb groups, names similar to scripts/atlas, write-like text matches and identical-content sets. Filename/text heuristics only; runs, moves and writes nothing.',
+    inputSchema: z.object({
+      sampleLimit: z.number().int().min(1).max(50).optional().describe('Maximum samples returned per list (default 10)'),
+    }),
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  async ({ sampleLimit }) => {
+    try {
+      const { buildTmpScriptInventory } = await import(
+        new URL('../../../scripts/atlas/audit-tmp-script-inventory-v1.mjs', import.meta.url).href
+      );
+      return { content: [{ type: 'text' as const, text: JSON.stringify(await buildTmpScriptInventory({ sampleLimit })) }] };
+    } catch (err) {
+      return {
+        isError: true,
+        content: [{
+          type: 'text' as const,
+          text: JSON.stringify({
+            error: 'TMP_SCRIPT_INVENTORY_FAILED',
+            message: err instanceof Error ? err.message.slice(0, 240) : String(err).slice(0, 240),
+          }),
+        }],
+      };
+    }
+  }
+);
+
+server.registerTool(
+  'atlas_daily_graphify_gan_audit',
+  {
+    description:
+      'Read-only GAN validation audit for the daily Graphify pipeline: checks tournament admission, workflow/lifecycle/progress receipt SHA-256 checksums and workspace revisions, daily-graphify-config.json stage script existence, and optional PG18 REPEATABLE READ READ ONLY identity + binding counts. Advisory only; writes nothing.',
+    inputSchema: z.object({
+      checkPostgres: z.boolean().optional().describe('Query PG18 read-only identity and Graphify binding counts (default true)'),
+      sampleLimit: z.number().int().min(1).max(50).optional().describe('Maximum sample entries returned per violation list (default 10)'),
+    }),
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  async ({ checkPostgres, sampleLimit }) => {
+    try {
+      const { buildDailyGraphifyGanAudit } = await import(
+        new URL('../../../scripts/atlas/audit-daily-graphify-gan-v1.mjs', import.meta.url).href
+      );
+      return {
+        content: [{
+          type: 'text' as const,
+          text: JSON.stringify(await buildDailyGraphifyGanAudit({ checkPostgres: checkPostgres ?? true, sampleLimit })),
+        }],
+      };
+    } catch (err) {
+      return {
+        isError: true,
+        content: [{
+          type: 'text' as const,
+          text: JSON.stringify({
+            error: 'DAILY_GRAPHIFY_GAN_AUDIT_FAILED',
             message: err instanceof Error ? err.message.slice(0, 240) : String(err).slice(0, 240),
           }),
         }],

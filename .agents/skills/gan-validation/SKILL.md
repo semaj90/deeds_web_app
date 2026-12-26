@@ -49,3 +49,15 @@ Accept only live evidence for `PROVEN`:
 3. **Storage/Cast ≠ Original Precision**: Separate model inference precision, output precision, storage precision (`halfvec`/`Turbo8`/`INT4`), and transport (`Arrow`/`PFB1`). Casting `halfvec` to `FP32` does not recover original `FP32` embeddings.
 4. **Collection Counters ≠ Reconciliation**: Qdrant `points_count` alone is not parity proof; require 1:1 reconciliation across `point_id → chunk_id → chunk_checksum → evidence_revision → source_revision → representation_id`.
 5. **Fixture ≠ Live ≠ Authorized Write**: Never count skipped tests (`it.skipIf`), mock/fixture replays, or `cargo test` standalone binaries (for N-API addons) as live integration or `DONE`. Check `nvidia-smi` VRAM occupancy before starting GPU workloads on 8 GB cards.
+
+## Checking With Agents
+
+A second model that agrees is not evidence. These rules apply when an agent checks another agent's work.
+
+1. **Deterministic checks first**: run tests, schema and checksum checks, and readbacks before asking a model to judge. Record what each one decided.
+2. **Separate grader**: the writer of a change does not grade it. Give the grader the acceptance criteria and return each miss to the writer, with a bounded number of rounds.
+3. **A refuter needs different evidence**: a refuter that only re-reads the same spec repeats the finder's reading. Give it something independent (run the code, query the store, read the callers), and record which it used.
+4. **Compare against the simplest design**: report the baseline result (one reviewer, one pass, or the script alone) next to the agent result. Equal results are `same result`, not an improvement.
+5. **Ledger long runs**: plan the steps first, give each a share of the time, call, or token limit, and report what was spent and what was skipped.
+
+Verdicts from these checks stay advisory; promotion still requires the proof rules above.

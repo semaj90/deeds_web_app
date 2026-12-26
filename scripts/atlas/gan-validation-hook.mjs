@@ -65,7 +65,39 @@ function readCompletedReceiptKeys() {
 	return completed;
 }
 
-function main() {
+// Advisory only: never affects status or violations, and a load or run failure yields null.
+async function readTmpScriptInventory() {
+	try {
+		const { buildTmpScriptInventory } = await import('./audit-tmp-script-inventory-v1.mjs');
+		const inventory = await buildTmpScriptInventory({ repoRoot, sampleLimit: Number.MAX_SAFE_INTEGER }); // uncapped so the set count is exact
+		return {
+			total: inventory.total,
+			similarNameTotal: inventory.similarNameTotal,
+			writeLikeTotal: inventory.writeLikeTotal,
+			duplicateSetCount: inventory.duplicateSets.length,
+		};
+	} catch {
+		return null;
+	}
+}
+
+// Advisory only: never affects status or violations, and a load or run failure yields null.
+async function readDailyGraphifyGanSummary() {
+	try {
+		const { buildDailyGraphifyGanAudit } = await import('./audit-daily-graphify-gan-v1.mjs');
+		const audit = await buildDailyGraphifyGanAudit({ repoRoot, checkPostgres: false });
+		return {
+			status: audit.status,
+			admittedWorkspaceRevision: audit.admittedWorkspaceRevision,
+			violationCodes: audit.violations.map((v) => v.code),
+			missingConfigScripts: audit.config?.missingScripts?.length ?? 0,
+		};
+	} catch {
+		return null;
+	}
+}
+
+async function main() {
 	const census = { total: 0, done: 0, partial: 0, open: 0 };
 	const unreferencedDoneLines = [];
 	const coercedEvidenceLines = [];
@@ -115,6 +147,9 @@ function main() {
 		});
 	}
 
+	const tmpScriptInventory = await readTmpScriptInventory();
+	const dailyGraphifyGan = await readDailyGraphifyGanSummary();
+
 	console.log(
 		JSON.stringify({
 			hook: 'gan-validation-gate',
@@ -126,6 +161,8 @@ function main() {
 			latestReadonlyReceipt,
 			checkedLinesWithReferences: checkedLinesWithReferences.slice(0, 5),
 			violations,
+			tmpScriptInventory,
+			dailyGraphifyGan,
 			policy: 'CREATED != WIRED != PROVEN != DONE',
 			interpretation: 'Advisory census only. References and TaskAttemptReceiptV1 entries are not independent source, execution, or authorization proof. The hook never marks tasks complete.',
 			canonicalAuthority: false,
@@ -134,4 +171,4 @@ function main() {
 	);
 }
 
-main();
+await main();
