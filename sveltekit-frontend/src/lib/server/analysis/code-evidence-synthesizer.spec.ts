@@ -15,6 +15,7 @@ describe('code-evidence-synthesizer', () => {
 			packetKey,
 			sourceRef: 'src/lib/server/example.ts',
 			sourceRevision: 'source:rev-1',
+			workspaceRevision: 'workspace:rev-1',
 			treeNodeId: 'tree:node:7',
 			titleId: 'title:session-store',
 			featureId: 'feature:session-store',
