@@ -41,16 +41,26 @@ def _canonical_json(obj: Any) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _fetch_json(url: str, payload: Mapping[str, Any] | None = None, timeout_s: float = 5.0) -> tuple[int, dict[str, Any] | None]:
     data = json.dumps(dict(payload)).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
     req = urllib.request.Request(url, data=data, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            return int(resp.status), json.loads(resp.read().decode("utf-8"))
+            raw = resp.read().decode("utf-8")
+            parsed = json.loads(raw)
+            if not isinstance(parsed, dict):
+                return int(resp.status), {"error": "MALFORMED_NON_OBJECT_JSON"}
+            return int(resp.status), parsed
     except urllib.error.HTTPError as err:
         try:
             body = json.loads(err.read().decode("utf-8"))
+            if not isinstance(body, dict):
+                body = {"error": f"HTTP_{err.code}"}
         except Exception:
             body = {"error": f"HTTP_{err.code}"}
         return int(err.code), body
@@ -106,24 +116,31 @@ def build_dspy_agent_handoff_packet_v1(
 
     if probe_live_services:
         st_d, body_d = _fetch_json(f"{dspy_url.rstrip('/')}/health", timeout_s=timeout_s)
+        d_obj = _as_dict(body_d)
+        d_malformed = st_d == 200 and d_obj.get("error") == "MALFORMED_NON_OBJECT_JSON"
         dspy_status = {
             "probed": True,
-            "reachable": st_d == 200,
+            "reachable": st_d == 200 and not d_malformed,
             "httpStatus": st_d,
-            "authority": (body_d or {}).get("authority"),
-            "packageVersions": (body_d or {}).get("packageVersions"),
+            "authority": None if d_malformed else d_obj.get("authority"),
+            "packageVersions": None if d_malformed else d_obj.get("packageVersions"),
+            **({"error": "MALFORMED_NON_OBJECT_JSON"} if d_malformed else {}),
         }
         st_n, body_n = _fetch_json(
             f"{nlp_url.rstrip('/')}/step1/query-intent",
             payload={"query": query.strip()[:512]},
             timeout_s=timeout_s,
         )
+        n_obj = _as_dict(body_n)
+        n_malformed = st_n == 200 and n_obj.get("error") == "MALFORMED_NON_OBJECT_JSON"
+        n_ok = st_n == 200 and not n_malformed
         nlp_status = {
             "probed": True,
-            "reachable": st_n == 200,
+            "reachable": n_ok,
             "httpStatus": st_n,
-            "intent": (body_n or {}).get("intent") if st_n == 200 else None,
-            "domainCandidates": (body_n or {}).get("domain_candidates", []) if st_n == 200 else [],
+            "intent": n_obj.get("intent") if n_ok else None,
+            "domainCandidates": n_obj.get("domain_candidates", []) if (n_ok and isinstance(n_obj.get("domain_candidates"), list)) else [],
+            **({"error": "MALFORMED_NON_OBJECT_JSON"} if n_malformed else {}),
         }
         if include_nlp_analyze:
             st_a, body_a = _fetch_json(
@@ -131,14 +148,17 @@ def build_dspy_agent_handoff_packet_v1(
                 payload={"text": query.strip()[:2000]},
                 timeout_s=max(timeout_s, 15.0),
             )
+            a_obj = _as_dict(body_a)
+            a_malformed = st_a == 200 and a_obj.get("error") == "MALFORMED_NON_OBJECT_JSON"
+            a_ok = st_a == 200 and not a_malformed
             nlp_status["analyze"] = {
                 "httpStatus": st_a,
-                "reachable": st_a == 200,
-                "providerRevision": (body_a or {}).get("provider_revision") if st_a == 200 else None,
-                "entityCount": len((body_a or {}).get("entities") or []) if st_a == 200 else 0,
-                "conceptCount": len((body_a or {}).get("concepts") or []) if st_a == 200 else 0,
-                "relationshipCount": len((body_a or {}).get("relationships") or []) if st_a == 200 else 0,
-                "chunkCount": len((body_a or {}).get("chunks") or []) if st_a == 200 else 0,
+                "reachable": a_ok,
+                "providerRevision": a_obj.get("provider_revision") if a_ok else None,
+                "entityCount": len(a_obj.get("entities") or []) if (a_ok and isinstance(a_obj.get("entities"), list)) else 0,
+                "conceptCount": len(a_obj.get("concepts") or []) if (a_ok and isinstance(a_obj.get("concepts"), list)) else 0,
+                "relationshipCount": len(a_obj.get("relationships") or []) if (a_ok and isinstance(a_obj.get("relationships"), list)) else 0,
+                "chunkCount": len(a_obj.get("chunks") or []) if (a_ok and isinstance(a_obj.get("chunks"), list)) else 0,
             }
 
     packet: dict[str, Any] = {
@@ -175,6 +195,50 @@ def build_dspy_agent_handoff_packet_v1(
     _assert_no_forbidden_keys(packet)
     packet["handoffSha256"] = "sha256:" + hashlib.sha256(_canonical_json(packet).encode("utf-8")).hexdigest()
     return packet
+
+
+def verify_dspy_agent_handoff_packet_v1(
+    packet: Mapping[str, Any],
+    *,
+    expected_workspace_revision: str | None = None,
+) -> dict[str, Any]:
+    """Independently validate a received DSPy A2A handoff packet (fail-closed)."""
+    if not isinstance(packet, Mapping):
+        return {"ok": False, "errorCode": "INVALID_PACKET", "reason": "Packet must be a JSON object"}
+    try:
+        _assert_no_forbidden_keys(packet)
+    except ValueError as err:
+        return {"ok": False, "errorCode": str(err).split(":", 1)[0], "reason": str(err)}
+    if packet.get("authority") != "PROPOSAL_ONLY" or any(
+        bool(packet.get(k))
+        for k in ("canonicalAuthority", "grantsWritePermission", "grantsGpuPermission", "writesPerformed")
+    ):
+        return {
+            "ok": False,
+            "errorCode": "PERMISSION_ESCALATION_REJECTED",
+            "reason": "Handoff must stay PROPOSAL_ONLY with zero canonical/write/GPU/mutation flags",
+        }
+    stored_sha = packet.get("handoffSha256")
+    if not isinstance(stored_sha, str) or not stored_sha.startswith("sha256:"):
+        return {"ok": False, "errorCode": "MISSING_DIGEST", "reason": "handoffSha256 missing or malformed"}
+    body = {k: v for k, v in packet.items() if k != "handoffSha256"}
+    recomputed = "sha256:" + hashlib.sha256(_canonical_json(body).encode("utf-8")).hexdigest()
+    if stored_sha != recomputed:
+        return {"ok": False, "errorCode": "DIGEST_MISMATCH", "reason": "handoffSha256 does not match payload"}
+    if expected_workspace_revision is not None:
+        pkt_ws = packet.get("workspaceRevision")
+        if pkt_ws != expected_workspace_revision:
+            return {
+                "ok": False,
+                "errorCode": "STALE_WORKSPACE_REVISION",
+                "reason": f"Expected {expected_workspace_revision}, got {pkt_ws!r}",
+            }
+    return {
+        "ok": True,
+        "status": "ACCEPTED_PROPOSAL_ONLY",
+        "taskId": packet.get("taskId"),
+        "handoffSha256": stored_sha,
+    }
 
 
 # MCP tool descriptor (compatible with TRACE :8788 / stdio MCP / OpenCode / Claude Code / Codex / Antigravity)
