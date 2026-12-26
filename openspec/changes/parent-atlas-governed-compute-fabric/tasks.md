@@ -228,8 +228,17 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
       capability rather than assuming free-thread safety. (`2026-12-13`: implemented `select_execution_mode` in `python/atlas_kernel_session.py` + `runtimeProbe`/`recommendedExecutionMode` in `atlas_kernel_worker_ipc.py` `ping`; verified via `test_atlas_kernel_session.py` 13/13 and `atlas-kernel-worker-host.spec.ts` 5/5).
 - [ ] 4.8 Enforce resource budgets for candidates, graph hops, tool calls, output bytes,
       wall-clock deadline, host memory, and GPU reservation; kernel idleness never grants
-      mutation authority. Tool-call/deadline/output checks exist. Execution is single-flight; host callbacks receive an abort signal on timeout/interruption, and the worker requires a typed `GpuExecutionLeaseV1` plus host-injected verifier with lease identity bound in its receipt. Keep open: handlers must cooperate with cancellation, host memory is checked after execution, no production lease issuer/freshness verifier is wired, and no GPU execution was performed.
-      Added 2026-12-22: the host now enforces each request's maxCandidates (input ids and returned candidates), maxOutputBytes and deadlineMs (kernel suite 83 passed, 1 skipped). maxGraphHops is still unenforced (no response field reports hops); per-request maxToolCalls is not read.
+      mutation authority. Refreshed 2026-12-25: the focused worker-host, graph-budget, and
+      request-budget suites pass 15/15. The host reads and charges per-execution
+      `maxToolCalls`; graph traversal receives cumulative hop/node/edge budgets and its
+      actual usage is checked; candidate counts and output bytes are bounded before the
+      host returns a response; timeout/interruption aborts host callbacks and hard-stops
+      the worker. On Windows, the memory helper attaches the worker to a Job Object with
+      a job-memory limit; the Windows fixture passed. Keep open: there is no production
+      GPU lease issuer or independent freshness authority, no GPU execution receipt,
+      non-cooperative external host callbacks cannot be force-terminated by the kernel
+      process interrupt, and non-Windows memory enforcement still depends on an injected
+      platform enforcer. These tests do not prove production resource admission.
 - [x] 4.9 Add kernel crash/restart tests proving the TypeScript host remains canonical
       and incomplete Python work cannot leave partially materialized canonical state.
       Host callbacks now receive an `AbortSignal`, aborted on worker timeout,

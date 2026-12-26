@@ -1,0 +1,62 @@
+{
+  "schema": "atlas.wave42.native-capability-matrix.v1",
+  "canonicalAuthority": false,
+  "cpu": {
+    "windows": {
+      "avx2": true,
+      "avx512f": true
+    },
+    "wsl2Ubuntu": {
+      "avx2": true,
+      "avx512f": true,
+      "avx512bw": true
+    }
+  },
+  "gpu": "RTX 3060 Ti; 7756 of 8192 MiB used at probe; no CUDA run",
+  "capabilities": {
+    "byteSynthCAbi": {
+      "declared": true,
+      "registered": null,
+      "executable": true,
+      "referenceParity": "17/17 pytest",
+      "performanceQualified": false,
+      "integrated": null,
+      "admitted": false,
+      "backendUsed": "atlas_byte_synth.dll via ctypes; SIMD path not recorded; DLL not checked against current source"
+    },
+    "indexedPalette4bpp": {
+      "declared": true,
+      "registered": null,
+      "executable": true,
+      "referenceParity": "vitest parity spec",
+      "performanceQualified": false,
+      "integrated": null,
+      "admitted": false,
+      "backendUsed": "TypeScript"
+    },
+    "concatNibbleStreamsV1": {
+      "declared": true,
+      "registered": false,
+      "executable": true,
+      "referenceParity": "vitest against joined packing",
+      "performanceQualified": false,
+      "integrated": false,
+      "admitted": false,
+      "backendUsed": "TypeScript"
+    },
+    "quantizedFeatureBlock": {
+      "declared": true,
+      "registered": null,
+      "executable": true,
+      "referenceParity": "C++ clang 12/12 digests found in Node receipt; C++/Python run separately",
+      "performanceQualified": false,
+      "integrated": null,
+      "admitted": false,
+      "backendUsed": "scalar"
+    },
+    "avx512Comparison": {
+      "declared": false,
+      "note": "no scalar/AVX2/AVX-512/CUDA timing comparison was run"
+    }
+  }
+}

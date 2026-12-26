@@ -1,9 +1,1759 @@
 {
   "status": "FAIL",
   "configuredSchemaEntrypoint": "src\\lib\\server\\db\\schema.ts",
-  "reachableFileCount": 83,
-  "tableCount": 384,
-  "enumCount": 40,
+  "reachableFileCount": 93,
+  "tableCount": 415,
+  "declaredTables": [
+    {
+      "name": "ace_chunks",
+      "file": "src\\lib\\db\\schema\\ace-web.ts"
+    },
+    {
+      "name": "ace_context_cache",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ace_docs",
+      "file": "src\\lib\\db\\schema\\ace-web.ts"
+    },
+    {
+      "name": "ace_edges",
+      "file": "src\\lib\\db\\schema\\ace-web.ts"
+    },
+    {
+      "name": "ace_entities",
+      "file": "src\\lib\\db\\schema\\ace-web.ts"
+    },
+    {
+      "name": "ace_error_embeddings",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "ace_retrieval_hits",
+      "file": "src\\lib\\server\\db\\schema\\metadata-spine.ts"
+    },
+    {
+      "name": "ace_retrieval_runs",
+      "file": "src\\lib\\server\\db\\schema\\metadata-spine.ts"
+    },
+    {
+      "name": "ace_sources",
+      "file": "src\\lib\\db\\schema\\ace-web.ts"
+    },
+    {
+      "name": "admin_ai_chat_messages",
+      "file": "src\\lib\\server\\db\\schema\\admin-chat.ts"
+    },
+    {
+      "name": "admin_ai_chat_sessions",
+      "file": "src\\lib\\server\\db\\schema\\admin-chat.ts"
+    },
+    {
+      "name": "admin_ai_skills",
+      "file": "src\\lib\\server\\db\\schema\\admin-ai-skills.ts"
+    },
+    {
+      "name": "admin_ai_subagent_runs",
+      "file": "src\\lib\\server\\db\\schema\\admin-ai-skills.ts"
+    },
+    {
+      "name": "admin_model_weights",
+      "file": "src\\lib\\server\\db\\schema\\admin-model-weights.ts"
+    },
+    {
+      "name": "agent_action_results",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "agent_memory_observations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "agent_observations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "agent_progress_log",
+      "file": "src\\lib\\server\\db\\schema\\feature-registry.ts"
+    },
+    {
+      "name": "agent_run_actions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "agent_runs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "agent_sessions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "agent_traces",
+      "file": "src\\lib\\server\\db\\schema\\agent-traces.ts"
+    },
+    {
+      "name": "ai_reports",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ai_usage_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "analysis_job_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "analysis_jobs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "analysis_pass_results",
+      "file": "src\\lib\\server\\db\\schema\\analysis-pass-results.ts"
+    },
+    {
+      "name": "analytics_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "api_audit_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ast_edges",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ast_file_features",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ast_nodes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "atlas_artifacts",
+      "file": "src\\lib\\server\\db\\schema\\atlas-artifacts.ts"
+    },
+    {
+      "name": "atlas_assertion_aliases",
+      "file": "src\\lib\\server\\db\\schema\\atlas-test-intelligence.ts"
+    },
+    {
+      "name": "atlas_assertion_registry",
+      "file": "src\\lib\\server\\db\\schema\\atlas-test-intelligence.ts"
+    },
+    {
+      "name": "atlas_assertion_versions",
+      "file": "src\\lib\\server\\db\\schema\\atlas-test-intelligence.ts"
+    },
+    {
+      "name": "atlas_callable_search",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_cards",
+      "file": "src\\lib\\server\\db\\schema\\atlas-cards.ts"
+    },
+    {
+      "name": "atlas_contract_fields",
+      "file": "src\\lib\\server\\db\\schema\\atlas-contract-fields.ts"
+    },
+    {
+      "name": "atlas_domain_ontology",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "atlas_evidence_entities",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_external_doc_chunks",
+      "file": "src\\lib\\server\\db\\schema\\external-doc-intelligence.ts"
+    },
+    {
+      "name": "atlas_external_doc_pages",
+      "file": "src\\lib\\server\\db\\schema\\external-doc-intelligence.ts"
+    },
+    {
+      "name": "atlas_extractions",
+      "file": "src\\lib\\server\\db\\schema\\atlas-acquisition.ts"
+    },
+    {
+      "name": "atlas_fact_arguments",
+      "file": "src\\lib\\server\\db\\schema\\atlas-facts.ts"
+    },
+    {
+      "name": "atlas_facts",
+      "file": "src\\lib\\server\\db\\schema\\atlas-facts.ts"
+    },
+    {
+      "name": "atlas_feature_dict",
+      "file": "src\\lib\\server\\db\\schema\\atlas-dict.ts"
+    },
+    {
+      "name": "atlas_feature_map",
+      "file": "src\\lib\\server\\db\\schema\\atlas-feature-map.ts"
+    },
+    {
+      "name": "atlas_feature_map_synthesized",
+      "file": "src\\lib\\server\\db\\schema\\atlas-feature-map-synthesized.ts"
+    },
+    {
+      "name": "atlas_feature_synthesis",
+      "file": "src\\lib\\server\\db\\schema\\atlas-dict.ts"
+    },
+    {
+      "name": "atlas_fetch_attempts",
+      "file": "src\\lib\\server\\db\\schema\\atlas-acquisition.ts"
+    },
+    {
+      "name": "atlas_fetches",
+      "file": "src\\lib\\server\\db\\schema\\atlas-acquisition.ts"
+    },
+    {
+      "name": "atlas_graph_authority_runs_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graph_authority_scores_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graph_edges_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graph_nodes_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graph_relation_events_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graph_relation_participants_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graph_resolution_issues_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graph_snapshot_exclusions_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graph_snapshots_v2",
+      "file": "src\\lib\\server\\db\\schema\\graph-authority-v2.ts"
+    },
+    {
+      "name": "atlas_graphify_scope_repository_map_v1",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts"
+    },
+    {
+      "name": "atlas_lane_dict",
+      "file": "src\\lib\\server\\db\\schema\\atlas-dict.ts"
+    },
+    {
+      "name": "atlas_packet_chunk_lineage",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-chunk-lineage.ts"
+    },
+    {
+      "name": "atlas_packet_class_lut_validation_receipts",
+      "file": "src\\lib\\server\\db\\schema-atlas-lut-validation.ts"
+    },
+    {
+      "name": "atlas_packet_identity_aliases_v1",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts"
+    },
+    {
+      "name": "atlas_packet_identity_registry_v1",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts"
+    },
+    {
+      "name": "atlas_packets",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packets.ts"
+    },
+    {
+      "name": "atlas_render_material_presets_v1",
+      "file": "src\\lib\\server\\db\\schema\\atlas-render-material-presets.ts"
+    },
+    {
+      "name": "atlas_repository_identity",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts"
+    },
+    {
+      "name": "atlas_research_runs",
+      "file": "src\\lib\\server\\db\\schema\\atlas-acquisition.ts"
+    },
+    {
+      "name": "atlas_retrieval_eval_times",
+      "file": "src\\lib\\server\\db\\schema\\retrieval-eval-times.ts"
+    },
+    {
+      "name": "atlas_schema_object_aliases",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_schema_object_registry",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_schema_object_versions",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_semantic_diffs",
+      "file": "src\\lib\\server\\db\\schema\\atlas-semantic-diffs.ts"
+    },
+    {
+      "name": "atlas_source_ref_dict",
+      "file": "src\\lib\\server\\db\\schema\\atlas-dict.ts"
+    },
+    {
+      "name": "atlas_source_ref_synthesis",
+      "file": "src\\lib\\server\\db\\schema\\atlas-dict.ts"
+    },
+    {
+      "name": "atlas_source_revisions",
+      "file": "src\\lib\\server\\db\\schema\\atlas-acquisition.ts"
+    },
+    {
+      "name": "atlas_stable_file_alias",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts"
+    },
+    {
+      "name": "atlas_stable_file_identity",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts"
+    },
+    {
+      "name": "atlas_stable_file_revision_binding",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts"
+    },
+    {
+      "name": "atlas_structural_reference_resolutions",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_symbol_aliases",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_symbol_registry",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_symbol_versions",
+      "file": "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts"
+    },
+    {
+      "name": "atlas_test_aliases",
+      "file": "src\\lib\\server\\db\\schema\\atlas-test-intelligence.ts"
+    },
+    {
+      "name": "atlas_test_execution_receipts",
+      "file": "src\\lib\\server\\db\\schema\\atlas-test-intelligence.ts"
+    },
+    {
+      "name": "atlas_test_registry",
+      "file": "src\\lib\\server\\db\\schema\\atlas-test-intelligence.ts"
+    },
+    {
+      "name": "atlas_test_versions",
+      "file": "src\\lib\\server\\db\\schema\\atlas-test-intelligence.ts"
+    },
+    {
+      "name": "atlas_workspace_event_participants",
+      "file": "src\\lib\\server\\db\\schema\\workspace-events.ts"
+    },
+    {
+      "name": "atlas_workspace_events",
+      "file": "src\\lib\\server\\db\\schema\\workspace-events.ts"
+    },
+    {
+      "name": "atlas_workspace_heads",
+      "file": "src\\lib\\server\\db\\schema\\workspace-events.ts"
+    },
+    {
+      "name": "atlas_workspace_source_bindings",
+      "file": "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts"
+    },
+    {
+      "name": "attachment_verifications",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "audio_transcripts",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "audit_log",
+      "file": "src\\lib\\server\\db\\schema-evidence-crud.ts"
+    },
+    {
+      "name": "audit_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "auto_tags",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "canonical_chunks",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "canonical_documents",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "canvas_annotations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "canvas_autosaves",
+      "file": "src\\lib\\server\\db\\schema-canvas-autosaves.ts"
+    },
+    {
+      "name": "canvas_autosaves",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "canvas_states",
+      "file": "src\\lib\\server\\db\\schema-canvas.ts"
+    },
+    {
+      "name": "canvas_states",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_activities",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_ai_summary_export_reviews",
+      "file": "src\\lib\\server\\db\\schema\\investigation.ts"
+    },
+    {
+      "name": "case_ai_summary_export_sources",
+      "file": "src\\lib\\server\\db\\schema\\investigation.ts"
+    },
+    {
+      "name": "case_ai_summary_exports",
+      "file": "src\\lib\\server\\db\\schema\\investigation.ts"
+    },
+    {
+      "name": "case_chunks",
+      "file": "src\\lib\\server\\db\\schema\\legal-cases.ts"
+    },
+    {
+      "name": "case_embeddings",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_investigation_facets",
+      "file": "src\\lib\\server\\db\\schema\\investigation.ts"
+    },
+    {
+      "name": "case_library_links",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_library_links",
+      "file": "src\\lib\\server\\db\\schema\\case-library-links.ts"
+    },
+    {
+      "name": "case_note_evidence_refs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_note_versions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_notes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_persons",
+      "file": "src\\lib\\server\\db\\schema\\persons.ts"
+    },
+    {
+      "name": "case_reports",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_scores",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "case_statute_links",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "cases",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "cases",
+      "file": "src\\lib\\server\\db\\schema\\legal-cases.ts"
+    },
+    {
+      "name": "centroid_registry",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "character_asset_versions",
+      "file": "src\\lib\\server\\db\\schema\\character-assets.ts"
+    },
+    {
+      "name": "character_assets",
+      "file": "src\\lib\\server\\db\\schema\\character-assets.ts"
+    },
+    {
+      "name": "character_part_slots",
+      "file": "src\\lib\\server\\db\\schema\\character-assets.ts"
+    },
+    {
+      "name": "chat_document_attachments",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "chat_embeddings",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "chat_messages",
+      "file": "src\\lib\\server\\db\\schema-chat.ts"
+    },
+    {
+      "name": "chat_metadata",
+      "file": "src\\lib\\server\\db\\schema-chat.ts"
+    },
+    {
+      "name": "chunk_hit_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "chunk_hit_log",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "citation_collections",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "citation_tags",
+      "file": "src\\lib\\server\\db\\schema-evidence-crud.ts"
+    },
+    {
+      "name": "citation_tags",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "citations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "cluster_cards",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "cluster_narratives",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "cluster_summaries",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "cluster_summaries",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "code_llm_index",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "code_relations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "code_relations",
+      "file": "src\\lib\\server\\db\\schema\\metadata-spine.ts"
+    },
+    {
+      "name": "code_repos",
+      "file": "src\\lib\\server\\db\\schema\\codebase-intelligence.ts"
+    },
+    {
+      "name": "codebase_audit_events",
+      "file": "src\\lib\\server\\db\\schema\\metadata-spine.ts"
+    },
+    {
+      "name": "codebase_audit_reports",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "codebase_chunk_eg2_embeddings",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "codebase_chunk_index",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "collection_citations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "community_reports",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "concept_records",
+      "file": "src\\lib\\server\\db\\schema\\concept-records.ts"
+    },
+    {
+      "name": "content_embeddings",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "context_buffers",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "context_timeline",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "contextual_proposals",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "courtroom_animations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "courtroom_keyframes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "courtroom_models",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "cpg_edges",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "cpg_nodes",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "crimes",
+      "file": "src\\lib\\server\\db\\schema\\legal-cases.ts"
+    },
+    {
+      "name": "criminals",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "deep_research_audit_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "deep_research_reports",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "diagnosis_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "directory_cluster_checkpoints",
+      "file": "src\\lib\\server\\db\\schema\\directory-clusters.ts"
+    },
+    {
+      "name": "document_chunks",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "document_embeddings",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "document_processing",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "document_summaries",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "document_topics",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "documents",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "documents_atlas_entries",
+      "file": "src\\lib\\server\\db\\schema\\documents-atlas.ts"
+    },
+    {
+      "name": "email_verification_codes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "embedded_summaries",
+      "file": "src\\lib\\server\\db\\schema\\embedded-summaries.ts"
+    },
+    {
+      "name": "embedding_cache",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "engram_cards",
+      "file": "src\\lib\\server\\db\\schema\\memory-registry.ts"
+    },
+    {
+      "name": "enrichment_jobs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "enrichment_jobs",
+      "file": "src\\lib\\server\\db\\schema\\codebase-intelligence.ts"
+    },
+    {
+      "name": "entities",
+      "file": "src\\lib\\server\\db\\schema\\schema-graph.ts"
+    },
+    {
+      "name": "entity_edges",
+      "file": "src\\lib\\server\\db\\schema\\schema-graph.ts"
+    },
+    {
+      "name": "error_clusters",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "error_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "error_feedback",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "error_fingerprints",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "error_logs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "error_suggestion_states",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "error_suggestions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "error_timeline",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "error_topk_index",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "evidence",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_analysis_cache",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_audit_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_board_connections",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_board_edges",
+      "file": "src\\lib\\server\\db\\schema\\citations.ts"
+    },
+    {
+      "name": "evidence_entities",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_forensic_flags",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_frames",
+      "file": "src\\lib\\server\\db\\schema\\evidence-multi-modal.ts"
+    },
+    {
+      "name": "evidence_items",
+      "file": "src\\lib\\server\\db\\schema\\evidence-multi-modal.ts"
+    },
+    {
+      "name": "evidence_media_assets",
+      "file": "src\\lib\\server\\db\\schema\\evidence-multi-modal.ts"
+    },
+    {
+      "name": "evidence_multimodal_vector_projection_outbox",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_multimodal_vectors",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_processing_jobs",
+      "file": "src\\lib\\server\\db\\schema\\evidence-multi-modal.ts"
+    },
+    {
+      "name": "evidence_relationships",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_tags",
+      "file": "src\\lib\\server\\db\\schema-evidence-crud.ts"
+    },
+    {
+      "name": "evidence_transcript_segments",
+      "file": "src\\lib\\server\\db\\schema\\evidence-multi-modal.ts"
+    },
+    {
+      "name": "evidence_vector_projection_outbox",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_vectors",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "evidence_versions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "experiment_analysis_results",
+      "file": "src\\lib\\server\\db\\schema\\experiment-analysis-runs.ts"
+    },
+    {
+      "name": "experiment_analysis_runs",
+      "file": "src\\lib\\server\\db\\schema\\experiment-analysis-runs.ts"
+    },
+    {
+      "name": "failed_jobs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "feature_domain_facts",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "feature_file_edges",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "feature_implementations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "feature_index_entries",
+      "file": "src\\lib\\server\\db\\schema\\documents-atlas.ts"
+    },
+    {
+      "name": "feature_label_candidate_evidence_v1",
+      "file": "src\\lib\\server\\db\\schema-feature-label-evidence.ts"
+    },
+    {
+      "name": "feature_lexical_facts",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "feature_ontology_tuples",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "feature_packet_bindings",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "feature_registry",
+      "file": "src\\lib\\server\\db\\schema\\feature-registry.ts"
+    },
+    {
+      "name": "feature_structural_facts",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "feature_tasks",
+      "file": "src\\lib\\server\\db\\schema\\feature-registry.ts"
+    },
+    {
+      "name": "fictional_case_actors",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "fictional_case_charges",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "fictional_case_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "fictional_cases",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "file_index",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "glyph_records",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "gpu_cluster_centroids",
+      "file": "src\\lib\\server\\db\\schema\\codebase-intelligence.ts"
+    },
+    {
+      "name": "graph_analysis_runs",
+      "file": "src\\lib\\server\\db\\schema\\graph-analysis-runs.ts"
+    },
+    {
+      "name": "graph_communities",
+      "file": "src\\lib\\server\\db\\schema\\graph-analysis-runs.ts"
+    },
+    {
+      "name": "graph_community_assignments",
+      "file": "src\\lib\\server\\db\\schema\\graph-analysis-runs.ts"
+    },
+    {
+      "name": "graph_node_metrics",
+      "file": "src\\lib\\server\\db\\schema\\graph-analysis-runs.ts"
+    },
+    {
+      "name": "graph_pathway_cards",
+      "file": "src\\lib\\server\\db\\schema\\graph-pathway-cards.ts"
+    },
+    {
+      "name": "hash_verifications",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "hypergraph_edges",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ingestion_buffers",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ingestion_jobs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ingestion_jobs",
+      "file": "src\\lib\\server\\db\\schema\\ingestion-jobs.ts"
+    },
+    {
+      "name": "intent_eval_runs",
+      "file": "src\\lib\\server\\db\\schema\\memory-registry.ts"
+    },
+    {
+      "name": "intent_synthesis",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "investigation_facet_evidence",
+      "file": "src\\lib\\server\\db\\schema\\investigation.ts"
+    },
+    {
+      "name": "investigation_facet_notes",
+      "file": "src\\lib\\server\\db\\schema\\investigation.ts"
+    },
+    {
+      "name": "jurisdictions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "jurisdictions",
+      "file": "src\\lib\\server\\db\\schema\\jurisdictions.ts"
+    },
+    {
+      "name": "kag_dag_edges",
+      "file": "src\\lib\\server\\db\\schema\\kag-dag.ts"
+    },
+    {
+      "name": "kag_dag_nodes",
+      "file": "src\\lib\\server\\db\\schema\\kag-dag.ts"
+    },
+    {
+      "name": "kag_dag_runs",
+      "file": "src\\lib\\server\\db\\schema\\kag-dag.ts"
+    },
+    {
+      "name": "kanban_task_attempts",
+      "file": "src\\lib\\server\\db\\schema\\kanban-tasks.ts"
+    },
+    {
+      "name": "kanban_task_comments",
+      "file": "src\\lib\\server\\db\\schema\\kanban-tasks.ts"
+    },
+    {
+      "name": "kanban_task_dependencies",
+      "file": "src\\lib\\server\\db\\schema\\kanban-tasks.ts"
+    },
+    {
+      "name": "kanban_task_events",
+      "file": "src\\lib\\server\\db\\schema\\kanban-tasks.ts"
+    },
+    {
+      "name": "kanban_tasks",
+      "file": "src\\lib\\server\\db\\schema\\kanban-tasks.ts"
+    },
+    {
+      "name": "kg_nodes",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "knowledge_artifacts",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ldr_research_results",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ldr_research_tasks",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ldr_synthesis",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_analysis_sessions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_chunks",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_chunks",
+      "file": "src\\lib\\server\\db\\schema\\legal-chunks.ts"
+    },
+    {
+      "name": "legal_citations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_citations",
+      "file": "src\\lib\\server\\db\\schema\\legal-citations.ts"
+    },
+    {
+      "name": "legal_definitions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_definitions",
+      "file": "src\\lib\\server\\db\\schema\\legal-definitions.ts"
+    },
+    {
+      "name": "legal_documents",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_glossary",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_nodes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_nodes",
+      "file": "src\\lib\\server\\db\\schema\\legal-nodes.ts"
+    },
+    {
+      "name": "legal_precedents",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_research",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "legal_terms",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "library_document_versions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "library_document_versions",
+      "file": "src\\lib\\server\\db\\schema\\library-document-versions.ts"
+    },
+    {
+      "name": "library_documents",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "library_documents",
+      "file": "src\\lib\\server\\db\\schema\\library-documents.ts"
+    },
+    {
+      "name": "library_identities",
+      "file": "src\\lib\\server\\db\\schema\\library-identities.ts"
+    },
+    {
+      "name": "llm_context_cache",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "llm_output_chunks",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "llm_outputs",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "llm_summary_cache",
+      "file": "src\\lib\\server\\db\\schema\\kag-dag.ts"
+    },
+    {
+      "name": "llm_synthesis_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "lora_training_runs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "memory_gain_audits",
+      "file": "src\\lib\\server\\db\\schema\\kag-dag.ts"
+    },
+    {
+      "name": "memory_registry",
+      "file": "src\\lib\\server\\db\\schema\\memory-registry.ts"
+    },
+    {
+      "name": "metadata_envelopes",
+      "file": "src\\lib\\server\\db\\schema\\metadata-spine.ts"
+    },
+    {
+      "name": "ml_clustering",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "ml_ranking_cache",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "model_analysis_results",
+      "file": "src\\lib\\server\\db\\schema\\model-analysis-runs.ts"
+    },
+    {
+      "name": "model_analysis_runs",
+      "file": "src\\lib\\server\\db\\schema\\model-analysis-runs.ts"
+    },
+    {
+      "name": "model_artifacts",
+      "file": "src\\lib\\server\\db\\schema\\models.ts"
+    },
+    {
+      "name": "model_registry",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "multi_db_transactions",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "nes_chrom_kag_dag_hits",
+      "file": "src\\lib\\server\\db\\schema\\nes-chrom-packets.ts"
+    },
+    {
+      "name": "nes_chrom_packets",
+      "file": "src\\lib\\server\\db\\schema\\nes-chrom-packets.ts"
+    },
+    {
+      "name": "outbox_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "packet_binary_registry",
+      "file": "src\\lib\\server\\db\\schema\\packet-binary-registry.ts"
+    },
+    {
+      "name": "packet_markdown_chunks",
+      "file": "src\\lib\\server\\db\\schema\\nes-chrom-packets.ts"
+    },
+    {
+      "name": "page_artifacts",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "page_artifacts",
+      "file": "src\\lib\\server\\db\\schema\\page-artifacts.ts"
+    },
+    {
+      "name": "panel_activity_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "parent_atlas_jobs",
+      "file": "src\\lib\\server\\db\\schema\\parent-atlas-jobs.ts"
+    },
+    {
+      "name": "password_reset_tokens",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "persons_of_interest",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "phase89_agentic_calls",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_ast_signatures",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_cache_hits",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_collection_summaries",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_cosine_rankings",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_edit_comparisons",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_edit_log",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_embeddings",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_error_clusters",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_error_instances",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_file_timeline",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_fix_attempts",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_import_edges",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_kb_cards",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_ripgrep_cache",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_tag_mirror",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_timeline",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_unit_index",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_vector_events",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "phase89_vector_events_vlm",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "poi_photos",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "poi_relationships",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "policy_reranker_metadata",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "predictive_todos",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "qdrant_centroid_clusters",
+      "file": "src\\lib\\server\\db\\schema\\kag-dag.ts"
+    },
+    {
+      "name": "qdrant_cluster_members",
+      "file": "src\\lib\\server\\db\\schema\\kag-dag.ts"
+    },
+    {
+      "name": "qlora_examples",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "query_variance_pairs",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "rag_index_metadata",
+      "file": "src\\lib\\server\\db\\schema-evidence-crud.ts"
+    },
+    {
+      "name": "rag_messages",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "rag_query_cache",
+      "file": "src\\lib\\server\\db\\schema\\kag-dag.ts"
+    },
+    {
+      "name": "rag_query_log",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "rag_sessions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "raw_error_embeddings",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "recommendation_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "repo_function_registry",
+      "file": "src\\lib\\server\\db\\schema\\repo-function-registry.ts"
+    },
+    {
+      "name": "report_audit_log",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "report_versions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "reports",
+      "file": "src\\lib\\server\\db\\schema-canvas.ts"
+    },
+    {
+      "name": "reports",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "research_summaries",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "response_feedback",
+      "file": "src\\lib\\server\\db\\schema\\search-analytics.ts"
+    },
+    {
+      "name": "retrieval_cache_traces",
+      "file": "src\\lib\\server\\db\\schema\\documents-atlas.ts"
+    },
+    {
+      "name": "retrieval_provenance",
+      "file": "src\\lib\\server\\db\\schema\\retrieval-provenance.ts"
+    },
+    {
+      "name": "retrieval_telemetry",
+      "file": "src\\lib\\server\\db\\schema\\retrieval-telemetry.ts"
+    },
+    {
+      "name": "rg_search_hits",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "rg_search_hits",
+      "file": "src\\lib\\server\\db\\schema-search.ts"
+    },
+    {
+      "name": "rg_search_results",
+      "file": "src\\lib\\server\\db\\schema-search.ts"
+    },
+    {
+      "name": "rg_search_runs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "rg_search_runs",
+      "file": "src\\lib\\server\\db\\schema-search.ts"
+    },
+    {
+      "name": "route_error_patches",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "route_health",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "route_runtime_packets",
+      "file": "src\\lib\\server\\db\\schema\\route_runtime_packets.ts"
+    },
+    {
+      "name": "saved_citation_annotations",
+      "file": "src\\lib\\server\\db\\schema\\citations.ts"
+    },
+    {
+      "name": "saved_citations",
+      "file": "src\\lib\\server\\db\\schema\\citations.ts"
+    },
+    {
+      "name": "saved_reports",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "scenario_cache",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "scene_asset_files",
+      "file": "src\\lib\\server\\db\\schema\\scene-asset-files.ts"
+    },
+    {
+      "name": "scene_assets",
+      "file": "src\\lib\\server\\db\\schema\\scene-assets.ts"
+    },
+    {
+      "name": "scene_document_revisions",
+      "file": "src\\lib\\server\\db\\schema\\scene-document-revisions.ts"
+    },
+    {
+      "name": "scene_generation_job_events",
+      "file": "src\\lib\\server\\db\\schema\\scene-generation-jobs.ts"
+    },
+    {
+      "name": "scene_generation_jobs",
+      "file": "src\\lib\\server\\db\\schema\\scene-generation-jobs.ts"
+    },
+    {
+      "name": "search_centroids",
+      "file": "src\\lib\\server\\db\\schema-search.ts"
+    },
+    {
+      "name": "semantic_cache",
+      "file": "src\\lib\\server\\db\\schema\\schema-semantic-cache.ts"
+    },
+    {
+      "name": "semantic_embedding_cache_v2",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "semantic_lifecycle_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "semantic_signals",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "service_capabilities",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "sessions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "state_constitution_sources",
+      "file": "src\\lib\\server\\db\\schema\\state-constitution-sources.ts"
+    },
+    {
+      "name": "statute_chunks",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "statutes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "storage_files",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "summary_cards",
+      "file": "src\\lib\\server\\db\\schema\\summary-cards.ts"
+    },
+    {
+      "name": "synthesis_logs",
+      "file": "src\\lib\\server\\db\\schema\\synthesis-logs.ts"
+    },
+    {
+      "name": "synthesis_runs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "taxonomy_edges",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "taxonomy_nodes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "tensor_analysis_cache",
+      "file": "src\\lib\\server\\db\\schema\\topology.ts"
+    },
+    {
+      "name": "term_examples",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "themes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "timeline_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "token_artifacts",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "token_map_cards",
+      "file": "src\\lib\\server\\db\\schema\\token-map.ts"
+    },
+    {
+      "name": "tool_execution_log",
+      "file": "src\\lib\\server\\db\\schema\\phase10-ontology.ts"
+    },
+    {
+      "name": "tool_execution_stats_7d",
+      "file": "src\\lib\\server\\db\\schema\\phase10-ontology.ts"
+    },
+    {
+      "name": "tool_traces",
+      "file": "src\\lib\\server\\db\\schema-chat.ts"
+    },
+    {
+      "name": "topology_positions",
+      "file": "src\\lib\\server\\db\\schema\\topology.ts"
+    },
+    {
+      "name": "topology_snapshots",
+      "file": "src\\lib\\server\\db\\schema\\topology.ts"
+    },
+    {
+      "name": "ts_errors",
+      "file": "src\\lib\\server\\db\\schema-phase89-preserved.ts"
+    },
+    {
+      "name": "unknown_packets",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "unknown_resolution_ledger",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "uploaded_files",
+      "file": "src\\lib\\server\\db\\schema\\files.ts"
+    },
+    {
+      "name": "user_ai_queries",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "user_analytics_events",
+      "file": "src\\lib\\server\\db\\schema\\analytics.ts"
+    },
+    {
+      "name": "user_embeddings",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "user_interaction_history",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "user_research_tasks",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "users",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "vector_jobs",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "vector_metadata",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "vector_outbox",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "vlm_image_tags",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "warden_audit_log",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_cases",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_chunks",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_citation_graph",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_citations",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_evidence",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_evidence_summaries",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_file_locks",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_hmm_topics",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_holdings",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_ocr",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "warden_users",
+      "file": "src\\lib\\server\\db\\warden-schema.ts"
+    },
+    {
+      "name": "web_search_index",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "whisper_segments",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "workflow_events",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "workspace_citations",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "workspace_evidence",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "workspace_notes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "workspace_sessions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "workspace_statutes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "workspaces",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "yorha_cases",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "yorha_chat_messages",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "yorha_chat_sessions",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "yorha_evidence_connections",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "yorha_evidence_nodes",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "yorha_system_metrics",
+      "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    }
+  ],
+  "enumCount": 43,
   "viewCount": 1,
   "sequenceCount": 0,
   "duplicateDatabaseNames": {
@@ -45,13 +1795,6 @@
       },
       {
         "name": "chunk_hit_log",
-        "files": [
-          "src\\lib\\server\\db\\schema-postgres.ts",
-          "src\\lib\\server\\db\\schema\\search-analytics.ts"
-        ]
-      },
-      {
-        "name": "codebase_chunk_index",
         "files": [
           "src\\lib\\server\\db\\schema-postgres.ts",
           "src\\lib\\server\\db\\schema\\search-analytics.ts"
@@ -225,761 +1968,56 @@
   "snapshotComparison": {
     "lastSnapshotTableCount": 369,
     "inSnapshotNotDeclared": [
-      "public.ace_chunks",
-      "public.ace_docs",
-      "public.ace_retrieval_hits",
-      "public.ace_retrieval_runs",
-      "public.ace_sources",
-      "public.case_chunks",
-      "public.case_library_links",
-      "public.case_persons",
-      "public.chat_messages",
-      "public.chat_metadata",
-      "public.chunk_hit_log",
-      "public.citation_tags",
-      "public.codebase_audit_events",
-      "public.crimes",
-      "public.evidence_board_edges",
-      "public.evidence_tags",
-      "public.gpu_cluster_centroids",
-      "public.ingestion_jobs",
-      "public.jurisdictions",
-      "public.legal_chunks",
-      "public.legal_citations",
-      "public.legal_definitions",
-      "public.legal_nodes",
-      "public.library_document_versions",
-      "public.library_documents",
-      "public.metadata_envelopes",
-      "public.page_artifacts",
-      "public.qlora_examples",
-      "public.query_variance_pairs",
-      "public.rag_index_metadata",
-      "public.rag_query_log",
-      "public.response_feedback",
-      "public.rg_search_results",
-      "public.saved_citation_annotations",
-      "public.saved_citations",
-      "public.search_centroids",
-      "public.state_constitution_sources",
-      "public.summary_cards",
-      "public.token_map_cards",
-      "public.tool_execution_log",
-      "public.tool_execution_stats_7d",
-      "public.tool_traces",
-      "public.user_analytics_events",
-      "public.ace_context_cache",
-      "public.agent_action_results",
-      "public.agent_memory_observations",
-      "public.agent_observations",
-      "public.agent_run_actions",
-      "public.agent_runs",
-      "public.agent_sessions",
-      "public.ai_reports",
-      "public.ai_usage_log",
-      "public.analysis_jobs",
-      "public.analytics_events",
-      "public.api_audit_log",
-      "public.ast_edges",
-      "public.ast_file_features",
-      "public.ast_nodes",
-      "public.atlas_fact_arguments",
-      "public.atlas_facts",
-      "public.atlas_packets",
-      "public.attachment_verifications",
-      "public.audio_transcripts",
-      "public.audit_log",
-      "public.auto_tags",
-      "public.canonical_chunks",
-      "public.canonical_documents",
-      "public.canvas_annotations",
-      "public.canvas_autosaves",
-      "public.canvas_states",
-      "public.case_activities",
-      "public.case_embeddings",
-      "public.case_note_evidence_refs",
-      "public.case_note_versions",
-      "public.case_notes",
-      "public.case_reports",
-      "public.case_scores",
-      "public.case_statute_links",
-      "public.cases",
-      "public.centroid_registry",
-      "public.chat_document_attachments",
-      "public.chat_embeddings",
-      "public.citation_collections",
-      "public.citations",
-      "public.cluster_cards",
-      "public.cluster_narratives",
-      "public.cluster_summaries",
-      "public.code_llm_index",
-      "public.code_relations",
-      "public.codebase_audit_reports",
-      "public.codebase_chunk_index",
-      "public.collection_citations",
-      "public.community_reports",
-      "public.content_embeddings",
-      "public.context_buffers",
-      "public.context_timeline",
-      "public.courtroom_animations",
-      "public.courtroom_keyframes",
-      "public.courtroom_models",
-      "public.criminals",
-      "public.deep_research_audit_log",
-      "public.deep_research_reports",
-      "public.diagnosis_events",
-      "public.document_chunks",
-      "public.document_processing",
-      "public.document_summaries",
-      "public.document_topics",
-      "public.documents",
-      "public.email_verification_codes",
-      "public.embedding_cache",
-      "public.enrichment_jobs",
-      "public.error_clusters",
-      "public.error_events",
-      "public.error_feedback",
-      "public.error_fingerprints",
-      "public.error_logs",
-      "public.error_suggestion_states",
-      "public.error_suggestions",
-      "public.error_timeline",
-      "public.evidence",
-      "public.evidence_analysis_cache",
-      "public.evidence_audit_log",
-      "public.evidence_board_connections",
-      "public.evidence_entities",
-      "public.evidence_forensic_flags",
-      "public.evidence_relationships",
-      "public.evidence_vectors",
-      "public.evidence_versions",
-      "public.failed_jobs",
-      "public.feature_domain_facts",
-      "public.feature_file_edges",
-      "public.feature_implementations",
-      "public.feature_lexical_facts",
-      "public.feature_ontology_tuples",
-      "public.feature_packet_bindings",
-      "public.feature_structural_facts",
-      "public.fictional_case_actors",
-      "public.fictional_case_charges",
-      "public.fictional_case_events",
-      "public.fictional_cases",
-      "public.glyph_records",
-      "public.hash_verifications",
-      "public.hypergraph_edges",
-      "public.ingestion_buffers",
-      "public.intent_synthesis",
-      "public.knowledge_artifacts",
-      "public.ldr_research_results",
-      "public.ldr_research_tasks",
-      "public.ldr_synthesis",
-      "public.legal_analysis_sessions",
-      "public.legal_documents",
-      "public.legal_glossary",
-      "public.legal_precedents",
-      "public.legal_research",
-      "public.legal_terms",
-      "public.llm_context_cache",
-      "public.llm_synthesis_events",
-      "public.lora_training_runs",
-      "public.ml_clustering",
-      "public.ml_ranking_cache",
-      "public.model_registry",
-      "public.outbox_events",
-      "public.panel_activity_log",
-      "public.password_reset_tokens",
-      "public.persons_of_interest",
-      "public.poi_photos",
-      "public.poi_relationships",
-      "public.policy_reranker_metadata",
-      "public.rag_messages",
-      "public.rag_sessions",
-      "public.recommendation_log",
-      "public.report_audit_log",
-      "public.report_versions",
-      "public.reports",
-      "public.research_summaries",
-      "public.rg_search_hits",
-      "public.rg_search_runs",
-      "public.route_error_patches",
-      "public.route_health",
-      "public.saved_reports",
-      "public.scenario_cache",
-      "public.semantic_lifecycle_events",
-      "public.semantic_signals",
-      "public.service_capabilities",
-      "public.sessions",
-      "public.statute_chunks",
-      "public.statutes",
-      "public.storage_files",
-      "public.synthesis_runs",
-      "public.term_examples",
-      "public.themes",
-      "public.timeline_events",
-      "public.token_artifacts",
-      "public.unknown_packets",
-      "public.unknown_resolution_ledger",
-      "public.user_ai_queries",
-      "public.user_embeddings",
-      "public.user_interaction_history",
-      "public.user_research_tasks",
-      "public.users",
-      "public.vector_jobs",
-      "public.vector_metadata",
-      "public.vector_outbox",
-      "public.vlm_image_tags",
-      "public.web_search_index",
-      "public.whisper_segments",
-      "public.workflow_events",
-      "public.workspace_citations",
-      "public.workspace_evidence",
-      "public.workspace_notes",
-      "public.workspace_sessions",
-      "public.workspace_statutes",
-      "public.workspaces",
-      "public.yorha_cases",
-      "public.yorha_chat_messages",
-      "public.yorha_chat_sessions",
-      "public.yorha_evidence_connections",
-      "public.yorha_evidence_nodes",
-      "public.yorha_system_metrics",
-      "public.nes_chrom_kag_dag_hits",
-      "public.nes_chrom_packets",
-      "public.packet_markdown_chunks",
-      "public.atlas_feature_map",
-      "public.atlas_feature_dict",
-      "public.atlas_feature_synthesis",
-      "public.atlas_lane_dict",
-      "public.atlas_source_ref_dict",
-      "public.atlas_source_ref_synthesis",
-      "public.packet_binary_registry",
-      "public.atlas_artifacts",
-      "public.atlas_semantic_diffs",
-      "public.evidence_frames",
-      "public.evidence_items",
-      "public.evidence_media_assets",
-      "public.evidence_processing_jobs",
-      "public.evidence_transcript_segments",
-      "public.ace_error_embeddings",
-      "public.cpg_edges",
-      "public.cpg_nodes",
-      "public.document_embeddings",
-      "public.error_topk_index",
-      "public.file_index",
-      "public.kg_nodes",
-      "public.multi_db_transactions",
-      "public.phase89_agentic_calls",
-      "public.phase89_ast_signatures",
-      "public.phase89_cache_hits",
-      "public.phase89_collection_summaries",
-      "public.phase89_cosine_rankings",
-      "public.phase89_edit_comparisons",
-      "public.phase89_edit_log",
-      "public.phase89_embeddings",
-      "public.phase89_error_clusters",
-      "public.phase89_error_instances",
-      "public.phase89_file_timeline",
-      "public.phase89_fix_attempts",
-      "public.phase89_import_edges",
-      "public.phase89_kb_cards",
-      "public.phase89_ripgrep_cache",
-      "public.phase89_tag_mirror",
-      "public.phase89_timeline",
-      "public.phase89_unit_index",
-      "public.phase89_vector_events",
-      "public.phase89_vector_events_vlm",
-      "public.raw_error_embeddings",
-      "public.ts_errors",
-      "public.warden_audit_log",
-      "public.warden_cases",
-      "public.warden_chunks",
-      "public.warden_citation_graph",
-      "public.warden_citations",
-      "public.warden_evidence",
-      "public.warden_evidence_summaries",
-      "public.warden_file_locks",
-      "public.warden_hmm_topics",
-      "public.warden_holdings",
-      "public.warden_ocr",
-      "public.warden_users",
-      "public.kag_dag_edges",
-      "public.kag_dag_nodes",
-      "public.kag_dag_runs",
-      "public.llm_summary_cache",
-      "public.memory_gain_audits",
-      "public.qdrant_centroid_clusters",
-      "public.qdrant_cluster_members",
-      "public.rag_query_cache",
-      "public.directory_cluster_checkpoints",
-      "public.embedded_summaries",
-      "public.tensor_analysis_cache",
-      "public.topology_positions",
-      "public.topology_snapshots",
-      "public.atlas_graph_authority_runs_v2",
-      "public.atlas_graph_authority_scores_v2",
-      "public.atlas_graph_edges_v2",
-      "public.atlas_graph_nodes_v2",
-      "public.atlas_graph_relation_events_v2",
-      "public.atlas_graph_relation_participants_v2",
-      "public.atlas_graph_resolution_issues_v2",
-      "public.atlas_graph_snapshot_exclusions_v2",
-      "public.atlas_graph_snapshots_v2",
-      "public.graph_analysis_runs",
-      "public.graph_communities",
-      "public.graph_community_assignments",
-      "public.graph_node_metrics",
-      "public.analysis_pass_results",
-      "public.model_analysis_results",
-      "public.model_analysis_runs",
-      "public.experiment_analysis_results",
-      "public.experiment_analysis_runs",
-      "public.graph_pathway_cards",
-      "public.admin_ai_chat_messages",
-      "public.admin_ai_chat_sessions",
-      "public.admin_ai_skills",
-      "public.admin_ai_subagent_runs",
-      "public.model_artifacts",
-      "public.admin_model_weights",
-      "public.uploaded_files",
-      "public.engram_cards",
-      "public.intent_eval_runs",
-      "public.memory_registry",
-      "public.entities",
-      "public.entity_edges",
-      "public.semantic_cache",
-      "public.documents_atlas_entries",
-      "public.feature_index_entries",
-      "public.retrieval_cache_traces",
-      "public.agent_progress_log",
-      "public.feature_registry",
-      "public.feature_tasks",
-      "public.repo_function_registry",
-      "public.atlas_cards",
-      "public.synthesis_logs",
-      "public.parent_atlas_jobs",
-      "public.parent_atlas_documents",
-      "public.atlas_feature_map_synthesized",
-      "public.route_runtime_packets",
-      "public.concept_records",
-      "public.retrieval_telemetry",
-      "public.atlas_retrieval_eval_times",
-      "public.kanban_task_attempts",
-      "public.kanban_task_comments",
-      "public.kanban_task_dependencies",
-      "public.kanban_task_events",
-      "public.kanban_tasks",
-      "public.agent_traces",
-      "public.library_identities",
-      "public.atlas_contract_fields",
-      "public.retrieval_provenance",
-      "public.atlas_extractions",
-      "public.atlas_fetch_attempts",
-      "public.atlas_fetches",
-      "public.atlas_research_runs",
-      "public.atlas_source_revisions",
-      "public.atlas_callable_search",
-      "public.atlas_evidence_entities",
-      "public.atlas_schema_object_aliases",
-      "public.atlas_schema_object_registry",
-      "public.atlas_schema_object_versions",
-      "public.atlas_structural_reference_resolutions",
-      "public.atlas_symbol_aliases",
-      "public.atlas_symbol_registry",
-      "public.atlas_symbol_versions",
-      "public.atlas_assertion_aliases",
-      "public.atlas_assertion_registry",
-      "public.atlas_assertion_versions",
-      "public.atlas_test_aliases",
-      "public.atlas_test_execution_receipts",
-      "public.atlas_test_registry",
-      "public.atlas_test_versions"
+      "parent_atlas_documents"
     ],
     "declaredNotInSnapshot": [
-      "users",
-      "sessions",
-      "email_verification_codes",
-      "password_reset_tokens",
-      "cases",
-      "criminals",
-      "evidence",
-      "analysis_jobs",
-      "intent_synthesis",
-      "scenario_cache",
-      "agent_memory_observations",
-      "agent_observations",
-      "lora_training_runs",
-      "evidence_relationships",
-      "documents",
-      "legal_documents",
-      "storage_files",
-      "vector_metadata",
-      "case_scores",
-      "embedding_cache",
+      "analysis_job_events",
       "semantic_embedding_cache_v2",
-      "user_ai_queries",
-      "auto_tags",
-      "vector_outbox",
-      "vector_jobs",
-      "case_activities",
-      "attachment_verifications",
-      "canvas_states",
-      "canvas_annotations",
-      "canvas_autosaves",
-      "ai_reports",
-      "codebase_audit_reports",
-      "agent_sessions",
-      "citations",
-      "citation_tags",
-      "citation_collections",
-      "collection_citations",
-      "reports",
-      "report_audit_log",
-      "report_versions",
-      "saved_reports",
-      "themes",
-      "persons_of_interest",
-      "poi_photos",
-      "poi_relationships",
-      "timeline_events",
-      "vlm_image_tags",
-      "hash_verifications",
-      "content_embeddings",
-      "user_embeddings",
-      "chat_embeddings",
-      "evidence_vectors",
-      "evidence_analysis_cache",
-      "case_embeddings",
-      "rag_sessions",
-      "rag_messages",
-      "statutes",
-      "case_statute_links",
-      "statute_chunks",
-      "legal_precedents",
-      "legal_analysis_sessions",
-      "legal_glossary",
-      "legal_research",
-      "document_processing",
-      "document_chunks",
-      "document_summaries",
-      "ldr_research_tasks",
-      "ldr_research_results",
-      "ldr_synthesis",
-      "ml_ranking_cache",
-      "ml_clustering",
-      "deep_research_audit_log",
-      "evidence_board_connections",
-      "case_notes",
-      "case_note_versions",
-      "case_note_evidence_refs",
-      "workspaces",
-      "workspace_sessions",
-      "workspace_evidence",
-      "workspace_statutes",
-      "workspace_notes",
-      "workspace_citations",
-      "yorha_cases",
-      "yorha_evidence_nodes",
-      "yorha_evidence_connections",
-      "yorha_chat_sessions",
-      "chat_document_attachments",
-      "yorha_chat_messages",
-      "yorha_system_metrics",
-      "route_health",
-      "error_events",
-      "error_clusters",
-      "error_suggestions",
-      "route_error_patches",
-      "error_timeline",
-      "error_suggestion_states",
-      "error_feedback",
-      "diagnosis_events",
-      "case_reports",
-      "audit_log",
-      "document_topics",
-      "user_interaction_history",
-      "evidence_audit_log",
-      "evidence_versions",
-      "evidence_entities",
-      "evidence_forensic_flags",
-      "analytics_events",
-      "failed_jobs",
-      "jurisdictions",
-      "library_documents",
-      "library_document_versions",
-      "legal_nodes",
-      "legal_chunks",
-      "legal_definitions",
-      "legal_citations",
-      "case_library_links",
-      "page_artifacts",
-      "ingestion_jobs",
-      "ai_usage_log",
-      "canonical_documents",
-      "canonical_chunks",
-      "legal_terms",
-      "term_examples",
-      "fictional_cases",
-      "fictional_case_charges",
-      "fictional_case_actors",
-      "fictional_case_events",
-      "api_audit_log",
-      "model_registry",
-      "service_capabilities",
-      "audio_transcripts",
-      "whisper_segments",
-      "ace_context_cache",
-      "llm_context_cache",
-      "knowledge_artifacts",
-      "synthesis_runs",
-      "glyph_records",
-      "ingestion_buffers",
-      "cluster_narratives",
-      "research_summaries",
-      "user_research_tasks",
-      "web_search_index",
-      "context_timeline",
-      "error_fingerprints",
-      "code_relations",
-      "courtroom_models",
-      "courtroom_animations",
-      "courtroom_keyframes",
-      "codebase_chunk_index",
-      "cluster_summaries",
-      "centroid_registry",
-      "cluster_cards",
-      "community_reports",
-      "hypergraph_edges",
-      "enrichment_jobs",
-      "context_buffers",
-      "ast_nodes",
-      "ast_edges",
-      "ast_file_features",
-      "code_llm_index",
-      "feature_implementations",
-      "feature_file_edges",
-      "feature_lexical_facts",
-      "feature_domain_facts",
-      "feature_structural_facts",
+      "evidence_vector_projection_outbox",
+      "evidence_multimodal_vectors",
+      "evidence_multimodal_vector_projection_outbox",
+      "codebase_chunk_eg2_embeddings",
+      "contextual_proposals",
       "atlas_domain_ontology",
-      "feature_ontology_tuples",
-      "feature_packet_bindings",
-      "panel_activity_log",
-      "rg_search_runs",
-      "rg_search_hits",
-      "llm_synthesis_events",
-      "policy_reranker_metadata",
-      "error_logs",
-      "deep_research_reports",
-      "chunk_hit_log",
-      "agent_runs",
-      "agent_run_actions",
-      "agent_action_results",
-      "workflow_events",
-      "outbox_events",
-      "token_artifacts",
-      "unknown_packets",
-      "unknown_resolution_ledger",
-      "semantic_signals",
-      "semantic_lifecycle_events",
-      "recommendation_log",
       "taxonomy_nodes",
       "taxonomy_edges",
-      "nes_chrom_packets",
-      "nes_chrom_kag_dag_hits",
-      "packet_markdown_chunks",
-      "atlas_feature_map",
-      "atlas_source_ref_dict",
-      "atlas_feature_dict",
-      "atlas_lane_dict",
-      "atlas_feature_synthesis",
-      "atlas_source_ref_synthesis",
-      "atlas_packets",
-      "packet_binary_registry",
-      "atlas_artifacts",
-      "atlas_semantic_diffs",
+      "atlas_repository_identity",
+      "atlas_stable_file_identity",
+      "atlas_workspace_source_bindings",
+      "atlas_stable_file_revision_binding",
+      "atlas_stable_file_alias",
+      "atlas_graphify_scope_repository_map_v1",
+      "atlas_packet_identity_registry_v1",
+      "atlas_packet_identity_aliases_v1",
       "atlas_workspace_events",
       "atlas_workspace_event_participants",
       "atlas_workspace_heads",
-      "chat_messages",
-      "chat_metadata",
-      "tool_traces",
-      "atlas_facts",
-      "atlas_fact_arguments",
       "atlas_packet_class_lut_validation_receipts",
-      "evidence_items",
-      "evidence_media_assets",
-      "evidence_transcript_segments",
-      "evidence_processing_jobs",
-      "evidence_frames",
-      "kg_nodes",
-      "cpg_nodes",
-      "cpg_edges",
-      "ts_errors",
-      "error_topk_index",
-      "raw_error_embeddings",
-      "ace_error_embeddings",
-      "phase89_embeddings",
-      "phase89_error_instances",
-      "phase89_error_clusters",
-      "phase89_collection_summaries",
-      "phase89_timeline",
-      "phase89_cosine_rankings",
-      "phase89_kb_cards",
-      "phase89_vector_events",
-      "phase89_vector_events_vlm",
-      "phase89_import_edges",
-      "phase89_unit_index",
-      "phase89_agentic_calls",
-      "phase89_ast_signatures",
-      "phase89_cache_hits",
-      "phase89_edit_comparisons",
-      "phase89_edit_log",
-      "phase89_file_timeline",
-      "phase89_fix_attempts",
-      "phase89_ripgrep_cache",
-      "phase89_tag_mirror",
-      "file_index",
-      "document_embeddings",
-      "multi_db_transactions",
-      "warden_users",
-      "warden_cases",
-      "warden_evidence",
-      "warden_ocr",
-      "warden_chunks",
-      "warden_citations",
-      "warden_holdings",
-      "warden_hmm_topics",
-      "warden_audit_log",
-      "warden_evidence_summaries",
-      "warden_citation_graph",
-      "warden_file_locks",
-      "rag_query_cache",
-      "qdrant_centroid_clusters",
-      "qdrant_cluster_members",
-      "llm_summary_cache",
-      "kag_dag_runs",
-      "kag_dag_nodes",
-      "kag_dag_edges",
-      "memory_gain_audits",
-      "directory_cluster_checkpoints",
-      "embedded_summaries",
-      "topology_snapshots",
-      "topology_positions",
-      "tensor_analysis_cache",
-      "atlas_graph_snapshot_exclusions_v2",
-      "atlas_graph_snapshots_v2",
-      "atlas_graph_nodes_v2",
-      "atlas_graph_edges_v2",
-      "atlas_graph_relation_events_v2",
-      "atlas_graph_relation_participants_v2",
-      "atlas_graph_resolution_issues_v2",
-      "atlas_graph_authority_runs_v2",
-      "atlas_graph_authority_scores_v2",
-      "graph_analysis_runs",
-      "graph_node_metrics",
-      "graph_community_assignments",
-      "graph_communities",
-      "analysis_pass_results",
-      "model_analysis_runs",
-      "model_analysis_results",
-      "experiment_analysis_runs",
-      "experiment_analysis_results",
-      "graph_pathway_cards",
-      "admin_ai_chat_sessions",
-      "admin_ai_chat_messages",
-      "admin_ai_skills",
-      "admin_ai_subagent_runs",
-      "model_artifacts",
-      "admin_model_weights",
-      "uploaded_files",
-      "memory_registry",
-      "engram_cards",
-      "intent_eval_runs",
-      "entities",
-      "entity_edges",
-      "semantic_cache",
-      "documents_atlas_entries",
-      "feature_index_entries",
-      "retrieval_cache_traces",
-      "feature_registry",
-      "feature_tasks",
-      "agent_progress_log",
-      "repo_function_registry",
-      "atlas_cards",
-      "synthesis_logs",
-      "parent_atlas_jobs",
-      "atlas_feature_map_synthesized",
-      "route_runtime_packets",
-      "concept_records",
-      "retrieval_telemetry",
-      "atlas_retrieval_eval_times",
-      "kanban_tasks",
-      "kanban_task_dependencies",
-      "kanban_task_comments",
-      "kanban_task_events",
-      "kanban_task_attempts",
-      "agent_traces",
-      "library_identities",
-      "atlas_contract_fields",
-      "retrieval_provenance",
-      "atlas_research_runs",
-      "atlas_fetches",
-      "atlas_fetch_attempts",
-      "atlas_source_revisions",
-      "atlas_extractions",
-      "atlas_symbol_registry",
-      "atlas_symbol_aliases",
-      "atlas_symbol_versions",
-      "atlas_callable_search",
-      "atlas_structural_reference_resolutions",
-      "atlas_schema_object_registry",
-      "atlas_schema_object_aliases",
-      "atlas_schema_object_versions",
-      "atlas_evidence_entities",
-      "atlas_test_registry",
-      "atlas_test_aliases",
-      "atlas_test_versions",
-      "atlas_test_execution_receipts",
-      "atlas_assertion_registry",
-      "atlas_assertion_aliases",
-      "atlas_assertion_versions",
+      "feature_label_candidate_evidence_v1",
+      "scene_document_revisions",
+      "scene_assets",
+      "scene_asset_files",
+      "scene_generation_jobs",
+      "scene_generation_job_events",
+      "character_assets",
+      "character_asset_versions",
+      "character_part_slots",
+      "atlas_render_material_presets_v1",
+      "case_investigation_facets",
+      "investigation_facet_evidence",
+      "investigation_facet_notes",
+      "case_ai_summary_exports",
+      "case_ai_summary_export_sources",
+      "case_ai_summary_export_reviews",
+      "atlas_packet_chunk_lineage",
       "atlas_external_doc_pages",
       "atlas_external_doc_chunks",
-      "evidence_tags",
-      "rag_index_metadata",
-      "ace_sources",
-      "ace_docs",
-      "ace_chunks",
       "ace_entities",
       "ace_edges",
-      "tool_execution_log",
-      "tool_execution_stats_7d",
-      "saved_citations",
-      "saved_citation_annotations",
-      "evidence_board_edges",
-      "user_analytics_events",
-      "query_variance_pairs",
-      "rag_query_log",
-      "qlora_examples",
-      "response_feedback",
       "predictive_todos",
       "llm_outputs",
       "llm_output_chunks",
-      "state_constitution_sources",
-      "case_persons",
-      "crimes",
-      "case_chunks",
-      "metadata_envelopes",
-      "codebase_audit_events",
-      "ace_retrieval_runs",
-      "ace_retrieval_hits",
-      "code_repos",
-      "gpu_cluster_centroids",
-      "summary_cards",
-      "token_map_cards",
-      "rg_search_results",
-      "search_centroids"
+      "code_repos"
     ],
     "note": "inSnapshotNotDeclared may include tablesFilter-excluded tables — verify against drizzle.config.ts"
   },
@@ -1013,6 +2051,7 @@
       "src\\lib\\server\\db\\readiness.spec.ts",
       "src\\lib\\server\\db\\readiness.ts",
       "src\\lib\\server\\db\\repair-loop-startup-guard.spec.ts",
+      "src\\lib\\server\\db\\scene-markers-schema.spec.ts",
       "src\\lib\\server\\db\\schema\\ace-web-crawl.ts",
       "src\\lib\\server\\db\\schema\\admin-raptor-summaries.ts",
       "src\\lib\\server\\db\\schema\\agent-memory-registry.ts",
@@ -1022,17 +2061,24 @@
       "src\\lib\\server\\db\\schema\\analysis-pass-results.identity.spec.ts",
       "src\\lib\\server\\db\\schema\\atlas-ast-nodes.ts",
       "src\\lib\\server\\db\\schema\\atlas-chunks.ts",
+      "src\\lib\\server\\db\\schema\\atlas-feature-identity.ts",
+      "src\\lib\\server\\db\\schema\\atlas-feature-labels.ts",
       "src\\lib\\server\\db\\schema\\atlas-feature-packets.ts",
       "src\\lib\\server\\db\\schema\\atlas-memory-address-registry.ts",
       "src\\lib\\server\\db\\schema\\atlas-observation-feature-rows.ts",
       "src\\lib\\server\\db\\schema\\atlas-packet-registry.ts",
+      "src\\lib\\server\\db\\schema\\atlas-procedural-sequences.ts",
       "src\\lib\\server\\db\\schema\\atlas-profile-store.ts",
+      "src\\lib\\server\\db\\schema\\atlas-render-material-presets.spec.ts",
+      "src\\lib\\server\\db\\schema\\atlas-spatial-keyframes.spec.ts",
+      "src\\lib\\server\\db\\schema\\atlas-spatial-keyframes.ts",
       "src\\lib\\server\\db\\schema\\atlas-svg-glyphs.ts",
       "src\\lib\\server\\db\\schema\\atlas-tree-nodes.ts",
       "src\\lib\\server\\db\\schema\\case-note-evidence-refs.ts",
       "src\\lib\\server\\db\\schema\\case-note-versions.ts",
       "src\\lib\\server\\db\\schema\\case-notes.ts",
       "src\\lib\\server\\db\\schema\\case-statute-links.ts",
+      "src\\lib\\server\\db\\schema\\character-assets-schema-contract.spec.ts",
       "src\\lib\\server\\db\\schema\\codebase-embeddings.ts",
       "src\\lib\\server\\db\\schema\\codebase-files.ts",
       "src\\lib\\server\\db\\schema\\codebase-relationship-reports.ts",
@@ -1057,6 +2103,7 @@
       "src\\lib\\server\\db\\schema\\legal-documents.ts",
       "src\\lib\\server\\db\\schema\\model-weights.ts",
       "src\\lib\\server\\db\\schema\\normalize-labels.ts",
+      "src\\lib\\server\\db\\schema\\openspec-task-summary.ts",
       "src\\lib\\server\\db\\schema\\packet-metadata-v1.ts",
       "src\\lib\\server\\db\\schema\\query-cache-metrics.ts",
       "src\\lib\\server\\db\\schema\\rag-cards.ts",
@@ -1064,6 +2111,9 @@
       "src\\lib\\server\\db\\schema\\route_error_patches.ts",
       "src\\lib\\server\\db\\schema\\route_health.ts",
       "src\\lib\\server\\db\\schema\\route_metadata.ts",
+      "src\\lib\\server\\db\\schema\\scene-generation-jobs-schema-contract.spec.ts",
+      "src\\lib\\server\\db\\schema\\scene-markers.ts",
+      "src\\lib\\server\\db\\schema\\scene-storage-schema-contract.spec.ts",
       "src\\lib\\server\\db\\schema\\statute-chunks.ts",
       "src\\lib\\server\\db\\schema\\summary-quality.ts",
       "src\\lib\\server\\db\\schema\\tasks.ts",
@@ -1087,7 +2137,10 @@
       "src\\lib\\server\\db\\schema-sqlite.ts",
       "src\\lib\\server\\db\\schema-test-rag.ts",
       "src\\lib\\server\\db\\schema-timeline.ts",
-      "src\\lib\\server\\db\\schema-web.ts"
+      "src\\lib\\server\\db\\schema-web.ts",
+      "src\\lib\\server\\db\\search-analytics-eg2-isolation-v1.integration.spec.ts",
+      "src\\lib\\server\\db\\startup-migration-policy.spec.ts",
+      "src\\lib\\server\\db\\startup-migration-policy.ts"
     ]
   },
   "reachableFiles": [
@@ -1097,6 +2150,7 @@
     "src\\lib\\server\\db\\schema-canvas.ts",
     "src\\lib\\server\\db\\schema-chat.ts",
     "src\\lib\\server\\db\\schema-evidence-crud.ts",
+    "src\\lib\\server\\db\\schema-feature-label-evidence.ts",
     "src\\lib\\server\\db\\schema-phase89-preserved.ts",
     "src\\lib\\server\\db\\schema-postgres.ts",
     "src\\lib\\server\\db\\schema-search.ts",
@@ -1116,11 +2170,15 @@
     "src\\lib\\server\\db\\schema\\atlas-facts.ts",
     "src\\lib\\server\\db\\schema\\atlas-feature-map-synthesized.ts",
     "src\\lib\\server\\db\\schema\\atlas-feature-map.ts",
+    "src\\lib\\server\\db\\schema\\atlas-packet-chunk-lineage.ts",
+    "src\\lib\\server\\db\\schema\\atlas-packet-identities.ts",
     "src\\lib\\server\\db\\schema\\atlas-packets.ts",
+    "src\\lib\\server\\db\\schema\\atlas-render-material-presets.ts",
     "src\\lib\\server\\db\\schema\\atlas-semantic-diffs.ts",
     "src\\lib\\server\\db\\schema\\atlas-structural-intelligence.ts",
     "src\\lib\\server\\db\\schema\\atlas-test-intelligence.ts",
     "src\\lib\\server\\db\\schema\\case-library-links.ts",
+    "src\\lib\\server\\db\\schema\\character-assets.ts",
     "src\\lib\\server\\db\\schema\\citations.ts",
     "src\\lib\\server\\db\\schema\\codebase-intelligence.ts",
     "src\\lib\\server\\db\\schema\\concept-records.ts",
@@ -1136,6 +2194,7 @@
     "src\\lib\\server\\db\\schema\\graph-authority-v2.ts",
     "src\\lib\\server\\db\\schema\\graph-pathway-cards.ts",
     "src\\lib\\server\\db\\schema\\ingestion-jobs.ts",
+    "src\\lib\\server\\db\\schema\\investigation.ts",
     "src\\lib\\server\\db\\schema\\jurisdictions.ts",
     "src\\lib\\server\\db\\schema\\kag-dag.ts",
     "src\\lib\\server\\db\\schema\\kanban-tasks.ts",
@@ -1164,6 +2223,10 @@
     "src\\lib\\server\\db\\schema\\retrieval-provenance.ts",
     "src\\lib\\server\\db\\schema\\retrieval-telemetry.ts",
     "src\\lib\\server\\db\\schema\\route_runtime_packets.ts",
+    "src\\lib\\server\\db\\schema\\scene-asset-files.ts",
+    "src\\lib\\server\\db\\schema\\scene-assets.ts",
+    "src\\lib\\server\\db\\schema\\scene-document-revisions.ts",
+    "src\\lib\\server\\db\\schema\\scene-generation-jobs.ts",
     "src\\lib\\server\\db\\schema\\schema-graph.ts",
     "src\\lib\\server\\db\\schema\\schema-semantic-cache.ts",
     "src\\lib\\server\\db\\schema\\search-analytics.ts",
@@ -1175,5 +2238,5 @@
     "src\\lib\\server\\db\\schema\\workspace-events.ts",
     "src\\lib\\server\\db\\warden-schema.ts"
   ],
-  "generatedAt": "2026-10-15T16:27:43.420Z"
+  "generatedAt": "2026-12-26T07:58:21.513Z"
 }

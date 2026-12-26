@@ -8,10 +8,10 @@
   "producerRevision": "scripts/atlas/lib/symbol-domain-fixture-corpus-v1.mjs@2",
   "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
   "classifierRevision": "fixture-domain-classifier-v1",
-  "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+  "ontologyRevision": "sha256:5f631cdcb2fc80f87a0476b5fe422113ca6d88bdca093fe8ed55527d94c2fe7d",
   "ontologySource": {
     "path": ".okf/ontologies/atlas-domain-and-language-terms-v1.obo",
-    "sha256": "8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c"
+    "sha256": "5f631cdcb2fc80f87a0476b5fe422113ca6d88bdca093fe8ed55527d94c2fe7d"
   },
   "parserRevisions": {
     "svelteCompiler": "svelte@5.53.3",
@@ -641,7 +641,7 @@
       "candidateCurie": "ATLASLANG:python",
       "resolutionState": "FIXTURE_RESOLVED",
       "mappingBasis": "FIXTURE_AUTHORED_LANGUAGE_CONTEXT",
-      "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+      "ontologyRevision": "sha256:5f631cdcb2fc80f87a0476b5fe422113ca6d88bdca093fe8ed55527d94c2fe7d",
       "mappingAuthority": "FIXTURE_ONLY",
       "canonicalAuthority": false,
       "fixtureOnly": true
@@ -651,7 +651,7 @@
       "conceptId": null,
       "candidateCurie": "ATLAS:domain-class",
       "resolutionState": "UNRESOLVED",
-      "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+      "ontologyRevision": "sha256:5f631cdcb2fc80f87a0476b5fe422113ca6d88bdca093fe8ed55527d94c2fe7d",
       "mappingAuthority": "FIXTURE_ONLY",
       "canonicalAuthority": false,
       "fixtureOnly": true
@@ -661,7 +661,7 @@
       "conceptId": null,
       "candidateCurie": null,
       "resolutionState": "UNRESOLVED",
-      "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+      "ontologyRevision": "sha256:5f631cdcb2fc80f87a0476b5fe422113ca6d88bdca093fe8ed55527d94c2fe7d",
       "mappingAuthority": "FIXTURE_ONLY",
       "canonicalAuthority": false,
       "fixtureOnly": true
@@ -671,7 +671,7 @@
       "conceptId": null,
       "candidateCurie": "ATLAS:ranking",
       "resolutionState": "UNRESOLVED",
-      "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+      "ontologyRevision": "sha256:5f631cdcb2fc80f87a0476b5fe422113ca6d88bdca093fe8ed55527d94c2fe7d",
       "mappingAuthority": "FIXTURE_ONLY",
       "canonicalAuthority": false,
       "fixtureOnly": true
@@ -681,7 +681,7 @@
       "conceptId": null,
       "candidateCurie": null,
       "resolutionState": "UNRESOLVED",
-      "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+      "ontologyRevision": "sha256:5f631cdcb2fc80f87a0476b5fe422113ca6d88bdca093fe8ed55527d94c2fe7d",
       "mappingAuthority": "FIXTURE_ONLY",
       "canonicalAuthority": false,
       "fixtureOnly": true

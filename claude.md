@@ -6,75 +6,30 @@ For contextual chat, SvelteKit RPC, gRPC, Caddy and native prefill work, start w
 
 ## End-to-End Recommendations & Agentic Error Fixing Closure (2026-12-15)
 
-**Verified Live & Tested Gates (Zero Unsupported Closures):**
-- **Infra & `:8090` Identity:** `npm run services:health` `13/13` UP (`status: "healthy"`); `:8090` `/v1/models` & `/props` `200 OK` (`ornith-1.5-9b`, `totalSlots: 1`, `.tmp/review/gap-live8090-receipt-v1.json`).
-- **EG2 CPU `:8094` & Go Retrieval `:8100`:** `:8094` vs. TRT-RTX (`GAP-P5` 64-row cohort) `64/64` digests, `Recall@5: 1.0`, `Recall@10: 0.99375` (`.tmp/review/eg2-cpu-8094-real-64-recall-v1.json`). `:8100` `/search/bm25` `SQLSTATE 42804` fixed in `services/go-retrieval-service/main.go`, `go test ./...` passed (`3.222s`), container rebuilt, live `POST /search/bm25` returning `200 OK` (`3` hits, `error: null`); `/health` stays `READY_DEGRADED` until policy/artifact pins are set.
-- **Qdrant 1.20 `code_text` BM25 & PG18 N-ary HyperGraphRAG:** Isolated 64-pt `atlas_code_text_bm25_canary_v1` (`scoring: { type: "bm25" }`) returned `5` ranked hits (`.tmp/review/qdrant-120-code-text-bm25-canary-v1.json`). Admitted `25` `arity = 4` hyperedges + `100` role-labeled members into `atlas_hyperedges` (`62,827` total) / `atlas_hyperedge_members` (`125,704` total, `.tmp/review/nary-arity4-admission-receipt-v1.json`).
-- **Ontology, 5D ABI, SIMD, ATen, Radix/KMeans/OU & Contracts:** `kag-taxonomy-candidate-producer-live-proof-v1.mts` `PROVEN` (`cleanup: VERIFIED_REMOVED`); `reconcileStatic5ToFeatureMatrix5()` (`[3, 2, 1, 0, 4]`) added in `feature-extraction-v1.ts` (`24/24` Vitest, `npm run check` `0` errors); `tensorrt_bridge.node` (`maxAbsErr: 9.28e-8`), ATen `13D->5D` (`0.0` err, `0x1e3f`), KMeans/E-means/SOM4/OU (`ouResidualL2: 1.80e-15`), `GAP-P5` ACE manifest (`sha256:c7134c3e...`), `PENDING_REVIEW` SFT/QLoRA proposal (`sha256:39513389...`), `audit:drizzle` (`10/11`), `audit:contracts` (`high: 0`), `audit:canonical-projection-fabric` (`NOT_SAFE_TO_PROJECT`, `nomination_resolution.clean: true` at `29,140/29,140`).
-
-**Next Steps (In Order):**
-1. Align `graphify_files.workspace_revision` to `sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499` -> run `graphify-symbol-extractor-v1.mts --limit 250 --apply` (with `MINIFORGE_SIDECAR_URL=http://127.0.0.1:8095`) -> run `symbol-reconciliation-writer-v1.mts --allow-create --apply`.
-2. Populate `EMBEDDING_CONTENT_SELECTION_REVISION`, `EMBEDDING_INPUT_POLICY_REVISION`, `EMBEDDING_REPRESENTATION_REVISION`, and EG2 policy/artifact pins in `docker-compose.yml` to promote `:8100` to `READY`, and wire `GetSemanticAstPackets`.
-3. Backfill canonical `embedding_fp32` + workspace/source admission (`135,287` rows, currently `4` `fp32`) before `project-eg2-mrl-batch-v1.mjs --apply`.
-4. Keep `SearchRuntime` as single RRF fusion owner -> `ContextManifest` -> `FourHead`/`XGBoost` -> `DSPy` -> `ACE` -> `PENDING_REVIEW` SFT/QLoRA export.
-
+Moved to [docs/claude/end-to-end-recommendations-agentic-error-fixing-closure-2026.md](docs/claude/end-to-end-recommendations-agentic-error-fixing-closure-2026.md). Read it before working in this area.
 
 ## OAKLIB / OBO helper review and live OAK kernel state (2026-12-12)
 
-Read-only review. No code, data, or service changed.
+Moved to [docs/claude/oaklib-obo-helper-review-and-live-oak-kernel-state-2026-12-1.md](docs/claude/oaklib-obo-helper-review-and-live-oak-kernel-state-2026-12-1.md). Read it before working in this area.
 
-| Item | Verified finding |
-|---|---|
-| Port 8095 | Docker container `miniforge-nlp-sidecar` (image `deeds-miniforge-nlp-sidecar`). Python 3.13.15 with `oaklib` 0.7.4 inside. The `127.0.0.1:8095` socket is `wslrelay.exe` (Docker port forward), not a second app. |
-| Live OAK adapter | `ATLAS_OAK_ADAPTER_TYPE=atlas-postgres`. The OBO file mounted at `/workspace/.okf/ontologies` is not read by the live kernel. |
-| Live OAK data | `atlas_ontology_concepts` 0 rows, `atlas_ontology_relations` 0 rows, `atlas_ontology_tuples` 0 rows. `atlas_domain_ontology` 17 rows. |
-| Live OAK behaviour | `POST /oak/lookup` returns `label: null` and `POST /oak/search` returns no matches, for `CL:0000540` and for `associated_language` (a term in the mounted OBO file). The live path returns empty results. |
-| Adapter fixture proof | `python/parent_atlas_ontology/oaklib_external_adapter_check.py` exits 0 on host Python 3.13 and inside the container. Fixture only: no network, no live oaklib calls. |
-| Container imports | OK: `oaklib_external_adapter`, `atlas_oak_kernel`, `obo_taxonomy_topk_helpers_v1`, `neo4j_bounded_expansion_v1`, `pca_svd_representation_baseline_v1`, `atlas_compute.spectral`, `parent_atlas_pagerank_reference`, `parent_atlas_spectral_multihop`, `atlas_rapids_sidecar_graph`. |
-| Container import failure | `atlas_graph_runtime.feature_label_linked_batch_fixer_v1` needs `torch`, which the container does not have (`torchAvailable: false`). |
-| Port 8098 | `atlas-gpu-8098` healthy: `cudaAvailable: true`, `torchAvailable: false`, `executionOnly: true`, no writes. Not exercised by this review. |
-| Random forest | No random-forest helper exists in the repo. The closest is `scripts/atlas/train-xgboost-classifier.py`, which has uncommitted edits. |
-| Requirements | `python/requirements-oaklib-adapter.txt` pins `oaklib==0.7.4` as an optional dependency. The 8095 container already has it. Core ontology modules do not need it. |
-
-**Open gates before the OAK path counts as working:**
-- Populate `atlas_ontology_concepts` (and relations/tuples) from a reviewed source, or switch the kernel to the OBO-backed oaklib locator. Both need an operator decision on source authority. Neither is done.
-- Add `torch` to the container, or move the feature-label fixer's torch dependency behind a guard.
-- Run the bundle's tests from the repo root, not from the copied bundle.
+Rules kept here:
+- Requirements | `python/requirements-oaklib-adapter.txt` pins `oaklib==0.7.4` as an optional dependency. The 8095 container already has it. Core ontology modules do not need it.
 
 ## Pipeline coverage: embed → index → summarize → rank → 4D topology (live, 2026-10-20)
 
-Read-only counts from `legal-ai-postgres` (`legal_ai_db`) and the service health endpoints. Not a receipt for any gate.
+Moved to [docs/claude/pipeline-coverage-embed-index-summarize-rank-4d-topology-liv.md](docs/claude/pipeline-coverage-embed-index-summarize-rank-4d-topology-liv.md). Read it before working in this area.
 
-| Stage | Live state | Owner |
-|---|---|---|
-| Embed (768-d, `embeddinggemma:latest`) | `codebase_chunk_index.content_embedding_768`: 274,428 of 274,465 chunks (2026-11-02; 284,905 rows by 2026-12-10). External docs: 852 of 852 chunks have `content_embedding` | Canonical semantic_768 (see Embedding Dimensions Policy) |
-| Index, pgvector | HNSW on `content_embedding` (halfvec 768); the 768 vector column is the canonical dense owner | Postgres is truth |
-| Index, TurboVec | `:8791` 128-d 4-bit MRL (`indexed: 274,428` on 2026-11-02; see "Sidecar start and TurboVec variants" for the 768-d variant) | Challenger (`CHALLENGER_ONLY`) |
-| Index, Qdrant | `codebase_chunks_768_v2`: 52,816 points, `green`. Mirror is partial versus the Postgres vectors | Rebuildable mirror |
-| AST | `atlas_ast_nodes`: 523,271 rows with `source_revision` and `grammar_version`. ast-grep 0.45.3 on PATH; `:8095` reports `ast_grep: true` and `tree_sitter: true` | AST truth (native parser) |
-| NLP extraction | `:8095` `status: ok`; `langextract: true` (1.6.0), spaCy and BeautifulSoup loaded | Evidence-only proposals; no identity |
-| Summarize | `codebase_chunk_index.summary` non-blank on 40,306 chunks (14.7%) | Summaries are derived, not canonical |
-| Embed + summarize together | About 40,269 chunks have both (derived from the 2026-11-02 counts: 274,428 embedded, 234,159 of them unsummarized) | Gap: ranking that uses summaries cannot cover the corpus yet |
-| Rank | SearchRuntime owns fusion (not re-verified in this pass) | `SearchRuntime` (single fusion owner) |
-| 4D topology | `atlas_topology_index`: 67,189 rows, all four coordinates populated: `x_cosine`, `y_graph`, `z_som`, `w_authority` | Derived projection; cannot create identity |
-| "Manifold" | No table named `manifold`. The 4D topology above is the manifold-shaped artifact | — |
-
-**MCP tool calling.** The dense-search tool is `atlas.packet_dense_search`, registered in the TRACE server (`sveltekit-frontend/src/mcp/trace-mcp-server.ts`), which combines a Postgres prefilter with a Qdrant dense rerank. A read-only probe on 2026-10-20 returned TRACE `:8788` health 200 with MCP, Postgres, and Redis healthy; this proves service health only, not that this Atlas tool returns revision-qualified results. The `$app/environment` alias is resolved in `scripts/node-ts-loader.mjs`. `atlas_embedding_tools.ts` uses `qdrant_dense_search`, which is the mirror path, not Postgres. A model calling tools never reaches Postgres or Qdrant directly; it calls the named tool.
-
-**Summary lineage caveat (2026-10-20).** A current read-only count found 40,306 nonblank `codebase_chunk_index.summary` values (newer vector counts are in the table above). `updated_at` is a row-level timestamp and does not prove when or by whom a summary was written. The historical July provenance receipt (`docs/reports/july-summary-provenance-reconciliation-v1.json`, generated 2026-09-25) found July 4 summary-layer rows and July 20–21 packet embedding timestamps, but explicitly did not prove the exact summary writer or embedding input. Treat summaries as derived, revision-sensitive features; do not use them as a corpus-wide rank signal until coverage and provenance are qualified.
-
-**Recommendation for consolidation editing.** Before using summaries to rank or to recommend edits, backfill summaries only for chunks that already have a 768-d embedding, under an explicit write authorization, with pre-image and readback. Rankings that mix summarized and unsummarized chunks will be biased toward the 14.7% that have summaries.
+Rules kept here:
+- **MCP tool calling.** The dense-search tool is `atlas.packet_dense_search`, registered in the TRACE server (`sveltekit-frontend/src/mcp/trace-mcp-server.ts`), which combines a Postgres prefilter with a Qdrant dense rerank. A read-only probe on 2026-10-20 returned TRACE `:8788` health 200 with MCP, Postgres, and Redis healthy; this proves service health only, not that this Atlas tool returns revision-qualified results. The `$app/environment` alias is resolved in `scripts/node-ts-loader.mjs`. `atlas_embedding_tools.ts` uses `qdrant_dense_search`, which is the mirror path, not Postgres. A model calling tools never reaches Postgres or Qdrant directly; it calls the named tool.
+- **Summary lineage caveat (2026-10-20).** A current read-only count found 40,306 nonblank `codebase_chunk_index.summary` values (newer vector counts are in the table above). `updated_at` is a row-level timestamp and does not prove when or by whom a summary was written. The historical July provenance receipt (`docs/reports/july-summary-provenance-reconciliation-v1.json`, generated 2026-09-25) found July 4 summary-layer rows and July 20–21 packet embedding timestamps, but explicitly did not prove the exact summary writer or embedding input. Treat summaries as derived, revision-sensitive features; do not use them as a corpus-wide rank signal until coverage and provenance are qualified.
 
 ## Retrieval canary, TurboVec and domain tables (2026-10-18)
 
-Detail: `docs/PROGRESS-1018-TURBOVEC-DOMAIN-ALIGNMENT.md`; tasks `openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md` (CANARY-*, GAP-*, TV-SEAM-*).
-- **TurboVec `:8791`** = derived 128-d MRL prefix (`embeddinggemma_mrl128_l2_4bit_v1`), `CHALLENGER_ONLY` (no RRF vote, no identity, no writes), built from Postgres `content_embedding_768` and run under **Python 3.13** (`turbovec` 1.0.0 is not installed for 3.14: `indexed:0` means wrong interpreter). Default fetch `--default-k 100`. Domain filter: `POST /search {domains:[...]}` from an in-memory slot built from the crosswalk (114,177/219,998 rows resolved); canonical tables are not written.
-- **Tie-aware recall is mandatory.** The corpus has exact-duplicate and near-duplicate chunks (13% of queries tie at rank 10 vs 11), so set-overlap recall understates every executor (pgvector exact vs numpy truth overlap was only 0.8775). Hit = exact cosine >= 10th-best - 1e-6. Frozen 1,000-query set, tie-aware: pgvector HNSW 768 recall 0.984 @ `ef_search` 100 (p50 ~48 ms); TurboVec K=100 0.950 (search 5.8 ms, but a Postgres exact rescore adds ~51 ms). pgvector HNSW stays the semantic ANN executor.
-- **New additive tables** (all `canonical=false` by CHECK, evidence/reference only): `atlas_domain_vocabulary_crosswalk_v1` (NORMALIZED_EXACT only; no aliases), `atlas_nes_lut_v1` (copied from `NES_LUT_DOMAIN_PALETTE` in `scripts/atlas/lib/domain-taxonomy-nes-lut-batch-gemm-v1.mjs`; `lut_byte` and `nes_hex` are different fields), `atlas_retrieval_canary_runs_v1` + `atlas_retrieval_canary_sequence_v1` (tool `python/atlas_retrieval_canary_v1.py`; `sequence_id` = `<executor>:<hyperparameter>`). SQL in `sveltekit-frontend/drizzle/manual/20261018_*.sql`.
+Moved to [docs/claude/retrieval-canary-turbovec-and-domain-tables-2026-10-18.md](docs/claude/retrieval-canary-turbovec-and-domain-tables-2026-10-18.md). Read it before working in this area.
+
+Rules kept here:
 - **Domain join = a VIEW, not a column:** use `v_chunk_domain_resolved_v1` (pinned to crosswalk `atlas.domain-vocab-crosswalk.v1`, NORMALIZED_EXACT; 125,309 of 274,465 resolved; 100-id lookup ~10 ms). The crosswalk is `canonical = false` by CHECK: never filter it with `canonical = true` (matches 0 rows, so any ambiguity check passes vacuously).
 - **`codebase_chunk_index` is write-amplified:** 48 indexes (incl. a 768 MB HNSW), 0.57% HOT, fillfactor 100. Do not add per-row columns or batch-update it. A `domain_id` column appeared with no migration and a partial backfill (DOMAIN-ID-COLUMN-01): do not continue it without operator approval.
-- **Authority tables:** `atlas_graph_authority_scores_v2` comes from 54,078 disjoint 3-node components (2 distinct PageRank/CheiRank values): not a rerank feature. Usable signal is `graph_node_metrics` (Neo4j GDS, 58,546 packets, PageRank 863 / CheiRank 822 distinct values, three different graph revisions, duplicate runs). Custom executor: `python/atlas_graph_runtime/networkx_executor.py` (`run_pagerank_v2`, `run_cheirank` = PageRank of the reversed graph).
-- **Pasted external plans** repeatedly named nonexistent columns/tables (`packet_key`/`domain_id` on the chunk table, `slug` on `domain_taxonomy_v1`); verify columns before running pasted SQL. A CUDA 13.4 / TensorRT-RTX 1.7 / Titans-MIRAS plan was not approved; it conflicts with the preserved CUDA 13.0 lane and capability guard. The 2026-10-18 run was CPU-only, Python 3.13, and `turbovec` 1.0.0, with no GPU or TensorRT execution.
 
 ## ACE packet production, provenance and supersession (2026-10-12)
 
@@ -88,23 +43,15 @@ Detail: `docs/PROGRESS-1018-TURBOVEC-DOMAIN-ALIGNMENT.md`; tasks `openspec/chang
 
 ## Current runtime and ACE/BitFrost status (2026-09-28) — condensed (full text archived 2026-10-03)
 
-Verbatim original (all bullets, the 8-step remaining implementation order, the MCP/Atlas census note): `docs/archive/claude-md-status-and-governance-2026-10-03.md`. Detailed checklist: `openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md`. Historical status banners later in this file must not override this note.
+Moved to [docs/claude/current-runtime-and-ace-bitfrost-status-2026-09-28-condensed.md](docs/claude/current-runtime-and-ace-bitfrost-status-2026-09-28-condensed.md). Read it before working in this area.
+
+Rules kept here:
+- Verbatim original (all bullets, the 8-step remaining implementation order, the MCP/Atlas census note): `docs/archive/claude-md-status-and-governance-2026-10-03.md`. Detailed checklist: `openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md`. Historical status banners later in this file must not override this note.
 - **Semantic storage:** the `semantic_768` physical owner is `codebase_chunk_index.content_embedding_768` (`vector(768)`) per the 2026-09-27 correction; `semantic-representation-v1.ts` and its receipts keep the historical `content_embedding` (`halfvec(768)`) coordinate; new bindings use the additive V2 contract. A populated column does not prove source/tokenizer/model/representation lineage; do not rewrite historical receipts.
-- **Native CUDA/LibTorch build (2026-09-27):** the forced rebuild of `tensorrt_bridge.node` passed configure, build, addon-exists and GPU-load stages on RTX 3060 Ti/sm_86, CUDA 13.0.48, LibTorch `2.9.0+cu130` (`scripts/startup/build-cuda-libtorch-on-startup.mjs`). Not a CUDA 13.4/TensorRT-RTX build, a 13.2.2 migration, or production-inference proof; preserve the working CUDA 13.0 + cu130 path.
 - **Synthesis/tool model:** operator-selected Ornith 1.5 9B on llama-server `:8090` (2026-12-13; previously reported working). Resolve through the runtime model resolver; do not infer the loaded process from config. The current `:8090/props` probe was unavailable in this review. Ornith is not the EmbeddingGemma 2 embedding writer. TRACE MCP `:8788` starts on its own task (not part of `graphify:daily:chain`). No Docker MCP server is registered; never expose generic `shell.run` or Docker control to the model — keep operations typed and governed.
-- **Bifrost != BitFrost:** Bifrost = inference/MCP gateway; BitFrost = disposable Valkey residency/cache policy. A `gpu:karpathy:*` write or a healthy Bifrost is not proof ACE packets were admitted to BitFrost.
-- **Graphify vs TRACE startup:** `graphify:daily:chain` ends in `scripts/atlas/graphify-daily-ace-packet-step-v1.mjs`, which only repeats the projection-admission gate, does a read-only eligible-packet count and writes a local receipt (`PACKET_COMPOSITION_NOT_WIRED`); the root wrapper fails closed while admission is `NOT_SAFE_TO_PROJECT`. Success of either startup is not an ACE promotion receipt.
-- **ACE incremental startup is manual:** `scripts/startup/ace-incremental-startup.mjs` + `config/startup-ace-policy.json` can index, spawn services and prune stale PostgreSQL rows; `startup:ace:detached` is an explicit operator task, not folder-open.
-- **Hit-demand** (`ace:hit-demand[:dry]` → `scripts/seed-hit-demand.mjs`, consumed by `context-for-file.ts::loadHitDemand()`) atomically replaces Redis `ace:rank:demand` (1 h TTL) from `chunk_hit_log`: a coarse path-keyed hint, not token/semantic warming, BitFrost admission or an embedding trigger.
 - **Existing owners (do not duplicate):** `packages/parent-atlas` `buildAcePacketV3`; SvelteKit `AcePacketWriter.writeRevisionQualifiedV3ToBitfrost`; HyperRAG Packet RPC (`retrieval/hyperrag-packet-rpc.ts`, `api/hyperrag/packet-rpc`); live OpenAI facade calls `assembleACEContext()`/`buildACEPromptCached()`. Retrieval RPC packets, request-time prompt context and persistent `AcePacketV3` cache objects are different things; the missing link is an admitted producer/caller that binds `ContextManifest` + packet/source/representation identity, derives `embedAllowedPacketKeys`, writes BitFrost and verifies readback.
 - **LangGraph/TRACE boundary:** TRACE MCP owns typed tool transport/execution; the LangGraph bridge only admits executed results into bounded state. Current `src/mcp/langgraph-bridge.ts` is legacy Headroom (character budgets, arbitrary JSON truncation, discards low-confidence state, runtime `ensureSchema()` table). V2 policy: UTF-8 byte budgets, pinned identity/DAG/evidence refs/ContextManifest checksums, prune only optional refs, receipt/artifact refs for large outputs, fail closed.
-- **Wire format:** ACE packet JSON is a bounded descriptor — no 768-float vectors or bulk arrays inline; preserve `packet_key` and source/revision identity; UUIDs, packet keys, ordinals, Qdrant IDs and checksums are not interchangeable; large numerics use qualified references plus Arrow IPC or mmap/tensor artifacts.
-- **Admission closed:** `docs/reports/atlas-canonical-projection-fabric-audit-2026-09-28.json` = `NOT_SAFE_TO_PROJECT` (only the ontology-cohort predicate passes); `gan-readonly-live-proof-v1-20260928T022800Z.json`: 61,718 packet rows read, 5 structural `source_ref` failures, 1,520/1,520 qualified chunks, semantic projection `NOT_EXERCISED`. No promotion follows from a receipt's existence.
-- **Separate cache path:** the admitted Karpathy path wrote `gpu:karpathy:scores` (190 fields first run); this is not `BITFROST-LIVE-WARM-01` proof (blocked pending admitted packet identity and a bounded write/readback/expiry canary). Last BitFrost census 2026-09-27 — not a live measurement.
 - **MCP:** TRACE MCP tools and the HyperRAG HTTP Packet RPC are separate surfaces; process presence is not a live handshake. TRACE tool counts are runtime- vs static-derived (2026-09-08 reconciliation: static 120, runtime 176, 0 unexplained — `npm run trace:mcp:census-reconcile`, `TRACE-MCP-AUDIT-COMPLETE.md`); never cite one count as "the" count. Active config wires `trace` plus local `atlas-tools`.
-- **Remaining order (updated 2026-10-20):** `ACE-GATE-RECONCILE-01` is closed as a status reconciliation (re-run 2026-10-20: 6/11 predicates below PASS, still `NOT_SAFE_TO_PROJECT`). `ACE-STARTUP-BOUNDARY-01` is spec-pinned (8/8 boundary specs pass). Next: `ACE-PRODUCER-TRACE-01` → `ACE-BITFROST-CALLER-01` → `ACE-BITFROST-CANARY-01` (explicit operator authorization) → sealed `LearningOutcomeV1` into OaK/DSPy-GEPA in shadow mode only → optional breadth plane (HLL telemetry, `CentroidArtifactV1`, simdjson/Arrow/mmap, bounded RLM/OaK DAG; cuTile stays a challenger behind cuBLASLt/LibTorch/cuVS) → LangGraph Headroom V2 (see tasks.md `HEADROOM-V2-01`).
-
----
 
 ## Local Deep Research MCP (2026-10-17)
 
@@ -228,14 +175,12 @@ Verbatim original (Phase 108D status tables, Qdrant API Strategy with code sampl
 
 ## ▶ Next steps (2026-10-11)
 
-Ordered. Each item needs its own explicit approval where it writes or deletes; none is started by this section.
+Moved to [docs/claude/next-steps-2026-10-11.md](docs/claude/next-steps-2026-10-11.md). Read it before working in this area.
 
-1. **Disk (C: at ~9 GB free).** Approve, in order: `docker builder prune -f` (~13.5 GB reclaimable), `docker image prune -a` (~21.7 GB, unused images only), `npm cache clean --force` and `uv cache clean`. Then an elevated `diskpart` compact of `docker_data.vhdx` with Docker stopped (operator-run). Do not prune volumes: they hold Postgres, Qdrant, and Neo4j data.
-2. **TOC check drift.** Tracked as `DOC-GOV-TOC-CHECK-01` in `openspec/changes/parent-atlas-document-governance-master-index/tasks.md`. Verify without copying directories: redirect the build's three outputs to scratch and `cmp` them.
-3. **Workstation.** `PACKET-DIGEST-BRIDGE-ADMISSION-01` before any SIMDJSON routing or new Postgres indexes. Consolidate the duplicated `WORKSTATION-*` entries to one canonical owner each.
-4. **workspaceRevision v2.** Approve the versioned v2 design (skipped-source, extension-set, excluded-prefix, and discovery-policy inputs digested; oversized files stream-hashed; unreadable eligible files fail closed). v1 stays unchanged. The OpenSpec index keeps workspace provenance and uses its own corpus fingerprint for rebuild decisions.
-5. **OKF tooling lineage.** Close `OKF-TOOLING-LINEAGE-01` (negative fixtures for mismatched requests and revisions; preserve requested and resolved URLs). Keep development-publication admission separate. These come from a review note and have not been verified here.
-6. **Viterbi / MCP tool selection (prefill → DAG → tool calling).** Open owners: `parent-atlas-agentic-repair-bundle-integration/tasks.md` T15 (real Viterbi + Baum-Welch for MCP tool selection, re-parameterize the proven kernel, compare to `deterministic-tool-ranker.ts`); `parent-atlas-ace-rlm-bitfrost-integration/tasks.md` TOOL-VITERBI-01 (keep `CHALLENGER_ONLY`); `parent-atlas-agentic-file-compiler/tasks.md` AFC-TOOL-ROUTING-01 (advisory only; dispatch through the allowlisted registry). Existing `mcp-tool-viterbi-bridge-v1/v2` suites: 18/18 pass (2026-10-11). TRACE MCP `:8788` was refusing connections earlier on 2026-10-11 and is now up: `/health` 200, `tools/list` returns 188 tools (120 registered in `src/mcp/trace-mcp-server.ts`, 68 from other registries), and one bounded read-only call (`file.read_window`) succeeded. Receipt: `.tmp/atlas/trace-live-tools-receipt-v1.json`. Atlas DAG lookups (`find_feature`, `find_source_refs`, `build_agentic_rag_context`) returned `UNRESOLVED` / `TRACE_EMPTY_RESPONSE` in the same session, so the Atlas graph projection is still unresolved. Tool selection is still `CHALLENGER_ONLY`. **Historical `ops.*` probe (2026-10-11, superseded):** the then-current `requireToken` accepted a fake nonempty token; the verifier was later replaced. Current source delegates to `verifyMcpOperatorToken`, but the running process most recently refused a fake token as `OPERATOR_TOKEN_ENV_UNCONFIGURED`, before comparison. Do not expose `ops.*` write paths to models; lifecycle remains human-operated until `OPS-LIFECYCLE-AUTH-01` is fully proven.
+Rules kept here:
+- 1. **Disk (C: at ~9 GB free).** Approve, in order: `docker builder prune -f` (~13.5 GB reclaimable), `docker image prune -a` (~21.7 GB, unused images only), `npm cache clean --force` and `uv cache clean`. Then an elevated `diskpart` compact of `docker_data.vhdx` with Docker stopped (operator-run). Do not prune volumes: they hold Postgres, Qdrant, and Neo4j data.
+- 4. **workspaceRevision v2.** Approve the versioned v2 design (skipped-source, extension-set, excluded-prefix, and discovery-policy inputs digested; oversized files stream-hashed; unreadable eligible files fail closed). v1 stays unchanged. The OpenSpec index keeps workspace provenance and uses its own corpus fingerprint for rebuild decisions.
+- 6. **Viterbi / MCP tool selection (prefill → DAG → tool calling).** Open owners: `parent-atlas-agentic-repair-bundle-integration/tasks.md` T15 (real Viterbi + Baum-Welch for MCP tool selection, re-parameterize the proven kernel, compare to `deterministic-tool-ranker.ts`); `parent-atlas-ace-rlm-bitfrost-integration/tasks.md` TOOL-VITERBI-01 (keep `CHALLENGER_ONLY`); `parent-atlas-agentic-file-compiler/tasks.md` AFC-TOOL-ROUTING-01 (advisory only; dispatch through the allowlisted registry). Existing `mcp-tool-viterbi-bridge-v1/v2` suites: 18/18 pass (2026-10-11). TRACE MCP `:8788` was refusing connections earlier on 2026-10-11 and is now up: `/health` 200, `tools/list` returns 188 tools (120 registered in `src/mcp/trace-mcp-server.ts`, 68 from other registries), and one bounded read-only call (`file.read_window`) succeeded. Receipt: `.tmp/atlas/trace-live-tools-receipt-v1.json`. Atlas DAG lookups (`find_feature`, `find_source_refs`, `build_agentic_rag_context`) returned `UNRESOLVED` / `TRACE_EMPTY_RESPONSE` in the same session, so the Atlas graph projection is still unresolved. Tool selection is still `CHALLENGER_ONLY`. **Historical `ops.*` probe (2026-10-11, superseded):** the then-current `requireToken` accepted a fake nonempty token; the verifier was later replaced. Current source delegates to `verifyMcpOperatorToken`, but the running process most recently refused a fake token as `OPERATOR_TOKEN_ENV_UNCONFIGURED`, before comparison. Do not expose `ops.*` write paths to models; lifecycle remains human-operated until `OPS-LIFECYCLE-AUTH-01` is fully proven.
 
 ## 🧮 Wire Format Layering Rule (CANONICAL — recorded 2026-08-23)
 
@@ -279,10 +224,10 @@ never decides them — ast-grep/Tree-sitter/Graphify evidence is the decision-ma
 
 ## Historical July 2026 status — archived (pointers only)
 
-Dated July 2026 status (OpenCode bash-permission fix, MCP/LSP status, `.mcp.json` history, Phase 7 summary-queue snapshot, "three weak areas") moved verbatim to `docs/archive/claude-md-stale-status-and-bitfrost-audit-2026-10-03.md`. Do not use it as current health evidence. Still-true facts:
-- `.opencode/opencode.jsonc` is the single OpenCode config (bash: explicit denylist for `rm`/`del`/`rmdir`/`Remove-Item`, `"*": "allow"`); ignore the global `~/.config/opencode/opencode.jsonc`. MCP servers: `trace` (remote `:8788/mcp`), `atlas-tools`, `engram-embed`, `gemma4-offload`, `ldr-research`, `playwright`; `turbovec` is called from code, not MCP. LSP: typescript, svelte, json, css via local `node_modules`.
-- `/api/retrieval/unified` 307-redirects to `/api/retrieval/search-unified` (call it directly); `provenance.retrievalSources` shows which lanes contributed. Historical 6-signal blend: `0.30 qdrant + 0.20 turbovec + 0.20 rg_lexical + 0.15 ast + 0.10 postgres + 0.05 freshness` (verify in `retrieval/unified-orchestrator.ts` before citing).
-- Graphify startup gate: `npm run graphify:validate` (embedding, llama-server `:8090`, Go retrieval `:8100`, TurboVec `:8791` critical; Qdrant/Postgres/Valkey optional).
+Moved to [docs/claude/historical-july-2026-status-archived-pointers-only.md](docs/claude/historical-july-2026-status-archived-pointers-only.md). Read it before working in this area.
+
+Rules kept here:
+- Dated July 2026 status (OpenCode bash-permission fix, MCP/LSP status, `.mcp.json` history, Phase 7 summary-queue snapshot, "three weak areas") moved verbatim to `docs/archive/claude-md-stale-status-and-bitfrost-audit-2026-10-03.md`. Do not use it as current health evidence. Still-true facts:
 
 ## ⚡ Graphify Startup Daily Validation Gates (July 1, 2026) — condensed (full text archived 2026-10-03)
 
@@ -525,7 +470,7 @@ The ACP (Agent Control Plane) owns search, caching and packet compaction; the sy
 
 ## Sessions 82–84 summary — archived (pointers only)
 
-Verbatim in `docs/archive/claude-md-stale-status-and-bitfrost-audit-2026-10-03.md`. Standing facts: LangGraph is loop controller only (`packages/atlas-core/src/langgraph/{worker,clients}.ts`; no datastore ownership); telemetry in `packages/atlas-core/src/telemetry/acp-mcp-telemetry.ts`; GAN audit orchestrator wired Postgres→validate→Postgres→Redis invalidate→NATS (`atlas_packets.ganValidated/ganValidationError/ganWarnings`); Go retrieval bridge `src/lib/server/retrieval/go-search-bridge.ts` (HTTP `:8100`/`:8096` primary; gRPC `:50055` collides with chr97 — HTTP is sufficient); admin routes `/api/admin/retrieval/{search,clusters,clusters/[id]}`, UI `/command-center/retrieval`.
+Moved to [docs/claude/sessions-82-84-summary-archived-pointers-only.md](docs/claude/sessions-82-84-summary-archived-pointers-only.md). Read it before working in this area.
 
 ## ⚡ PRIORITY: Parent Atlas P0–P7 Roadmap (Identity Frozen)
 
@@ -615,25 +560,10 @@ See `memory/ide-linter-workarounds.md` for full details.
 
 ## Technology Stack
 
-- **Frontend**: SvelteKit 2 + Svelte 5 (runes) + bits-ui v2.16.2 + UnoCSS v66.5 (svelte-scoped)
-- **Forms**: sveltekit-superforms v2 + Zod validation
-- **Local Cache**: IndexedDB + Loki.js
-- **Server Cache**: Valkey (`valkey/valkey-bundle:8` — AGPL-free Redis Stack drop-in with valkey-json + valkey-search; bind `127.0.0.1:6379`; zero ioredis code changes)
-- **Database**: PostgreSQL 18.4 + Drizzle ORM 0.45.2 (drizzle-kit 0.31.10) + pgvector 0.8.3 (verified 2026-11-04 on `legal-ai-postgres`; the older "0.44" references are stale)
-- **Native addons**: C++ N-API (`node-addon-api` 6.1.0, `simd-bridge/cpp/binding.gyp`) and a Rust addon (`simd-bridge/rust-simdjson`). Toolchain verified 2026-11-04: clang/clang++ 20.1.2, CMake 4.0.0, Ninja 1.13.1, node-gyp, Visual Studio present.
-- **Vector DB**: Qdrant (GPU-accelerated)
-- **AI Models**:
-    - **Embeddings Lane**: EG2 target (`google/embeddinggemma-2`, see the Embedding Rule section); runtime is still EG1 Ollama (`embeddinggemma:latest` via `/api/embed`) until the cutover gates pass. No new Ollama embedding callers.
-    - **Generation Lane**: Ornith 1.5 9B via `llama-server` `:8090` (see "Chat/Synthesis Model Switch")
-    - **Vision**: Ornith 1.5 with its vision projector, profile `ornith-1.5-vlm` (see "Chat/Synthesis Model Switch")
-- **Client AI**: ONNX Runtime (WebGPU → WASM SIMD → CPU) + gemma 270M quantized
-- **Renderer ownership (proposed 2026-11-04, one engine per viewer surface; not yet an operator-approved decision)**: Three.js (`three` 0.186.1) is the primary evidence viewer: photo depth relief, OBJ/GLB inspection, draggable evidence markers, scene picking and experimental splat rendering (`Evidence3DModal.svelte`, `DepthReliefViewer.svelte`). Babylon.js (`@babylonjs/core` 9.23.0, WebGPU with WebGL fallback) owns the courtroom simulation and animated reconstructions (actor movement, camera controls and timeline playback are proven on it, so do not replace it). PlayCanvas SuperSplat is an optional offline splat-preparation tool, not a runtime viewer. MapLibre GL JS is the map and globe pane. Do not run two of these engines in one modal. The earlier wording that made Three.js comparison-only for the case board is superseded by this split. Engine-agnostic splat code: `sveltekit-frontend/src/lib/splat/calibration.ts` (similarity transform, metric marker sizing) and `spz-loader.ts` (SPZ v4 decoder, `fzstd` 0.1.1 for ZSTD). The loader rejects legacy gzip, extension records and any file that fails size checks. Real-file conformance against a Niantic-produced v4 file is still open. Tasks: `legal/openspec/changes/courtroom-upload-story-pipeline/tasks.md` §13 (SCENE-12 to SCENE-15).
-- **Real-Time**: Server-Sent Events (SSE)
-- **State Machines**: XState v5 (client orchestration) + RabbitMQ (server async)
-- **Message Queue**: RabbitMQ (7 queues, 5 exchanges)
-- **MCP**: FastMCP agentic tool calling (`src/mcp/server.ts`; tool count and selection are described under "Client-Backend Multi-Tier Architecture")
+Moved to [docs/claude/technology-stack.md](docs/claude/technology-stack.md). Read it before working in this area.
 
----
+Rules kept here:
+- **Renderer ownership (proposed 2026-11-04, one engine per viewer surface; not yet an operator-approved decision)**: Three.js (`three` 0.186.1) is the primary evidence viewer: photo depth relief, OBJ/GLB inspection, draggable evidence markers, scene picking and experimental splat rendering (`Evidence3DModal.svelte`, `DepthReliefViewer.svelte`). Babylon.js (`@babylonjs/core` 9.23.0, WebGPU with WebGL fallback) owns the courtroom simulation and animated reconstructions (actor movement, camera controls and timeline playback are proven on it, so do not replace it). PlayCanvas SuperSplat is an optional offline splat-preparation tool, not a runtime viewer. MapLibre GL JS is the map and globe pane. Do not run two of these engines in one modal. The earlier wording that made Three.js comparison-only for the case board is superseded by this split. Engine-agnostic splat code: `sveltekit-frontend/src/lib/splat/calibration.ts` (similarity transform, metric marker sizing) and `spz-loader.ts` (SPZ v4 decoder, `fzstd` 0.1.1 for ZSTD). The loader rejects legacy gzip, extension records and any file that fails size checks. Real-file conformance against a Niantic-produced v4 file is still open. Tasks: `legal/openspec/changes/courtroom-upload-story-pipeline/tasks.md` §13 (SCENE-12 to SCENE-15).
 
 ## Client-Backend Multi-Tier Architecture — condensed (full text archived 2026-10-03)
 
@@ -688,162 +618,21 @@ return json({ error: 'Failed' }, { status: 500 });
 
 ## Svelte 5 Runes (REQUIRED — No Svelte 4 Patterns)
 
-### Svelte 5 Runes vs. XState v5 Decision Matrix
+Moved to [docs/claude/svelte-5-runes-required-no-svelte-4-patterns.md](docs/claude/svelte-5-runes-required-no-svelte-4-patterns.md). Read it before working in this area.
 
-| Use Case | State Store choice | Implementation Pattern |
-|---|---|---|
-| UI Toggles & Modals | Runes / Bits UI | Use `$bindable()` properties directly in Bits components |
-| Linear Multi-step Wizards | Runes | Use class-backed `.svelte.ts` class with `$state.raw({ step: 1 })` |
-| Async Form Validation | Runes / Superforms | Use `superValidate` with server-side Zod + client state |
-| Parallel Fetch & Watchdog timers | XState v5 | Use XState machine with `Promise.race` + `watchdog` timer |
-| Multi-Actor Retries & Back-offs | XState v5 | Use XState machine (`retrieval-machine.ts`, `chat-machine.ts`) |
-
-```typescript
-// State
-let count = $state(0);
-let user = $state({ name: '', email: '' });
-
-// Derived (simple expression)
-let doubled = $derived(count * 2);
-
-// Derived (complex — use $derived.by for blocks)
-let filtered = $derived.by(() => { /* complex logic */ return result; });
-
-// Effects
-$effect(() => { console.log(count); });
-
-// Props
-let { value, onChange }: Props = $props();
-```
-
-**Svelte 4 → 5 mapping:**
-| Svelte 4 | Svelte 5 |
-|----------|----------|
-| `export let x` | `let { x } = $props()` |
-| `$: doubled = x * 2` | `let doubled = $derived(x * 2)` |
-| `$: { sideEffect() }` | `$effect(() => { sideEffect() })` |
-| `on:click={fn}` | `onclick={fn}` |
-| `<slot>` | `{#snippet children()}{/snippet}` + `{@render children()}` |
-| `writable()` stores | `$state()` in `.svelte.ts` files |
-
-### Store Migration Patterns (Session 63)
-
-**In `.svelte` files** — replace `writable()` inline:
-```typescript
-// Before (Svelte 4)
-import { writable, get } from 'svelte/store';
-const items = writable<Item[]>([]);
-$items.push(newItem);       // auto-subscribed via $ prefix
-items.set([]);               // .set() method
-items.update(i => [...i]);   // .update() method
-
-// After (Svelte 5)
-let items = $state<Item[]>([]);
-items.push(newItem);         // direct mutation (proxied)
-items = [];                  // direct assignment
-items = [...items, newItem]; // spread for new reference
-```
-
-**In `.svelte.ts` files** — class-backed `$state` (preferred for shared stores):
-```typescript
-// src/lib/stores/user.svelte.ts
-class UserStore {
-  user = $state<User | null>(null);
-  isAuthenticated = $derived(this.user !== null);
-
-  login(u: User) { this.user = u; }
-  logout() { this.user = null; }
-}
-export const userStore = new UserStore();
-```
-
-**In plain `.ts` files** — runes do NOT work, use plain TS:
-```typescript
-// Server-side or plain utility .ts files
-export class SimpleStore<T> {
-  private value: T;
-  private subscribers = new Set<(v: T) => void>();
-
-  constructor(initial: T) { this.value = initial; }
-  get() { return this.value; }
-  set(v: T) { this.value = v; this.subscribers.forEach(fn => fn(v)); }
-  subscribe(fn: (v: T) => void) {
-    fn(this.value);
-    this.subscribers.add(fn);
-    return () => this.subscribers.delete(fn);
-  }
-}
-```
-
-**SSR Safety Rules:**
-- Global `$state` in `.svelte.ts` persists across SSR requests — **leaks user data between requests**
-- Server-side per-request state → use `event.locals` in hooks, NOT global `.svelte.ts` stores
-- `.svelte.ts` stores are fine for **client-only** state (auth, UI preferences, chat sessions)
+Rules kept here:
+- **In plain `.ts` files** — runes do NOT work, use plain TS:
 - Don't export raw `$state` variables — wrap in classes or closures
-
----
 
 ## Bits UI v2.16.2 Import Patterns
 
-```typescript
-// Namespace imports from main entry
-import { Accordion, Dialog, Select, Checkbox, ScrollArea } from "bits-ui";
+Moved to [.claude/skills/bits-ui-svelte5/SKILL.md](.claude/skills/bits-ui-svelte5/SKILL.md). Read it before working in this area.
 
-// Dialog (full pattern with Portal + Overlay)
-<Dialog.Root bind:open={isOpen}>
-  <Dialog.Trigger>Open</Dialog.Trigger>
-  <Dialog.Portal>
-    <Dialog.Overlay />
-    <Dialog.Content>
-      <Dialog.Title>Title</Dialog.Title>
-      <Dialog.Description>Description</Dialog.Description>
-      <Dialog.Close>Close</Dialog.Close>
-    </Dialog.Content>
-  </Dialog.Portal>
-</Dialog.Root>
-
-// Dialog with transitions (forceMount + child snippet)
-<Dialog.Overlay forceMount>
-  {#snippet child({ props, open })}
-    {#if open}
-      <div {...props} transition:fade>overlay</div>
-    {/if}
-  {/snippet}
-</Dialog.Overlay>
-
-// ScrollArea
-<ScrollArea.Root type="hover">
-  <ScrollArea.Viewport><!-- content --></ScrollArea.Viewport>
-  <ScrollArea.Scrollbar orientation="vertical">
-    <ScrollArea.Thumb />
-  </ScrollArea.Scrollbar>
-  <ScrollArea.Corner />
-</ScrollArea.Root>
-```
-
-**Key v1 → v2 changes:**
-- Transition props removed — use `forceMount` + `child` snippet with Svelte 5 transitions
-- `let:` directives → `{#snippet child({ props, open })}` for data exposure
-- `multiple={true}` → `type="multiple"` (Accordion/Select)
-- `el` → `ref` for element binding
-- `asChild` → `child` snippet (spread `{...props}` on your element)
-- Local wrapper components are obsolete — import bits-ui directly
-- Use bits-ui component API, NOT melt-ui builders directly
-- `onOpenChange` callback available on Root components
+Rules kept here:
 - Keep the app on Svelte 5 runes; do not enable global `compilerOptions.compatibility.componentApi: 4` in `svelte.config.js`. It applies the legacy Svelte 4 component-instance API to every component and has been reported to break Bits UI transition completion callbacks with `onOpenChangeComplete.current is not a function` ([upstream Bits UI discussion #1302](https://github.com/huntabyte/bits-ui/discussions/1302)).
 - The app's `dynamicCompileOptions` exception is scoped to `lucide-svelte`, the only dependency currently identified as needing Svelte 4 `$$props` behavior. Do not use a broad `node_modules` condition; keep Bits UI, `svelte-sonner`, SvelteKit internals, and other Svelte 5 dependencies on runes.
 - Do not spread an unvalidated caller prop named `onOpenChangeComplete` into Bits UI roots. Prefer `bind:open` / `onOpenChange`; validate completion callbacks as functions when a wrapper intentionally exposes one. Do not add a no-op callback as a workaround for a compiler-mode conflict.
-- Keep `src/lib/config/svelte-compile-options.spec.ts` covering both the absence of global `componentApi: 4` and the runes-mode exceptions. Run it after compiler-config changes.
-- Svelte compiler config changes require a SvelteKit/Vite restart: an already-running server or optimized `bits-ui` dependency can retain the old compiled callback shape. If the error remains after restart, inspect the effective config and optimized Bits UI bundle before editing individual dialog call sites.
-
-### Legal AI theme and icon assets
-
-- The dossier theme stylesheet is `sveltekit-frontend/src/lib/styles/dossier-global.css`; the evidence document modal has a separate imported stylesheet at `sveltekit-frontend/src/lib/styles/evidence-document-modal.css`.
 - Prefer the existing legal/Celestial icon pack in `sveltekit-frontend/src/lib/icons/yorha/` through `sveltekit-frontend/src/lib/components/ui/Icon.svelte` names such as `yorha-ai-assistant`, `yorha-law-book`, `yorha-citation`, and `yorha-evidence`. Other names use UnoCSS `i-lucide-*` icons. Keep icons on this Svelte 5 component path; do not broaden legacy compiler settings to change icon appearance.
-
-**Button**: Default import: `import Button from '$lib/components/ui/Button.svelte'`
-
----
 
 ## SSR Classification (A/B/C Buckets)
 
@@ -985,27 +774,10 @@ Postgres builtin still works.
 
 ## ParadeDB / pg_search + pgvector HNSW — live state (verified 2026-09-26)
 
-**Any older note in this repo saying "pg_search is not installed" is stale** (e.g. dated entries in
-`parent-atlas-neural-prefill-encoder/tasks.md`, `parent-atlas-workstation-todo.md`). Receipt:
-`PG-SEARCH-ENVIRONMENT-IDENTITY-01` in `openspec/changes/parent-atlas-repair-candidate-feature-matrix/tasks.md`.
+Moved to [docs/claude/paradedb-pg-search-pgvector-hnsw-live-state-verified-2026-09.md](docs/claude/paradedb-pg-search-pgvector-hnsw-live-state-verified-2026-09.md). Read it before working in this area.
 
-| Item | Live value |
-|---|---|
-| Server | container `legal-ai-postgres`, image `pgvector-pgsearch:pg18-local`, host port **5434**, PostgreSQL 18.4, `shared_preload_libraries=pg_search` |
-| Extensions | `pg_search` 0.25.1 (ParadeDB BM25), `vector` 0.8.3, `pg_trgm` 1.6 |
-| Size | `pg_search.so` 183 MB; BM25 index 91 MB |
-| BM25 index | `idx_codebase_chunk_pgsearch_bm25` on `codebase_chunk_index (id, content, relative_path)`, `USING bm25 ... WITH (key_field=id)` |
-| API | Both work on installed 0.25.1: `@@@` with `paradedb.score`, and the triple-pipe (any term) and triple-ampersand (all terms) operators with `pdb.score`. `USING paradedb` untested. Upstream has since published 0.25.9 and 0.25.10 packages for PostgreSQL 18; upgrade remains a separate, unmade decision. |
-| Native FTS | Built in (not an extension): GIN `idx_codebase_chunk_bm25_search` on `codebase_chunk_index.search_vector` (English tsvector, misleadingly named "bm25"). Declared owner path `search_code_lexical` reads `code_retrieval_chunks` (41,662 rows, `stable_key`), a different table and grain |
-| Canonical HNSW | `idx_codebase_chunk_content_embedding_768_hnsw` on `content_embedding_768` (`vector(768)`, `vector_cosine_ops`, m=16, ef_construction=64; legacy `content_embedding` has no HNSW index). HNSW comes from pgvector, not ParadeDB. Filtered/iterative-scan (`SET LOCAL hnsw.iterative_scan = 'relaxed_order'`) not yet proven |
-
-**Rules**
+Rules kept here:
 - **Probe the right server first.** The operator-confirmed Parent Atlas Workstation endpoint is host `127.0.0.1:5434`. A current host-port probe saw a listener on `5432` whose process was named `postgres.exe`, but executable path, service mapping, and authenticated database identity were not verified; do not describe it as a separate usable database or Workstation endpoint. The `:5434/legal_ai_db` catalog has PostgreSQL 18.4 and pgvector `vector` 0.8.3. Tiger Data's optional `vectorscale` (pgvectorscale) and the separate `timescaledb` extension were not installed/available in the inspected image. Before any extension/index probe record `inet_server_port()`, `data_directory`, and `version()`; never let a probe without that fingerprint overwrite this table.
-- **Ownership:** native FTS = declared lexical owner; pg_search BM25 = installed, unpromoted challenger (no relevance labels, so no quality claim). `Bm25Lane` (`'bm25'` in `search-lanes.ts`) is actually pg_trgm `similarity`, not BM25; the string is a live routing key (`cognitive-router.ts`), so rename only with an alias.
-- No `CREATE`/`DROP`/`ALTER EXTENSION`, index rebuild, or pg_search upgrade without an explicit decision.
-- Postgres needs only SQL; TypeScript calls it via Drizzle `sql` templates. Keep extension DDL in SQL migrations.
-
----
 
 ## UI bugs are HOT — never deferred (May 11, 2026)
 
@@ -1121,47 +893,27 @@ GROUP BY data_type ORDER BY data_type;
 
 ## Migration history (May 10, 2026 — applied) — condensed (full text archived 2026-10-03)
 
-Verbatim original (commands, verification matrix): `docs/archive/claude-md-legacy-reference-2026-10-03.md`. Standing facts: 5 SQL files not in `drizzle/meta/_journal.json` were applied by hand with `docker exec -i legal-ai-postgres psql …` (all `IF NOT EXISTS`); `vlm_image_tags` created; `password_reset_tokens.user_id` uuid→integer. SeaweedFS retargeting is the `SEAWEED_S3_PORT` override in `env.server.ts` (see the Object Storage section). **`PLAYWRIGHT_SKIP_GLOBAL_SETUP=true`** was required while `cases.user_id` was uuid and the global-setup case seed failed; re-check against the current schema before relying on it. Known degradations then: `/cases` empty-state when integer `users.id` meets a uuid `cases.user_id`; ownership filters should use `evidence.uploaded_by` (integer), not `evidence.user_id`.
-
----
+Moved to [docs/claude/migration-history-may-10-2026-applied-condensed-full-text-ar.md](docs/claude/migration-history-may-10-2026-applied-condensed-full-text-ar.md). Read it before working in this area.
 
 ## tsconfig Services Status (Updated April 7, 2026)
 
-`src/lib/services/` is **un-excluded and fully type-checked** — 35 files across 3 subdirectories, **0 errors**.
-
-Previously 312+ corrupted files were blanket-excluded. After archival and cleanup, only 35 clean files remain:
-- **Root**: 7 files (api-client, couchdb-client, qdrant-client, tts, voice-commands, rag/source validation)
-- **error-analysis/**: 17 files (DecisionEngine, FixSynthesizer, GRPOPolicy, KAGTraverser, etc.)
-- **knowledge-search/**: 11 files (ACPToolRegistry, KnowledgeSearcher, KnowledgeIndexer, stores, etc.)
-
-All 35 are actively imported by routes, components, or server modules (25 external consumers, 12 dynamic imports).
-
----
+Moved to [docs/claude/tsconfig-services-status-updated-april-7-2026.md](docs/claude/tsconfig-services-status-updated-april-7-2026.md). Read it before working in this area.
 
 ## Phase 99 Corruption Reference
 
-Commit `0a2bd98929` corrupted 83 `.svelte` files via auto-migration tool. Clean versions at `fa8498dc4a`. Only ~5 imported by active routes. DO NOT run the Phase 99 tool again.
+Moved to [docs/claude/phase-99-corruption-reference.md](docs/claude/phase-99-corruption-reference.md). Read it before working in this area.
 
-See `memory/corruption-patterns.md` for detection patterns and fix strategies.
-
----
+Rules kept here:
+- Commit `0a2bd98929` corrupted 83 `.svelte` files via auto-migration tool. Clean versions at `fa8498dc4a`. Only ~5 imported by active routes. DO NOT run the Phase 99 tool again.
 
 ## Unified Audit Gate System — pointer (archived 2026-10-03)
 
-Full G1–G55 command tiers and the G4/G5 route tables are archived verbatim in `docs/archive/claude-md-audit-gates-2026-10-03.md`. Tiers: A code connectivity (G1–G9), B data layer (G10–G12), C infrastructure (G13–G17), D security/runtime (G18–G20), E Svelte 5 rune compliance (G21–G26), F pytorch-graph wiring (G27–G35), G glyph/cartridge/ACE (G36–G47), H search analytics (G48–G55). Run Tier A with `bash sveltekit-frontend/scripts/audit/orphan-detector.sh [dir]`; skills `/deep-audit`, `/audit-components`, `/prune-codebase`, `/wire-modules`. Rune gates G21–G25 must all return 0 hits: `export let`, `$:`, `on:click`-style events, `createEventDispatcher`, runes in plain `.ts`.
+Moved to [docs/claude/unified-audit-gate-system-pointer-archived-2026-10-03.md](docs/claude/unified-audit-gate-system-pointer-archived-2026-10-03.md). Read it before working in this area.
 
-**Decision tree (post-gate):** G1–G9 all zero → orphan candidate → read the file (corrupted/<10 lines → ARCHIVE; superseded or no integration point → ARCHIVE; Svelte 4 syntax but valuable → REWRITE; <30 min to wire → WIRE else DEFER) → after wiring verify import → render → trigger → API → props → data flow (gaps = SHALLOW). Route files (`+page.svelte`, `+server.ts`, `+layout.svelte`) and config refs (`uno.config.ts`, `svelte.config.js`, `vite.config.ts`) are never orphans.
-
-**Known false negatives (look dead, are wired):** `$lib/webgpu/` (root layout), `$lib/gpu/` (WGSL shaders, reranker), `$lib/ai/onnx/` (client inference), `simd-bridge/cpp/` (N-API addon, G14), `AnalysisPanel.svelte` (dynamic import + `yorha:open-analysis`), `KeyboardShortcutsPanel.svelte` (dynamic-only), `chr97-builder.ts` / `cartridge-tensor-bridge.ts` (4 API endpoints), `lib/server/db/drizzle.ts` (`@vite-ignore`). `deeds_labs/` is gitignored — moving files there is permanent deletion.
-
-**Open G4/G5 findings (deferred while `DEV_BYPASS_AUTH` is active; fix in one production-hardening pass with tests — do not fix piecemeal):** *Unauthenticated and unvalidated:* `api/ai/emotion` (POST, unbounded local-LLM cost), `api/batch-summary/jobs`, `api/retrieval/dual-lane`, `api/telemetry/implementation-clusters`, `api/phase102/retrieval-pipeline` (mock scaffold), `api/metrics/retrieval`, `api/retrieval/cache-layers/{health,metrics}`; `api/trpc/[...procedure]` needs a router-level check. *Authenticated but no Zod on mutating methods (19 routes):* `api/admin/atlas/taxonomy-candidates`, `api/admin/citations/discover`, `api/admin/packets/enrich-labels`, `api/analytics/research-summaries/[id]`, `api/cases/[id]/export/pdf`, `api/codebase-index/{cluster-assign,couchdb-pagerank,index-stream}`, `api/evidence/analyze`, `api/evidence/[id]/{gpu-analysis,suggest-summary}`, `api/files/[id]`, `api/library/ingest-codebase-docs`, `api/persons-of-interest/[id]/{associates/[associateId],gpu-analyze}`, `api/phase89/{analysis,reindex}`, `api/reports/[id]/publish`, `api/wiki/watch`. Note: the graph's `hasAuth:false` flag does not recognise `requireAdmin(event)` (12 of 28 were false positives). `api/atlas/domain-taxonomy/classify` (POST, `.strict()` Zod, read-only) sits behind the global `/api/atlas` ADMIN_ONLY prefix; its original 403 cause was never established.
-
-**Open, found 2026-11-28 (code reading only), outside the `/api/` gate or helper-level:** unauthenticated `POST (app)/evidence`; unauthenticated `(app)/admin/api-testing/{agentic-loop,ast-topology,agentic-events}`; `/seaweed` and `/minio` proxy has no case ownership, public cache headers and inline SVG; dev-only `api/auth/demo-login` can reset any account. Detail: `QA-SEC-*` in `openspec/changes/e2e-error-intelligence-kanban/tasks.md`.
-
-**A2A and public-route access (fixed 2026-11-26, uncommitted; operator asked for it ahead of the hardening pass):** `api/opencode-dispatch` removed from `PUBLIC_API_PREFIXES` (sign-in required). `api/statutes` POST, `api/statutes/[id]` PUT/DELETE and `api/glossary` POST now require admin. `api/agent/rpc` requires a user, checks `src/lib/agent/tool-permissions.ts` through the existing `derivePermissionGrant` for `tools/call` and direct method names (unlisted tools need `code:write`), and limits diagnostics to admins. The agent card now declares `Cookie`, not Bearer. Test: `src/routes/api/agent/rpc-access.spec.ts` (explicit users; no live run with `DEV_BYPASS_AUTH` off). Do not add llama-server lifecycle tools to ACP or A2A. Note: every non-public `/api/` path already requires a signed-in user (`api-route-access.ts`), so re-verify each entry in the unauthenticated list above before treating it as unauthenticated (`api/metrics/*` is public).
-
-
----
+Rules kept here:
+- **Decision tree (post-gate):** G1–G9 all zero → orphan candidate → read the file (corrupted/<10 lines → ARCHIVE; superseded or no integration point → ARCHIVE; Svelte 4 syntax but valuable → REWRITE; <30 min to wire → WIRE else DEFER) → after wiring verify import → render → trigger → API → props → data flow (gaps = SHALLOW). Route files (`+page.svelte`, `+server.ts`, `+layout.svelte`) and config refs (`uno.config.ts`, `svelte.config.js`, `vite.config.ts`) are never orphans.
+- **Open G4/G5 findings (deferred while `DEV_BYPASS_AUTH` is active; fix in one production-hardening pass with tests — do not fix piecemeal):** *Unauthenticated and unvalidated:* `api/ai/emotion` (POST, unbounded local-LLM cost), `api/batch-summary/jobs`, `api/retrieval/dual-lane`, `api/telemetry/implementation-clusters`, `api/phase102/retrieval-pipeline` (mock scaffold), `api/metrics/retrieval`, `api/retrieval/cache-layers/{health,metrics}`; `api/trpc/[...procedure]` needs a router-level check. *Authenticated but no Zod on mutating methods (19 routes):* `api/admin/atlas/taxonomy-candidates`, `api/admin/citations/discover`, `api/admin/packets/enrich-labels`, `api/analytics/research-summaries/[id]`, `api/cases/[id]/export/pdf`, `api/codebase-index/{cluster-assign,couchdb-pagerank,index-stream}`, `api/evidence/analyze`, `api/evidence/[id]/{gpu-analysis,suggest-summary}`, `api/files/[id]`, `api/library/ingest-codebase-docs`, `api/persons-of-interest/[id]/{associates/[associateId],gpu-analyze}`, `api/phase89/{analysis,reindex}`, `api/reports/[id]/publish`, `api/wiki/watch`. Note: the graph's `hasAuth:false` flag does not recognise `requireAdmin(event)` (12 of 28 were false positives). `api/atlas/domain-taxonomy/classify` (POST, `.strict()` Zod, read-only) sits behind the global `/api/atlas` ADMIN_ONLY prefix; its original 403 cause was never established.
+- **A2A and public-route access (fixed 2026-11-26, uncommitted; operator asked for it ahead of the hardening pass):** `api/opencode-dispatch` removed from `PUBLIC_API_PREFIXES` (sign-in required). `api/statutes` POST, `api/statutes/[id]` PUT/DELETE and `api/glossary` POST now require admin. `api/agent/rpc` requires a user, checks `src/lib/agent/tool-permissions.ts` through the existing `derivePermissionGrant` for `tools/call` and direct method names (unlisted tools need `code:write`), and limits diagnostics to admins. The agent card now declares `Cookie`, not Bearer. Test: `src/routes/api/agent/rpc-access.spec.ts` (explicit users; no live run with `DEV_BYPASS_AUTH` off). Do not add llama-server lifecycle tools to ACP or A2A. Note: every non-public `/api/` path already requires a signed-in user (`api-route-access.ts`), so re-verify each entry in the unauthenticated list above before treating it as unauthenticated (`api/metrics/*` is public).
 
 ## Backend Infrastructure Audit (17 Gates) — condensed (full text archived 2026-10-03)
 
@@ -1273,29 +1025,12 @@ Verbatim original (architecture diagram, simdjson/LibTorch bridge APIs, N-API bu
 
 ## EG2 recovery, parity and RTX benchmark findings (2026-12-09)
 
-Measured on this host. The 100-row canary, canonical writes and the MRL/Qdrant/TurboVec reconciliation have **not** run. No embeddings or Postgres writes happened; all 135,287 `semantic_768_eg2_trt_rtx_v1` vectors are untouched.
+Moved to [docs/claude/eg2-recovery-parity-and-rtx-benchmark-findings-2026-12-09.md](docs/claude/eg2-recovery-parity-and-rtx-benchmark-findings-2026-12-09.md). Read it before working in this area.
 
+Rules kept here:
 - **Missing-vector population (149,618 of 284,905 chunks):** BIND 80,607; REUSE 12,460 (a verified binding exists; the vector is still missing); REMAP 34,417; RECHUNK 17,214; RETIRE 3,853; REVIEW 1,067. First-stage embed candidates = BIND + REUSE = **93,067** (excludes 1,994 null `source_ref` and 481 ambiguous-path rows from the 95,542 unchanged-file set). Plan: 19 parents, 931 children. Artifacts: `.tmp/review/eg2-recovery-20261209/` (`HANDOFF.md`, `recovery_matrix.parquet`, `clean_candidates_95542.parquet`). Do not repeat the 12,240-file currentness scan.
-- **Blocker (operator-owned):** the admitted receipt is `12caff55…` with scope `TOURNAMENT_SOURCE_AUTHORITY_ONLY`, `graphifyExecutionAuthorized:false`, and no COMPLETED `graphify_executions` row for it. Its sealed snapshot is `015b8807…` (33,274 sources, workspace id `625743d2-092b-4fa8-abe0-9dc094920c80`, manifest `sha256:df819665…558b`, validation `sha256:e0dae76b…9812`). A `CANONICAL_SOURCE_BINDING_WRITE` admission plus a Graphify execution are required before `apply-current-execution-workspace-bindings-v1.mjs` (plan mode first). No historical-receipt substitution. The admission overwrites its tracked receipt: archive it first.
-- **Snapshot capture caller:** `npm run atlas:workspace:snapshot:capture -- --workspace-id=<id>` (`scripts/atlas/capture-workspace-source-snapshot-v1.mts`, library `scripts/atlas/lib/workspace-snapshot-capture-v1.mts`). The id is mandatory; it infers nothing. The Graphify execution owner that creates the `graphify_executions` row is not yet identified.
-- **CPU/RTX parity (100 identical docs, 200 queries vs 1,999 stored RTX vectors):** CPU Q8 (`:8094`) vs RTX (`:18094`) cosine mean 0.99993-0.99996, min 0.99952 at 768/512/256/128. Query-time Recall@10 (CPU-query top-10 vs RTX-query top-10) 0.987/0.9905/0.99/0.9855; MRR identical to 3 decimals. Live RTX output equals stored vectors (mean cosine 1.0). A CPU query lane against the RTX corpus is viable; it was a small pool, not a full-corpus recall run.
-- **Document input recipe and hashing:** `title: {relative_path} | text: {content.trim()}`. It reproduced stored `input_sha256` for 1,999/2,000 rows. The one miss was a file with a UTF-8 BOM: JavaScript `trim()` strips `U+FEFF`, Python `strip()` does not. Any non-JS caller must strip the BOM before hashing. The RTX worker returns `input_sha256`, `token_counts` and `truncated_count`; the CPU container returns none of them, so CPU runs rely on caller-computed identity.
-- **RTX worker limits:** the worker rejects batches over `GEMMA2_MAX_BATCH` (default 4, HTTP 422); the launcher caps `-BatchSize` at 8 and `-MaxPaddedTokens` defaults to 2048 (4 x 512). Tokenize also batches by 4.
-- **RTX benchmark (warm median, chunks/min, `.tmp` pool of 2,000 real chunks; token median 276, p90 335, p99 420):**
-
-| bucket | batch 1 | batch 2 | batch 4 | batch 8 (padded cap 4096) |
-|---|---|---|---|---|
-| 128 | 1,902 | 5,599 | 4,793-7,151 | 7,296 |
-| 256 | 1,697 | 4,477 | 3,812-4,891 | 4,401 |
-| 384 | 1,283 | 1,871 | 2,217-2,342 | 2,406 |
-| 512 (truncated) | 1,288 | 1,927 | 2,184-2,194 | 2,316 |
-
-  Throughput tracks padded tokens (about 20k padded tokens/s), not batch size; batch 8 gains at most about 10% over batch 4. Peak VRAM 3.8-4.4 GiB total (the card also holds other processes), worker RSS 181 -> 249 MB (batch 4) and 561 -> 619 MB (batch 8). With the real token mix expect roughly 2,300-4,900 chunks/min, not 600; still plan on 600/min until the canary measures the real writer path (database writes and verification are not in this table). Batch 16 was not run: it is outside the launcher's `-BatchSize` range. Do not raise the production batch limit without a qualified profile; the canonical representation settings are unchanged.
-- **GPU execution proof:** the ORT profile written at graceful `POST /shutdown` (`.tmp/review/eg2-rtx-18094-20261209T134459/prof_*.json`) has 149 node events, all `NvTensorRTRTXExecutionProvider`, none on the CPU provider. The live `/health` stays `PROFILE_REQUIRED` and `gpu_execution_proven:false` until a profile is parsed from a stopped worker, so a canonical run still needs its own stop and `--verify-gpu-run`.
-- **Go Retrieval `:8100/health` mismatch (not patched):** top-level `status` comes from the gRPC `Health()` dependency-connectivity check and reads `healthy`, while `readiness_state` is `READY_EG2`, `codebase_search.ready` is false (`EMBEDDING_RECEIPT_POLICY_NOT_CONFIGURED`) and the EG2 lane reports `production_ready:false`. `scripts/validate-graphify-startup.mjs:102` gates only on `status`, so it passes while both representations are unqualified. Proposed fix (needs approval and a Go fixture test): gate consumers on `readiness_state`.
+- Throughput tracks padded tokens (about 20k padded tokens/s), not batch size; batch 8 gains at most about 10% over batch 4. Peak VRAM 3.8-4.4 GiB total (the card also holds other processes), worker RSS 181 -> 249 MB (batch 4) and 561 -> 619 MB (batch 8). With the real token mix expect roughly 2,300-4,900 chunks/min, not 600; still plan on 600/min until the canary measures the real writer path (database writes and verification are not in this table). Batch 16 was not run: it is outside the launcher's `-BatchSize` range. Do not raise the production batch limit without a qualified profile; the canonical representation settings are unchanged.
 - **Trim/BOM contract (fixed with tests, 2026-12-09):** Python must not use `str.strip()` or `lstrip('﻿').strip()` for the embedding input. Use `text.strip(JS_TRIM_CHARS)` (ECMAScript WhiteSpace + LineTerminator, defined and checked against all BMP code units in `scripts/lib/js-trim-conformance-v1.test.mjs`). Python `strip()` also removes U+001C-U+001F and U+0085 (JS keeps them) and keeps U+FEFF (JS strips it). Keep four hashes distinct: source-file SHA-256 (exact bytes, BOM included), chunk `content_hash`, formatted EG2 input SHA-256, and AST/CST evidence hash. Never strip the BOM from the source-byte hash or shift source offsets.
-- **Go Retrieval health consumers (fixed with fixtures):** `scripts/lib/go-retrieval-health-capability-v1.mjs` separates liveness, dependency health and capability. `status: healthy` and `readiness_state: READY_EG2` are not production readiness; check `codebase_search.ready` / `semantic_768.ready` for EG1 and `representations[<eg2 id>].production_ready` for EG2. `scripts/validate-graphify-startup.mjs` still gates pass/fail on dependency health (the check is non-critical for `graphify:daily`) and now appends a capability warning to its message. Go source unchanged. Tests: `node --test scripts/lib/go-retrieval-health-capability-v1.test.mjs`.
-- **Current worker state:** the RTX worker was restarted at batch 8 / padded 4096 for the benchmark and is idle. Relaunch with the default `-BatchSize 4` before any canonical canary. Lease generation 76 expires 23:44 UTC.
 
 ## Corpus policy: frozen snapshots for evaluation and learning, growing corpus for live search (operator-approved 2026-12-06)
 
@@ -1377,13 +1112,7 @@ See `memory/drizzle-schema-reference.md` for full table reference.
 
 ## Route Map
 
-**App routes** (23 — `src/routes/(app)/`): active-cases, admin/*, ai-dashboard, all-routes (SSE), analysis-center, cases, citations, command-center, dashboard, error-brain, evidence, evidence-library, global-search, gpu-evidence-graph, persons-of-interest, phase78, system-configuration, terminal
-
-**API routes** (43 — `src/routes/api/`): auth, cases, chat, citations, embed, evidence, health, indexing, kb, knowledge, ollama, persons, rag (search/validate/answer), reports, routes (SSE), sse, stream, summarize, topology, tools, and more
-
-See `memory/drizzle-schema-reference.md` for full route map.
-
----
+Moved to [docs/claude/route-map.md](docs/claude/route-map.md). Read it before working in this area.
 
 ## XState v5 Patterns
 
@@ -1438,53 +1167,11 @@ Visual regression / route-screenshot testing is currently delegated to Playwrigh
 
 ## ORT WASM: Git vs Local Differences
 
-The ONNX Runtime browser inference needs 3 `.wasm` binaries + 3 `.mjs` loaders in `sveltekit-frontend/static/ort/`:
-
-| File | Size | In Git | In Local |
-|------|------|--------|----------|
-| `ort-wasm-simd-threaded.asyncify.mjs` | ~4KB | Yes | Yes |
-| `ort-wasm-simd-threaded.jsep.mjs` | ~4KB | Yes | Yes |
-| `ort-wasm-simd-threaded.mjs` | ~2KB | Yes | Yes |
-| `ort-wasm-simd-threaded.asyncify.wasm` | 24.3MB | **No** (too large; `.githooks/pre-commit` caps files at 20 MB but is not active unless `core.hooksPath` points at `.githooks`) | Yes |
-| `ort-wasm-simd-threaded.jsep.wasm` | 22.7MB | **No** | Yes |
-| `ort-wasm-simd-threaded.wasm` | 11.4MB | **No** | Yes |
-
-**After cloning, copy WASM binaries from node_modules:**
-```bash
-cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded*.wasm sveltekit-frontend/static/ort/
-```
-
-**Verify serving:** Hit `/ort/ort-wasm-simd-threaded.wasm` in browser — should return 200.
-
-**Cross-origin isolation:** If using threaded runtime, app needs COOP/COEP headers or threaded WASM degrades silently.
-
----
+Moved to [docs/claude/ort-wasm-git-vs-local-differences.md](docs/claude/ort-wasm-git-vs-local-differences.md). Read it before working in this area.
 
 ## UnoCSS Extraction Limitations (Session 38)
 
-UnoCSS generates CSS only for utilities it can **extract at build time**. Dynamic Svelte class expressions prevent extraction:
-
-```svelte
-<!-- FAILS — UnoCSS can't extract "flex", "gap-3", etc. from dynamic expressions -->
-<div class={`flex gap-3 ${isActive ? 'bg-accent' : 'bg-panel'}`}>
-<div class="flex gap-3 {someVar}">
-
-<!-- WORKS — static class strings are extractable -->
-<div class="flex gap-3 bg-accent">
-```
-
-**Current fix:** Scoped `<style>` blocks for layout-critical components (tabs, filters, toolbars). Most deterministic approach — bypasses UnoCSS entirely.
-
-**Alternative:** Safelist critical layout utilities in `uno.config.ts` to force generation regardless of extraction:
-```typescript
-safelist: [
-  'flex', 'inline-flex', 'items-center', 'justify-between',
-  'gap-1', 'gap-2', 'gap-3', 'gap-4',
-  'px-2', 'px-3', 'px-4', 'py-1', 'py-2',
-]
-```
-
----
+Moved to [docs/claude/unocss-extraction-limitations-session-38.md](docs/claude/unocss-extraction-limitations-session-38.md). Read it before working in this area.
 
 ## Local LLM Call Rules (Hard Rules; written for Gemma4, June 2026) — condensed (full text archived 2026-10-03)
 
@@ -1510,27 +1197,17 @@ Verbatim original (8-tier inference cascade, TurboQuant fork build instructions,
 
 ## Graphify/Karpathy Stack (LEGACY / REFERENCE ONLY — May 4, 2026)
 
-The layer table and `graphify:*` / `smoke:graphify` commands are archived in `docs/archive/claude-md-pre-dedup-2026-12-25.md`; several are absent from `package.json`, so check it before running any. Current gates: "Graphify Startup Daily Validation Gates".
+Moved to [docs/claude/graphify-karpathy-stack-legacy-reference-only-may-4-2026.md](docs/claude/graphify-karpathy-stack-legacy-reference-only-may-4-2026.md). Read it before working in this area.
 
-**ACE priority order** (verified in `context-assembler.ts`): Qdrant semantic → ACP cross-feed → Redis KAG (cap 0.08) → Redis fast-AST (`FAST_AST_SCORE_CAP = 0.07` named constant) → SOM/hypergraph/PageRank.
-
-**Topo-byte Redis cache (May 5, 2026)**: Stage A0 in `fetchACPKnowledgeResults()` checks `ace:topo:{topoClass}:{queryHash}` (TTL 300s) before ANN. On cache hit, Qdrant is skipped entirely. `TopoPrefilterStats` flows to `ACEContext.retrievalTrace.topoPrefilter`. Implementation: `src/lib/server/cache/topo-candidate-cache.ts`.
-
-**Topology node coloring**: `sveltekit-frontend/src/routes/(app)/code-intel/topology/+page.svelte` — color mode toggle (topo / node type), legend overlay for classes present in the node set, topo badge in inspector (glyph + label + hex byte).
-
-**Topology 6-tier fallback clusters (May 5, 2026)**: `scripts/atlas/project-codebase-topology.mjs` assigns every file a `clusterKey` via a priority ladder — `gpu-kmeans` (confidence 0.90) → `directory-fallback` (0.60, `cluster:dir:<slug>`) → `topo-class-fallback` (0.50) → `kind-fallback` (0.35) → `unclassified` (0.10). Fallback cluster nodes are included in both graph JSONs so all BELONGS_TO_CLUSTER edges are non-dangling. Validator reports **real** (gpu-kmeans) and **total** coverage separately. Do NOT treat fallback clusters as GPU clusters — filter by `clusterSource` before applying authority boosts.
-
-
+Rules kept here:
+- **Topology 6-tier fallback clusters (May 5, 2026)**: `scripts/atlas/project-codebase-topology.mjs` assigns every file a `clusterKey` via a priority ladder — `gpu-kmeans` (confidence 0.90) → `directory-fallback` (0.60, `cluster:dir:<slug>`) → `topo-class-fallback` (0.50) → `kind-fallback` (0.35) → `unclassified` (0.10). Fallback cluster nodes are included in both graph JSONs so all BELONGS_TO_CLUSTER edges are non-dangling. Validator reports **real** (gpu-kmeans) and **total** coverage separately. Do NOT treat fallback clusters as GPU clusters — filter by `clusterSource` before applying authority boosts.
 
 ## Karpathy GPU Authority Blend + Redis ACE Cache (LEGACY / REFERENCE ONLY) — condensed (full text archived 2026-10-03)
 
-Verbatim original (pipeline, Redis key table, embed cascade, auto-fire policy, verification commands): `docs/archive/claude-md-legacy-reference-2026-10-03.md`. Historical blend only; current retrieval ownership is elsewhere.
-- **Pipeline** `scripts/atlas/karpathy-gpu-enrich.mjs`: Neo4j top-N → Qdrant 768-d embeddings → `/api/embed` risk probe → `attentionScoreGPU` on raw 768-d → blend `0.4·PR + 0.3·attn + 0.3·authority` → Redis `gpu:karpathy:{scores,summary}` (+ `encoded` only with trained AE weights; the AE is bypassed for attention scoring because untrained Xavier weights saturate tanh).
-- **Correct entry point (2026-09-28):** bare `karpathy:gpu` was broken (needs `ATLAS_WORKSPACE_REVISION` + `ATLAS_SOURCE_COHORT_CHECKSUM`). Use `karpathy:gpu:admitted` (`scripts/atlas/run-karpathy-gpu-admitted-v1.mjs`, derives both from the latest COMPLETED `graphify_runs` row and the real candidate set; fails closed with `NO_ADMITTED_WORKSPACE_REVISION`); `karpathy:gpu:dirty`/`:top200` route through it, `karpathy:gpu:dry` is read-only. Live: `gpu:karpathy:scores` 0→190→390 (verified by `HLEN`). Trail: `openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md` (`STARTUP-BITFROST-WARM-DIAGNOSIS-01`).
-- **Embeddings never via llama-server `:8090`** (chat-only; returns 501 without `--embeddings`, which OOMs on 8 GB). Cascade: SvelteKit `/api/embed` → direct Ollama.
-- **Startup tasks:** `npm run atlas:audit:startup-tasks` finds `.vscode/tasks.json` tasks whose `npm run X` does not exist (4 silent `runOn: folderOpen` failures found then; `startup:ace:detached` and `ace:hit-demand` were later wired — see the current-status note at the top).
+Moved to [docs/claude/karpathy-gpu-authority-blend-redis-ace-cache-legacy-referenc.md](docs/claude/karpathy-gpu-authority-blend-redis-ace-cache-legacy-referenc.md). Read it before working in this area.
 
----
+Rules kept here:
+- **Embeddings never via llama-server `:8090`** (chat-only; returns 501 without `--embeddings`, which OOMs on 8 GB). Cascade: SvelteKit `/api/embed` → direct Ollama.
 
 ## Route Test Pairing (G16 — May 4, 2026)
 
@@ -1610,45 +1287,7 @@ Verbatim original: `docs/archive/claude-md-small-refs-2026-10-03.md`. Three Post
 
 ## OpenAI-Compatible v1 Facade (May 5, 2026)
 
-OpenWebUI / Continue / Cursor / Aider can now talk to the YorHA agent brain via standard OpenAI-shape requests. Routes the request through ACE/KAG/RAG context-assembler + code-llm-index PRIOR ANSWER cache + bifrostChat cascade before returning.
-
-**Endpoints**:
-- `POST /api/v1/chat/completions` — chat, JSON or SSE (`stream:true`)
-- `GET  /api/v1/models` — model list for client dropdowns
-
-**OpenWebUI wiring**:
-```
-Connections → Add Provider →
-  Base URL: http://localhost:5173/api/v1
-  API Key:  any-non-empty-string  (real auth via session cookie)
-```
-
-Available models (`ADVERTISED_MODELS` in `src/lib/server/ai/openai-facade.ts`): `gemma4-agent`, `gemma4-raw`, `yorha-legal`, `yorha-fast`, `yorha-ldr`, `ornith-1.5-9b`. `yorha-ldr` routes to local deep research; the others resolve to the canonical local model (Ornith 1.5) via `resolveInternalModel()`. The `gemma4-*` names are legacy aliases, not Gemma4.
-
-**YorHA-only request extensions** (ignored by stock OpenAI clients):
-- `file_path` — triggers nes-arch AGENTS.md preflight + same-dir rerank boost
-- `case_id` — case-scoped RAG retrieval
-- `raw: true` — skip ACE entirely and call the standard Bifrost model path directly (model-layer benchmarking)
-
-**Response includes a `yorha` block alongside `choices`** — transparency about which caches and sources fed the answer:
-```json
-"yorha": {
-  "aceUsed": true,
-  "contextChunks": 7,
-  "agentsMd": true,
-  "codeLlmHit": true,
-  "cacheHit": "prior-answer",   // or "agents-md" or "none"
-  "durationMs": 1247
-}
-```
-
-**Tests**: `sveltekit-frontend/tests/openai-facade.spec.ts` — 17 tests by static count, not run here (message split, raw passthrough, cacheHit reporting, 401/400 contracts).
-
-**Streaming and tools** (read from code 2026-12-25, not run live):
-- `stream: true` — supported, but not token streaming: `streaming-cache.ts` runs the full completion (or takes a cached answer) and then sends it in chunks.
-- A non-empty `tools` array, a model id containing `agent`, or a coding prompt routes to the tool-calling agent loop (`raw: true` returns before it). `/api/ai/agent` is the direct tool-loop route.
-
----
+Moved to [docs/claude/openai-compatible-v1-facade-may-5-2026.md](docs/claude/openai-compatible-v1-facade-may-5-2026.md). Read it before working in this area.
 
 ## Reconstruction 3-Track Architecture (May 8, 2026) — condensed (full text archived 2026-10-03)
 
@@ -1999,34 +1638,25 @@ Open:
 
 ## Service capability ranking hook (2026-11-02)
 
-`scripts/atlas/service-capability-rank-v1.mjs` ranks `:8100 :8791 :8090 :8097 :8095`, runs bounded read-only functional checks, and persists to `service_capabilities` (empty before; `/api/health` only UPDATEs by `service_name`, so rows must be seeded). The broad prober stays `probe-parent-atlas-services.mjs` (no DB writes; its Aug 31 report is stale).
+Moved to [docs/claude/service-capability-ranking-hook-2026-11-02.md](docs/claude/service-capability-ranking-hook-2026-11-02.md). Read it before working in this area.
 
-| Mode | Behavior |
-|---|---|
-| default | dry-run: plan, checks, pre-image; writes only a unique exclusive-create receipt `.tmp/atlas/service-capability-rank-v1.<mode>.<stamp>.receipt.json` (the retrieval check now allows 20 s and retries once: cold FTS takes 2-3 s) |
-| `--rehearse` | upsert in a transaction, post-checks, always `ROLLBACK` (verified 2026-11-02: passed, table stayed at 0 rows) |
-| `--apply` | needs `SERVICE_CAPABILITY_APPLY_AUTHORIZED=1`; commits only if post-checks pass, else rolls back; failed post-commit readback restores the pre-image. **APPLIED 2026-11-02**: 5 rows committed and read back (`service_capabilities` was 0 rows). Both failure branches fault-injected via `SERVICE_CAPABILITY_FAULT=postcheck|readback` (test-only; ignored in dry-run): rollback and restore each left 0 rows. The first readback fault run exposed a real bug (pool `max: 1` starved by the open transaction client, so readback and restore timed out and left 5 committed rows); fixed with `max: 2` and a loud `RESTORE FAILED` path, and the 5 test rows were deleted by marker before the clean run |
-
+Rules kept here:
 - `--refresh` (schedule-safe, 2026-11-02): UPDATEs only `last_health_*` and metadata on rows already seeded by this hook (`metadata.source` = marker); never inserts, never touches `tier`/`is_required`; rolls back and exits 1 if any of the 5 rows is missing (guard fault-tested: 4/5 rows -> rolled back, timestamps unchanged). npm: `atlas:services:refresh` (and `atlas:services:rank` for the dry-run), run from `sveltekit-frontend/`. No scheduler is installed; the table is only as fresh as the last run.
 - Upsert changes only health fields and metadata; `tier` and `is_required` are never overwritten. Enum `service_tier` = `core|data|inference|future`.
-- Functional checks (2026-11-02, all 5 PASS): `:8097` `/embed` 768-d deterministic; `:8791` `indexed` 274,428, dim 128, 128-d `/search`; `:8090` streamed to `[DONE]` (thin: 3 chunks); `:8095` `/ast/chunk` COMPLETE+CLEAN; `:8100` `/search/bm25` returned results (Postgres FTS, `trueBm25:false`; identity `REVIEW_REQUIRED` / `ATLAS_FTS_REVISION_INCOMPLETE`, informational).
-- TurboVec count resolved 2026-11-02: `codebase_chunk_index` has 274,428 of 274,465 rows with `content_embedding_768`, equal to TurboVec `indexed`. The 219,998 figure above (2026-10-20) is stale; the embedding backfill progressed. `content_embedding` (halfvec) is 57,243 rows.
-- `/api/health` only UPDATEs rows named for its own checks (`ollama`, `qdrant`, `redis`, `postgres`, …), so the five seeded rows are refreshed by re-running this hook, not by that route.
 - Do not seed `atlas_test_registry` or `atlas_test_execution_receipts` by hand: they are written through `packages/parent-atlas/src/core/test-case-registry.ts` and `test-execution-repository.ts` (nomination, resolution, append-only receipts).
 
 ## Embedding validity guard + summary queue dry-run (2026-11-02)
 
-- `scripts/atlas/embedding-validity-guard-v1.mjs` (read-only, ~42 s): `NO_PLACEHOLDER_SIGNATURE_FOUND` on 274,428 embedded chunks: 0 wrong dims, 0 zero/non-unit norm, 6,231 exact-duplicate vector groups all benign (same trimmed text), re-embed parity 40/40 cosine >= 0.99996 via `:8097`. It detects specific signatures only; it is not proof of validity.
-- Live counts (supersede the 219,998 / 560 figures above): 274,465 chunks; 274,428 embedded; 40,306 summarized; 234,159 embedded and unsummarized. 219,239 embedded rows have no `embedding_version`. `embedding_eligible` (true for 52,379) is a lineage-stamp flag, not a validity signal.
-- `scripts/atlas/summary-work-queue-dryrun-v1.mjs` (read-only): the revision-qualified summary queue is EMPTY: 0 of 234,159 eligible chunks have `source_revision`. No ranking exists (weights unset; `token_count`, `enriched_at` empty). Blocked on `source_revision` backfill, deferred until after Phase 20.
+Moved to [docs/claude/embedding-validity-guard-summary-queue-dry-run-2026-11-02.md](docs/claude/embedding-validity-guard-summary-queue-dry-run-2026-11-02.md). Read it before working in this area.
+
+Rules kept here:
 - **Update 2026-12-10 (read-only, `legal_ai_db`; supersedes the "0 have `source_revision`" figures above and in the AE section):** `codebase_chunk_index` has 284,905 rows; 190,521 carry `source_revision`; 180,081 carry both `source_revision` and `content_embedding_768`. The writer and time of that change were not identified in this pass, so do not cite these rows as revision-qualified without the producer receipt. **EG2 coverage** (`codebase_chunk_eg2_embeddings`): `semantic_768_eg2_trt_rtx_v1` 135,287 rows (131,962 on a chunk with `source_revision`); `embeddinggemma2-q8-challenger` 1,000 rows (638). 58,482 revisioned chunks have no EG2 vector. These counts do not satisfy any EG2 cutover gate.
 
 ## svelte-check upgrade and fast-check lanes (2026-11-03)
 
-- `sveltekit-frontend` `svelte-check` upgraded 4.3.4 → 4.7.8; it now supports `--incremental` (disk cache of svelte2tsx output in `.svelte-kit`/`.svelte-check`) and `--tsgo`. 4.3.4 had neither flag.
-- Lanes: the gate is `svelte-check-native` (see "Type check with svelte-check-native"); `npm run check` is the full `svelte-check` lane, not the gate. `npm run check:fast` (`svelte-check --incremental`, ~62 s warm / 344 s cold, covers `.svelte`, 0 errors) is the default smoke lane; `tsgo --noEmit` (`typecheck:native`, ~67 s) is TS/JS only in `scripts/verify/smoke-validation.mjs`; set `SMOKE_FULL_CHECK=1` for the full `svelte-check` (480 s timeout). Receipt lane values: `FAST_CHECK_PASSED` / `FULL_CHECK_PASSED`.
-- Benchmark (full tsconfig): `--incremental` cold 344 s / warm 62 s; `--tsgo` 96 s; identical diagnostics. Upgrade surfaced 3 latent errors, fixed: Field.svelte (`Snippet<[{ id }]>`, `$props()` annotation), DetectiveBoard.svelte (installed `svelte-dnd-action`, store import path, replaced `.subscribe` with rune mirror).
-- Evidence3DModal.svelte is unified with DepthReliefViewer.svelte (single renderer; displaced-surface raycasting, draggable pins, Orbit/Place/Undo/Clear toolbar, revision-matched depth guards; 20/20 unit tests, 0 svelte-check errors).
+Moved to [docs/claude/svelte-check-upgrade-and-fast-check-lanes-2026-11-03.md](docs/claude/svelte-check-upgrade-and-fast-check-lanes-2026-11-03.md). Read it before working in this area.
+
+Rules kept here:
 - Open items: Playwright E2E (`tests/e2e/evidence-relief-actions-diagnostic.spec.ts`) was blocked by a `localhost:5173` timeout; depth route still lacks byte-level SHA-256 verification against `depth_sha256`; 3D pins are session-local (temporary) and must not be persisted to Postgres/board state until the E2E diagnostic passes. Do not kill backend services (turbo, bifrost, llama-server) when recovering Vite.
 
 ## C++ / clang on Windows (verified 2026-11-08)
@@ -2039,39 +1669,14 @@ Open:
 
 ## Sidecar start and TurboVec variants (2026-12-13)
 
-Operator asked for the XGBoost and TurboVec sidecars to be started. Both run under Windows `py -3.13`, logs in `.tmp/atlas/`. Nothing else was started, installed or written.
-
-| Sidecar | Command | Verified `/health` | Notes |
-|---|---|---|---|
-| XGBoost reranker `:8765` | `py -3.13 scripts/atlas/serve-xgboost-reranker.py --port=8765` | ok; `reg:squarederror`, 16-feature schema, `calibrated:false`, model sha `607792af…` (`models/xgboost-reranker.ubj`, dated 2026-06-24) | Not the 13D FourHead ABI. No `lgbm-reranker.txt` exists. Scores are uncalibrated regression scores. |
-| TurboVec `:8791` | `py -3.13 scripts/ingest/turbovec-sidecar.py --port=8791` | ok; dim 768, 2-bit, `indexed: 0`, backend python | Empty until `/build`; the index lives in sidecar memory only. `CHALLENGER_ONLY`. |
-
-- **Two TurboVec variants exist.** This sidecar (768-d, 2-bit) is not the 128-d 4-bit MRL index described in the 2026-10-18 section. Operator view (2026-12-13): the 128-d setup was a quantization test. `scripts/atlas/turbovec-ae-quantized-benchmark-v1.py` builds its own in-process TurboVec 128-d and 64-d 4-bit indexes (read-only, CPU-only, `diagnosticOnly`) and uses `:8791` only for a roundtrip-latency check. No launcher for a persistent 128-d sidecar was found.
-- **Svelte tree-sitter:** `packages/atlas-svelte-grammar/dist/linux-x64/tree-sitter-svelte-e36b60c.so` (Linux only; no Windows DLL). Root `sgconfig.yml` still parses `*.svelte` with the HTML grammar. ABI load check not run; WSL `Ubuntu` was stopped, and `:8095`/`:8098` are Docker containers, not WSL processes.
-- Stop these by port, not by process name. The PID files in `.tmp/atlas/` came from Git Bash and may not be Windows PIDs.
-
+Moved to [docs/claude/sidecar-start-and-turbovec-variants-2026-12-13.md](docs/claude/sidecar-start-and-turbovec-variants-2026-12-13.md). Read it before working in this area.
 
 ## Parent Atlas End-to-End Alignment Update (2026-12-13)
 
-- **EG2 FP32 Backfill & PG18 Canonical Authority (`legal_ai_db:5434`)**:
-  - `scripts/atlas/build-eg2-index-batch-v1.mts` (`ON CONFLICT ... DO UPDATE SET embedding_fp32`) uses cosine-distance parity `(codebase_chunk_eg2_embeddings.embedding <=> EXCLUDED.embedding) <= 1e-4` (preserving `embedding` halfvec untouched; 44/44 passed in `build-eg2-index-batch-v1.apply-gate.test.mjs` + `eg2-reembed-batch-v1.test.mjs`).
-  - `atlas_workspace_source_bindings` holds `27,120` content-reconciled `repo:root` bindings; `128,727` bound-eligible FP32 recovery rows exist (`4` `embedding_fp32` persisted so far, `135,287` `halfvec` intact); `18,437` `atlas_summary_layers`, `67,189` `atlas_topology_index`, `284,905` `codebase_chunk_index`.
-  - `--apply` requires a quiet workspace (no concurrent edits during `readLatestLiveReadbackV1`) so `admSnap === scrSnap` holds. `:18094` GPU lease must be released via `scripts/manage-llama-8090-vram.ps1` when idle.
-- **FlashAttention-2, SwiGLU MLP Chunking & Liger Kernel Alignment**:
-  - FlashAttention-2 tiles `Q/K/V` in SRAM (`O(N^2)` attention matrix avoided), whereas Qwen2/Qwen4 **SwiGLU** MLPs expand hidden states (~`8/3 d` to `4d`) and spike activation VRAM during prefill and training.
-  - **Inference**: use **Chunked Prefill** / bounded microbatching (`n_ubatch`) in `llama-server` / `Strata` to bound SwiGLU intermediate tensors on Colab L4/T4 and the local 8 GB RTX 3060 Ti.
-  - **Training**: use **FlashAttention-2 + Liger Kernel** (fused RMSNorm/RoPE/SwiGLU + chunked linear cross-entropy) in the separate Qwen4 Unsloth Colab notebook; keep the GraphSAGE Colab notebook (`Parent_Atlas_EG2_Tree_PPR_MultiHead_Colab_v1.ipynb`) separate from Qwen4 serving/training.
-- **cuTile, LoD, Nibble RPC, MRL AVX-512, gRPC & 13D/5D/4D Boundaries**:
-  - `python/atlas_compute/cutile_kv_block_swap.py` maps chunked prefill/paged KV to `S2_MMAP_HOST_STAGE` (`LOD_1_5`/`LOD_6_14`/`LOD_15_20`) + `S3_CUTILE_BLOCK_INSERT`; `sveltekit-frontend/src/lib/server/atlas/contracts/gpu-runtime-abi-v1.ts` (`assertGpuRuntimeAbiPromotion`) gates any cuTile kernel on `real_target_execution` + `numerical_parity_passed` (`canonical_authority: false`).
-  - `python/atlas_graph_runtime/step1_ast_obo_nibble_rpc_v1.py` packs 4-bit INT4 nibbles + `lsb0` bitmasks (`THV1` / PG18 `get_bit`) + Mode-7 LoD tiers into `ARPC` MsgPack/zlib BYTEA + Arrow IPC (`pg18_arrow_ipc_roundtrip_v1.py`). Outer gRPC/Protobuf (`:50053`) is transport framing only; `BYTEA` MRL (`768/512/256/128`), `ARPC`, and Arrow IPC remain separate versioned codecs.
-  - `python/train_latent_autoencoder.py` (`atlas.latent-ae.768-512-256-128.v2`, `AVX512` CPU capability) remains `BLOCKED_FP32_NULL_VALUES` until PG18 `embedding_fp32` backfill completes. Keep the **13D retrieval ABI** unchanged (`FourHead` / `ContextManifest`) and keep Spearman $\rho$ + auxiliary 4D/5D topology coordinates in their own versioned topology envelope.
-- **Qwen4 Colab / Distillation Discipline**:
-  - Keep `Qwen4-35B-A3B` (Apache 2.0) teacher/challenger separate from `Ornith 1.5 35B` judge and `Gemma 4` student; repair the `resolve_model()` Ornith-only judge alias restriction with an explicit revision-bound registry; target a 300–500 reviewed gold evaluation corpus before SFT/on-policy KD; never insert raw Engram weights into PG18 `JSONB` or bypass `audit-p7-qlora-ppo-export.mjs` / `generate-qlora-data.mjs` gates.
-- **Native C-ABI, GPU Residency, DuckDB/Parquet & LangGraph/EG2 Alignment (2026-12-14)**:
-  - `packages/atlas-native-core/include/atlas_native_c_abi_v1.h` (`AtlasNativeCAbiV1`) isolates `CPU C11` (`atlas_backend_cpu_topk_v1.c`), `LibTorch cu128` (`atlas_backend_libtorch_v1.cpp`), and standalone `cuBLASLt cu128/cu130` (`atlas_backend_cublaslt_v1.cpp` + `atlas_cublaslt_kernels.cu` `nvcc` GPU L2-norm + canonical `score desc, ordinal asc` Top-K, `CUBLAS_COMPUTE_32F_PEDANTIC`, content-hashed `fnv1a_64` corpus cache). Verified `< 7.5e-8` 4-way parity (`docs/reports/native-cabi-parity-receipt-v1.json`); `CPU C11` wins below crossover (`1x100` `0.061ms`), `cuBLASLt cu130` hits `0.285ms` vs `458.061ms` CPU at `16x16384x768`.
-  - `AtlasBufferDescriptorV1` (`atlas-buffer-descriptor-v1.ts`) enforces content-digest/generation/lease-bound GPU buffer lifecycles; `KERNEL_EXECUTOR_REGISTRY_V1` (`atlas-kernel-executor-registry.ts`) forbids silent `semantic_768_eg2_cpu_q8` <-> `semantic_768_eg2_trt_rtx_v1` substitution and keeps RAPIDS (`cuDF`/`cuML`/`cuVS`/`CAGRA`) in WSL2/Linux.
-  - LangGraph (`:8091`) stays CPU-only orchestration: `embed_query()` verifies `EG2 :8094` `model_id` and `768`D dict output, and `resolve_persisted_checkpoint_binding` prefers server-side PG18 `langgraph_py` metadata (`AsyncPostgresSaver`).
-  - `scripts/atlas/project-openspec-workboard-parquet-v1.py` projects `14,171` OpenSpec tasks to `677.7 KB` Zstd Parquet queried via `DuckDB v1.5.3`; `scripts/atlas/ast-chunk-keyed-map-v1.mjs` binds `--workspace-revision` and `--source-ref`; `LiteRT.js` (`@litertjs/core`) covers browser WebGPU/Wasm/XNNPack, while server CPU/sparse paths pair CSR postings with 128-bit SSE / 256-bit AVX2 / 512-bit AVX-512 alignment.
+Moved to [docs/claude/parent-atlas-end-to-end-alignment-update-2026-12-13.md](docs/claude/parent-atlas-end-to-end-alignment-update-2026-12-13.md). Read it before working in this area.
+
+Rules kept here:
+- Keep `Qwen4-35B-A3B` (Apache 2.0) teacher/challenger separate from `Ornith 1.5 35B` judge and `Gemma 4` student; repair the `resolve_model()` Ornith-only judge alias restriction with an explicit revision-bound registry; target a 300–500 reviewed gold evaluation corpus before SFT/on-policy KD; never insert raw Engram weights into PG18 `JSONB` or bypass `audit-p7-qlora-ppo-export.mjs` / `generate-qlora-data.mjs` gates.
 
 ## Tuple Creation, Bitset/Nibble Synthesis, PyTorch, XGBoost-CUDA & Cosine/Dot Rules (2026-12-20)
 
@@ -2081,15 +1686,11 @@ Operator asked for the XGBoost and TurboVec sidecars to be started. Both run und
 
 ## Wave 16 Key Findings: OpenSpec Summary Fabric, DSPy/LDA, Identity & Prefill Tournament (2026-12-21)
 
-- **EG2 `v3` & `:8100` restored (`16de695ff81`):** `eg2-cpu-query-compat-receipt-v3.json` (`sha256:201a005b...`) pins `:8094` `ddb23431...`/`7d7a1006...` across all 5 pin surfaces; `v2` (`b231e00c...`) preserved untouched; live `:8100/health` = `READY_EG2`.
-- **Live PG18 `public.openspec_task_summary_v1` (`7,989` rows, `canonical_authority=false`):** `EXTRACTIVE: 7,788` (`120` distinct clusters; `emeans`/`som_x`/`topo_x_cosine`/`topo_z_som` populated, `topo_y_graph: 18`, `lsp_language: 789`, `topo_w_authority: NULL`), `ORNITH: 201` (`59` distinct clusters; `0/17` OAK-08 `termId` leaks, `0/201` biology drift after `ATLAS_GLOSSARY_HINT`, `sha256:4f90aa5f...`). `openspec_task_validation_receipt_v1` = `0` rows. Drizzle declarations live in `sveltekit-frontend/src/lib/server/db/schema/openspec-task-summary.ts` (`tsc --strict` clean; pending scratch `drizzle-kit pull`).
-- **OAK-08 quarantine gotcha:** `oak08-duplicate-conflicts-review-v1.json` keys conflicts by **`termId`** (not `id`). Always fail closed if `len(conflicted) < conflictCount`.
-- **`TASKSUM-IDENTITY-01` verified join (`BEGIN READ ONLY`):** `blockHash` **DOES** match `openspec_task_source_index_v1.task_hash` on **`6,632 / 7,788` (`85.2%`)** (`openspec`: `5,543/6,301`, `sveltekit-frontend/openspec`: `558/596`, `legal/openspec`: `531/830` hash / `0/830` ref, `other`: `0/61`). Normalizing `^legal/openspec/` → `openspec/` lifts `legal/openspec` `source_ref` matches **`0 → 483 / 830`** (`5,885/7,788 = 75.6%` total). `kanban_tasks.source_refs` LIKE matches `3,222 / 7,788` (`41.4%`).
-- **DSPy / LDA owner (`python/parent_atlas_dspy_repair.py`, `90/90` pytest):** added `extract_cluster_subthemes_lda_v1()` (`DEFAULT_ATLAS_LDA_STOP_WORDS`: `45` terms), `build_cluster_subtheme_summary_program_v1()`, and `POST /v1/cluster-subthemes` (`<= 2 MB`, fail-closed `422`, `PROPOSAL_ONLY`; live `:8122` not restarted). All `120/120` clusters indexed read-only (`sha256:8125a272...`, `22` with Ornith sub-themes).
-- **DAG prefill tournament (`cb447e0d345`, `writes: 0`):** MCP `recommend_kanban_dag_prefill_algorithm` returns `KAHN_STABLE_TOPOLOGICAL_ORDER` on `workboard-feature-utility-fabric` (`31` tasks) and fails closed (`COHORT_LIMIT_EXCEEDED`) on `>=204`-task cohorts. Active `atlas_symbol_registry` (`24,074` names `>=5` chars) hits **`6,682/7,788` (`85.8%`)** `EXTRACTIVE` & **`195/201` (`97.0%`)** `ORNITH`. `DAG_SAFE_FIRST` correlates negatively with lexical (`-0.3185`) and semantic (`-0.2325`) rankers; **`HYBRID_FUSED_RRF`** bridges both (`+0.6142` / `+0.2678`).
-- **Symbol/OBO de-skew & compression:** stripping `sveltekit-frontend/` in `build-symbol-obo-domain-crosswalk-v1.py` rescued `8,127` symbols from `ATLASDOM:frontend` (`78.6% → 50.2%`). TF-IDF float32 → unsigned 4-bit nibbles: `703,904 B → 87,988 B` (`8.0×`, `cosine: 0.995976`); Polars ZSTD Parquet on Neo4j GraphRAG: `41.01×`.
-- **VRAM gate (unchanged):** RTX 3060 Ti at **`7,681 / 8,192 MiB` used (`344 MiB` free)** while `:8090` is resident — keep QLoRA SFT, ATen CUDA, cuGraph/cuVS, and cuTile SIMT jobs gated behind operator-authorized `:8090` VRAM release or Colab offload.
+Moved to [docs/claude/wave-16-key-findings-openspec-summary-fabric-dspy-lda-identi.md](docs/claude/wave-16-key-findings-openspec-summary-fabric-dspy-lda-identi.md). Read it before working in this area.
 
+Rules kept here:
+- **OAK-08 quarantine gotcha:** `oak08-duplicate-conflicts-review-v1.json` keys conflicts by **`termId`** (not `id`). Always fail closed if `len(conflicted) < conflictCount`.
+- **DSPy / LDA owner (`python/parent_atlas_dspy_repair.py`, `90/90` pytest):** added `extract_cluster_subthemes_lda_v1()` (`DEFAULT_ATLAS_LDA_STOP_WORDS`: `45` terms), `build_cluster_subtheme_summary_program_v1()`, and `POST /v1/cluster-subthemes` (`<= 2 MB`, fail-closed `422`, `PROPOSAL_ONLY`; live `:8122` not restarted). All `120/120` clusters indexed read-only (`sha256:8125a272...`, `22` with Ornith sub-themes).
 
 ## Throwaway PostgreSQL 18 containers: wait for ~80% of the change (operator rule, 2026-12-21)
 

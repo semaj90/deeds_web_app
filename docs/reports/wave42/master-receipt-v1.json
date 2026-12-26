@@ -1,0 +1,61 @@
+{
+  "schema": "atlas.wave42.master-receipt.v1",
+  "generatedAt": "2026-12-25T22:00:20.387Z",
+  "gitHead": "4da4d76d2a3661d9bd13b2d24b67d5722dad81b0",
+  "worktreeDirty": true,
+  "canonicalAuthority": false,
+  "writes": {
+    "database": 0,
+    "migrations": 0,
+    "uuidRegistry": 0,
+    "ordinals": 0,
+    "ontology": 0,
+    "training": 0,
+    "taskClosures": 0,
+    "dependencies": 0,
+    "commits": 0
+  },
+  "database": {
+    "port": 5434,
+    "note": "all sessions default_transaction_read_only=on"
+  },
+  "identity": {
+    "identityBearingTablesFound": 30,
+    "filter": "columns named task_id, task_hash, canonical_task_key(_candidate), task_uuid, task_key, task_ordinal, ordinal_epoch; non-system schemas",
+    "taskRegistryRows": 0,
+    "kanbanTasks": 5708,
+    "kanbanUuidShapedIds": 0,
+    "validationReceipts": 19,
+    "observationRowsWithOrdinalEpoch": 0,
+    "sourceIndex": {
+      "rows": 255015,
+      "distinctTaskHash": 7962,
+      "distinctCanonicalKey": 7755
+    },
+    "summary": {
+      "rows": 15651,
+      "distinctTaskHash": 8239,
+      "distinctCanonicalKey": 8458,
+      "summaryRevisions": 4
+    },
+    "taskHashRecipe": "sha256: + SHA-256 of trimmed task line; 49 of 100 cohort rows reproduce it; the other 51 not explained",
+    "cohort100": {
+      "AMBIGUOUS": 94,
+      "PROPOSAL_ONLY": 4,
+      "STALE": 2
+    },
+    "cause": "canonical_task_key_candidate uses different formats in the two tables: for rows sharing task_hash and source_ref, 0 keys agree and 180 differ"
+  },
+  "notDone": [
+    "Phase 3 timing and throughput",
+    "Phase 4 EG2 quantization comparison",
+    "Phase 5 Arrow/Parquet/CSR and gRPC benchmarks",
+    "Phase 6 ML and renderer proposals",
+    "task_id value/encoding inspection per table",
+    "ordinal registry contents beyond counts"
+  ],
+  "observations": [
+    "proto/active/tensor_tile_v1.proto (TensorTileV1) already carries payload, payload_sha256, quantization, ordinal_map_digest; extend it rather than add a new transport message. It has no scales or dtype/shape fields in the lines read.",
+    "AtlasLowRankRecordV2_64B (atlas_byte_synth_core.h) is a 64-byte ranking record (morton, ordinal, cluster, position, score, 8 features), not an identity record; do not reuse its layout for identity."
+  ]
+}

@@ -15,8 +15,8 @@
 |---|---|---|
 | Image evidence schema | `screenshot_artifacts` Postgres table + 12 indexes (HNSW, trgm, JSONB) | ✅ provisioned |
 | Sharp pipeline | `enrich-screenshots.mjs` (phash, dhash, 16×16/64×64 thumbs) | ✅ tested on 30 baselines |
-| VLM caption | `caption-screenshots-gemma4.mjs` (Ollama VLM) | ⚠️ blocked by VRAM (TurboQuant on :8090); see visual-evidence-lane TODO |
-| Caption embeddings | `embeddinggemma:latest` → 768-dim → HNSW | ✅ verified end-to-end with synthetic vector |
+| VLM caption | `caption-screenshots-gemma4.mjs` update this from ollama!! | ⚠️ blocked by VRAM (TurboQuant on :8090); see visual-evidence-lane TODO |
+| Caption embeddings | `embeddinggemma:latest` eg2 update this! 12-26-25 → 768-dim → HNSW | ✅ verified end-to-end with synthetic vector |
 | Topology link | `cluster_id` text column matching Qdrant `cluster_key` | ✅ ready, populates after caption pass |
 | 3D scene reconstruction | none | 🔴 deferred (P3) |
 | WebGL/WebGPU viewer | none | 🔴 deferred (P3) |
@@ -57,10 +57,10 @@
 - **Server-side render + GLTF stream** — fallback for clients without
   WebGPU. Trigger: deploying to mobile / older browsers.
 - **WebCodecs frame analysis** — `VideoFrame` + `OffscreenCanvas` worker
-  pipeline, YOLOv8n ONNX detection, Tesseract OCR. Trigger: investigator
+  pipeline, YOLOx Tesseract OCR sam2 depth anything colmap bvh multi bvh three.js glb from obj fbx Trigger: investigator
   needs frame-level evidence review (timeline, entry/exit paths,
   per-frame object detection).
-- **Gaussian → SuGaR mesh extraction → Blender headless → Mixamo rig →
+- **Gaussian -> trellis2 4gb gguf comfyui? obj → SuGaR mesh extraction → Blender headless → Mixamo rig →
   animation** — full evidence presentation pipeline. Trigger: courtroom
   exhibit needs animated 3D scene walkthrough.
 
@@ -119,9 +119,9 @@ clip.mp4
 Parallel lane (per frame / image):
   Sharp normalize → phash/dhash → 16×16/64×64 thumbs
   Gemma4 VLM caption (via :8090 to share VRAM)
-  EmbeddingGemma caption embedding
+  EmbeddingGemma2 caption embedding
   Optional Tesseract OCR (text-heavy frames only)
-  Optional YOLOv8n ONNX detection (P3 — UI element boxes)
+  Optional YOLOX sam2 depth anything detection (P3 — UI element boxes)
   Optional MobileSAM masks (P4 — pixel-level segmentation)
 ```
 
@@ -142,8 +142,8 @@ Verified for the existing GPU pipeline (LibTorch + Karpathy GPU enrich):
 - **Free VRAM at idle**: 7,126 / 8,191 MB
 - **Karpathy GPU pipeline footprint**: ~196 KB (autoencoder weights) +
   6 KB (encoded buffer for 24 vectors) — negligible
-- **Embeddinggemma loaded**: 1,108 MB
-- **TurboQuant gemma4-rotorquant:latest**: ~5,300 MB (loaded on demand, exclusive)
+- **Embeddinggemma2 loaded**: 1,108 MB
+- **TurboQuant llama-server 8090 model v1 whatever's loaded ornith 1.5 ?**: ~5,300 MB (loaded on demand, exclusive)
 
 3DGS budget on this card: maybe 200–400 photos at 1024px FP16 with
 aggressive Gaussian pruning. Larger scenes need RTX 4080+ or batch

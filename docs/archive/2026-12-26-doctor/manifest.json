@@ -1,0 +1,16 @@
+[
+  {
+    "path": "CLAUDE.md",
+    "backup": "docs/archive/2026-12-26-doctor/CLAUDE.md",
+    "sha256": "ff29143481a8d35269d5c49cef79f62c936b33a596b9c93b083578b881108353",
+    "archived": "2026-12-26",
+    "reason": "before /doctor trim"
+  },
+  {
+    "path": ".claude/skills/bits-ui-svelte5/SKILL.md",
+    "backup": "docs/archive/2026-12-26-doctor/SKILL.md",
+    "sha256": "e9dc4ab640ddf6924dbc525745f4df81b593ee308f6bae2faa8770b7cc2a2be6",
+    "archived": "2026-12-26",
+    "reason": "before /doctor trim"
+  }
+]

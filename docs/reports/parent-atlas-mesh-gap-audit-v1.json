@@ -1,12 +1,12 @@
 {
   "schema": "parent-atlas-mesh-gap-audit-v1",
   "sourceRequirements": "C:\\Users\\james\\Downloads\\Parent_Atlas_Mesh_Requirements_v1.json",
-  "ontologyCatalogCount": 506,
+  "ontologyCatalogCount": 508,
   "totalRequirements": 130,
   "statusCounts": {
     "EXISTS_AND_VALIDATED": 11,
-    "EXISTS_NEEDS_REPAIR": 35,
-    "MISSING": 82,
+    "EXISTS_NEEDS_REPAIR": 39,
+    "MISSING": 78,
     "NOT_APPLICABLE": 2
   },
   "p0StatusCounts": {
@@ -45,16 +45,16 @@
       "label": "Office / workplace",
       "priority": "P1",
       "canonicalOntologyConceptId": "pa:space.building.office",
-      "status": "MISSING",
-      "evidence": "P1 assembly target"
+      "status": "EXISTS_NEEDS_REPAIR",
+      "evidence": "Defined by buildOfficePrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that"
     },
     {
       "draftPrefabKey": "atlas.prefab.road.parking_lot.v1",
       "label": "Parking lot",
       "priority": "P1",
       "canonicalOntologyConceptId": "pa:space.outdoor-zone.parking-lot",
-      "status": "MISSING",
-      "evidence": "P1 assembly target"
+      "status": "EXISTS_NEEDS_REPAIR",
+      "evidence": "Defined by buildParkingLotPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that"
     },
     {
       "draftPrefabKey": "atlas.prefab.residence.studio.v1",
@@ -70,7 +70,7 @@
       "priority": "P2",
       "canonicalOntologyConceptId": "pa:space.building.courthouse",
       "status": "EXISTS_NEEDS_REPAIR",
-      "evidence": "Static courtroom GLBs exist in static/models/courtroom/, but there is no generic courtroom prefab assembly wired to the case scene"
+      "evidence": "Defined by buildCourtroomGenericPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that"
     }
   ],
   "meshGapTable": [
@@ -896,8 +896,8 @@
       "representation": "geometry",
       "recommendedBuilder": "cpp",
       "canonicalOntologyConceptId": "pa:object.furniture.bookcase",
-      "status": "MISSING",
-      "evidence": "No matching recipe or GLB found; recommended builder: cpp"
+      "status": "EXISTS_NEEDS_REPAIR",
+      "evidence": "Defined in sveltekit-frontend/src/lib/reconstruction/scene-modular-p0-recipes-v1.ts; recipe/prefab fixture tests exist, but this recipe is not consumed by the live scene renderer"
     },
     {
       "draftMeshKey": "atlas.mesh.indoor_furniture.cabinet.v1",
@@ -984,8 +984,8 @@
       "representation": "geometry",
       "recommendedBuilder": "blender",
       "canonicalOntologyConceptId": "pa:object.furniture.chair",
-      "status": "MISSING",
-      "evidence": "No matching recipe or GLB found; recommended builder: blender"
+      "status": "EXISTS_NEEDS_REPAIR",
+      "evidence": "Defined in sveltekit-frontend/src/lib/reconstruction/scene-modular-p0-recipes-v1.ts; recipe/prefab fixture tests exist, but this recipe is not consumed by the live scene renderer"
     },
     {
       "draftMeshKey": "atlas.mesh.indoor_furniture.picture_frame.v1",
@@ -1292,8 +1292,8 @@
       "representation": "geometry",
       "recommendedBuilder": "cpp",
       "canonicalOntologyConceptId": "pa:object.furniture.bench",
-      "status": "MISSING",
-      "evidence": "No matching recipe or GLB found; recommended builder: cpp"
+      "status": "EXISTS_NEEDS_REPAIR",
+      "evidence": "Defined in sveltekit-frontend/src/lib/reconstruction/scene-modular-p0-recipes-v1.ts; recipe/prefab fixture tests exist, but this recipe is not consumed by the live scene renderer"
     },
     {
       "draftMeshKey": "atlas.mesh.urban_outdoor.bonfire_flame.v1",
@@ -1336,8 +1336,8 @@
       "representation": "runtime_visual",
       "recommendedBuilder": "threejs",
       "canonicalOntologyConceptId": "pa:space.outdoor-zone.parking-lot",
-      "status": "MISSING",
-      "evidence": "No matching recipe or GLB found; recommended builder: threejs"
+      "status": "EXISTS_NEEDS_REPAIR",
+      "evidence": "Defined in sveltekit-frontend/src/lib/reconstruction/scene-modular-p0-recipes-v1.ts; recipe/prefab fixture tests exist, but this recipe is not consumed by the live scene renderer"
     },
     {
       "draftMeshKey": "atlas.mesh.urban_outdoor.road_sign.v1",

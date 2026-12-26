@@ -7,7 +7,7 @@
   "trainingEligible": false,
   "classifierRevision": "fixture-domain-classifier-v1",
   "ontologySourcePath": ".okf/ontologies/atlas-domain-and-language-terms-v1.obo",
-  "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+  "ontologyRevision": "sha256:5f631cdcb2fc80f87a0476b5fe422113ca6d88bdca093fe8ed55527d94c2fe7d",
   "parserRevisions": {
     "svelteCompiler": "svelte@5.53.3",
     "treeSitterRuntime": "tree-sitter@0.25.1",

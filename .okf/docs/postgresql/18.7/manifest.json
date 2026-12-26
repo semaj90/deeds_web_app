@@ -11,5 +11,5 @@
   "admissionState": "LOCAL_UNADMITTED",
   "canonicalAuthority": false,
   "datastoreWritesPerformed": false,
-  "note": "PDF is gitignored; this manifest is the tracked record. Text layer verified on page 41 only."
+  "note": "PDF is gitignored; this manifest is the tracked record. Read-only full text-layer extraction verified 2026-12-26 with Poppler pdftotext -layout -enc UTF-8: 3178 pages, 0 empty pages, 9 pages under 128 characters but nonempty, 9513444 extracted UTF-8 bytes (sha256:6c0997fa17c8d257ea4c0a7659c5b56d20a2a0c9e6fdabe1d12e589e60bce7ec). Tesseract OCR was not needed. PDF SHA-256 remains 58311c9709cf28503cd9f58b85f3918d643b81d1503aeecbe96d0ebb1c175ca8. LOCAL_UNADMITTED; a separate nine-chunk CPU EG2 canary exists as scratch evidence, but no canonical chunk/vector rows, database writes, or admission were performed."
 }

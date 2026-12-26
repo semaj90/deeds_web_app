@@ -1,8 +1,8 @@
 # Parent Atlas Mesh Requirements v1 — Repository Gap Audit
 
-- **Ontology Concepts Verified**: 506 (`scene-ontology-catalog-v1.json`)
+- **Ontology Concepts Verified**: 508 (`scene-ontology-catalog-v1.json`)
 - **Total Candidate Mesh/Visual Definitions**: 130
-- **Overall Status Counts**: {"EXISTS_AND_VALIDATED": 11, "EXISTS_NEEDS_REPAIR": 35, "MISSING": 82, "NOT_APPLICABLE": 2}
+- **Overall Status Counts**: {"EXISTS_AND_VALIDATED": 11, "EXISTS_NEEDS_REPAIR": 39, "MISSING": 78, "NOT_APPLICABLE": 2}
 - **P0 Status Counts (52 total)**: {"EXISTS_AND_VALIDATED": 7, "EXISTS_NEEDS_REPAIR": 32, "MISSING": 12, "NOT_APPLICABLE": 1}
 
 ## Prefab Proposals Audit (7 Targets)
@@ -12,10 +12,10 @@
 | `atlas.prefab.house.four_bedroom.v1` | P0 | `pa:space.building.house` | **EXISTS_NEEDS_REPAIR** | Defined by buildFourBedroomHousePrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; not connected to live scene plan/render targets |
 | `atlas.prefab.city.block.v1` | P0 | `pa:space.site.urban` | **EXISTS_NEEDS_REPAIR** | Defined by buildCityBlockPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; not connected to live scene plan/render targets |
 | `atlas.prefab.beach.night.v1` | P0 | `pa:space.site.beach` | **EXISTS_NEEDS_REPAIR** | Defined by buildBeachNightPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; not connected to live scene plan/render targets |
-| `atlas.prefab.office.v1` | P1 | `pa:space.building.office` | **MISSING** | P1 assembly target |
-| `atlas.prefab.road.parking_lot.v1` | P1 | `pa:space.outdoor-zone.parking-lot` | **MISSING** | P1 assembly target |
+| `atlas.prefab.office.v1` | P1 | `pa:space.building.office` | **EXISTS_NEEDS_REPAIR** | Defined by buildOfficePrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that |
+| `atlas.prefab.road.parking_lot.v1` | P1 | `pa:space.outdoor-zone.parking-lot` | **EXISTS_NEEDS_REPAIR** | Defined by buildParkingLotPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that |
 | `atlas.prefab.residence.studio.v1` | P0 | `pa:space.building.studio` | **EXISTS_NEEDS_REPAIR** | Factory exists as house.studio.v1 in sveltekit-frontend/src/lib/reconstruction/scene-prefab-registry-v1.ts; no live case-scene renderer consumer was found |
-| `atlas.prefab.courtroom.generic.v1` | P2 | `pa:space.building.courthouse` | **EXISTS_NEEDS_REPAIR** | Static courtroom GLBs exist in static/models/courtroom/, but there is no generic courtroom prefab assembly wired to the case scene |
+| `atlas.prefab.courtroom.generic.v1` | P2 | `pa:space.building.courthouse` | **EXISTS_NEEDS_REPAIR** | Defined by buildCourtroomGenericPrefabV1() in scene-modular-p0-recipes-v1.ts and covered by fixture tests; attachModularPrefabAssemblyToRecipeV1() can add it to a recipe but only tests call that |
 
 ## P0 Mesh & Visual Gap Table (52 P0 Items)
 
