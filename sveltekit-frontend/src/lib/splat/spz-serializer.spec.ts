@@ -104,6 +104,27 @@ describe('spz-serializer (Niantic SPZ v4 Encoder & Roundtrip)', () => {
 		expect(decoded.positions.length).toBe(48);
 	});
 
+	it('places relief splats where the viewer mesh places its surface', () => {
+		const width = 8;
+		const height = 4;
+		const rgb = new Uint8Array(width * height * 3);
+		const depth = new Float32Array(width * height).fill(1);
+
+		const cloud = create2DDepthReliefGaussianCloud(width, height, rgb, depth, { step: 1, depthScale: 0.4 });
+		const xs = Array.from(cloud.positions.filter((_, i) => i % 3 === 0));
+		const ys = Array.from(cloud.positions.filter((_, i) => i % 3 === 1));
+		// Width spans 2 units and height keeps the image aspect (2 / (8/4) = 1), sampled at pixel centres.
+		expect(Math.max(...xs)).toBeCloseTo(0.875);
+		expect(Math.min(...xs)).toBeCloseTo(-0.875);
+		expect(Math.max(...ys)).toBeCloseTo(0.375);
+		expect(Math.min(...ys)).toBeCloseTo(-0.375);
+		// Depth is centred on 0.5, as the mesh is.
+		expect(cloud.positions[2]).toBeCloseTo(0.2);
+
+		const inverted = create2DDepthReliefGaussianCloud(width, height, rgb, depth, { step: 1, depthScale: 0.4, invertDepth: true });
+		expect(inverted.positions[2]).toBeCloseTo(-0.2);
+	});
+
 	it('handles extreme and edge-case unit quaternions with |q_orig · q_dec| > 0.999', () => {
 		const edgeCases: [number, number, number, number][] = [
 			[1, 0, 0, 0],   // pure X

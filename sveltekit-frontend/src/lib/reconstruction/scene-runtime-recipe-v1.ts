@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SceneGenerationPlanV1Schema, scenePropRotationActionV1Schema } from './scene-generation-plan-v1.js';
-import { sceneCameraPresetV1Schema } from './scene-camera-cue-v1.js';
+import { sceneCameraPresetV1Schema, sceneCameraTrackV1Schema } from './scene-camera-cue-v1.js';
 import {
 	buildBeachNightPrefabV1,
 	buildCityBlockPrefabV1,
@@ -62,6 +62,7 @@ export const SceneRuntimeRecipeV1Schema = z.object({
 		events: z.array(z.object({
 			eventId: z.string(), cueType: z.string(), label: z.string(), status: z.string(), reviewStatus: z.string(),
 			cameraPreset: sceneCameraPresetV1Schema.optional(),
+			cameraTrack: sceneCameraTrackV1Schema.optional(),
 			evidenceIds: z.array(z.string().uuid()), actorIds: z.array(z.string()), targetRefs: z.array(z.object({ kind: z.enum(['actor', 'primitive', 'asset']), targetId: z.string() }).strict()),
 			action: z.discriminatedUnion('type', [
 				z.object({ type: z.literal('visible_during_interval'), visible: z.boolean() }).strict(),
@@ -120,6 +121,7 @@ export function compileSceneRuntimeRecipeV1(input: unknown): SceneRuntimeRecipeV
 		}
 		lane.events.push({ eventId: event.eventId, cueType: event.cueType, label: event.label, status: event.status, reviewStatus: event.reviewStatus,
 			...(event.cameraPreset ? { cameraPreset: event.cameraPreset } : {}),
+			...(event.cameraTrack ? { cameraTrack: event.cameraTrack } : {}),
 			evidenceIds: event.evidenceIds, actorIds: event.actorIds, targetRefs: event.targetRefs, action: event.action,
 			startMs: event.clock.startMs, endMs: event.clock.endMs, uncertaintyMs: event.clock.uncertaintyMs });
 	}

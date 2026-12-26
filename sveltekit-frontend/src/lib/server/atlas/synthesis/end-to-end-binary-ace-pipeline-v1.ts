@@ -66,6 +66,35 @@ export function packNibblesLowThenHighV1(nibbles: readonly number[]): Buffer {
   return out;
 }
 
+/**
+ * Concatenate low-then-high nibble streams. An odd-length part leaves a free high nibble, so the
+ * bytes cannot simply be appended: every later nibble moves half a byte.
+ */
+export function concatNibbleStreamsV1(parts: readonly { bytes: Uint8Array; count: number }[]): { bytes: Buffer; count: number } {
+	let total = 0;
+	for (const [index, { bytes, count }] of parts.entries()) {
+		if (!Number.isSafeInteger(count) || count < 0 || bytes.length !== Math.ceil(count / 2)) {
+			throw new Error(`PFB1_INVALID_NIBBLE_STREAM_LENGTH:${index}`);
+		}
+		if (count & 1 && bytes[bytes.length - 1]! >> 4) throw new Error(`PFB1_NONZERO_UNUSED_NIBBLE:${index}`);
+		total += count;
+	}
+	const out = Buffer.alloc(Math.ceil(total / 2));
+	let at = 0;
+	for (const { bytes, count } of parts) {
+		if ((at & 1) === 0) {
+			out.set(bytes, at >> 1);
+			at += count;
+			continue;
+		}
+		for (let i = 0; i < count; i += 1, at += 1) {
+			const value = (bytes[i >> 1]! >> ((i & 1) * 4)) & 0x0f;
+			out[at >> 1]! |= value << ((at & 1) * 4);
+		}
+	}
+	return { bytes: out, count: total };
+}
+
 export function packPfb1BlockV1(input: {
   featureMapRev: number;
   candidateCount: number;

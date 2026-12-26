@@ -4,7 +4,7 @@ import { evaluateSceneCameraTrackAtSourceTimeV1 } from '$lib/client/scenes/scene
 import { parseCutsceneCsvV1 } from './cutscene-csv-v1.js';
 import { buildCutsceneFrameTruthV1 } from './cutscene-frames-three-v1.js';
 import { buildShotCameraTrackV1, createShotStageThreeV1, shotActorPositionV1 } from './cutscene-shots-three-v1.js';
-import { applyShotBudgetV1, buildCutsceneShotsV1, shotActorNeedsDetailV1, shotIndexAtV1, SHOT_CAMERAS_V1 } from './cutscene-shots-v1.js';
+import { applyShotBudgetV1, buildCutsceneShotsV1, shotActorNeedsDetailV1, shotIndexAtV1, SHOT_CAMERAS_V1, savedObjectOriginV1 } from './cutscene-shots-v1.js';
 
 const header = 'start_ms,end_ms,actor,action,line,camera,prop,actor_pos,prop_pos';
 const csv = `${header}\n0,2000,clerk,enters,,wide,case file,-1 0 0,1 0 0.5\n2500,4000,clerk,points,Here,close,case file,0 0 0,1 0 0.5\n`;
@@ -160,5 +160,21 @@ describe('shot budget v1', () => {
 			expect(() => parseCutsceneCsvV1(row(10, '1 2'))).toThrow('CUTSCENE_CSV_ROW_INVALID');
 			expect(() => buildCutsceneShotsV1(parseCutsceneCsvV1(row(60_000, '1 2 3')))).toThrow('CUTSCENE_CAMERA_PATHS_TOO_LONG');
 		});
+	});
+});
+
+describe('where a saved object came from (DET-02)', () => {
+	const evidenceId = '11111111-1111-4111-8111-111111111111';
+	const link = { evidenceId, observationId: 'obs-7', coordinateStatus: 'ILLUSTRATIVE_UNCALIBRATED' };
+	it('tells observed, source and illustrative objects apart', () => {
+		expect(savedObjectOriginV1({ objectId: 'a' })).toEqual({ status: 'illustrative', evidenceIds: [], observationId: null, frameTimeUs: null, calibrated: false });
+		expect(savedObjectOriginV1({ objectId: 'a', sourceBindings: [{ evidenceId }] })).toMatchObject({ status: 'source', evidenceIds: [evidenceId], observationId: null });
+		expect(savedObjectOriginV1({ objectId: 'a', sourceBindings: [{ evidenceId }] }, [{ objectId: 'a', sourceBinding: { ...link, frameTimeUs: 1_250_000 } }]))
+			.toEqual({ status: 'observed', evidenceIds: [evidenceId], observationId: 'obs-7', frameTimeUs: 1_250_000, calibrated: false });
+	});
+	it('leaves a missing frame time empty, keeps a zero one, and ignores links to other objects', () => {
+		expect(savedObjectOriginV1({ objectId: 'a' }, [{ objectId: 'a', sourceBinding: link }]).frameTimeUs).toBeNull();
+		expect(savedObjectOriginV1({ objectId: 'a' }, [{ objectId: 'a', sourceBinding: { ...link, frameTimeUs: 0 } }]).frameTimeUs).toBe(0);
+		expect(savedObjectOriginV1({ objectId: 'a' }, [{ objectId: 'b', sourceBinding: link }]).status).toBe('illustrative');
 	});
 });

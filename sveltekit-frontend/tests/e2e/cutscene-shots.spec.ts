@@ -113,3 +113,46 @@ test('an actor and camera with CSV paths move on screen', async ({ page }) => {
 	await expect(page.getByText('Camera track not applied')).toHaveCount(0);
 	expect(problems).toEqual([]);
 });
+
+test('selecting an object shows where it came from (DET-02)', async ({ page }) => {
+	const writes: string[] = [];
+	const problems: string[] = [];
+	page.on('pageerror', (error) => problems.push(error.message));
+	page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
+	page.on('request', (request) => { if (request.method() !== 'GET') writes.push(`${request.method()} ${request.url()}`); });
+	await page.goto('/demos/cutscene-shots', { waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Show marker scene' }).click();
+	const canvas = page.locator('canvas.three-crime-canvas').first();
+	await expect(canvas).toHaveAttribute('data-shot-objects', 'crate chair', { timeout: 20_000 });
+	await expect(canvas).toHaveAttribute('data-guide', 'rigged', { timeout: 20_000 });
+	const origin = page.getByTestId('object-origin');
+	await expect(origin).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Chair', exact: true }).click();
+	await expect(origin).toContainText('Illustrative, no evidence link');
+	await expect(origin).toContainText('Not recorded');
+
+	// Find the crate, the yellow box in the right half, in the picture and click it there.
+	const picture = (await canvas.screenshot({ path: `${test.info().outputDir}/objects.png` })).toString('base64');
+	const at = await page.evaluate(async (png) => {
+		const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+		const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+		context.drawImage(image, 0, 0);
+		const { data } = context.getImageData(0, 0, image.width, image.height);
+		let x = 0, y = 0, n = 0;
+		for (let i = 0; i < data.length; i += 4) {
+			const px = (i / 4) % image.width;
+			if (px > image.width / 2 && data[i]! > 140 && data[i + 1]! > 90 && data[i + 2]! < 70) { x += px; y += Math.floor(i / 4 / image.width); n++; }
+		}
+		return { x: x / n, y: y / n, n };
+	}, picture);
+	expect(at.n).toBeGreaterThan(200);
+	await canvas.click({ position: { x: at.x, y: at.y } });
+	await expect(origin).toContainText('Crate');
+	await expect(origin).toContainText('Observed');
+	await expect(origin).toContainText('fixture-observation-1');
+	await expect(origin).toContainText('1.250 s');
+	await expect(page.getByRole('button', { name: 'Crate', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	expect(problems).toEqual([]);
+	expect(writes).toEqual([]);
+});

@@ -63,6 +63,27 @@ export function buildCutsceneShotsV1(rows: readonly CutsceneShotV1[]): ShotV1[] 
 	});
 }
 
+/** Where a saved object came from. The box drawn for it is a placeholder either way. */
+export type SavedObjectOriginV1 = {
+	status: 'observed' | 'source' | 'illustrative';
+	evidenceIds: string[];
+	observationId: string | null;
+	frameTimeUs: number | null;
+	calibrated: boolean;
+};
+type SavedObject = { objectId: string; sourceBindings?: readonly { evidenceId: string }[] };
+type AuthoredObject = { objectId: string; sourceBinding?: { evidenceId: string; observationId: string; frameTimeUs?: number; coordinateStatus: string } };
+
+/** An observation link makes it observed, an evidence link alone makes it source, and neither makes it illustrative. */
+export function savedObjectOriginV1(object: SavedObject, authored: readonly AuthoredObject[] = []): SavedObjectOriginV1 {
+	const link = authored.find(({ objectId }) => objectId === object.objectId)?.sourceBinding;
+	const evidenceIds = [...new Set([...(link ? [link.evidenceId] : []), ...(object.sourceBindings ?? []).map(({ evidenceId }) => evidenceId)])];
+	return {
+		status: link ? 'observed' : evidenceIds.length ? 'source' : 'illustrative',
+		evidenceIds, observationId: link?.observationId ?? null, frameTimeUs: link?.frameTimeUs ?? null, calibrated: link?.coordinateStatus === 'CALIBRATED'
+	};
+}
+
 /** Stand-in boxes for a saved scene's own objects. Only the saved position is used, not its size or rotation. */
 export function savedObjectPlaceholdersV1(objects: readonly { objectId: string; name: string; position: Vec3 }[]): ShotObjectV1[] {
 	return objects.map(({ objectId, name, position }) => ({

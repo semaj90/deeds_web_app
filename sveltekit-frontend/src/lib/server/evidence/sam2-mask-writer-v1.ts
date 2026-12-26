@@ -4,8 +4,10 @@
  * - Key: `derived/sam2/<sha256>.png` in the artifacts bucket supplied by the caller. Never the
  *   evidence bucket, so original evidence bytes cannot be touched through this path.
  * - Idempotent: identical bytes map to the same key and are not re-uploaded.
- * - Fail-closed: a key that already holds different bytes is a collision and throws; objects are
- *   never overwritten; the stored length is read back after every write.
+ * - Fail-closed: a key that already holds an object of a different length is a collision and throws;
+ *   objects are never overwritten; the stored length is read back after every write.
+ * - Limit: the port exposes length only, so an existing object with the same length but different
+ *   bytes is not detected. The key is the SHA-256 of the bytes this writer was given.
  * - Storage is an injected port. Nothing here talks to SeaweedFS directly.
  */
 import { createHash } from 'node:crypto';

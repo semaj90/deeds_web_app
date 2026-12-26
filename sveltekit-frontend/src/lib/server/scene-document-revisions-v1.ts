@@ -1,3 +1,4 @@
+import { savedObjectOriginV1, type SavedObjectOriginV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 import { createHash } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -424,7 +425,7 @@ export async function listLatestSceneDocumentSourceProjectionsV1(input: {
 		sceneAnimationBindings: NonNullable<SceneDocumentV1['sceneAnimationBindings']>;
 		cutscenes?: SceneDocumentV1['cutscenes'];
 		/** Only sent with cutscenes, to stand placeholders where the saved objects are. */
-		cutsceneObjects?: Array<{ objectId: string; name: string; position: [number, number, number] }>;
+		cutsceneObjects?: Array<{ objectId: string; name: string; position: [number, number, number]; origin: SavedObjectOriginV1 }>;
 	}>;
 	unavailableRevisionCount: number;
 }> {
@@ -473,7 +474,9 @@ export async function listLatestSceneDocumentSourceProjectionsV1(input: {
 				sceneAnimationBindings: verified.manifest.sceneAnimationBindings ?? [],
 				...(verified.manifest.cutscenes ? {
 					cutscenes: verified.manifest.cutscenes,
-					cutsceneObjects: verified.manifest.objects.filter(({ kind }) => kind === 'MESH').map(({ objectId, name, transform }) => ({ objectId, name, position: transform.translation }))
+					cutsceneObjects: verified.manifest.objects.filter(({ kind }) => kind === 'MESH').map((object) => ({
+						objectId: object.objectId, name: object.name, position: object.transform.translation, origin: savedObjectOriginV1(object, verified.manifest.authoredSceneObjects)
+					}))
 				} : {})
 			};
 		} catch (cause) {

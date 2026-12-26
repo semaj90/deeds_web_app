@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { createSeekCoalescerV1 } from '$lib/reconstruction/seek-coalescer-v1.js';
-	import { resolveSceneCameraCueV1, sceneCameraPresetLabelsV1, type SceneCameraPresetV1 } from '$lib/reconstruction/scene-camera-cue-v1.js';
+	import { applySceneCameraPoseV1, resolveSceneCameraCueV1, sceneCameraPresetLabelsV1, type SceneCameraPresetV1 } from '$lib/reconstruction/scene-camera-cue-v1.js';
 	import { activeSceneLaneCaptionsV1, sceneCaptionRequestWindowV1, sceneCaptionResponseV1Schema, sceneCaptionScopeKeyV1,
 		SCENE_CAPTION_EVENT_LIMIT_V1, type SceneCaptionResponseV1, type SceneCaptionScopeV1 } from '$lib/reconstruction/scene-captions-v1.js';
 	import type { SceneGenerationPlanV1 } from '$lib/reconstruction/scene-generation-plan-v1.js';
@@ -209,7 +209,7 @@
 	let memoryOpen = $state(false);
 	let applyCameraPreset = $state<(preset: SceneCameraPresetV1) => void>(() => {});
 	let followsCameraCues = $state(false);
-	const hasCameraCues = $derived(recipe.eventLanes.some((lane) => lane.events.some((event) => event.cameraPreset)));
+	const hasCameraCues = $derived(recipe.eventLanes.some((lane) => lane.events.some((event) => event.cameraPreset || event.cameraTrack)));
 	// Timeline items come from the same active event lane the canvas already plays; no second event source.
 	const timelineItems = $derived<TimelineTrackItemV1[]>((lane?.events ?? []).map((event) => ({
 		id: event.eventId, track: 'EventTrack' as const, label: event.label,
@@ -852,11 +852,14 @@
 				};
 				const orbitControls = controls;
 				let restoreManualView: (() => void) | null = null;
-				let appliedCuePreset: SceneCameraPresetV1 | null = null;
-				function updateCameraCue(preset: SceneCameraPresetV1 | null) {
-					if (preset === appliedCuePreset) return;
-					appliedCuePreset = preset;
-					if (!preset) {
+				let appliedCue: SceneCameraPresetV1 | 'track' | null = null;
+				function updateCameraCue(cue: NonNullable<typeof cameraCue> | null) {
+					const pose = cue?.pose;
+					const next = pose ? 'track' : cue?.preset ?? null;
+					// A track moves every frame; a preset is applied once when the cue changes.
+					if (next === appliedCue && !pose) return;
+					appliedCue = next;
+					if (!next) {
 						restoreManualView?.();
 						restoreManualView = null;
 						return;
@@ -866,7 +869,10 @@
 						const up = camera.up.clone();
 						const target = orbitControls.target.clone();
 						const enabled = orbitControls.enabled;
+						const fov = camera.fov;
 						restoreManualView = () => {
+							camera.fov = fov;
+							camera.updateProjectionMatrix();
 							camera.position.copy(position);
 							camera.up.copy(up);
 							orbitControls.target.copy(target);
@@ -874,8 +880,9 @@
 							orbitControls.update();
 						};
 					}
-					setCameraPreset(preset);
 					orbitControls.enabled = false;
+					if (pose) applySceneCameraPoseV1(camera, orbitControls.target, pose);
+					else if (next !== 'track') setCameraPreset(next);
 				}
 				applyCameraPreset = (preset) => {
 					updateCameraCue(null);
@@ -952,8 +959,8 @@
 					const time = Math.floor(sourceTimeMs);
 					const last = runtime?.activeSourceTime;
 					if (runtime && activeClock && (last?.clockId !== activeClock || last.sourceTimeMs !== time)) runtime.setSourceTime(activeClock, time);
-					updateCameraCue(cameraCue?.preset ?? null);
-					if (!cameraCue?.preset) controls?.update(dt);
+					updateCameraCue(cameraCue);
+					if (!cameraCue?.preset && !cameraCue?.pose) controls?.update(dt);
 					if (runtime) {
 						const mode = followingVideo ? 'video-scrub' : houseObject ? 'editing' : 'navigation';
 						const eventFocus = followingVideo && selectedEventId ? runtime.getEventFocusPosition(selectedEventId) : null;
@@ -996,6 +1003,7 @@
 		{#if hasCameraCues}
 			<label><input type="checkbox" bind:checked={followsCameraCues} /> Follow camera cues</label>
 			{#if cameraCue?.conflict}<p role="status">Conflicting camera cues. Using your manual view.</p>
+			{:else if cameraCue?.pose}<p role="status">Camera cue: authored track</p>
 			{:else if cameraCue?.preset}<p role="status">Camera cue: {sceneCameraPresetLabelsV1[cameraCue.preset]}</p>{/if}
 		{/if}
 	</div>

@@ -340,6 +340,7 @@
 					const cloud = create2DDepthReliefGaussianCloud(spzSampleW, spzSampleH, rgb, depthArr, {
 						step: 1,
 						depthScale: relief,
+						invertDepth,
 					});
 					const sessionResult = await spzSession.process(cloud);
 					if (sessionResult) {

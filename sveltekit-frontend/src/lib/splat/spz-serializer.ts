@@ -266,17 +266,20 @@ export function serializeSpz(cloud: GaussianCloud, compressFn: ZstdCompressor = 
 }
 
 /**
- * Converts a 2D image RGB buffer and depth array into a 2.5D Gaussian point cloud.
+ * Converts a 2D image RGB buffer and depth array (0..1) into a 2.5D Gaussian point cloud.
+ * Placement matches the DepthReliefViewer mesh: width spans 2 units, height keeps the image
+ * aspect, and depth is centred on 0.5. A single-image relief, not a measured reconstruction.
  */
 export function create2DDepthReliefGaussianCloud(
 	width: number,
 	height: number,
 	rgbBytes: Uint8Array,
 	depthValues: Float32Array,
-	options: { step?: number; depthScale?: number } = {}
+	options: { step?: number; depthScale?: number; invertDepth?: boolean } = {}
 ): GaussianCloud {
 	const step = Math.max(1, options.step ?? 2);
 	const depthScale = options.depthScale ?? 1.0;
+	const direction = options.invertDepth ? -1 : 1;
 
 	const numCols = Math.floor(width / step);
 	const numRows = Math.floor(height / step);
@@ -295,10 +298,11 @@ export function create2DDepthReliefGaussianCloud(
 			const x = c * step;
 			const pixelIdx = y * width + x;
 
-			// World coordinates centered around (0,0)
-			const posX = (x - width / 2) / (width / 2);
-			const posY = (height / 2 - y) / (height / 2);
-			const posZ = (depthValues[pixelIdx] ?? 0.0) * depthScale;
+			// World coordinates centered around (0,0), sampled at pixel centres.
+			// Both axes divide by the width so pixels stay square.
+			const posX = (2 * (x + 0.5) - width) / width;
+			const posY = (height - 2 * (y + 0.5)) / width;
+			const posZ = ((depthValues[pixelIdx] ?? 0.5) - 0.5) * direction * depthScale;
 
 			const p3 = ptIdx * 3;
 			positions[p3] = posX;

@@ -75,6 +75,8 @@ export const sceneObjectInstanceV1Schema = z.object({
 		evidenceId: z.string().uuid(),
 		sourceRevision: z.string().min(1).max(100),
 		observationId: z.string().min(1).max(100),
+		// When the observation came from a video frame: that frame's time in the source. Absent means not recorded.
+		frameTimeUs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
 		coordinateStatus: z.enum(['CALIBRATED', 'ILLUSTRATIVE_UNCALIBRATED'])
 	}).strict().optional()
 }).strict();

@@ -69,6 +69,7 @@
 		shotObjects?: readonly ShotObjectV1[] | null;
 		/** Where the shot's actor is now, when it moves. */
 		shotActorPosition?: readonly [number, number, number] | null;
+		onShotObjectSelect?: (id: string) => void;
 		selectedShotObjectId?: string | null;
 		onSelectEvidence?: (evidence: any) => void;
 		onSelectMarker?: (markerId: number) => void;
@@ -110,6 +111,7 @@
 		followCameraTrack = false,
 		shotObjects = null,
 		shotActorPosition = null,
+		onShotObjectSelect,
 		selectedShotObjectId = null,
 		onSelectEvidence,
 		onSelectMarker,
@@ -1510,6 +1512,15 @@
 		const intersects = bvhHits.length > 0
 			? bvhHits
 			: raycaster.intersectObjects(pickables.map((pickable) => pickable.object), false);
+
+		if (onShotObjectSelect && shotStage) {
+			const shotHit = raycaster.intersectObjects(shotStage.group.children, false)[0];
+			const id = shotHit && (shotHit.object.userData.objectIds as string[] | undefined)?.[shotHit.instanceId ?? -1];
+			if (id && !(intersects[0]?.distance < shotHit.distance)) {
+				onShotObjectSelect(id);
+				return;
+			}
+		}
 
 		if (intersects.length > 0) {
 			const hit = intersects[0].object;

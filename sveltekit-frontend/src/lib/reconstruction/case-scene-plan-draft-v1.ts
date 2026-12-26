@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SceneGenerationPlanV1BodySchema, type SceneGenerationPlanV1Body } from './scene-generation-plan-v1.js';
 import { CaseSceneFetchParametersInputV1Schema } from './case-scene-fetch-contract-v1.js';
-import type { SceneCameraPresetV1 } from './scene-camera-cue-v1.js';
+import type { SceneCameraPresetV1, SceneCameraTrackV1 } from './scene-camera-cue-v1.js';
 
 const evidenceIdSchema = z.string().uuid();
 const parameterResponseSchema = z.object({
@@ -26,6 +26,7 @@ export type SceneDraftEventV1 = {
 	targetKind: 'actor' | 'primitive'; targetId: string; action: 'none' | 'visible' | 'move' | 'pulse' | 'rotate';
 	rotationDegrees?: number;
 	cameraPreset?: SceneCameraPresetV1;
+	cameraTrack?: SceneCameraTrackV1;
 	additionalTargets?: SceneDraftTargetRefV1[];
 	pulseLight?: PulseLightAction;
 	fromMeters: [number, number, number]; toMeters: [number, number, number];
@@ -73,6 +74,7 @@ export function restoreCaseSceneDraftV1(plan: SceneGenerationPlanV1Body) {
 			...(pulseLight ? { pulseLight } : {}),
 			...(rotation ? { rotationDegrees: rotation.degrees } : {}),
 			...(event.cameraPreset ? { cameraPreset: event.cameraPreset } : {}),
+			...(event.cameraTrack ? { cameraTrack: event.cameraTrack } : {}),
 			fromMeters: move ? coordinates(move.fromMeters) : [0, 0, 0],
 			toMeters: move ? coordinates(move.toMeters) : [2, 0, 0],
 			sourceEvent: event.sourceEvent ?? undefined
@@ -144,6 +146,7 @@ export function buildCaseScenePlanDraftV1(input: {
 			return {
 			eventId: event.eventId, cueType: event.cueType, label: event.label, status: 'hypothesis' as const,
 			...(event.cameraPreset ? { cameraPreset: event.cameraPreset } : {}),
+			...(event.cameraTrack ? { cameraTrack: event.cameraTrack } : {}),
 			reviewStatus: event.sourceEvent ? 'accepted' as const : 'unreviewed' as const,
 			evidenceIds: event.sourceEvidenceId ? [event.sourceEvidenceId] : [], actorIds, targetRefs,
 			...(event.action === 'none' ? {} : { action: event.action === 'move'

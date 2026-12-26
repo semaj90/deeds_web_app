@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { sceneContourNoteV1Schema, scenePolygonEditV1Schema } from './scene-reviewed-polygons-v1.js';
-import { sceneCameraPresetV1Schema } from './scene-camera-cue-v1.js';
+import { sceneCameraPresetV1Schema, sceneCameraTrackV1Schema } from './scene-camera-cue-v1.js';
 import { sha256Hex } from '$lib/splat/spz-loader.js';
 import { sceneDocumentV1Schema, stableStringifySceneDocumentV1 } from '$lib/splat/scene-document-v1.js';
 import { SceneGenerationPlanV1BodySchema } from './scene-generation-plan-v1.js';
@@ -33,6 +33,7 @@ export const SceneRevisionReportV1Schema = z.object({
 	reviewedObservations: z.array(z.object({ observationId: z.string(), evidenceId: z.uuid(), sourceRevision: z.string(), sourceSha256: digest, analysisRevision: z.string(), observationRevision: z.string(), reviewDecisionId: z.uuid() }).strict()),
 	plannedEvents: z.array(z.object({
 		cameraPreset: sceneCameraPresetV1Schema.optional(),
+		cameraTrack: sceneCameraTrackV1Schema.optional(),
 		eventId: z.string(), label: z.string(), cueType: z.string(), status: z.enum(['measured', 'hypothesis', 'disputed', 'unknown']),
 		reviewStatus: z.enum(['unreviewed', 'accepted', 'disputed', 'unresolved']), evidenceIds: z.array(z.uuid()), actorIds: z.array(z.string()),
 		targetRefs: z.array(z.object({ kind: z.enum(['actor', 'primitive', 'asset']), targetId: z.string() }).strict()),
@@ -137,9 +138,10 @@ export async function buildSceneRevisionReportV1(input: { manifest: unknown; man
 		} : null,
 		sourceEvidence: [...sourceBindings.values()].sort((a, b) => a.evidenceId.localeCompare(b.evidenceId) || a.sourceRevision.localeCompare(b.sourceRevision)),
 		reviewedObservations: (preview?.plan.reviewedObservations ?? []).map(({ observationId, evidenceId, sourceRevision, sourceSha256, analysisRevision, observationRevision, reviewDecisionId }) => ({ observationId, evidenceId, sourceRevision, sourceSha256, analysisRevision, observationRevision, reviewDecisionId })),
-		plannedEvents: (preview?.plan.events ?? []).map(({ eventId, label, cueType, status, reviewStatus, evidenceIds, actorIds, targetRefs, clock, action, sourceEvent, cameraPreset }) => ({
+		plannedEvents: (preview?.plan.events ?? []).map(({ eventId, label, cueType, status, reviewStatus, evidenceIds, actorIds, targetRefs, clock, action, sourceEvent, cameraPreset, cameraTrack }) => ({
 			eventId, label, cueType, status, reviewStatus, evidenceIds, actorIds, targetRefs, clock, action: action ?? null, sourceEvent,
-			...(cameraPreset ? { cameraPreset } : {})
+			...(cameraPreset ? { cameraPreset } : {}),
+			...(cameraTrack ? { cameraTrack } : {})
 		})),
 		approvedSourceEvents: (manifest.videoEventBindings ?? []).map((binding) => ({
 			evidenceId: binding.evidenceId, sourceRevision: binding.sourceRevision, analysisRevision: binding.analysisRevision,

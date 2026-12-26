@@ -1,0 +1,579 @@
+{
+  "schema": "atlas.synthetic-mask-score.v1",
+  "label": "SYNTHETIC_FIXTURE",
+  "device": "cpu",
+  "prompt": "known box",
+  "modelSha256": "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69",
+  "csvSha256": "076b09ed3620abc9e0e4adcd69d8b08723a066ccdaf9e13f2280ca60633a07a7",
+  "views": 48,
+  "skippedOverlappingBoxes": [
+    "images/view-0000.png",
+    "images/view-0008.png"
+  ],
+  "actor": {
+    "masks": 46,
+    "meanIou": 0.9681270400091558,
+    "medianIou": 0.9682357672840597,
+    "minIou": 0.942000679347826
+  },
+  "prop": {
+    "masks": 46,
+    "meanIou": 0.9869329309657516,
+    "medianIou": 0.9865998223266097,
+    "minIou": 0.9776119402985075
+  },
+  "perMask": [
+    {
+      "file": "images/view-0001.png",
+      "role": "actor",
+      "iou": 0.9493868016351956,
+      "modelsOwnScore": 0.9617161154747009
+    },
+    {
+      "file": "images/view-0001.png",
+      "role": "prop",
+      "iou": 0.9852080895871637,
+      "modelsOwnScore": 0.9861752390861511
+    },
+    {
+      "file": "images/view-0002.png",
+      "role": "actor",
+      "iou": 0.9671824973319103,
+      "modelsOwnScore": 0.9686337113380432
+    },
+    {
+      "file": "images/view-0002.png",
+      "role": "prop",
+      "iou": 0.9833916868659665,
+      "modelsOwnScore": 0.9896111488342285
+    },
+    {
+      "file": "images/view-0003.png",
+      "role": "actor",
+      "iou": 0.9602443775455994,
+      "modelsOwnScore": 0.965293288230896
+    },
+    {
+      "file": "images/view-0003.png",
+      "role": "prop",
+      "iou": 0.9922160058379956,
+      "modelsOwnScore": 0.9865854978561401
+    },
+    {
+      "file": "images/view-0004.png",
+      "role": "actor",
+      "iou": 0.9587878073226814,
+      "modelsOwnScore": 0.9748488068580627
+    },
+    {
+      "file": "images/view-0004.png",
+      "role": "prop",
+      "iou": 0.9956797235023042,
+      "modelsOwnScore": 0.9908785223960876
+    },
+    {
+      "file": "images/view-0005.png",
+      "role": "actor",
+      "iou": 0.9460470984020185,
+      "modelsOwnScore": 0.9730100035667419
+    },
+    {
+      "file": "images/view-0005.png",
+      "role": "prop",
+      "iou": 0.9925569176882661,
+      "modelsOwnScore": 0.9902157783508301
+    },
+    {
+      "file": "images/view-0006.png",
+      "role": "actor",
+      "iou": 0.9667034584253127,
+      "modelsOwnScore": 0.9842628836631775
+    },
+    {
+      "file": "images/view-0006.png",
+      "role": "prop",
+      "iou": 0.9931011826544021,
+      "modelsOwnScore": 0.9888511300086975
+    },
+    {
+      "file": "images/view-0007.png",
+      "role": "actor",
+      "iou": 0.9851515904572564,
+      "modelsOwnScore": 0.9867772459983826
+    },
+    {
+      "file": "images/view-0007.png",
+      "role": "prop",
+      "iou": 0.9899555727255167,
+      "modelsOwnScore": 0.9908632636070251
+    },
+    {
+      "file": "images/view-0009.png",
+      "role": "actor",
+      "iou": 0.9845635092495205,
+      "modelsOwnScore": 0.9808881282806396
+    },
+    {
+      "file": "images/view-0009.png",
+      "role": "prop",
+      "iou": 0.992068098278197,
+      "modelsOwnScore": 0.9896209239959717
+    },
+    {
+      "file": "images/view-0010.png",
+      "role": "actor",
+      "iou": 0.9748202548832042,
+      "modelsOwnScore": 0.9754925966262817
+    },
+    {
+      "file": "images/view-0010.png",
+      "role": "prop",
+      "iou": 0.9934264585045193,
+      "modelsOwnScore": 0.9880572557449341
+    },
+    {
+      "file": "images/view-0011.png",
+      "role": "actor",
+      "iou": 0.942000679347826,
+      "modelsOwnScore": 0.9602378606796265
+    },
+    {
+      "file": "images/view-0011.png",
+      "role": "prop",
+      "iou": 0.9931466899970837,
+      "modelsOwnScore": 0.9894406199455261
+    },
+    {
+      "file": "images/view-0012.png",
+      "role": "actor",
+      "iou": 0.9563710255797274,
+      "modelsOwnScore": 0.9686047434806824
+    },
+    {
+      "file": "images/view-0012.png",
+      "role": "prop",
+      "iou": 0.9965447739706306,
+      "modelsOwnScore": 0.9915522933006287
+    },
+    {
+      "file": "images/view-0013.png",
+      "role": "actor",
+      "iou": 0.9666155373093928,
+      "modelsOwnScore": 0.9697118997573853
+    },
+    {
+      "file": "images/view-0013.png",
+      "role": "prop",
+      "iou": 0.9933073740569481,
+      "modelsOwnScore": 0.9909147024154663
+    },
+    {
+      "file": "images/view-0014.png",
+      "role": "actor",
+      "iou": 0.9657096203565111,
+      "modelsOwnScore": 0.9715225100517273
+    },
+    {
+      "file": "images/view-0014.png",
+      "role": "prop",
+      "iou": 0.984586262844781,
+      "modelsOwnScore": 0.9914930462837219
+    },
+    {
+      "file": "images/view-0015.png",
+      "role": "actor",
+      "iou": 0.9622907844323453,
+      "modelsOwnScore": 0.9689354300498962
+    },
+    {
+      "file": "images/view-0015.png",
+      "role": "prop",
+      "iou": 0.988941018766756,
+      "modelsOwnScore": 0.9891650080680847
+    },
+    {
+      "file": "images/view-0016.png",
+      "role": "actor",
+      "iou": 0.9515151515151515,
+      "modelsOwnScore": 0.9617677927017212
+    },
+    {
+      "file": "images/view-0016.png",
+      "role": "prop",
+      "iou": 0.9847236180904523,
+      "modelsOwnScore": 0.99228435754776
+    },
+    {
+      "file": "images/view-0017.png",
+      "role": "actor",
+      "iou": 0.9618553008595988,
+      "modelsOwnScore": 0.9718025326728821
+    },
+    {
+      "file": "images/view-0017.png",
+      "role": "prop",
+      "iou": 0.9841754580788451,
+      "modelsOwnScore": 0.9919030070304871
+    },
+    {
+      "file": "images/view-0018.png",
+      "role": "actor",
+      "iou": 0.9613913901566548,
+      "modelsOwnScore": 0.9740492701530457
+    },
+    {
+      "file": "images/view-0018.png",
+      "role": "prop",
+      "iou": 0.9868866328257191,
+      "modelsOwnScore": 0.9888952970504761
+    },
+    {
+      "file": "images/view-0019.png",
+      "role": "actor",
+      "iou": 0.9701666666666666,
+      "modelsOwnScore": 0.976751983165741
+    },
+    {
+      "file": "images/view-0019.png",
+      "role": "prop",
+      "iou": 0.9848419229103508,
+      "modelsOwnScore": 0.9873359799385071
+    },
+    {
+      "file": "images/view-0020.png",
+      "role": "actor",
+      "iou": 0.9677589233469865,
+      "modelsOwnScore": 0.9812061190605164
+    },
+    {
+      "file": "images/view-0020.png",
+      "role": "prop",
+      "iou": 0.9852420306965761,
+      "modelsOwnScore": 0.9901240468025208
+    },
+    {
+      "file": "images/view-0021.png",
+      "role": "actor",
+      "iou": 0.972511471937875,
+      "modelsOwnScore": 0.9854304790496826
+    },
+    {
+      "file": "images/view-0021.png",
+      "role": "prop",
+      "iou": 0.986575085857009,
+      "modelsOwnScore": 0.9914261102676392
+    },
+    {
+      "file": "images/view-0022.png",
+      "role": "actor",
+      "iou": 0.9767742398678968,
+      "modelsOwnScore": 0.9867126941680908
+    },
+    {
+      "file": "images/view-0022.png",
+      "role": "prop",
+      "iou": 0.9836411609498681,
+      "modelsOwnScore": 0.9917168021202087
+    },
+    {
+      "file": "images/view-0023.png",
+      "role": "actor",
+      "iou": 0.9884605297665879,
+      "modelsOwnScore": 0.9878851771354675
+    },
+    {
+      "file": "images/view-0023.png",
+      "role": "prop",
+      "iou": 0.9790108063175395,
+      "modelsOwnScore": 0.9911679029464722
+    },
+    {
+      "file": "images/view-0024.png",
+      "role": "actor",
+      "iou": 0.9570491641599684,
+      "modelsOwnScore": 0.9602835774421692
+    },
+    {
+      "file": "images/view-0024.png",
+      "role": "prop",
+      "iou": 0.9857397504456328,
+      "modelsOwnScore": 0.9878831505775452
+    },
+    {
+      "file": "images/view-0025.png",
+      "role": "actor",
+      "iou": 0.9840437570728027,
+      "modelsOwnScore": 0.9840406179428101
+    },
+    {
+      "file": "images/view-0025.png",
+      "role": "prop",
+      "iou": 0.9866245587962102,
+      "modelsOwnScore": 0.9913508892059326
+    },
+    {
+      "file": "images/view-0026.png",
+      "role": "actor",
+      "iou": 0.9744733581164808,
+      "modelsOwnScore": 0.9764620661735535
+    },
+    {
+      "file": "images/view-0026.png",
+      "role": "prop",
+      "iou": 0.9875444839857651,
+      "modelsOwnScore": 0.9905202388763428
+    },
+    {
+      "file": "images/view-0027.png",
+      "role": "actor",
+      "iou": 0.9762876796599743,
+      "modelsOwnScore": 0.9731692671775818
+    },
+    {
+      "file": "images/view-0027.png",
+      "role": "prop",
+      "iou": 0.9873228933631618,
+      "modelsOwnScore": 0.9901019334793091
+    },
+    {
+      "file": "images/view-0028.png",
+      "role": "actor",
+      "iou": 0.9690989750650145,
+      "modelsOwnScore": 0.9712761640548706
+    },
+    {
+      "file": "images/view-0028.png",
+      "role": "prop",
+      "iou": 0.9855050581307565,
+      "modelsOwnScore": 0.9907130599021912
+    },
+    {
+      "file": "images/view-0029.png",
+      "role": "actor",
+      "iou": 0.9680911038448529,
+      "modelsOwnScore": 0.976538896560669
+    },
+    {
+      "file": "images/view-0029.png",
+      "role": "prop",
+      "iou": 0.9882217090069284,
+      "modelsOwnScore": 0.9919317364692688
+    },
+    {
+      "file": "images/view-0030.png",
+      "role": "actor",
+      "iou": 0.9662792601080373,
+      "modelsOwnScore": 0.9692789316177368
+    },
+    {
+      "file": "images/view-0030.png",
+      "role": "prop",
+      "iou": 0.9852034525277436,
+      "modelsOwnScore": 0.9931821227073669
+    },
+    {
+      "file": "images/view-0031.png",
+      "role": "actor",
+      "iou": 0.9585432890517637,
+      "modelsOwnScore": 0.9663954377174377
+    },
+    {
+      "file": "images/view-0031.png",
+      "role": "prop",
+      "iou": 0.9882521489971346,
+      "modelsOwnScore": 0.9917547702789307
+    },
+    {
+      "file": "images/view-0032.png",
+      "role": "actor",
+      "iou": 0.9577955337021102,
+      "modelsOwnScore": 0.9639040231704712
+    },
+    {
+      "file": "images/view-0032.png",
+      "role": "prop",
+      "iou": 0.9869911405181114,
+      "modelsOwnScore": 0.9924710988998413
+    },
+    {
+      "file": "images/view-0033.png",
+      "role": "actor",
+      "iou": 0.9581801470588235,
+      "modelsOwnScore": 0.9766470193862915
+    },
+    {
+      "file": "images/view-0033.png",
+      "role": "prop",
+      "iou": 0.9903663044695866,
+      "modelsOwnScore": 0.9926591515541077
+    },
+    {
+      "file": "images/view-0034.png",
+      "role": "actor",
+      "iou": 0.972817679558011,
+      "modelsOwnScore": 0.9765052795410156
+    },
+    {
+      "file": "images/view-0034.png",
+      "role": "prop",
+      "iou": 0.9855053707777922,
+      "modelsOwnScore": 0.9865947961807251
+    },
+    {
+      "file": "images/view-0035.png",
+      "role": "actor",
+      "iou": 0.9747321285782824,
+      "modelsOwnScore": 0.9795079827308655
+    },
+    {
+      "file": "images/view-0035.png",
+      "role": "prop",
+      "iou": 0.9800634345265066,
+      "modelsOwnScore": 0.9889559149742126
+    },
+    {
+      "file": "images/view-0036.png",
+      "role": "actor",
+      "iou": 0.9683804307232665,
+      "modelsOwnScore": 0.9525400996208191
+    },
+    {
+      "file": "images/view-0036.png",
+      "role": "prop",
+      "iou": 0.9868460840641065,
+      "modelsOwnScore": 0.9923121333122253
+    },
+    {
+      "file": "images/view-0037.png",
+      "role": "actor",
+      "iou": 0.9718617021276595,
+      "modelsOwnScore": 0.965527355670929
+    },
+    {
+      "file": "images/view-0037.png",
+      "role": "prop",
+      "iou": 0.9838449111470113,
+      "modelsOwnScore": 0.9927659034729004
+    },
+    {
+      "file": "images/view-0038.png",
+      "role": "actor",
+      "iou": 0.9808651344319167,
+      "modelsOwnScore": 0.9812373518943787
+    },
+    {
+      "file": "images/view-0038.png",
+      "role": "prop",
+      "iou": 0.9832673623605613,
+      "modelsOwnScore": 0.9915903210639954
+    },
+    {
+      "file": "images/view-0039.png",
+      "role": "actor",
+      "iou": 0.9860204081632653,
+      "modelsOwnScore": 0.9838558435440063
+    },
+    {
+      "file": "images/view-0039.png",
+      "role": "prop",
+      "iou": 0.9786970010341262,
+      "modelsOwnScore": 0.9899993538856506
+    },
+    {
+      "file": "images/view-0040.png",
+      "role": "actor",
+      "iou": 0.9862128732372174,
+      "modelsOwnScore": 0.9859311580657959
+    },
+    {
+      "file": "images/view-0040.png",
+      "role": "prop",
+      "iou": 0.9776119402985075,
+      "modelsOwnScore": 0.9905045628547668
+    },
+    {
+      "file": "images/view-0041.png",
+      "role": "actor",
+      "iou": 0.9817470664928292,
+      "modelsOwnScore": 0.9832630157470703
+    },
+    {
+      "file": "images/view-0041.png",
+      "role": "prop",
+      "iou": 0.9863487126317608,
+      "modelsOwnScore": 0.9924153685569763
+    },
+    {
+      "file": "images/view-0042.png",
+      "role": "actor",
+      "iou": 0.9718351792306776,
+      "modelsOwnScore": 0.9766203165054321
+    },
+    {
+      "file": "images/view-0042.png",
+      "role": "prop",
+      "iou": 0.9849340866290018,
+      "modelsOwnScore": 0.9913430213928223
+    },
+    {
+      "file": "images/view-0043.png",
+      "role": "actor",
+      "iou": 0.9705273674445158,
+      "modelsOwnScore": 0.9769251346588135
+    },
+    {
+      "file": "images/view-0043.png",
+      "role": "prop",
+      "iou": 0.9878524295140971,
+      "modelsOwnScore": 0.9903693795204163
+    },
+    {
+      "file": "images/view-0044.png",
+      "role": "actor",
+      "iou": 0.9710677598718311,
+      "modelsOwnScore": 0.9752747416496277
+    },
+    {
+      "file": "images/view-0044.png",
+      "role": "prop",
+      "iou": 0.9834993310539617,
+      "modelsOwnScore": 0.9897974729537964
+    },
+    {
+      "file": "images/view-0045.png",
+      "role": "actor",
+      "iou": 0.9719917012448133,
+      "modelsOwnScore": 0.9781096577644348
+    },
+    {
+      "file": "images/view-0045.png",
+      "role": "prop",
+      "iou": 0.9872526405244628,
+      "modelsOwnScore": 0.9943935871124268
+    },
+    {
+      "file": "images/view-0046.png",
+      "role": "actor",
+      "iou": 0.9649466192170818,
+      "modelsOwnScore": 0.9719942808151245
+    },
+    {
+      "file": "images/view-0046.png",
+      "role": "prop",
+      "iou": 0.9885638882779855,
+      "modelsOwnScore": 0.9937838315963745
+    },
+    {
+      "file": "images/view-0047.png",
+      "role": "actor",
+      "iou": 0.9546868058640604,
+      "modelsOwnScore": 0.9699547290802002
+    },
+    {
+      "file": "images/view-0047.png",
+      "role": "prop",
+      "iou": 0.9836295603367633,
+      "modelsOwnScore": 0.9915711879730225
+    }
+  ]
+}

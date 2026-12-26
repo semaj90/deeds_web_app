@@ -425,7 +425,7 @@
 			<summary>Cutscenes in scene revision {scene.revision}</summary>
 			<p class="note">Illustrative placeholders, not evidence. The room and the walking figure are stock scenery, not part of the saved scene.</p>
 			{#await import('$lib/components/reconstruction/CutsceneMarkerScene.svelte') then { default: CutsceneMarkerScene }}
-				<CutsceneMarkerScene {...readSceneCutscenesV1(scene.cutscenes!)} objects={savedObjectPlaceholdersV1(scene.cutsceneObjects ?? [])} sourceRevision={`scene:${scene.sceneId}@${scene.revision}`} />
+				<CutsceneMarkerScene {...readSceneCutscenesV1(scene.cutscenes!)} objects={savedObjectPlaceholdersV1(scene.cutsceneObjects ?? [])} origins={Object.fromEntries((scene.cutsceneObjects ?? []).map(({ objectId, origin }) => [objectId, origin]))} sourceRevision={`scene:${scene.sceneId}@${scene.revision}`} />
 			{/await}
 		</details>
 	{/each}

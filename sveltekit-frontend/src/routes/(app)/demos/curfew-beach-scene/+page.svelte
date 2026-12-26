@@ -70,7 +70,7 @@
 					timedNode.node.userData = { ...timedNode.node.userData, eventId: timedNode.event.eventId, clockId: timedNode.event.clockId, targetRefs: timedNode.event.targetRefs ?? [], temporalStatus: timedNode.event.status };
 					environment.setSceneCellTimeV1(cell!, clockId, sourceTimeMs);
 				};
-				const resize = () => { if (!renderer || !camera) return; const box = canvas.getBoundingClientRect(); renderer.setSize(Math.max(1, box.width), Math.max(1, box.height), false); camera.aspect = Math.max(1, box.width) / Math.max(1, box.height); camera.updateProjectionMatrix(); };
+				const resize = () => { if (!renderer || !camera) return; const box = sceneCanvas.getBoundingClientRect(); renderer.setSize(Math.max(1, box.width), Math.max(1, box.height), false); camera.aspect = Math.max(1, box.width) / Math.max(1, box.height); camera.updateProjectionMatrix(); };
 				resizeObserver = new ResizeObserver(resize); resizeObserver.observe(sceneCanvas); resize();
 				const draw = () => { if (disposed || !renderer || !world || !camera) return; controls?.update(); renderer.render(world, camera); frame = requestAnimationFrame(draw); };
 				updateTime(); draw(); renderState = 'Illustrative scene loaded · 4 generic POI proxies, not source-identified or source-placed';

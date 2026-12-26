@@ -59,6 +59,11 @@ describe('CharacterTheoryV1 validation', () => {
 		expect(codes(theory)).toEqual(expect.arrayContaining(['IDENTITY_LINK_UNGROUNDED', 'SELF_REVIEW']));
 	});
 
+	it('refuses approval without a named reviewer, and always carries the notice', () => {
+		expect(codes({ ...clone(), reviewerApproved: true })).toContain('APPROVAL_WITHOUT_REVIEWER');
+		expect(codes({ ...clone(), notice: 'Findings are proven.' })).toContain('SCHEMA_INVALID');
+	});
+
 	it('requires jurisdiction, citation and rule revision together', () => {
 		const theory = clone();
 		theory.legalAssessment.legalRuleRevision = null;
@@ -97,6 +102,40 @@ describe('offense element matrix', () => {
 
 		const realRule = { ...fictionalRobberyRuleV1, authorityStatus: 'ADMITTED_AUTHORITY' };
 		expect(buildElementMatrixV1(realRule, fictionalPoi02TheoryV1, registry)).toMatchObject({ ok: false, reason: expect.stringContaining('RULE_INVALID') });
+	});
+});
+
+describe('offense element matrix, remaining outcomes (CR-02)', () => {
+	const conduct = (change: (moved: CharacterTheoryV1['hypotheses'][number]) => void) => {
+		const theory = clone();
+		change(theory.hypotheses.find((h) => h.id === 'H-MOVED')!);
+		const matrix = buildElementMatrixV1(fictionalRobberyRuleV1, theory, registry);
+		if (!matrix.ok) throw new Error(matrix.reason);
+		return matrix.rows.find((row) => row.elementId === 'E-CONDUCT')!.proofStatus;
+	};
+
+	it('marks reviewed support SUPPORTED and contradiction alone CONTRADICTED', () => {
+		expect(conduct((moved) => { moved.reviewStatus = 'REVIEWED'; })).toBe('SUPPORTED');
+		expect(conduct((moved) => { moved.supportingObservationIds = []; moved.contradictingObservationIds = ['INT-B-001']; })).toBe('CONTRADICTED');
+	});
+
+	it('fails closed on an element the rule does not define, and on a fictional rule in a real case', () => {
+		const unknown = clone();
+		unknown.hypotheses[0]!.bearsOnElementIds.push('E-GHOST');
+		expect(buildElementMatrixV1(fictionalRobberyRuleV1, unknown, registry)).toEqual({ ok: false, reason: 'UNKNOWN_ELEMENT: E-GHOST' });
+		const real = { ...clone(), scenarioMode: 'REAL_CASE_HYPOTHESIS' as const };
+		expect(buildElementMatrixV1(fictionalRobberyRuleV1, real, registry)).toMatchObject({ ok: false, reason: expect.stringContaining('RULE_SCENARIO_MISMATCH') });
+	});
+
+	it('accepts a real rule only when its mental state quotes a source with a span', () => {
+		const real = { ...clone(), scenarioMode: 'REAL_CASE_HYPOTHESIS' as const };
+		const rule = (mentalState: unknown) => ({
+			...fictionalRobberyRuleV1, authorityStatus: 'ADMITTED_AUTHORITY',
+			elements: fictionalRobberyRuleV1.elements.map((element) => (element.elementType === 'MENTAL_STATE' ? { ...element, mentalState } : element))
+		});
+		const quoted = { framework: 'STATUTORY_TEXT', quotedText: 'Made-up test wording.', sourceSpan: 'fixture:0-21' };
+		expect(buildElementMatrixV1(rule(quoted), real, registry).ok).toBe(true);
+		expect(buildElementMatrixV1(rule({ ...quoted, sourceSpan: '' }), real, registry)).toMatchObject({ ok: false, reason: expect.stringContaining('RULE_INVALID') });
 	});
 });
 

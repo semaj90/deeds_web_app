@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CaseSceneIntakeContextV1Schema } from './case-scene-fetch-contract-v1.js';
-import { sceneCameraPresetV1Schema } from './scene-camera-cue-v1.js';
+import { sceneCameraPresetV1Schema, sceneCameraTrackV1Schema } from './scene-camera-cue-v1.js';
 
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/i).transform((value) => value.toLowerCase());
 const evidenceId = z.string().uuid();
@@ -70,6 +70,7 @@ const EventCueV1Schema = z.object({
 	actorIds: z.array(stableId('ACTOR')).max(64).default([]),
 	targetRefs: z.array(z.object({ kind: z.enum(['actor', 'primitive', 'asset']), targetId: z.string().min(1).max(128) }).strict()).max(256).default([]),
 	cameraPreset: sceneCameraPresetV1Schema.optional(),
+	cameraTrack: sceneCameraTrackV1Schema.optional(),
 	// Deterministic presentation behavior, separate from the source event's truth/review state.
 	// Movement is an authored path proposal in scene-local coordinates, not measured motion.
 	action: z.discriminatedUnion('type', [
