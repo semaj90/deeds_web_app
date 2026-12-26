@@ -1388,6 +1388,48 @@ def run_recommend_request_v1(request: Mapping[str, Any], program: Any) -> dict[s
     }
 
 
+DSPY_REPAIR_WORKER_OPENAPI_V1: dict[str, Any] = {
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Parent Atlas DSPy Repair Worker",
+        "version": "1.0.0",
+        "description": "Stdlib HTTP worker exposing PROPOSAL_ONLY DSPy/GEPA recommendation and analysis endpoints.",
+    },
+    "paths": {
+        "/health": {
+            "get": {
+                "summary": "Worker health and installed package versions",
+                "responses": {"200": {"description": "Healthy worker status (PROPOSAL_ONLY)"}},
+            }
+        },
+        "/openapi.json": {
+            "get": {
+                "summary": "OpenAPI 3.1 schema for this worker",
+                "responses": {"200": {"description": "OpenAPI JSON document"}},
+            }
+        },
+        "/v1/cluster-subthemes": {
+            "post": {
+                "summary": "Extract cluster subthemes via LDA (requires scikit-learn)",
+                "responses": {"200": {"description": "Subtheme extraction result"}, "422": {"description": "Validation error"}},
+            }
+        },
+        "/v1/rlm": {
+            "post": {
+                "summary": "Run bounded PROPOSAL_ONLY DSPy RLM inference",
+                "responses": {"200": {"description": "RLM proposal result"}, "422": {"description": "Validation error"}},
+            }
+        },
+        "/v1/recommend": {
+            "post": {
+                "summary": "Run KPARAM-04 grounded recommendation proposal",
+                "responses": {"200": {"description": "Recommendation proposal"}, "422": {"description": "Validation error"}},
+            }
+        },
+    },
+}
+
+
 def make_repair_worker_handler_v1(program: Any, *, bounded_refine: bool = False) -> type:
     """HTTP handler class for the repair worker. Stdlib only; no store or network access beyond caller."""
     class RepairWorkerHandlerV1(BaseHTTPRequestHandler):
@@ -1416,6 +1458,8 @@ def make_repair_worker_handler_v1(program: Any, *, bounded_refine: bool = False)
                         "gepa": installed_version("gepa"),
                     },
                 })
+            elif self.path == "/openapi.json":
+                self._send(200, DSPY_REPAIR_WORKER_OPENAPI_V1)
             else:
                 self._send(404, {"error": "NOT_FOUND"})
 
