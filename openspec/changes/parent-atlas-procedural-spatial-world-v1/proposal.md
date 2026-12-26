@@ -40,3 +40,7 @@ Text search on 2026-12-26 found no toon shader on 3D surfaces and no video carto
 ## Impact
 
 PostGIS is not available in the running PostgreSQL image (`pg_available_extensions`, 2026-12-26); `btree_gist` 1.8 is available and not installed. Database-side spatial storage is deferred to a separate decision.
+
+## Reconciliation 2026-12-26
+
+The statement above that no 3D toon shader exists is out of date: `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` exists and `/demos/procedural-world-canary` uses it. No video cartoon filter was looked for again.

@@ -32,3 +32,7 @@ All receipts are non-canonical and read-only. No ontology download, JVM
 installation, database write, graph mutation, or reasoner invocation occurs in
 this change. The current Python adapter remains unavailable until the OWLAPI
 runtime is explicitly provisioned.
+
+## Reconciliation 2026-12-26
+
+This design states ownership, flow and safety only; the task plan is the OAK sections in `tasks.md`. Open: the schema-verification reasoner (OAK-S01, OWL/HermiT) is not chosen, so profile checks return `UNAVAILABLE`.

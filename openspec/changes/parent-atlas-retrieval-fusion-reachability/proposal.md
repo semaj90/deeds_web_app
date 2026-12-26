@@ -126,3 +126,11 @@ type rather than inventing a new one) before touching any RRF fusion logic again
 per-pipeline whether each of the other 4 live fusion owners gets fixed in place or is marked
 explicitly legacy. Long-term convergence onto one shared fusion module is named as a target but
 explicitly deferred — the audit found no honest way to get there in one step from today's state.
+
+## Reconciliation 2026-12-26
+
+Line numbers and one finding above are out of date (source read 2026-12-26, no tests run):
+
+- `getFusionIdentityKey` is at `sveltekit-frontend/src/lib/server/retrieval/search-runtime.ts:2396`. Its precedence is `symbolVersionId`, then `packetKey` (with `::chunk:<canonicalChunkId>` when present), then `id`.
+- `retrieveQdrant` is at `sveltekit-frontend/src/lib/server/retrieval/retrieve-candidates.ts:787`. It now resolves identity through `deriveIdentity` (line 73), which keeps the raw payload fields and labels an `identityStatus`, so a point-ID fallback is no longer indistinguishable from a canonical match (Finding 3).
+- `buildRrfLaneMap` is at `sveltekit-frontend/src/lib/server/retrieval/unified-orchestrator.ts:791`. It still uses the raw hit ID as `id` and adds `identityEnvelope` only when the PostgreSQL map resolves the hit.

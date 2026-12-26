@@ -35,7 +35,7 @@ stale documentation.
   (the same one that populates `latent_256`/`latent_64` for `content_embedding` today), extending
   `python/backfill_latent_256.py` to also encode `error_embedding`.
 - Promote the `CANDIDATE/UNVERIFIED` `latent_128` draft registry entry
-  (`drizzle/manual/20260903_nested_latent_representation_registry_v1.sql`, `dimension_method:
+  (`sveltekit-frontend/drizzle/manual/20260903_nested_latent_representation_registry_v1.sql`, `dimension_method:
   SLICE_FIRST_N` of `latent_256`) to a real, built, `VERIFIED` lane.
 - Wire at least one real read-side consumer (the `kag_recall_similar_fix` MCP tool path, or the
   narrowest equivalent) to actually query the migrated/new lanes — otherwise this change reproduces
@@ -63,7 +63,7 @@ stale documentation.
 - **Scripts**: `scripts/atlas/backfill-graphify-rff-embeddings-768.mjs` (unblocked, no logic change
   needed), `scripts/atlas/prove-embeddinggemma-mrl-runtime.mjs` (extend target column list),
   `python/backfill_latent_256.py` (extend to `error_embedding`).
-- **Registry**: `drizzle/manual/20260903_nested_latent_representation_registry_v1.sql` (promote
+- **Registry**: `sveltekit-frontend/drizzle/manual/20260903_nested_latent_representation_registry_v1.sql` (promote
   `latent_128` entry from `CANDIDATE/UNVERIFIED` to `VERIFIED`).
 - **Retrieval**: one new/updated read-side consumer wired into the error-fixing recall path (MCP
   `kag_recall_similar_fix` or equivalent) — new capability, currently nothing reads this lane.

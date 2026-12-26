@@ -14,7 +14,7 @@ The courtroom simulation (`/demos/courtroom-sim`) plays a deterministic story: t
 
 ## What a cue is
 
-`{ id, tick, actorId, kind, value, requiredEvidence? }` in `src/lib/courtroom/story/engine.ts`. Fires once at its tick (30 Hz) if `requiredEvidence` is admitted. Kinds: `dialogue | emotion | animation | evidence | phase | move`. Proposed new kind: `music`.
+`{ id, tick, actorId, kind, value, requiredEvidence? }` in `sveltekit-frontend/src/lib/courtroom/story/engine.ts`. Fires once at its tick (30 Hz) if `requiredEvidence` is admitted. Kinds: `dialogue | emotion | animation | evidence | phase | move`. Proposed new kind: `music`.
 
 ## Pipeline (proposed)
 
@@ -43,3 +43,7 @@ The courtroom simulation (`/demos/courtroom-sim`) plays a deterministic story: t
 4. Restore `@iconify-json/lucide@1.2.93` (removed twice by package cleanups; every `i-lucide-*` icon is blank without it) or keep the YoRHa icons plus text glyphs.
 5. Music: which licensed `.mp3` files, and whether `music` becomes a cue kind.
 6. Whether the page's server-session flow and the local story runtime are unified.
+
+## Reconciliation 2026-12-26
+
+This change holds two lanes. `proposal.md` and tasks sections 1 to 10 cover the courtroom upload-to-story pipeline. `design.md` and tasks sections 11 to 17 cover evidence storage and Detective Mode scene viewing. Read a section against its own lane; the Detective Mode text in `design.md` is not the design of the story pipeline. Splitting the change is an open operator decision.

@@ -93,3 +93,7 @@ The target flow is user initiated: an authorized case member chooses **Set the s
 - Which reconstruction model and source cohort are rights-cleared for product use?
 - Which qualified renderer/loader will consume Streamed SOG, and what device/network budgets will it enforce?
 - Which timeline fields are source-backed enough to inform a proposed scene without turning narrative text into precise positions?
+
+## Reconciliation 2026-12-26
+
+This change holds two lanes. `proposal.md` and tasks sections 1 to 10 cover the courtroom upload-to-story pipeline. `design.md` and tasks sections 11 to 17 cover evidence storage and Detective Mode scene viewing. Read a section against its own lane; the Detective Mode text in `design.md` is not the design of the story pipeline. Splitting the change is an open operator decision.

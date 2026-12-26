@@ -215,3 +215,7 @@ Design constraints:
 - no training or reward optimization begins in this slice
 
 The tournament should remain a recommendation artifact until manual approval promotes one candidate into the normal patch pipeline.
+
+## Reconciliation 2026-12-26
+
+`GraphNodeKind` (nine kinds, `sveltekit-frontend/src/lib/server/atlas/identity/graph-identity-contracts.ts`) is a taxonomy. `graphNodeKeyV1Schema` (`packages/parent-atlas/src/core/graph-node-key-v1.ts`) accepts four key prefixes: `symbol`, `packet`, `chunk`, `occurrence`. The difference is intentional: that file states a kind does not gain a key prefix merely by appearing in the taxonomy.

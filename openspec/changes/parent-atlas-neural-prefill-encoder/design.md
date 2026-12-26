@@ -446,3 +446,7 @@ must be rebuildable and must not alter canonical rows.
 - `PROJECTION_BLOCKED`
 
 Any of these states blocks projection and ACE promotion.
+
+## Reconciliation 2026-12-26
+
+The code is authoritative (`python/atlas_compute/latent_autoencoder.py`): the encoder learns `latent_256`, then `latent_128` as its own learned bottleneck; `latent_64` is the normalized 64-coordinate prefix of `latent_128`. Text above that says `ae_latent_128` is a reserved future producer, or that `ae_latent_64` is a 768 -> 256 -> 64 branch, is superseded. Root `CLAUDE.md` (2026-10-19) records that no checkpoint exists yet for this class, and training stays fail-closed until `TRAINING_AUTHORITY_PROVEN`.

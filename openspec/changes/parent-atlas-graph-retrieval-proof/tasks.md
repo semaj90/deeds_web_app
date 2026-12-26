@@ -64,6 +64,7 @@
   - `packages/parent-atlas/src/adapters/qdrant.ts` still writes `tree_node_id` into Qdrant payloads.
   - `packages/parent-atlas/src/pipelines/backfill-topology-index.ts` still consumes `tree_node_id` for topology rows.
   - No live `symbol_version_id` or `parse_node_id` contract was found in the package scan.
+  - 2026-12-26: the line above is partly out of date. `symbol_version_id` now appears in `packages/parent-atlas/src/core/` and `packages/atlas-core/src/`; no `parse_node_id` was found under `packages/*/src`.
 - [ ] Inventory snapshot:
   - `graphify_files`: source identity candidate keyed by `file_id` and revision-scoped by `workspace_id + source_ref + source_revision`.
   - `graphify_symbols`: stable symbol candidate keyed by `symbol_id` and `stable_symbol_key`.

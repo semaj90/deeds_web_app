@@ -20,7 +20,7 @@ Parent Atlas has an experimental raw `.splat` WebGPU renderer whose sort pass, m
 
 ## Impact
 
-- Browser scene surfaces: `src/lib/webgpu/gaussian-splat-renderer.ts`, `DepthReliefViewer.svelte`, and the crime-reconstruction/Detective Mode viewer.
+- Browser scene surfaces: `sveltekit-frontend/src/lib/webgpu/gaussian-splat-renderer.ts`, `DepthReliefViewer.svelte`, and the crime-reconstruction/Detective Mode viewer.
 - Backend: existing PostgreSQL analysis-job worker, SvelteKit job/status APIs, and SeaweedFS artifact storage.
 - New native worker integration around Niantic libspz; deployment still requires separately built supported OS/architecture artifacts.
 - No live database schema, service, storage bucket, or production model change is included in this proposal.

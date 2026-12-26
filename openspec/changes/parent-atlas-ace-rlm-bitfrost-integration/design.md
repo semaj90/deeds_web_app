@@ -110,3 +110,7 @@ row population, per-row alias review, source/workspace revision binding, and
 ACE manifest/cache wiring remain open; this registry alone cannot enable cache
 admission. The decision is scoped to the root repository and does not approve
 other repository-scope mappings.
+
+## Reconciliation 2026-12-26
+
+`createSearchRuntimeAceProductionSourceAdapterV1` has no production caller under `sveltekit-frontend/src` (only its own spec, checked 2026-12-26). A proof script, `sveltekit-frontend/scripts/atlas/ace-feature-source-owner-live-proof-v1.mts`, also names it. Checked GPU and sidecar tasks without a cited receipt should not be read as runtime proof.

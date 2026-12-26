@@ -171,3 +171,8 @@ The authority path is immutable source bytes/revision → bounded 8095 AST/LangE
 - [ ] 13.7 Test optional Redis/cache delivery only after PostgreSQL readback, then show cache loss leaves canonical data intact. Keep Qdrant/NetworkX/TurboVec projections outside the initial proof; keep HLL telemetry outside correctness decisions.
 - [ ] 13.8 Save an independent end-to-end receipt with commands, exit codes, service/database identity, exact fixture and response hashes, persisted readback, packet checksum, and disposable-resource cleanup. Mock-only tests do not close this task.
 - [ ] 13.9 Keep migration-history reconciliation, canonical feature registry/crosswalk admission, archive ownership, and any production rehearsal as separate gates; this checklist authorizes no migration, live write, pruning, deletion, truncation, or archive movement.
+
+## Reconciliation 2026-12-26
+
+- Validation receipts have an existing owner, `python/atlas_compute/validation_receipt_kernel_v1.py` (commit `c3f918386c5`). Tasks in this change that need a receipt should use it. It does not authorize an operation or strip reasoning fields; the caller must.
+- Sections 9 to 13 cover Atlas and workstation work beyond the product proposal. They are not part of the four-card proposal feature. Moving them is an open operator decision.

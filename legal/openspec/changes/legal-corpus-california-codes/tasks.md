@@ -38,6 +38,7 @@ Run: `cd sveltekit-frontend && PLAYWRIGHT_SKIP_GLOBAL_SETUP=true npx playwright 
 | ID | Item | Why |
 |---|---|---|
 | LC-EMBED-01 | Finish embedding (47k chunks left), then `ingest-ca-codes.mjs --finalize` and re-measure ranking | Hybrid search currently has a mostly lexical-only ranking (EVID 1200 ranks ~13th–20th for its own definition) |
+| LC-EMBED-01 note | 2026-12-26 read-only count: 60,431 of 60,432 `legal_chunks` have an embedding, so "47k chunks left" is out of date | `--finalize` and the ranking re-measurement are not verified here |
 | LC-EMBED-02 | HNSW recall@10 vs exact on legal chunks; filtered-search behavior | Same bar used for `codebase_chunk_index` (0.997); not measured here |
 | LC-EMBED-03 | Embedding recipe record | Corpus vectors are raw `chunk_text` (citation line + text), embeddinggemma:latest, 768-d. Queries embed raw (`unprompted_legacy`). Different from the `title: … | text:` recipe used elsewhere; write down before any prefix-aware adapter lands |
 | LC-MIG-01 | Reconcile with `manual-migration-reconciliation` MMR1.4 | Pending `drizzle/manual/20260402_indexing_ace_schema_merge.sql` must not be applied as-is: its `legal_chunks_tsv_trigger` assigns `NEW.tsv`, which errors on the GENERATED column (breaks every chunk insert/update, including the embedding worker); it also adds a duplicate HNSW index (ef 64) and seeds `ca` ids 1–10 |
