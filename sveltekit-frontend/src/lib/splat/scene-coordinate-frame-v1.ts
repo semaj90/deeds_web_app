@@ -58,6 +58,53 @@ export function mapEastNorthToSceneV1([east, north]: readonly [number, number], 
 	return vec3.parse(rounded(east, heightM, -north));
 }
 
+/**
+ * Right-handed ENU (X east, Y north, Z up) -> GLTF/Three.js Y-up world (X east, Y up, Z south).
+ * Matrix [[1,0,0],[0,0,1],[0,-1,0]] has determinant +1 (pure rotation, zero reflection).
+ */
+export const ENU_TO_WORLD_MATRIX_V1 = Object.freeze([
+	[1, 0, 0],
+	[0, 0, 1],
+	[0, -1, 0],
+] as const);
+
+export function enuToWorldV1(east: number, north: number, up: number): [number, number, number] {
+	return vec3.parse([east, up, -north]);
+}
+
+/** Inverse of enuToWorldV1: Three.js Y-up (x, y, z) -> ENU (east=x, north=-z, up=y). */
+export function worldToEnuV1(x: number, y: number, z: number): [number, number, number] {
+	return vec3.parse([x, -z, y]);
+}
+
+/** Convert a Z-up right-handed vector (e.g. Blender/COLMAP/Splat Z-up) to GLTF Y-up (+90°/-90° pure rotation, det +1). */
+export function zUpToWorldYUpV1(x: number, y: number, z: number): [number, number, number] {
+	return vec3.parse([x, z, -y]);
+}
+
+/** Compute the determinant of a 3x3 row-major matrix to guard against accidental reflections (det = -1). */
+export function matrix3DeterminantV1(m: readonly [
+	readonly [number, number, number],
+	readonly [number, number, number],
+	readonly [number, number, number],
+]): number {
+	const [a, b, c] = m[0];
+	const [d, e, f] = m[1];
+	const [g, h, i] = m[2];
+	return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+}
+
+export function assertRightHandedFrameV1(m: readonly [
+	readonly [number, number, number],
+	readonly [number, number, number],
+	readonly [number, number, number],
+]): void {
+	const det = matrix3DeterminantV1(m);
+	if (Math.abs(det - 1) > 1e-9) {
+		throw new Error(`SCENE_FRAME_NOT_RIGHT_HANDED:det=${det}`);
+	}
+}
+
 /** Positions may be combined only within one space and one calibration revision. */
 export function assertSameSceneFrameV1(positions: readonly ScenePositionV1[]): void {
 	const keys = new Set(positions.map((p) => (p.space === 'SCENE_GROUND_METERS' ? `${p.space}:${p.calibrationRevisionId}` : p.space)));

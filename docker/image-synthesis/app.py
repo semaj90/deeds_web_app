@@ -45,7 +45,9 @@ from pydantic import BaseModel
 # ── Config ────────────────────────────────────────────────────────────────────
 
 # Ollama is embeddings-only (EmbeddingGemma). Chat/synthesis goes to llama-server (Ornith 1.5).
-OLLAMA_URL     = os.environ.get("OLLAMA_URL",     "http://host.docker.internal:11434")
+OLLAMA_URL             = os.environ.get("OLLAMA_URL",             "http://host.docker.internal:11434")
+EMBEDDING_SERVICE_URL  = os.environ.get("EMBEDDING_SERVICE_URL",  "http://legal-ai-go-embedding:8097").rstrip("/")
+EMBED_MODEL            = os.environ.get("EMBED_MODEL",            "google/embeddinggemma-2")
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "http://host.docker.internal:8090/v1").rstrip("/")
 LLM_MODEL      = os.environ.get("LLM_MODEL",      "ornith-1.5-9b")
 
@@ -1265,10 +1267,11 @@ async def glyph_condition(req: GlyphConditionRequest):
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 resp = await client.post(
-                    f"{OLLAMA_URL}/api/embeddings",
-                    json={"model": "embeddinggemma:latest", "prompt": req.query},
+                    f"{EMBEDDING_SERVICE_URL}/embed",
+                    json={"text": req.query, "model": EMBED_MODEL},
                 )
-                qvec = resp.json().get("embedding")
+                body = resp.json()
+                qvec = body.get("embedding") or (body.get("embeddings")[0] if body.get("embeddings") else None)
         except Exception as exc:
             print(f"[glyph/condition] query embed skipped: {exc}")
 

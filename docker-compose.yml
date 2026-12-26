@@ -1004,7 +1004,7 @@ services:
       QDRANT_GRPC_PORT: "6334"
       REDIS_URL: redis://:redis@valkey:6379
       EMBEDDING_BASE_URL: http://legal-ai-go-embedding:8097
-      EMBED_MODEL: "embeddinggemma:latest"
+      EMBED_MODEL: ${EMBED_MODEL:-google/embeddinggemma-2}
       # Strict /embed/v2 receipt pins must match the embedding service's
       # runtime-attested capability. Empty revision defaults intentionally
       # keep codebase search fail-closed until an operator supplies them.
@@ -1165,9 +1165,9 @@ services:
       - LANGGRAPH_INTERNAL_API_KEY=${LANGGRAPH_INTERNAL_API_KEY:-}
       - ENVIRONMENT=${LANGGRAPH_ENVIRONMENT:-${NODE_ENV:-development}}
       # LangGraph uses the OpenAI-compatible llama-server chat owner on :8090.
-      # Ollama :11434 remains the EmbeddingGemma-only lane.
+      # Embeddings route via go-embedding-service (:8097) / EG2 worker (:8094).
       - LLM_MODEL=${LLM_MODEL:-ornith-1.5-9b}
-      - EMBED_MODEL=${EMBED_MODEL:-embeddinggemma:latest}
+      - EMBED_MODEL=${EMBED_MODEL:-google/embeddinggemma-2}
       - LANGFUSE_HOST=http://langfuse-web:3000
       - CONFIDENCE_THRESHOLD=${CONFIDENCE_THRESHOLD:-0.65}
     extra_hosts:
