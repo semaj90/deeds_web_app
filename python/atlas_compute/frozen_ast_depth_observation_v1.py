@@ -35,6 +35,14 @@ def observe_frozen_ast_depth_v1(source, row, parser):
     while cur is not None and cur.parent is not None:
         depth += 1
         cur = cur.parent
+    # A chunk that is exactly `export <declaration>` resolves to the wrapper, and the
+    # walk below only goes upward. Step down once, for an exact wrapper span only.
+    wrapper = None
+    if (node is not None and node.type == 'export_statement'
+            and node.start_byte == start and node.end_byte == end):
+        inner = node.child_by_field_name('declaration')
+        if inner is not None and inner.type in types:
+            wrapper, node, depth = node.type, inner, depth + 1
     while node is not None:
         if node.type in types:
             identifier = node.child_by_field_name('name')
@@ -43,7 +51,8 @@ def observe_frozen_ast_depth_v1(source, row, parser):
                     return {'nodeType': node.type, 'kind': types[node.type], 'startByte': node.start_byte,
                             'endByte': node.end_byte, 'depth': depth, 'value': min(1.0, depth / 16.0),
                             'nodeSpanSha256': hashlib.sha256(source[node.start_byte:node.end_byte]).hexdigest(),
-                            'recipe': 'tree-sitter-root-depth-over-16-v1'}, None
+                            'recipe': 'tree-sitter-root-depth-over-16-v1',
+                            **({'wrapperNodeType': wrapper} if wrapper else {})}, None
                 return None, 'DEPTH_OUT_OF_RANGE'
         node = node.parent
         depth -= 1

@@ -4,14 +4,17 @@ import json
 from pathlib import Path
 import numpy as np
 import pyarrow.ipc as ipc
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 BASE = Path(__file__).resolve().parents[2] / '.tmp/review'
 read = lambda p: (BASE / p).read_bytes()
 sha = lambda b: hashlib.sha256(b).hexdigest()
 original = read('wave48-frozen-feature-diagnostic-v4.json')
-depth_raw = read('wave48-parser-depth-diagnostic-v1.json')
-report = json.loads(read('wave48-parser-depth-features-v1.json'))
-wire = read('wave48-parser-depth-features-v1.arrow')
+depth_raw = read(run_name('wave48-parser-depth-diagnostic-v1.json'))
+report = json.loads(read(run_name('wave48-parser-depth-features-v1.json')))
+wire = read(run_name('wave48-parser-depth-features-v1.arrow'))
 if (report['featureInputSha256'] != sha(original) or report['depthReceiptSha256'] != sha(depth_raw)
         or report['arrowSha256'] != sha(wire) or report['workspaceAdmission'] is not False
         or report['productionAdmission'] is not False or report['trainingEligible'] is not False):

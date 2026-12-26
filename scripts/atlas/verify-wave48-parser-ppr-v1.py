@@ -4,14 +4,17 @@ import json
 from pathlib import Path
 import networkx as nx
 from tree_sitter_language_pack import get_parser
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / '.tmp/review'
 sha = lambda b: hashlib.sha256(b).hexdigest()
 read = lambda p: (BASE / p).read_bytes()
-prior_raw = read('wave48-obo-feature-diagnostic-v1.json')
+prior_raw = read(run_name('wave48-obo-feature-diagnostic-v1.json'))
 prior = json.loads(prior_raw)
-raw = read('wave48-parser-ppr-diagnostic-v2.json')
+raw = read(run_name('wave48-parser-ppr-diagnostic-v2.json'))
 report = json.loads(raw)
 base = json.loads(read('wave48-frozen-feature-diagnostic-v4.json'))
 corpus = read('wave48-frozen-enriched-v4.ndjson')

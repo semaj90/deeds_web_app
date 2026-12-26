@@ -3,14 +3,17 @@ import json
 from pathlib import Path
 import numpy as np
 import pyarrow.ipc as ipc
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 BASE=Path(__file__).resolve().parents[2]/'.tmp/review'
 read=lambda p:(BASE/p).read_bytes()
 sha=lambda b:hashlib.sha256(b).hexdigest()
-raw=read('wave48-mrl-feature-diagnostic-v1.json')
+raw=read(run_name('wave48-mrl-feature-diagnostic-v1.json'))
 rows=json.loads(raw)['observations']
-receipt=json.loads(read('wave48-mrl-arrow-replay-v1.json'))
-wire=read('wave48-mrl-features-v1.arrow')
+receipt=json.loads(read(run_name('wave48-mrl-arrow-replay-v1.json')))
+wire=read(run_name('wave48-mrl-features-v1.arrow'))
 batch=ipc.open_stream(wire).read_next_batch()
 if receipt['mrlSha256']!=sha(raw) or receipt['arrowSha256']!=sha(wire) or batch.num_rows!=64 or len(rows)!=64:
     raise ValueError('WIRE_BINDING')

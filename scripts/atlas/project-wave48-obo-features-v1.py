@@ -7,11 +7,14 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'python'))
 from atlas_compute.readonly_obo_rank_observation_v1 import observe_obo_rank_snapshots_v1
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 BASE = ROOT / '.tmp/review'
 sha = lambda data: hashlib.sha256(data).hexdigest()
 read = lambda name: (BASE / name).read_bytes()
-prior_raw = read('wave48-mrl-feature-diagnostic-v1.json')
+prior_raw = read(run_name('wave48-mrl-feature-diagnostic-v1.json'))
 prior = json.loads(prior_raw)
 base = json.loads(read('wave48-frozen-feature-diagnostic-v4.json'))
 corpus_raw = read('wave48-frozen-enriched-v4.ndjson')
@@ -48,7 +51,7 @@ result = {'schema': 'atlas.wave48.obo-feature-diagnostic.v1', 'inputSha256': sha
           'snapshots': [{ 'path': str(s['path'].relative_to(ROOT)), 'sha256': s['sha256']} for s in snapshots],
           'observations': out_rows, 'availableCells': sum(r['maskU16'].bit_count() for r in out_rows),
           'canonicalAuthority': False, 'productionAdmission': False, 'trainingEligible': False}
-with (BASE / 'wave48-obo-feature-diagnostic-v1.json').open('x', encoding='utf8') as f:
+with (BASE / run_name('wave48-obo-feature-diagnostic-v1.json')).open('x', encoding='utf8') as f:
     json.dump(result, f, indent=2)
     f.write('\n')
 print(json.dumps({'rows': len(out_rows), 'availableCells': result['availableCells'],

@@ -6,12 +6,15 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.ipc as ipc
 import torch
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 BASE = Path(__file__).resolve().parents[2] / '.tmp/review'
 sha = lambda b: hashlib.sha256(b).hexdigest()
 read = lambda p: (BASE / p).read_bytes()
 raw = read('wave48-frozen-feature-diagnostic-v4.json')
-depth_raw = read('wave48-parser-depth-diagnostic-v1.json')
+depth_raw = read(run_name('wave48-parser-depth-diagnostic-v1.json'))
 features, depth = json.loads(raw), json.loads(depth_raw)
 if depth['featureInputSha256'] != sha(raw) or depth['corpusSha256'] != features['corpusSha256']:
     raise ValueError('INPUT_BINDING')
@@ -62,8 +65,8 @@ report = {'schema':'atlas.wave48.parser-depth-feature-replay.v1','featureInputSh
           'maskHistogram':{f'0x{int(m):04x}':int((masks==m).sum()) for m in np.unique(masks)},
           'arrowCpuBitExact':True,'workspaceAdmission':False,'canonicalAuthority':False,
           'productionAdmission':False,'trainingEligible':False,'rowsDiagnostic':rows}
-with (BASE/'wave48-parser-depth-features-v1.arrow').open('xb') as out:
+with (BASE/run_name('wave48-parser-depth-features-v1.arrow')).open('xb') as out:
     out.write(wire)
-with (BASE/'wave48-parser-depth-features-v1.json').open('x',encoding='utf8') as out:
+with (BASE/run_name('wave48-parser-depth-features-v1.json')).open('x',encoding='utf8') as out:
     json.dump(report,out,indent=2);out.write('\n')
 print(json.dumps({k:v for k,v in report.items() if k!='rowsDiagnostic'}))

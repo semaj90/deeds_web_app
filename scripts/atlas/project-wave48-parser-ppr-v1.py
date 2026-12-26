@@ -11,16 +11,19 @@ sys.path[:0] = [str(ROOT / 'python'), str(ROOT)]
 from atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import personalized_pagerank_topk_v1
 from atlas_compute.frozen_ast_depth_observation_v1 import DECLARATIONS
 import networkx as nx
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 BASE = ROOT / '.tmp/review'
 sha = lambda b: hashlib.sha256(b).hexdigest()
 read = lambda name: (BASE / name).read_bytes()
-prior_raw = read('wave48-obo-feature-diagnostic-v1.json')
+prior_raw = read(run_name('wave48-obo-feature-diagnostic-v1.json'))
 prior = json.loads(prior_raw)
 base = json.loads(read('wave48-frozen-feature-diagnostic-v4.json'))
 corpus_raw = read('wave48-frozen-enriched-v4.ndjson')
 queries_raw = read('wave48-evaluation-cohorts-v4-queries.ndjson')
-depth = json.loads(read('wave48-parser-depth-diagnostic-v1.json'))
+depth = json.loads(read(run_name('wave48-parser-depth-diagnostic-v1.json')))
 if sha(corpus_raw) != base['corpusSha256'] or sha(queries_raw) != base['querySha256']:
     raise ValueError('FROZEN_BINDING')
 docs = {r['candidateId']: r for r in map(json.loads, corpus_raw.splitlines())}
@@ -98,7 +101,7 @@ for row, identity, d in zip(prior['observations'], base['rows'], depth['observat
 report = {'schema': 'atlas.wave48.parser-ppr-diagnostic.v1', 'inputSha256': sha(prior_raw),
           'observations': result, 'availableCells': sum(r['maskU16'].bit_count() for r in result),
           'canonicalAuthority': False, 'productionAdmission': False, 'trainingEligible': False}
-with (BASE / 'wave48-parser-ppr-diagnostic-v2.json').open('x', encoding='utf8') as f:
+with (BASE / run_name('wave48-parser-ppr-diagnostic-v2.json')).open('x', encoding='utf8') as f:
     json.dump(report, f, indent=2, allow_nan=False); f.write('\n')
 print(json.dumps({'rows': len(result), 'pprAvailable': sum(r['pprWitness'] is not None for r in result),
                   'availableCells': report['availableCells']}))

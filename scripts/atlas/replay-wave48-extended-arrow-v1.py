@@ -6,13 +6,16 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.ipc as ipc
 import torch
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 BASE = Path(__file__).resolve().parents[2] / '.tmp/review'
 sha = lambda b: hashlib.sha256(b).hexdigest()
-raw = (BASE / 'wave48-parser-ppr-diagnostic-v2.json').read_bytes()
+raw = (BASE / run_name('wave48-parser-ppr-diagnostic-v2.json')).read_bytes()
 report = json.loads(raw)
 base = json.loads((BASE / 'wave48-frozen-feature-diagnostic-v4.json').read_bytes())
-if report['inputSha256'] != sha((BASE / 'wave48-obo-feature-diagnostic-v1.json').read_bytes()):
+if report['inputSha256'] != sha((BASE / run_name('wave48-obo-feature-diagnostic-v1.json')).read_bytes()):
     raise ValueError('INPUT_BINDING')
 rows = report['observations']
 if len(rows) != 64 or any(any(r[k] != b[k] for k in ('candidateId', 'querySha256', 'sourceRevision', 'ordinalEpoch'))
@@ -46,8 +49,8 @@ result = {'schema': 'atlas.wave48.extended-arrow-replay.v1', 'inputSha256': sha(
           'rows': 64, 'availableCells': sum(int(m).bit_count() for m in masks),
           'maskHistogram': {f'0x{int(m):04x}': int((masks == m).sum()) for m in np.unique(masks)},
           'arrowCpuBitExact': True, 'canonicalAuthority': False, 'productionAdmission': False, 'trainingEligible': False}
-with (BASE / 'wave48-extended-arrow-v1.arrow').open('xb') as f:
+with (BASE / run_name('wave48-extended-arrow-v1.arrow')).open('xb') as f:
     f.write(wire)
-with (BASE / 'wave48-extended-arrow-replay-v1.json').open('x', encoding='utf8') as f:
+with (BASE / run_name('wave48-extended-arrow-replay-v1.json')).open('x', encoding='utf8') as f:
     json.dump(result, f, indent=2); f.write('\n')
 print(json.dumps(result))

@@ -3,13 +3,16 @@ import hashlib
 import json
 import math
 from pathlib import Path
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 BASE = Path(__file__).resolve().parents[2] / '.tmp/review'
 read = lambda p: (BASE / p).read_bytes()
 sha = lambda b: hashlib.sha256(b).hexdigest()
-prior_raw = read('wave48-parser-depth-features-v1.json')
+prior_raw = read(run_name('wave48-parser-depth-features-v1.json'))
 prior = json.loads(prior_raw)
-report = json.loads(read('wave48-mrl-feature-diagnostic-v1.json'))
+report = json.loads(read(run_name('wave48-mrl-feature-diagnostic-v1.json')))
 if (report['inputSha256'] != sha(prior_raw) or report['transform'] != 'slice_and_normalize_mrl_all_v1'
         or report['canonicalAuthority'] is not False or report['productionAdmission'] is not False
         or report['trainingEligible'] is not False or len(report['observations']) != 64):

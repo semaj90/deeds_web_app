@@ -6,14 +6,17 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.ipc as ipc
 import torch
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 BASE=Path(__file__).resolve().parents[2]/'.tmp/review'
 read=lambda p:(BASE/p).read_bytes()
 sha=lambda b:hashlib.sha256(b).hexdigest()
-prior_raw=read('wave48-parser-depth-features-v1.json')
-mrl_raw=read('wave48-mrl-feature-diagnostic-v1.json')
+prior_raw=read(run_name('wave48-parser-depth-features-v1.json'))
+mrl_raw=read(run_name('wave48-mrl-feature-diagnostic-v1.json'))
 prior,mrl=json.loads(prior_raw),json.loads(mrl_raw)
-proof=json.loads(read('wave48-mrl-numeric-readback-v1.json'))
+proof=json.loads(read(run_name('wave48-mrl-numeric-readback-v1.json')))
 base=json.loads(read('wave48-frozen-feature-diagnostic-v4.json'))
 if mrl['inputSha256']!=sha(prior_raw) or proof['reportSha256']!=sha(mrl_raw) or proof['verifiedScores']!=192 or proof['maxAbsoluteError']>1e-6:
     raise ValueError('NUMERIC_PROOF')
@@ -48,7 +51,7 @@ receipt={'schema':'atlas.wave48.mrl-arrow-replay.v1','mrlSha256':sha(mrl_raw),'a
     'rows':64,'availableCells':sum(int(m).bit_count() for m in masks),'totalCells':832,
     'maskHistogram':{f'0x{int(m):04x}':int((masks==m).sum()) for m in np.unique(masks)},
     'arrowCpuBitExact':True,'workspaceAdmission':False,'productionAdmission':False,'trainingEligible':False}
-with (BASE/'wave48-mrl-features-v1.arrow').open('xb') as f: f.write(wire)
-with (BASE/'wave48-mrl-arrow-replay-v1.json').open('x',encoding='utf8') as f:
+with (BASE/run_name('wave48-mrl-features-v1.arrow')).open('xb') as f: f.write(wire)
+with (BASE/run_name('wave48-mrl-arrow-replay-v1.json')).open('x',encoding='utf8') as f:
     json.dump(receipt,f,indent=2);f.write('\n')
 print(json.dumps(receipt))

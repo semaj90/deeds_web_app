@@ -9,6 +9,9 @@ from tree_sitter_language_pack import get_parser
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'python'))
 from atlas_compute.frozen_ast_depth_observation_v1 import observe_frozen_ast_depth_v1
+sys_path_dir = str(__import__("pathlib").Path(__file__).resolve().parent)
+__import__("sys").path.insert(0, sys_path_dir)
+from wave48_run_names import run_name  # noqa: E402
 
 def sha(b):
     return hashlib.sha256(b).hexdigest()
@@ -44,6 +47,6 @@ report = {'schema': 'atlas.wave48.parser-depth-diagnostic.v1', 'corpusSha256': s
           'availableDepth': sum(r['observation'] is not None for r in observations),
           'reasons': dict(Counter(r['unavailableReason'] for r in observations if r['unavailableReason'])),
           'canonicalAuthority': False, 'productionAdmission': False, 'trainingEligible': False}
-with (base / 'wave48-parser-depth-diagnostic-v1.json').open('x', encoding='utf8') as out:
+with (base / run_name('wave48-parser-depth-diagnostic-v1.json')).open('x', encoding='utf8') as out:
     json.dump(report, out, indent=2); out.write('\n')
 print(json.dumps({k: report[k] for k in ('availableDepth', 'reasons')}))
