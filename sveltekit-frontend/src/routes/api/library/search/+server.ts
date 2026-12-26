@@ -25,6 +25,21 @@ import {
   normalizeLibraryActorIdV1,
 } from '$lib/server/library/library-document-access-v1.js';
 
+const MAX_BM25_TERMS = 12;
+
+/** Build a safe ParadeDB term query against idx_legal_chunks_pgsearch_bm25 (strips operators/quotes). */
+export function buildLegalChunkBm25Query(raw: string): string | null {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  for (const part of String(raw ?? '').toLowerCase().split(/[^a-z0-9_]+/)) {
+    if (part.length < 2 || seen.has(part)) continue;
+    seen.add(part);
+    terms.push(`chunk_text:${part}`);
+    if (terms.length >= MAX_BM25_TERMS) break;
+  }
+  return terms.length > 0 ? terms.join(' AND ') : null;
+}
+
 const librarySearchSchema = z.object({
   q: z.string().min(2).max(1000),
   documentId: z.string().uuid().nullish(),
@@ -134,7 +149,99 @@ async function doSearch(p: SearchParams) {
   const whereClause = filters.length ? `AND ${filters.join(' AND ')}` : '';
 
   if (queryEmbedding) {
-    // Hybrid: PostgreSQL FTS ts_rank (not BM25) + cosine, weighted 0.4/0.6 (not RRF)
+    // Hybrid: ParadeDB BM25 on legal_chunks (normalized score/(1+score)) + pgvector cosine,
+    // with automatic fallback to PostgreSQL FTS ts_rank if BM25 is unavailable.
+    const bm25Query = buildLegalChunkBm25Query(q);
+    if (bm25Query) {
+      const bm25Params = [bm25Query, ...params.slice(1)];
+      bm25Params.push(`[${queryEmbedding.join(',')}]`);
+      const bm25EmbParam = paramIdx;
+      bm25Params.push(limit * 2);
+      const bm25FetchParam = paramIdx + 1;
+      bm25Params.push(limit);
+      const bm25LimitParam = paramIdx + 2;
+      const bm25HybridQuery = `
+			WITH lexical AS (
+			  SELECT lc.id AS chunk_id, ln.id AS node_id, ln.document_id,
+			         ld.title, ld.corpus_type, ld.source_type, ld.is_official, ld.official_url,
+			         ln.heading, ln.citation_label, ln.node_path, ln.node_type,
+			         lc.page_start, lc.page_end,
+			         (paradedb.score(lc.id) / (1.0 + paradedb.score(lc.id))) AS lex_score,
+			         lc.chunk_text AS snippet,
+			         j.code AS jcode, j.name AS jname
+			  FROM legal_chunks lc
+			  JOIN legal_nodes ln ON ln.id = lc.legal_node_id
+			  JOIN library_documents ld ON ld.id = ln.document_id
+			  LEFT JOIN jurisdictions j ON j.id = ld.jurisdiction_id
+			  WHERE lc.id @@@ paradedb.parse($1)
+			  ${whereClause}
+			  ORDER BY lex_score DESC LIMIT $${bm25FetchParam}
+			),
+			semantic AS (
+			  SELECT lc.id AS chunk_id, ln.id AS node_id, ln.document_id,
+			         ld.title, ld.corpus_type, ld.source_type, ld.is_official, ld.official_url,
+			         ln.heading, ln.citation_label, ln.node_path, ln.node_type,
+			         lc.page_start, lc.page_end,
+			         1 - (lc.embedding <=> $${bm25EmbParam}::vector) AS sem_score,
+			         lc.chunk_text AS snippet,
+			         j.code AS jcode, j.name AS jname
+			  FROM legal_chunks lc
+			  JOIN legal_nodes ln ON ln.id = lc.legal_node_id
+			  JOIN library_documents ld ON ld.id = ln.document_id
+			  LEFT JOIN jurisdictions j ON j.id = ld.jurisdiction_id
+			  WHERE lc.embedding IS NOT NULL
+			    AND (1 - (lc.embedding <=> $${bm25EmbParam}::vector)) >= 0.45
+			  ${whereClause}
+			  ORDER BY lc.embedding <=> $${bm25EmbParam}::vector LIMIT $${bm25FetchParam}
+			),
+			combined AS (
+			  SELECT coalesce(l.chunk_id, s.chunk_id) AS chunk_id,
+			         coalesce(l.node_id, s.node_id) AS node_id,
+			         coalesce(l.document_id, s.document_id) AS document_id,
+			         coalesce(l.title, s.title) AS title,
+			         coalesce(l.citation_label, s.citation_label) AS citation_label,
+			         coalesce(l.heading, s.heading) AS heading,
+			         coalesce(l.node_path, s.node_path) AS node_path,
+			         coalesce(l.node_type, s.node_type) AS node_type,
+			         coalesce(l.corpus_type, s.corpus_type) AS corpus_type,
+			         coalesce(l.source_type, s.source_type) AS source_type,
+			         coalesce(l.is_official, s.is_official) AS is_official,
+			         coalesce(l.official_url, s.official_url) AS official_url,
+			         coalesce(l.page_start, s.page_start) AS page_start,
+			         coalesce(l.page_end, s.page_end) AS page_end,
+			         coalesce(l.snippet, s.snippet) AS snippet,
+			         coalesce(l.jcode, s.jcode) AS jcode,
+			         coalesce(l.jname, s.jname) AS jname,
+			         coalesce(l.lex_score, 0) * 0.4 + coalesce(s.sem_score, 0) * 0.6 AS score,
+			         CASE
+			           WHEN l.chunk_id IS NOT NULL AND s.chunk_id IS NOT NULL THEN 'fused'
+			           WHEN s.chunk_id IS NOT NULL THEN 'vector'
+			           ELSE 'bm25'
+			         END AS match_type
+			  FROM lexical l
+			  FULL OUTER JOIN semantic s USING (chunk_id)
+			)
+			SELECT * FROM combined ORDER BY score DESC LIMIT $${bm25LimitParam}`;
+      try {
+        const res = await pool.query(bm25HybridQuery, bm25Params);
+        const hits = res.rows.map(formatHit);
+        return {
+          hits,
+          results: hits,
+          total: res.rowCount ?? 0,
+          meta: {
+            retrievalMethod: 'paradedb_bm25_weighted_linear_fusion',
+            lexicalMethod: 'paradedb_bm25_normalized',
+            semanticMethod: 'pgvector_cosine',
+            weights: { lexical: 0.4, semantic: 0.6 },
+          },
+        };
+      } catch (err) {
+        console.warn('[library/search] BM25 hybrid failed, falling back to FTS:', err instanceof Error ? err.message : err);
+      }
+    }
+
+    // Hybrid fallback: PostgreSQL FTS ts_rank + cosine, weighted 0.4/0.6
     params.push(`[${queryEmbedding.join(',')}]`);
     const embeddingParam = paramIdx++;
     params.push(limit * 2); // Fetch more for reranking
@@ -219,7 +326,42 @@ async function doSearch(p: SearchParams) {
       },
     };
   } else {
-    // Lexical only
+    // Lexical only: prefer ParadeDB BM25 on idx_legal_chunks_pgsearch_bm25, fall back to FTS.
+    const bm25Query = buildLegalChunkBm25Query(q);
+    if (bm25Query) {
+      const bm25Params = [bm25Query, ...params.slice(1), limit];
+      const bm25LexQuery = `
+			SELECT lc.id AS chunk_id, ln.id AS node_id, ln.document_id,
+			       ld.title, ld.corpus_type, ld.source_type, ld.is_official, ld.official_url,
+			       ln.heading, ln.citation_label, ln.node_path, ln.node_type,
+			       lc.page_start, lc.page_end,
+			       paradedb.score(lc.id) AS score,
+			       lc.chunk_text AS snippet,
+			       j.code AS jcode, j.name AS jname,
+			       'bm25' AS match_type
+			FROM legal_chunks lc
+			JOIN legal_nodes ln ON ln.id = lc.legal_node_id
+			JOIN library_documents ld ON ld.id = ln.document_id
+			LEFT JOIN jurisdictions j ON j.id = ld.jurisdiction_id
+			WHERE lc.id @@@ paradedb.parse($1)
+			${whereClause}
+			ORDER BY score DESC
+			LIMIT $${paramIdx}`;
+      try {
+        const res = await pool.query(bm25LexQuery, bm25Params);
+        const hits = res.rows.map(formatHit);
+        return {
+          hits,
+          results: hits,
+          total: res.rowCount ?? 0,
+          meta: { source: 'inline-sql', retrievalMethod: 'paradedb_bm25_legal_chunks', lexicalMethod: 'paradedb_bm25', semanticMethod: null },
+        };
+      } catch (err) {
+        console.warn('[library/search] BM25 lexical failed, falling back to FTS:', err instanceof Error ? err.message : err);
+      }
+    }
+
+    // Lexical fallback (Postgres FTS on legal_nodes.tsv)
     params.push(limit);
     const lexQuery = `
 			SELECT lc.id AS chunk_id, ln.id AS node_id, ln.document_id,
