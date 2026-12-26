@@ -101,6 +101,7 @@ def compute_scorecard() -> dict[str, Any]:
     sup = json.loads((ROOT / ".tmp/review/supervisor-service-and-batch-readiness-v1.json").read_text(encoding="utf-8"))
     svc_items = {k: v for k, v in sup["liveServices"].items() if k != "go-embedding:8097"}
     svc_up = sum(1 for v in svc_items.values() if v.get("tcp") is True and v.get("http") in (200, None))
+    svc_down = sorted(k for k, v in svc_items.items() if not (v.get("tcp") is True and v.get("http") in (200, None)))
 
     obo = json.loads((ROOT / ".tmp/review/obo-proposal-oak-pronto-audit-v1.json").read_text(encoding="utf-8"))
     bench = json.loads((ROOT / ".tmp/review/kag-dag-5lane-ablation-benchmark-v1.json").read_text(encoding="utf-8"))
@@ -117,7 +118,11 @@ def compute_scorecard() -> dict[str, Any]:
         "liveServicesUp": {
             "scorePct": pct(svc_up, len(svc_items)),
             "measured": f"{svc_up}/{len(svc_items)}",
-            "gap": "dspy:8122 exited(255), ldr:5000 exited(0), turbovec:8791 down, go-embedding:8097 unhealthy (old EG1 image)",
+            "gap": (
+                f"Down in supervisor snapshot: {', '.join(svc_down)}"
+                if svc_down
+                else "All tracked services up in supervisor snapshot"
+            ),
         },
         "eg2CorpusCoverage": {
             "scorePct": pct(pg_counts["eg2_vectors"], pg_counts["chunks_total"]),
