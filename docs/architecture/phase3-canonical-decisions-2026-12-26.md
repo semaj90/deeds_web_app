@@ -1,6 +1,6 @@
 # Phase 3 Canonical Decisions Record (2026-12-26)
 
-**Status:** `PROPOSED_FOR_OPERATOR_LOCK` — records verified codebase reality for the 3 cross-repo canonical decisions identified by the 140-change EGM OpenSpec audit. No runtime code or schema is mutated by this document.
+**Status:** `OPERATOR_APPROVED (2026-12-26)` — operator approved locking these 3 cross-repo canonical decisions identified by the 140-change EGM OpenSpec audit. No runtime code or schema is mutated by this document.
 
 ---
 
@@ -49,6 +49,6 @@ Do **not** collapse these vectors or bitmasks into one ambiguous `feature_vector
 |---|---|---|
 | Phase 1 — Truth-sync 6 doc falsehoods | **DONE** | Commits `16204258c57`, `64dbf79a8a3`, `1962cf3ce70` |
 | Phase 2 — Fix 3 broken `drizzle/manual/*.sql` paths | **DONE** | Commit `64dbf79a8a3` |
-| Phase 3 — Lock 3 cross-repo canonical decisions | **DRAFTED** | This file (`PROPOSED_FOR_OPERATOR_LOCK`) |
+| Phase 3 — Lock 3 cross-repo canonical decisions | **DONE (OPERATOR_APPROVED)** | This file (`OPERATOR_APPROVED (2026-12-26)`) |
 | Phase 4 — Triage 45 changes without `design.md` | **DONE** | `28/28` high-priority + standard `design.md` contracts (`77af2fc9322`, `fcd1497abe0`, `972311a2687`, `bd882988c45`, `7311005a5a2`, `4dc84d414c2`) + `eg2-mrl-symbol-reranker-pipeline` proposal/spec (`ef8f8f6cef9`) + `10/10` low-residue audit |
 | Phase 5 — Selective `gan-validation-hook.mjs` re-audit | **BASELINE RUN** | `census`: `total=1335, done=488, partial=123, open=724`; `DONE_WITHOUT_EVIDENCE_REF=348`; `missingConfigScripts=0`; `RECEIPT_MISSING_CHECKSUM` |

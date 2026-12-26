@@ -2,6 +2,22 @@
   "_comment": "Manual sidecar SQL migrations applied outside drizzle-kit _journal.json. Listed here so audit-contract-map.mjs treats them as documented_sidecar (WARN) rather than unknown_unjournaled_sql (FAIL).",
   "sidecars": [
     {
+      "file": "manual/20261226_semantic_rpc_outbox_v1.sql",
+      "status": "applied",
+      "reason": "FB-02 transactional outbox/inbox tables matching sveltekit-frontend/src/lib/server/ace/transport/inbox-outbox.ts. Rehearsed in rolled-back tx and applied to live PG18 legal_ai_db on 2026-12-26; independent REPEATABLE READ READ ONLY readback verified semantic_rpc_outbox (11 cols), semantic_rpc_inbox (9 cols), and 6/6 valid+ready indexes.",
+      "appliedBy": "operator-authorized-pg18-transaction-2026-12-26",
+      "appliedAt": "2026-12-26",
+      "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261206_packet_binary_registry_v1.sql",
+      "status": "documented_presence_observed",
+      "reason": "Live PG18 readback verified public.packet_binary_registry matches 1:1 (19 columns, 12 indexes). Registered to eliminate unjournaled-sidecar warning; do not rerun CREATE TABLE against live data.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false
+    },
+    {
       "file": "manual/20260920_atlas_ast_nodes_generation.sql",
       "status": "planned_sidecar",
       "reason": "Additive nullable ast_generation marker and partial index; Drizzle now mirrors this proposal. Live PG18 inspection still shows the column absent, so this remains unapplied and must be separately reviewed and authorized before migration application.",

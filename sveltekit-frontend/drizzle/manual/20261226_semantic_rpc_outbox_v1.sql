@@ -1,4 +1,4 @@
--- DRAFT — NOT APPLIED (requires explicit human operator approval before live apply)
+-- APPLIED 2026-12-26 (operator-approved PG18 transaction; readback confirmed 11/9 cols and 6/6 valid+ready indexes)
 -- FB-02: Transactional outbox/inbox tables matching sveltekit-frontend/src/lib/server/ace/transport/inbox-outbox.ts
 -- Additive, idempotent DDL. Safe to apply inside a transaction.
 -- Never persist hiddenThoughts, chainOfThought, kv_cache, or tensor payloads.
