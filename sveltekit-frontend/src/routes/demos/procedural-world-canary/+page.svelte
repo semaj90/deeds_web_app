@@ -17,6 +17,7 @@
 		type Aabb3V1,
 	} from '$lib/spatial/procedural-world-bvh-v1.js';
 	import { encodeCompactMeshV1 } from '$lib/spatial/mesh-delta-codec-v1.js';
+	import { createToonMaterialV1, sanitizeNormalsV1 } from '$lib/splat/toon-material-three-v1.js';
 	import {
 		addSceneVariantV1,
 		createSceneImportSnapshotV1,
@@ -131,8 +132,9 @@
 		const grid = new THREE.GridHelper(180, 18, 0x38bdf8, 0x1e293b);
 		scene.add(grid);
 
-		// Build archetype geometry + measure exact A1DM compact bytes
+		// Build archetype geometry + sanitize normals + measure exact A1DM compact bytes
 		const archetype = generateBoxMeshV1(1, 1, 1, 0);
+		sanitizeNormalsV1(archetype.normals);
 		const a1dm = encodeCompactMeshV1(archetype);
 		a1dmBytes = a1dm.byteLength;
 
@@ -143,7 +145,7 @@
 		geo.setIndex(new THREE.BufferAttribute(archetype.indices, 1));
 
 		stdMatRef = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
-		toonMatRef = new THREE.MeshToonMaterial({ color: 0xffffff });
+		toonMatRef = createToonMaterialV1({ bands: 4, color: 0xffffff });
 
 		const cols = 10;
 		const rows = Math.ceil(buildingCount / cols);
@@ -223,6 +225,7 @@
 			cancelAnimationFrame(raf);
 			geo.dispose();
 			stdMatRef?.dispose();
+			toonMatRef?.gradientMap?.dispose();
 			toonMatRef?.dispose();
 			renderer.dispose();
 		};
