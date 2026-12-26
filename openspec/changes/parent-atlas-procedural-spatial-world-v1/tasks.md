@@ -25,6 +25,12 @@
 - [ ] 3.3 PSW-11: measure size, decode time and frame rate at a declared resolution and object count
 - [ ] 3.4 PSW-12: compare compressors (Zstandard, LZ4, LZMA) on size and total time
 
-## 4. Deferred (needs a separate approval)
+## 4. Toon rendering
 
-- [ ] 4.1 PSW-13: decide on PostGIS and the database schema; rehearse any DDL before applying
+- [ ] 4.1 PSW-14: surface toon shader (quantized light bands, zero-length normal guard) using the existing CHR palette banks; unit-test the band math
+- [ ] 4.2 PSW-15: before any video code, agree with the legal crime-scene change (`SCENE-25`, `VR-00`, `VR-01`) who owns derived video and what it records
+- [ ] 4.3 PSW-16: CPU FFmpeg cartoon filter on a synthetic test clip; record source SHA-256, command, FFmpeg version and output SHA-256; label the output as a derivative
+
+## 5. Deferred (needs a separate approval)
+
+- [ ] 5.1 PSW-13: decide on PostGIS and the database schema; rehearse any DDL before applying

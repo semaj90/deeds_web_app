@@ -31,3 +31,10 @@ The encoder SHALL report the packed byte length and reject a packet over the dec
 #### Scenario: Over budget
 - **WHEN** the encoded packet exceeds the budget
 - **THEN** no packet is produced
+
+### Requirement: Stylized video is a labelled derivative
+A cartoon or otherwise stylized video SHALL record the original's SHA-256 and the producing command, SHALL be labelled synthetic visualization, and SHALL NOT modify or replace the original.
+
+#### Scenario: Missing original reference
+- **WHEN** a stylized output has no resolvable original SHA-256
+- **THEN** it is rejected

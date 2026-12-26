@@ -20,6 +20,10 @@ Not found: procedural building generator, 10-bit vertex packing, spatial distanc
 - Define one versioned world packet that reuses the CHR3D grid codec and takes geometry from the source-to-map contract.
 - Define a fixed-width world object record with TypeScript and Python byte parity.
 - Require every object to carry a source class (observed, inferred, synthetic).
+- Add a surface toon shader that reuses the existing palette banks.
+- Add a video cartoon filter whose output is a labelled derivative of an unchanged original.
+
+Text search on 2026-12-26 found no toon shader on 3D surfaces and no video cartoon filter.
 
 ## Non-goals
 
