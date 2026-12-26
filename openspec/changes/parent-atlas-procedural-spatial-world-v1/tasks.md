@@ -25,6 +25,10 @@
 - [ ] 3.2 PSW-10: instanced viewer for the canary packet, with synthetic objects visibly labelled
 - [ ] 3.3 PSW-11: measure size, decode time and frame rate at a declared resolution and object count
 - [ ] 3.4 PSW-12: compare compressors (Zstandard, LZ4, LZMA) on size and total time
+- [ ] 3.5 PSW-17: add `wedge` geometry to `scene-primitive-registry-v1.ts` and its Three.js adapter (roofs, ramps), with dimension tests; needed by PSW-09
+  - Generator already exists: `generateWedgeMeshV1` in `sveltekit-frontend/src/lib/spatial/procedural-world-primitives-v1.ts` (commit f07bbf2691a). Do not write a second one; open work is deciding whether the registry calls it.
+- [ ] 3.6 PSW-18: add `stairs` (rise, run, step count) to the same registry and adapter, with dimension tests; needed by PSW-09
+  - Generator already exists: `generateStairsMeshV1` in `sveltekit-frontend/src/lib/spatial/procedural-world-primitives-v1.ts` (commit f07bbf2691a). Do not write a second one; open work is deciding whether the registry calls it.
 
 ## 4. Toon rendering
 
