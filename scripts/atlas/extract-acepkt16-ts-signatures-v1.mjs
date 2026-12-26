@@ -9,6 +9,7 @@
  *
  * Usage:
  *   node scripts/atlas/extract-acepkt16-ts-signatures-v1.mjs --limit=1000 --out=.tmp/review/acepkt16-ts-signatures-1k-v1.json
+ *   node scripts/atlas/extract-acepkt16-ts-signatures-v1.mjs --limit=30000 --apply --out=.tmp/review/acepkt16-ts-signatures-apply-v1.json
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -27,6 +28,9 @@ const args = new Map(
 );
 const LIMIT = Math.max(1, Math.min(Number(args.get('limit') ?? 1000) || 1000, 30000));
 const OUT_PATH = args.get('out') || null;
+const APPLY = process.argv.includes('--apply');
+const PARSER_ID = 'typescript-compiler-api';
+const PARSER_REVISION = `ts-${ts.version}`;
 
 function loadDatabaseUrl() {
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
@@ -84,6 +88,7 @@ async function main() {
   let withAnyDeclaredParamType = 0;
   const records = [];
 
+  const persistedRows = [];
   for (const row of rows) {
     let raw = fileCache.get(row.source_ref);
     if (raw === undefined) {
@@ -97,6 +102,15 @@ async function main() {
     }
     if (!raw) {
       counts.SOURCE_UNRESOLVED++;
+      persistedRows.push({
+        symbolVersionId: row.symbol_version_id,
+        sourceRevision: row.source_revision,
+        declarationSha256: String(row.declaration_hash || ''),
+        status: 'SOURCE_UNRESOLVED',
+        isAsync: false,
+        parameters: [],
+        returnType: null,
+      });
       continue;
     }
     if (raw.sha === row.source_revision) sourceRevMatched++;
@@ -104,6 +118,15 @@ async function main() {
     const be = Number(row.byte_end);
     if (bs < 0 || be > raw.buf.length || be <= bs) {
       counts.SPAN_MISMATCH++;
+      persistedRows.push({
+        symbolVersionId: row.symbol_version_id,
+        sourceRevision: row.source_revision,
+        declarationSha256: String(row.declaration_hash || ''),
+        status: 'SPAN_MISMATCH',
+        isAsync: false,
+        parameters: [],
+        returnType: null,
+      });
       continue;
     }
     const span = raw.buf.subarray(bs, be);
@@ -111,6 +134,15 @@ async function main() {
     const expected = String(row.declaration_hash || '').replace(/^sha256:/, '');
     if (spanSha !== expected) {
       counts.SPAN_MISMATCH++;
+      persistedRows.push({
+        symbolVersionId: row.symbol_version_id,
+        sourceRevision: row.source_revision,
+        declarationSha256: `sha256:${spanSha}`,
+        status: 'SPAN_MISMATCH',
+        isAsync: false,
+        parameters: [],
+        returnType: null,
+      });
       continue;
     }
 
@@ -140,6 +172,15 @@ async function main() {
     visit(sf);
     if (!found) {
       counts.PARTIAL_SIGNATURE++;
+      persistedRows.push({
+        symbolVersionId: row.symbol_version_id,
+        sourceRevision: row.source_revision,
+        declarationSha256: `sha256:${spanSha}`,
+        status: 'PARTIAL_SIGNATURE',
+        isAsync: false,
+        parameters: [],
+        returnType: null,
+      });
       continue;
     }
     const params = found.parameters.map((p, i) => ({
@@ -156,7 +197,7 @@ async function main() {
     if (params.some((p) => p.declaredType)) withAnyDeclaredParamType++;
     const status = params.length === 0 ? 'EXTRACTED_ZERO_PARAM' : 'EXTRACTED_EXPLICIT';
     counts[status]++;
-    records.push({
+    const rec = {
       symbolVersionId: row.symbol_version_id,
       sourceRef: row.source_ref,
       sourceRevision: row.source_revision,
@@ -167,14 +208,89 @@ async function main() {
       parameters: params,
       returnType,
       status,
-    });
+    };
+    records.push(rec);
+    persistedRows.push(rec);
+  }
+
+  let pgWriteReadback = null;
+  if (APPLY) {
+    const wdb = new pg.Client({ connectionString: loadDatabaseUrl(), statement_timeout: 60000 });
+    await wdb.connect();
+    try {
+      await wdb.query('BEGIN');
+      let upserted = 0;
+      const batchSize = 500;
+      for (let i = 0; i < persistedRows.length; i += batchSize) {
+        const chunk = persistedRows.slice(i, i + batchSize);
+        const ids = chunk.map((r) => r.symbolVersionId);
+        const parserIds = chunk.map(() => PARSER_ID);
+        const parserRevs = chunk.map(() => PARSER_REVISION);
+        const srcRevs = chunk.map((r) => r.sourceRevision);
+        const declShas = chunk.map((r) => r.declarationSha256);
+        const statuses = chunk.map((r) => r.status);
+        const isAsyncs = chunk.map((r) => Boolean(r.isAsync));
+        const paramsJson = chunk.map((r) => JSON.stringify(r.parameters ?? []));
+        const retTypes = chunk.map((r) => r.returnType ?? null);
+        const res = await wdb.query(
+          `
+          INSERT INTO public.atlas_symbol_signature_extractions_v1 (
+            symbol_version_id, parser_id, parser_revision, source_revision,
+            declaration_sha256, extraction_status, is_async, parameters, return_type, extracted_at
+          )
+          SELECT * FROM unnest(
+            $1::text[], $2::text[], $3::text[], $4::text[],
+            $5::text[], $6::text[], $7::boolean[], $8::jsonb[], $9::text[]
+          ) AS t(
+            symbol_version_id, parser_id, parser_revision, source_revision,
+            declaration_sha256, extraction_status, is_async, parameters, return_type
+          ), (SELECT now() AS extracted_at) ts
+          ON CONFLICT (symbol_version_id, parser_id, parser_revision) DO UPDATE SET
+            source_revision = EXCLUDED.source_revision,
+            declaration_sha256 = EXCLUDED.declaration_sha256,
+            extraction_status = EXCLUDED.extraction_status,
+            is_async = EXCLUDED.is_async,
+            parameters = EXCLUDED.parameters,
+            return_type = EXCLUDED.return_type,
+            extracted_at = EXCLUDED.extracted_at
+          `,
+          [ids, parserIds, parserRevs, srcRevs, declShas, statuses, isAsyncs, paramsJson, retTypes],
+        );
+        upserted += res.rowCount ?? 0;
+      }
+      await wdb.query('COMMIT');
+      const rb = await wdb.query(
+        `
+        SELECT extraction_status, count(*)::int AS cnt
+        FROM public.atlas_symbol_signature_extractions_v1
+        WHERE parser_id = $1 AND parser_revision = $2
+        GROUP BY extraction_status
+        ORDER BY extraction_status
+        `,
+        [PARSER_ID, PARSER_REVISION],
+      );
+      pgWriteReadback = {
+        parserId: PARSER_ID,
+        parserRevision: PARSER_REVISION,
+        upserted,
+        statusCounts: Object.fromEntries(rb.rows.map((r) => [r.extraction_status, r.cnt])),
+        totalRows: rb.rows.reduce((acc, r) => acc + r.cnt, 0),
+      };
+    } catch (err) {
+      await wdb.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      await wdb.end();
+    }
   }
 
   const summary = {
     schema: 'atlas.acepkt16-ts-ast-signature-batch.v1',
-    mode: 'DRY_RUN_READ_ONLY',
-    writesPerformed: false,
+    mode: APPLY ? 'APPLY_UPSERT' : 'DRY_RUN_READ_ONLY',
+    writesPerformed: APPLY,
     canonicalAuthority: false,
+    parserId: PARSER_ID,
+    parserRevision: PARSER_REVISION,
     tsVersion: ts.version,
     elapsedMs: Date.now() - t0,
     sampled: rows.length,
@@ -184,6 +300,7 @@ async function main() {
     withAnyDeclaredParamType,
     statusCounts: counts,
     extractedTotal: counts.EXTRACTED_EXPLICIT + counts.EXTRACTED_ZERO_PARAM,
+    pgWriteReadback,
   };
   summary.manifestSha256 = `sha256:${sha256Hex(Buffer.from(JSON.stringify(summary)))}`;
 
