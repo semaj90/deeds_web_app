@@ -357,6 +357,56 @@ export function resolveDefaultFfprobePathV1(): string {
 }
 
 /**
+ * Accumulates the span covered by `ffprobe -show_entries packet=pts_time,duration_time -of csv=p=0`
+ * output, line by line. Browser-recorded WebM has no duration in its header, only packet times.
+ */
+export function createFfprobePacketSpanV1(): { push: (line: string) => void; durationSeconds: () => number } {
+	let firstPts: number | null = null;
+	let lastEnd = 0;
+	return {
+		push(line) {
+			const [ptsText, durationText] = line.trim().split(',');
+			const pts = parseFiniteNonNegativeNumber(ptsText);
+			if (pts === null) return;
+			firstPts = firstPts === null ? pts : Math.min(firstPts, pts);
+			lastEnd = Math.max(lastEnd, pts + (parseFiniteNonNegativeNumber(durationText) ?? 0));
+		},
+		durationSeconds: () => (firstPts === null ? 0 : lastEnd - firstPts)
+	};
+}
+
+function probePacketDurationSecondsV1(ffprobeBin: string, videoPath: string, timeoutMs: number): Promise<number> {
+	const args = ['-v', 'error', '-show_entries', 'packet=pts_time,duration_time', '-of', 'csv=p=0', videoPath];
+	return new Promise((resolve, reject) => {
+		const child = spawn(ffprobeBin, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+		const span = createFfprobePacketSpanV1();
+		let pending = '';
+		const timer = setTimeout(() => {
+			child.kill('SIGKILL');
+			reject(new Error(`ffprobe packet scan timed out after ${timeoutMs}ms for ${videoPath}`));
+		}, timeoutMs);
+		child.stdout?.on('data', (chunk: Buffer | string) => {
+			const lines = (pending + chunk.toString()).split('\n');
+			pending = lines.pop() ?? '';
+			for (const line of lines) span.push(line);
+		});
+		child.on('error', (error) => {
+			clearTimeout(timer);
+			reject(new Error(`ffprobe spawn failed (${ffprobeBin}): ${error.message}`));
+		});
+		child.on('close', (code) => {
+			clearTimeout(timer);
+			if (code !== 0) {
+				reject(new Error(`ffprobe packet scan exited with code ${code ?? 'null'}`));
+				return;
+			}
+			span.push(pending);
+			resolve(span.durationSeconds());
+		});
+	});
+}
+
+/**
  * Runs `ffprobe` with an explicit timeout (`shell: false`) so silent CCTV uploads do not crash
  * audio extraction and stalled demuxers cannot hang the worker or request handler.
  */
@@ -421,11 +471,22 @@ export function detectVideoAndAudioStreamsV1(
 				);
 				return;
 			}
+			let probe: VideoAndAudioProbeResultV1;
 			try {
-				resolve(parseFfprobeStreamsJsonV1(stdout));
+				probe = parseFfprobeStreamsJsonV1(stdout);
 			} catch (error) {
 				reject(error);
+				return;
 			}
+			if (probe.durationSeconds > 0 || !probe.hasVideoStream) {
+				resolve(probe);
+				return;
+			}
+			probePacketDurationSecondsV1(ffprobeBin, videoPath, timeoutMs).then(
+				(durationSeconds) =>
+					resolve({ ...probe, durationSeconds, durationFilmcraftTicks: secondsToFilmcraftTicksV1(durationSeconds) }),
+				reject
+			);
 		});
 	});
 }

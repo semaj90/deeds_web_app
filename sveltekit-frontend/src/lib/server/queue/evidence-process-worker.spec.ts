@@ -66,6 +66,38 @@ describe('EvidenceProcessWorker canonical vector path', () => {
 		});
 	});
 
+	it('writes no vectors and returns a verified non-vector receipt when embeddings are off', async () => {
+		const bytes = Buffer.from('image-only bytes');
+		const digest = sourceRevision(bytes);
+		mocks.getSeaweedFile.mockResolvedValue(bytes);
+		mocks.processDocument.mockResolvedValue({ rawText: '', extractionMethod: 'image-no-ocr' });
+		const worker = new EvidenceProcessWorker();
+
+		await expect(worker.processCanonical({
+			evidenceId: 'evidence-no-embeddings',
+			text: 'Queued source file: photo.png',
+			contentType: 'document',
+			caseId: '00000000-0000-4000-8000-000000000003',
+			metadata: {
+				objectKey: 'evidence/1/photo.png',
+				object_bucket: 'legal-evidence',
+				fileName: 'photo.png',
+				fileType: 'image/png',
+				sourceSha256: digest,
+				enableEmbeddings: false,
+			},
+		})).resolves.toEqual({
+			chunkCount: 0,
+			persistedCount: 0,
+			sourceRevision: digest,
+			canonicalReceiptVerified: true,
+			representationId: 'none',
+			canonicalStore: 'postgresql.evidence',
+		});
+		expect(mocks.processEvidenceImageCanonicalV1).not.toHaveBeenCalled();
+		expect(mocks.processEvidenceDocumentCanonicalV1).not.toHaveBeenCalled();
+	});
+
 	it('rejects legacy RabbitMQ execution outside the durable analysis_jobs worker', async () => {
 		const worker = new EvidenceProcessWorker();
 		await expect(worker.process({ evidenceId: 'evidence-legacy', text: 'payload' }))

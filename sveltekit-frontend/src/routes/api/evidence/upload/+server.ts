@@ -521,6 +521,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         fileName: file.name,
         contentType: file.type,
         uploadedBy: uploaderIntId,
+        enableEmbeddings,
       },
     });
     updateJob(jobId, {

@@ -487,12 +487,15 @@ export class EvidenceProcessWorker extends QueueWorker<{
 		vectorId?: string;
 		qdrantPointId?: string;
 		outputSha256?: string;
+		canonicalReceiptVerified?: boolean;
 	} | null> {
 		let processedText = data.text;
 		let sourceBytes: Buffer | undefined;
 		let extractionMethod: string | undefined;
 		let imageResult: Awaited<ReturnType<typeof import('$lib/server/evidence/process-evidence-image-canonical-v1.js').processEvidenceImageCanonicalV1>> | null = null;
 		const meta = data.metadata ?? {};
+		// The uploader turned embeddings off: keep the extracted text, write no vectors.
+		const embeddingsDisabled = meta.enableEmbeddings === false;
 		const mimeType =
 			typeof meta.fileType === 'string' && meta.fileType.includes('/')
 				? meta.fileType
@@ -596,7 +599,7 @@ export class EvidenceProcessWorker extends QueueWorker<{
 					throw new Error('EVIDENCE_TEXT_EXTRACTION_EMPTY');
 				}
 			}
-			if (isImage && !data.skipEmbedding) {
+			if (isImage && !data.skipEmbedding && !embeddingsDisabled) {
 				const caseId = data.caseId ?? (typeof meta.caseId === 'string' ? meta.caseId : undefined);
 				if (!caseId) throw new Error('EVIDENCE_IMAGE_CASE_ID_REQUIRED');
 				await onProgress?.('content_analysis');
@@ -642,6 +645,26 @@ export class EvidenceProcessWorker extends QueueWorker<{
 
 		if (data.skipEmbedding) return null;
 		if (!objectKey) throw new Error('EVIDENCE_SOURCE_OBJECT_REFERENCE_REQUIRED');
+		if (embeddingsDisabled) {
+			const text = processedText.trim() ? processedText : '';
+			if (text) {
+				const { db } = await import('$lib/server/db/client');
+				const { evidence } = await import('$lib/server/db/schema-postgres.js');
+				const { eq } = await import('drizzle-orm');
+				await db
+					.update(evidence)
+					.set({ extractedText: text.slice(0, 200_000), aiSummary: text.replace(/\s+/g, ' ').slice(0, 240) })
+					.where(eq(evidence.id, data.evidenceId));
+			}
+			return {
+				chunkCount: 0,
+				persistedCount: 0,
+				sourceRevision: expectedSourceSha256!,
+				canonicalReceiptVerified: true,
+				representationId: 'none',
+				canonicalStore: 'postgresql.evidence',
+			};
+		}
 		if (!processedText.trim()) {
 			if (!imageResult) throw new Error('EVIDENCE_TEXT_EXTRACTION_EMPTY');
 			if (imageResult.sourceRevision !== expectedSourceSha256) {

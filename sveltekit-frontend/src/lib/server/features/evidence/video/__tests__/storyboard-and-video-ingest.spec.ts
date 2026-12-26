@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	FILMCRAFT_TICKS_PER_SECOND,
 	STORYBOARD_MANIFEST_SCHEMA_V1,
+	createFfprobePacketSpanV1,
 	parseFfprobeStreamsJsonV1,
 	validateStoryboardManifestOrThrow,
 	type StoryboardExportManifestV1
@@ -147,6 +148,13 @@ describe('storyboard-manifest-contract-v1', () => {
 			deterministicFrameGuarantee: false
 		};
 		expect(() => validateStoryboardManifestOrThrow(previewValid)).not.toThrow();
+	});
+
+	it('derives a duration from packet times when the container header has none', () => {
+		const span = createFfprobePacketSpanV1();
+		expect(span.durationSeconds()).toBe(0);
+		for (const line of ['0.000000,0.033000', '4.196000,N/A,', 'N/A,0.060000', '4.287000,0.060000', '']) span.push(line);
+		expect(span.durationSeconds()).toBeCloseTo(4.347, 6);
 	});
 
 	it('parseFfprobeStreamsJsonV1 detects silent CCTV video streams (hasAudioStream: false) without crashing and detects audio streams when present, computing exact FilmCraft duration ticks', () => {
