@@ -386,7 +386,7 @@
 
 	.demo-content {
 		display: grid;
-		grid-template-columns: 1fr 360px;
+		grid-template-columns: 1fr 440px;
 		height: 100%;
 		overflow: hidden;
 	}
@@ -420,10 +420,10 @@
 	}
 
 	.message-content {
-		padding: 0.75rem 1rem;
-		border-radius: 6px;
-		line-height: 1.5;
-		font-size: 0.85rem;
+		padding: 0.85rem 1.1rem;
+		border-radius: 8px;
+		line-height: 1.58;
+		font-size: 0.98rem;
 	}
 
 	.user-message .message-content {

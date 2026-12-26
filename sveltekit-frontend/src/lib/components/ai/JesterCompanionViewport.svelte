@@ -228,11 +228,11 @@
 	.jester-viewport {
 		position: relative;
 		width: 100%;
-		height: 210px;
-		border-radius: 8px;
+		height: 310px;
+		border-radius: 10px;
 		overflow: hidden;
 		background: radial-gradient(circle at 35% 30%, #1d1938 0%, #0b0c18 75%);
-		border: 1px solid rgba(214, 182, 118, 0.28);
+		border: 1px solid rgba(214, 182, 118, 0.36);
 	}
 
 	.jester-canvas {
@@ -261,9 +261,9 @@
 	}
 
 	.badge {
-		padding: 0.14rem 0.45rem;
+		padding: 0.2rem 0.6rem;
 		border-radius: 999px;
-		font-size: 0.65rem;
+		font-size: 0.72rem;
 		font-family: ui-monospace, SFMono-Regular, monospace;
 		letter-spacing: 0.03em;
 		backdrop-filter: blur(4px);

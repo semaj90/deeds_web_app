@@ -139,11 +139,11 @@
 	.esb-face-frame {
 		position: relative;
 		flex-shrink: 0;
-		width: 60px;
+		width: 72px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.2rem;
+		gap: 0.25rem;
 	}
 
 	.size-sm .esb-face-frame {
@@ -178,11 +178,11 @@
 	}
 
 	.esb-mood {
-		font-size: 0.62rem;
+		font-size: 0.72rem;
 		font-weight: 700;
 		color: #f5ebd6;
 		background: var(--esb-accent);
-		padding: 0.08rem 0.4rem;
+		padding: 0.12rem 0.5rem;
 		border-radius: 999px;
 		letter-spacing: 0.02em;
 		white-space: nowrap;
@@ -241,26 +241,26 @@
 	}
 
 	.esb-name {
-		font-size: 0.74rem;
+		font-size: 0.88rem;
 		font-weight: 700;
 		color: var(--esb-accent);
 		letter-spacing: 0.02em;
 	}
 
 	.esb-tag {
-		font-size: 0.6rem;
+		font-size: 0.68rem;
 		font-family: ui-monospace, SFMono-Regular, monospace;
 		font-weight: 700;
 		color: var(--esb-accent);
 		background: color-mix(in srgb, var(--esb-accent) 12%, transparent);
-		padding: 0.08rem 0.4rem;
+		padding: 0.1rem 0.45rem;
 		border-radius: 999px;
 	}
 
 	.esb-text {
 		margin: 0;
-		font-size: 0.86rem;
-		line-height: 1.5;
+		font-size: 1.02rem;
+		line-height: 1.58;
 		color: #1c1814;
 		white-space: pre-wrap;
 	}
