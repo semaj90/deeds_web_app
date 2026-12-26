@@ -11,6 +11,7 @@
 	import type { ContextualState, LegalEntity, ConversationTurn, NextStepPrediction } from '$lib/types/sharedTypes';
 	import JesterCompanionViewport from './JesterCompanionViewport.svelte';
 	import EmotionSpeechBubble from '$lib/components/courtroom/EmotionSpeechBubble.svelte';
+	import { buildContextualIdleNudgeV1, formatElapsedLabelV1 } from '$lib/ai/contextual-idle-nudge-v1.js';
 
 	interface Props {
 		sessionId?: string;
@@ -31,6 +32,19 @@
 	let entities = $state<LegalEntity[]>([]);
 	let isLoading = $state(false);
 	let error = $state<string | null>(null);
+	let sessionStartedAt = $state(Date.now());
+	let lastActivityAt = $state(Date.now());
+	let nowMs = $state(Date.now());
+	const elapsedMs = $derived(Math.max(0, nowMs - sessionStartedAt));
+	const idleMs = $derived(Math.max(0, nowMs - lastActivityAt));
+	const idleNudge = $derived(
+		buildContextualIdleNudgeV1({
+			idleMs,
+			elapsedMs,
+			hmmState: contextualState ? currentStateName : 'Listening',
+			queueDepth: predictions.length
+		})
+	);
 	let stats = $state<{
 		totalTurns: number;
 		avgConfidence: number;
@@ -173,7 +187,14 @@
 		}
 	}
 
+	function markUserActive() {
+		const t = Date.now();
+		lastActivityAt = t;
+		nowMs = t;
+	}
+
 	function handleKeyDown(event: KeyboardEvent) {
+		markUserActive();
 		if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
 			sendMessage();
@@ -183,6 +204,13 @@
 	$effect(() => {
 		fetchContextualState();
 	});
+
+	$effect(() => {
+		const timer = setInterval(() => {
+			nowMs = Date.now();
+		}, 5000);
+		return () => clearInterval(timer);
+	});
 </script>
 
 <div class="contextual-chat-demo keep-dark-shell">
@@ -190,6 +218,7 @@
 		<h2>Contextual Chat with HMM State Machine</h2>
 		<div class="session-info">
 			<span>Session {sessionId.substring(0, 12)}...</span>
+			<span>Time {formatElapsedLabelV1(elapsedMs)}</span>
 			<span>Authenticated session</span>
 		</div>
 	</div>
@@ -218,6 +247,16 @@
 						<p>Try asking about a legal case, document analysis, or risk assessment.</p>
 					</div>
 				{/if}
+				{#if idleNudge.shouldPrompt && idleNudge.message && !isLoading}
+					<div class="agent-message">
+						<EmotionSpeechBubble
+							speaker="Companion Check-In"
+							emotion="happy"
+							variant={idleNudge.tone === 'break' ? 'thought' : 'speech'}
+							text={idleNudge.message}
+						/>
+					</div>
+				{/if}
 			</div>
 
 			<div class="chat-input">
@@ -227,6 +266,7 @@
 				<textarea
 					id={inputId}
 					bind:value={message}
+					oninput={markUserActive}
 					onkeydown={handleKeyDown}
 					placeholder="Ask about legal cases, documents, or risk assessment..."
 					rows={3}
