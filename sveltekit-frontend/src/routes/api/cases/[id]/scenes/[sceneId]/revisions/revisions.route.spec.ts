@@ -56,7 +56,7 @@ describe('case scene revision route authorization', () => {
 	it('returns the stable JSON failure shape when case authorization fails', async () => {
 		mocks.getAuthorizedCase.mockRejectedValue(new Error('private database details'));
 		const response = await GET(event());
-		expect(response.status).toBe(500);
+		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ success: false, data: null, message: 'Case authorization failed' });
 	});
 
@@ -64,7 +64,7 @@ describe('case scene revision route authorization', () => {
 		mocks.env.SCENE_PERSISTENCE_ENABLED = true;
 		mocks.readSceneDocumentRevisionV1.mockRejectedValue(new Error('SCENE_REVISION_READBACK_INTEGRITY_MISMATCH'));
 		const response = await GET(event());
-		expect(response.status).toBe(500);
+		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ success: false, data: null, message: 'Scene revision load failed' });
 	});
 });

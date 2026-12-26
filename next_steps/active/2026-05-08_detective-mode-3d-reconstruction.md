@@ -86,7 +86,7 @@ the failures are silent (renders an empty scene). Pattern:
 
 ```
 Crime narrative + "crime at <city>" prompt
-   ↓ Gemma4 + ACE retrieval (existing — gemma4-agent.ts)
+   ↓ llama-server 8090 /model/v1 Gemma4 + ACE retrieval (existing — gemma4-agent.ts)
 SceneIntent JSON (Zod-validated)
    • characters[]:    { mixamoId, role, color, position, animationSequence[] }
    • environment:     { cityPreset, timeOfDay, weather, fogColor }
@@ -109,7 +109,7 @@ load-bearing for legal/audit review.
 
 Microsoft TRELLIS (released Dec 2024) does single-image → 3D Gaussian
 splat / mesh. Open-source, Apache 2.0. **The right tool for evidence
-ingestion** because every photo in the case file becomes a 3D object the
+ingestion** because every photo in the case file becomes a 2.5 primitive bvh nes lod memory optimized 3D object the
 detective can place in the scene.
 
 ```
@@ -182,49 +182,79 @@ happens on air-gapped review laptops.
 
 ### Phase 0 — Inventory + cleanup (1 day)
 - [ ] Audit `src/lib/courtroom/` and `/demos/crime-reconstruction` against this brief — confirm nothing is phantom-wired
+  - 2026-12-26: PARTIAL. `src/lib/courtroom/` has live callers (`src/routes/(app)/demos/courtroom-sim/+page.svelte:4`, `src/lib/components/evidence/CrimeSceneViewer3D.svelte:35`), but `animation-clip-bank`, `courtroom-video-dryrun-v1`, `jester-accessory-binding-v1` and `synthetic-skeletal-rig-recipe-v1` have no non-test importer in `src`. The demo page posts to `:8092/reconstruct/stream` (`src/routes/(app)/demos/crime-reconstruction/+page.svelte:441`) and no handler for that path was found in `python/`, `services/`, `scripts/` or `docker/`.
 - [ ] Verify the 8 detective-mode UI components are actually rendered somewhere
+  - 2026-12-26: PARTIAL. The appendix lists 9 components; 8 are rendered (`analysis-center/+page.svelte:765`, `dashboard/GamificationWidget.svelte:61`, `admin/all-routes/+page.svelte:1060`, `evidence/EvidenceAdvancedToolsMenu.svelte:90`, `demos/detective-command/+page.svelte:10` and its form, modal and notification). `DetectiveBoard.svelte` is not: its only importer is `src/lib/utils/dynamic-imports.ts:11`.
 - [ ] Decide: keep WebGPU path (more performant) or pivot to Threlte (simpler API, broader browser support)
+  - 2026-12-26: SUPERSEDED by DEC-C (operator, 2026-11-20): Three.js is the primary browser renderer (`legal/openspec/changes/crime-scene-reconstruction/tasks.md:88`, `design.md:19`). Threlte is not in `package.json`. The owner row is still `[~]`, and this demo page still uses raw WebGPU (`+page.svelte:131`).
 
 ### Phase 1 — SceneIntent extraction (2-3 days, biggest value)
-- [ ] Zod schema: `SceneIntentSchema` in `src/lib/types/scene.ts`
+- [x] Zod schema: `SceneIntentSchema` in `src/lib/types/scene.ts`
+  - 2026-12-26: DONE at a different path: `src/lib/server/reconstruction/crime-scene-schema.ts:249`, not `src/lib/types/scene.ts`. Callers: `src/routes/api/reconstruction/compile/+server.ts:46`, `demos/scene-intent-2d/+page.server.ts:46`. Test file: `crime-scene-schema-evidence.spec.ts` (not run in this check).
 - [ ] LLM endpoint: `POST /api/scene/intent` — Gemma4 + ACE → `SceneIntent`
+  - 2026-12-26: PARTIAL. Built as `src/routes/api/reconstruction/scene-intent/+server.ts:67`, called by `src/lib/components/evidence/CaseStorybook.svelte:284` (mounted at `cases/[id]/crime-scene/+page.svelte:102`). The model is Ornith 1.5, not Gemma4. Missing: no UI caller sets `useAce`; the ACE branch (`+server.ts:174`) is skipped by the storybook path, which returns first. Tests: `storybook.route.spec.ts`, `beat-review.route.spec.ts` (not run).
 - [ ] 2D timeline viewer in `/demos/crime-reconstruction` reading `SceneIntent` (no 3D yet)
+  - 2026-12-26: SUPERSEDED by `src/routes/(app)/demos/scene-intent-2d/+page.svelte:221` (timeline), test file `tests/reconstruction-scene-intent-2d.spec.ts` (not run). Missing: it reads fixtures (`+page.server.ts:45`), not a SceneIntent extracted from a narrative.
 - [ ] Validates the extraction shape end-to-end before any rendering
+  - 2026-12-26: PARTIAL. The extractor output is Zod-checked, falls back to a labelled fixture, and beats are checked against transcript segments (`scene-intent/+server.ts:212-234`). Missing: a receipt for one live narrative-to-timeline run; the 2D viewer never calls the extraction route.
 
 ### Phase 2 — Mixamo asset registry + scene compiler (3-5 days)
 - [ ] `mixamo_assets/` local cache with 10-15 actions (license-checked)
+  - 2026-12-26: PARTIAL. Clips are in `static/models/courtroom/*.glb`, listed by `src/lib/courtroom/courtroom-move-set-v1.ts:24` and served through `api/courtroom/models/+server.ts:19`; live `courtroom_animations` has 76 rows, all tagged Mixamo. Missing: no licence field or text on any row, no `mixamo_assets/`, and none of the compiler ids checked (such as `mixamo_walk_forward_01`, `crime-scene-schema.ts:91`) match a row.
 - [ ] `scene-compiler.ts` — pure-function `SceneIntent → { blenderScript, assetManifest }`
+  - 2026-12-26: PARTIAL. `src/lib/server/reconstruction/scene-compiler.ts:217`, called by `api/reconstruction/compile/+server.ts:55` and the demo (`scene-intent-2d/+page.svelte:55`). Missing: no `assetManifest` in the result (`scene-compiler.ts:32`), and actors are placeholder cubes (`:123`), not rigged models.
 - [ ] Unit tests on compiler output (JSON-equality for known inputs)
+  - 2026-12-26: PARTIAL. `scene-forensic-primitives-v1.spec.ts:102` compares script and plan hash across two compiles, and `compile.route.spec.ts:55` compares plan hashes (neither run). Missing: a unit test with a known SceneIntent and an expected JSON or script output.
 - [ ] No LLM in this loop — fully deterministic
+  - 2026-12-26: PARTIAL. No model, file or database call in `scene-compiler.ts:17-28`; the script and `planHash` have no clock input. Missing: `sceneMetadata.generator.compiled_at` is the wall clock (`:223`), so the full output differs between runs.
 
 ### Phase 3 — Headless Blender render (5-7 days)
 - [ ] Python sidecar: consumer of `scene.render` queue
+  - 2026-12-26: NOT BUILT. No `scene.render` queue or Blender consumer in `src`. The nearest owner, `scene_generation_jobs` (`src/lib/server/analysis/worker.ts:449`), compiles a JSON recipe, does not run Blender, is off by default (`env.server.ts:346`) and has 0 live rows.
 - [ ] Apply CRT/PS1 post-process via Blender compositor nodes (or pass through to client shader)
+  - 2026-12-26: PARTIAL. A Blender pixelate compositor exists (`scripts/reconstruction/ps1-blender-preamble.py:108-121`) but the compiler does not include it. The client CRT shader is used only by the courtroom scene (`src/lib/courtroom/courtroom-scene.svelte.ts:19`); `ps1-postprocess.wgsl` has no importer in `src`.
 - [ ] MP4 + scene-metadata JSON output to MinIO
+  - 2026-12-26: NOT BUILT. The compile route returns metadata in the response and stores nothing (`api/reconstruction/compile/+server.ts:57`); no scene MP4 writer was found. `demos/courtroom-studio/+page.svelte:257` records a courtroom canvas in the browser, which is a different feature. Storage would be SeaweedFS, not MinIO.
 - [ ] SSE progress to client
+  - 2026-12-26: PARTIAL. Scene jobs report progress by polling, not SSE (`src/lib/components/reconstruction/SceneGenerationJobPanel.svelte:32-68`), behind the off-by-default flag. The demo page has an SSE client (`crime-reconstruction/+page.svelte:441`) with no server found for it.
 - [ ] One end-to-end test: hardcoded SceneIntent → MP4 in <60s
+  - 2026-12-26: NOT BUILT. No SceneIntent-to-MP4 test and no timing receipt found. `scripts/reconstruction/compile-demo-scene.mjs:86` only prints the Blender command.
 
 ### Phase 4 — TRELLIS evidence-to-3D (3-5 days)
 - [ ] Python sidecar: consumer of `evidence.render` queue
+  - 2026-12-26: NOT BUILT. No `evidence.render` queue or TRELLIS runner. Owner row REG-OPT-11 is open and needs operator approval (`crime-scene-reconstruction/tasks.md:361`).
 - [ ] Replicate API fallback path
+  - 2026-12-26: NOT BUILT. No Replicate API reference in `sveltekit-frontend/src`, `python/` or `scripts/`.
 - [ ] `evidence_3d_assets` Drizzle table
+  - 2026-12-26: SUPERSEDED by `scene_assets` (`src/lib/server/db/schema/scene-assets.ts:6`, 2 live GLB rows with SHA-256) and `scene_asset_files` (`scene-asset-files.ts:6`, 0 rows), route `api/cases/[id]/scenes/[sceneId]/assets/+server.ts`. Missing: no `evidence_id` or generator-model column, so a mesh derived from a photo has no direct link to it.
 - [ ] Drag-drop UI in `/demos/crime-reconstruction` posts to TRELLIS queue, polls for GLB
+  - 2026-12-26: PARTIAL. On the case canvas a dragged exhibit drops onto the 3D ground (`DetectiveModeCanvas.svelte:2081`, `CrimeSceneViewer3D.svelte:1817`) and gives a marker position, not a mesh. The demo page drop accepts a local `.obj` only (`crime-reconstruction/+page.svelte:392`). Missing: TRELLIS queue post and GLB polling.
 
 ### Phase 5 — Mini-modal viewer + annotations (3-5 days)
 - [ ] Bits UI Dialog with `child` snippet for collapse → expand → fullscreen
+  - 2026-12-26: PARTIAL. Bits UI dialogs exist: `src/lib/components/reconstruction/CutsceneModal.svelte:61` (mounted at `demos/cutscene-shots/+page.svelte:72`) and `evidence/Evidence3DModal.svelte:818`. Missing: neither uses the `child` snippet, and no `requestFullscreen` call or collapse-expand-fullscreen steps were found.
 - [ ] Threlte / WebGPU GLB viewer reading scene-metadata
+  - 2026-12-26: PARTIAL. The viewer is Three.js under DEC-C: `CrimeSceneViewer3D.svelte:265` loads GLB and is mounted by `DetectiveModeCanvas.svelte:1737` (`cases/[id]/canvas/+page.svelte:16`). Missing: it does not read the compiler `sceneMetadata`; that is shown only in the `scene-intent-2d` demo.
 - [ ] Annotation overlay (CSS2D labels) at world coords with evidence pin links
+  - 2026-12-26: PARTIAL. Saved markers have world coordinates and evidence links (live `scene_markers`: 8 rows, all with `evidence_id`, 5 not deleted), are drawn at `CrimeSceneViewer3D.svelte:539` and are selectable (`DetectiveModeCanvas.svelte:1751`). Missing: case markers are plain meshes with no text label; no CSS2D use in `src`.
 
 ### Phase 6 — Save/export bundle (2-3 days)
 - [ ] `crime_scenes` Drizzle table
+  - 2026-12-26: SUPERSEDED by `scene_document_revisions` (`src/lib/server/db/schema/scene-document-revisions.ts:8`, 4 live rows over 2 scenes), route `api/cases/[id]/scenes/[sceneId]/revisions/+server.ts`, client `src/lib/splat/scene-persistence-client-v1.ts:130`. No table named `crime_scenes` exists.
 - [ ] `/api/scene/[id]/export` → packs ZIP per the contract above
+  - 2026-12-26: NOT BUILT as a ZIP. The nearest route returns a JSON review report for one saved revision (`api/cases/[id]/scenes/[sceneId]/report/+server.ts:11`). The canvas Export buttons are disabled with "no export is built" (`DetectiveModeCanvas.svelte:2420`, `:2473`).
 - [ ] Standalone `index.html` template with Three.js single-file ESM bundle
+  - 2026-12-26: NOT BUILT. No standalone Three.js viewer template found; the only static demo page, `static/demos/east-quay-bank-case-v1/examples/case-explorer.html`, does not mention Three.js.
 - [ ] SHA-256 manifest for chain-of-custody (extends the existing `evidenceAuditLog` pattern from CLAUDE.md §Evidence Pipeline)
+  - 2026-12-26: PARTIAL. Hashes exist per stored asset (`scene_assets.sha256`) and per saved revision (`scene_document_revisions.manifest_sha256`). Missing: an export `manifest.txt`, because there is no bundle.
 
 ### Phase 7 (optional) — Gemma4 MCP-to-Blender bridge
 - [ ] `blender.*` MCP tool family in `src/mcp/server.ts` (set_scene, add_character, apply_animation, render)
+  - 2026-12-26: SUPERSEDED by a separate local server, `scripts/mcp/blender-model-mcp.mjs:268-443` (registered in `.mcp.json:35`), not `src/mcp/server.ts`. Missing: no character, apply-animation or render tool.
 - [ ] Tools internally call the deterministic compiler — agents still emit *intent*, not Blender Python
+  - 2026-12-26: PARTIAL. `blender_synthesize_scene_dag` accepts only a Zod-checked recipe, never Python (`scripts/mcp/blender-model-mcp.mjs:281-286`; test file `scripts/mcp/blender/scene-recipe-dag-v1.test.mjs`, not run). Missing: it uses its own recipe schema and does not call `compileCrimeScene`.
 - [ ] Lets agents drive scenes, but with audit-friendly intent JSON in the tool-call log
+  - 2026-12-26: PARTIAL. Agents can build scenes from recipe JSON, and the output GLB is hashed (`blender-model-mcp.mjs:294`). Missing: that server keeps no tool-call log of the recipe, and the recipe is not a SceneIntent.
 
 ## Hard gates (do not skip)
 

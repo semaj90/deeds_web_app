@@ -1,4 +1,8 @@
--- Evidence read-path partial multi-column indexes v1 (PROPOSAL, not applied live).
+-- Evidence read-path partial multi-column indexes v1 (LIVE in legal_ai_db, observed 2026-12-26).
+--
+-- Readback 2026-12-26 (read-only): both indexes exist, indisvalid = t, and pg_indexes.indexdef
+-- matches the two statements below. Who applied them, when, and whether CONCURRENTLY was used
+-- are unknown: no apply receipt was found.
 --
 -- Why: case evidence lists and ownership / "my evidence" queries currently have no
 -- leading index on (case_id, created_at DESC) or (user_id, created_at DESC) for

@@ -2,6 +2,32 @@
   "_comment": "Manual sidecar SQL migrations applied outside drizzle-kit _journal.json. Listed here so audit-contract-map.mjs treats them as documented_sidecar (WARN) rather than unknown_unjournaled_sql (FAIL).",
   "sidecars": [
     {
+      "file": "manual/20260920_atlas_ast_nodes_generation.sql",
+      "status": "planned_sidecar",
+      "reason": "Additive nullable ast_generation marker and partial index; Drizzle now mirrors this proposal. Live PG18 inspection still shows the column absent, so this remains unapplied and must be separately reviewed and authorized before migration application.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20260901_atlas_packet_chunk_lineage.sql",
+      "status": "documented_presence_observed",
+      "reason": "Existing live public.atlas_packet_chunk_lineage schema re-read in a repeatable-read transaction: 13 columns, exact membership/revision checks, unique packet/chunk membership, four declared indexes, and 127927 PROVEN rows. Historical applier identity is not asserted. Do not rerun CREATE TABLE against live data. Receipt: .tmp/review/wave35-pg18-lineage-schema-readonly-v1.json.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false,
+      "validationCommand": "node .tmp/review/run-wave35-pg18-lineage-schema-readonly-v1.mjs"
+    },
+    {
+      "file": "manual/20261005_lineage_join_indexes_v1.sql",
+      "status": "documented_presence_observed",
+      "reason": "Live readback shows idx_atlas_pcl_chunk_row_id_proven exists. The proposed idx_atlas_wsb_workspace_ref_digest is absent; current workspace/source B-tree indexes exist and must be evaluated with a bounded query plan before any additional index is proposed. This sidecar is therefore only partially reflected in live DDL; do not apply it wholesale. Receipt: .tmp/review/wave35-pg18-lineage-schema-readonly-v1.json.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false,
+      "validationCommand": "node .tmp/review/run-wave35-pg18-lineage-schema-readonly-v1.mjs"
+    },
+    {
       "file": "manual/20261223_atlas_packet_source_representation_revision_DRAFT.sql",
       "status": "planned_sidecar",
       "reason": "Nullable source representation registry digest alongside the legacy integer. Requires operator approval, producer binding and separate validation. Rollback refuses populated values.",
@@ -137,9 +163,9 @@
     },
     {
       "file": "manual/20261106_atlas_spatial_keyframes_v1.sql",
-      "status": "active_candidate",
-      "reason": "Proposed case-scoped PostgreSQL 18 keyframe packet table with 256-bit occupancy masks, packed 64-byte transforms and cluster metadata. Composite identity includes case, scene and revision. Candidate only; not applied to live database.",
-      "appliedBy": "not-applied",
+      "status": "applied",
+      "reason": "Case-scoped PostgreSQL 18 keyframe packet table with 256-bit occupancy masks, packed 64-byte transforms and cluster metadata. Composite identity includes case, scene and revision. Applied 2026-12-26 to legal_ai_db after a rollback rehearsal; table is empty.",
+      "appliedBy": "operator-approved-manual-psql-2026-12-26",
       "requiresJournalEntry": false
     },
     {
@@ -158,9 +184,9 @@
     },
     {
       "file": "manual/scene_generation_jobs_v1.sql",
-      "status": "active_candidate",
-      "reason": "Candidate-only case/scene-scoped generation orchestration with BLOCKOUT versus EVIDENCE_BACKED source snapshots, idempotency, bounded lease/retry metadata, and append-only transition events. Not rehearsed or applied; no route or worker writes these rows. scene_document_revisions remains the canonical saved scene owner.",
-      "appliedBy": "not-applied",
+      "status": "applied",
+      "reason": "Case/scene-scoped generation orchestration with BLOCKOUT versus EVIDENCE_BACKED source snapshots, idempotency, bounded lease/retry metadata, and append-only transition events. Applied 2026-12-26 to legal_ai_db after a rollback rehearsal; tables are empty. The route (api/cases/[id]/scene-reconstruction/jobs) and worker code exist behind SCENE_GENERATION_JOBS_ENABLED, which is off by default. scene_document_revisions remains the canonical saved scene owner.",
+      "appliedBy": "operator-approved-manual-psql-2026-12-26",
       "requiresJournalEntry": false
     },
     {
@@ -266,6 +292,15 @@
       "appliedAt": null,
       "requiresJournalEntry": false,
       "validationCommand": "Read-only PostgreSQL catalog check for indisvalid and pg_get_indexdef; compare exact-search and HNSW Recall@10 with ef_search 40, 64, and 80 before any replacement/drop."
+    },
+    {
+      "file": "manual/20261226_codebase_chunk_structural_provenance_DRAFT.sql",
+      "status": "superseded",
+      "reason": "SUPERSEDED; DO NOT APPLY. Follow-up read-only PG18 audit found 124,984 existing metadata.source_span JSONB objects with ordered numeric byte bounds, span length equal to octet_length(content), well-formed sourceSpanDigest, and exact source_ref/source_revision matches. Every row is still BYTE_MATCH_NOT_ADMITTED with sourceAuthority NOT_VERIFIED and evidenceAdmitted=false. The exact byte span and chunk digest therefore already have an existing persistence owner. The audit found zero legacy tokenizer_revision or extraction_recipe_revision JSONB keys; the existing metadata owner can hold them without new columns, and the local writer now emits a content-addressed recipe revision plus explicit tokenizer-not-used status. Keep the two draft files as historical scratch artifacts only. No migration was applied or indexer run.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false,
+      "validationCommand": "cd sveltekit-frontend && npm run check"
     },
     {
       "file": "manual/20261013_feature_registry_DRAFT.sql",
@@ -1114,6 +1149,11 @@
       "reason": "atlas_directories directory tree table with unique (repo_id, directory_path) and parent index; additive IF NOT EXISTS; mirrors atlasDirectories in schema/atlas-ast-nodes.ts"
     },
     {
+      "file": "manual/20261225_atlas_directories_summary.sql",
+      "status": "applied_additive",
+      "reason": "atlas_directories title/summary columns; additive nullable; applied 2026-12-25"
+    },
+    {
       "file": "manual/20261015_atlas_packet_class_lut_validation_receipts_v1.sql",
       "status": "applied_additive",
       "reason": "Append-only validation evidence for derived PacketClassLutV1 artifacts. Includes source/workspace revision and outcome B-tree indexes plus GIN search indexes for repository-analysis text and bounded JSON evidence. Applied additively after rollback rehearsal; no receipts backfilled.",
@@ -1410,9 +1450,9 @@
     },
     {
       "file": "manual/20261111_analysis_job_event_history_v1.sql",
-      "status": "proposal_only",
-      "reason": "Unapplied additive event-history proposal for resumable evidence-job SSE. Rehearse in a disposable transaction before any operator-controlled application.",
-      "appliedBy": "none",
+      "status": "applied",
+      "reason": "Additive event history for resumable evidence-job SSE. Found live in legal_ai_db with 1,017 rows on 2026-12-26; who applied it and when is not recorded.",
+      "appliedBy": "unknown-found-live-2026-12-26",
       "requiresJournalEntry": false
     },
     {
@@ -1537,12 +1577,20 @@
     },
     {
       "file": "manual/20261222_atlas_observation_query_features_v1.sql",
-      "status": "planned_sidecar",
-      "reason": "Proposal for query-bound 13D observations on the existing ORF table. Requires writer, packet membership, index-plan and operator approval before application.",
+      "status": "documented_presence_observed",
+      "reason": "Read-only PostgreSQL catalog audit (2026-12-26) observed the query-bound 13D columns and atlas_observation_query_features_v1_check on the existing ORF table; historical application of this exact sidecar is unverified. The table has 1,808 static rows and zero query-bound masks, values, or provenance rows. This is a materialization and source-membership gap, not missing DDL. No writer or migration was run.",
       "appliedBy": null,
       "appliedAt": null,
       "requiresJournalEntry": false,
       "validationCommand": "node scripts/atlas/test-wave35-feature-ddl-readonly-v1.mjs"
+    },
+    {
+      "file": "manual/20261226_evidence_read_indexes_v1.sql",
+      "status": "documented_presence_observed",
+      "reason": "Two partial read indexes on evidence WHERE deleted_at IS NULL: (case_id, created_at DESC) and (user_id, created_at DESC). Read-only readback 2026-12-26 on legal_ai_db: both present, indisvalid=t, definitions match the file. The file was drafted in commit b8558452816 as not applied; no apply receipt was found.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false
     }
   ]
 }
