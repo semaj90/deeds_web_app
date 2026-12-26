@@ -67,12 +67,12 @@ describe('processEvidenceDocumentCanonicalV1 synthesis integration', () => {
       enabled: true,
     }, originalBytes);
     const { evidence } = await import('$lib/server/db/schema-postgres.js');
-    const { eq } = await import('drizzle-orm');
+    const { eq, sql } = await import('drizzle-orm');
     expect(mocks.dbUpdate).toHaveBeenCalledTimes(1);
     expect(mocks.dbUpdate).toHaveBeenCalledWith(evidence);
     expect(mocks.dbSet).toHaveBeenCalledWith({
       extractedText: 'Extracted witness statement.',
-      aiSummary: 'Extracted witness statement.',
+      aiSummary: sql`coalesce(nullif(${evidence.aiSummary}, ''), ${'Extracted witness statement.'})`,
     });
     expect(mocks.dbWhere).toHaveBeenCalledWith(eq(evidence.id, evidenceId));
     expect(result).toMatchObject({
@@ -103,12 +103,12 @@ describe('processEvidenceDocumentCanonicalV1 synthesis integration', () => {
       },
     });
 
+    const { evidence } = await import('$lib/server/db/schema-postgres.js');
+    const { eq, sql } = await import('drizzle-orm');
     expect(mocks.dbSet).toHaveBeenCalledWith({
       extractedText: text.slice(0, 200_000),
-      aiSummary: text.replace(/\s+/g, ' ').slice(0, 240),
+      aiSummary: sql`coalesce(nullif(${evidence.aiSummary}, ''), ${text.replace(/\s+/g, ' ').slice(0, 240)})`,
     });
-    const { evidence } = await import('$lib/server/db/schema-postgres.js');
-    const { eq } = await import('drizzle-orm');
     expect(mocks.dbUpdate).toHaveBeenCalledWith(evidence);
     expect(mocks.dbWhere).toHaveBeenCalledWith(eq(evidence.id, evidenceId));
   });

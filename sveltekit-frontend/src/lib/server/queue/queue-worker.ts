@@ -650,10 +650,13 @@ export class EvidenceProcessWorker extends QueueWorker<{
 			if (text) {
 				const { db } = await import('$lib/server/db/client');
 				const { evidence } = await import('$lib/server/db/schema-postgres.js');
-				const { eq } = await import('drizzle-orm');
+				const { eq, sql } = await import('drizzle-orm');
 				await db
 					.update(evidence)
-					.set({ extractedText: text.slice(0, 200_000), aiSummary: text.replace(/\s+/g, ' ').slice(0, 240) })
+					.set({
+						extractedText: text.slice(0, 200_000),
+						aiSummary: sql`coalesce(nullif(${evidence.aiSummary}, ''), ${text.replace(/\s+/g, ' ').slice(0, 240)})`,
+					})
 					.where(eq(evidence.id, data.evidenceId));
 			}
 			return {

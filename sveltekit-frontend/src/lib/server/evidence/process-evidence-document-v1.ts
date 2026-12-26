@@ -5,7 +5,7 @@ import {
 } from './evidence-image-analysis-contract-v1.js';
 import { createHash } from 'node:crypto';
 import { db } from '$lib/server/db/client.js';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { evidence } from '$lib/server/db/schema-postgres.js';
 import { ENV } from '$lib/server/env.server.js';
 import { getSeaweedFile } from '$lib/server/seaweed-client.js';
@@ -243,8 +243,8 @@ export async function processEvidenceDocumentCanonicalV1(input: {
     .update(evidence)
     .set({
       extractedText: text.slice(0, 200_000),
-      // Verbatim leading excerpt for the board card (not an LLM summary).
-      aiSummary: text.replace(/\s+/g, ' ').slice(0, 240),
+      // Verbatim leading excerpt for the board card — only when no summary exists yet.
+      aiSummary: sql`coalesce(nullif(${evidence.aiSummary}, ''), ${text.replace(/\s+/g, ' ').slice(0, 240)})`,
     })
     .where(eq(evidence.id, input.evidenceId));
   return { ...indexed, sourceRevision, synthesis };
