@@ -19,16 +19,17 @@
 	const points = $derived([...proposal.points].sort((a, b) => a.framePtsUs - b.framePtsUs));
 	const path = $derived.by(() => {
 		if (points.length < 3 || points.some((point, index) => index > 0 && point.framePtsUs <= points[index - 1].framePtsUs)) return null;
-		const [originX, originZ] = points[0].planeM;
+		const [originX, originY] = points[0].planeM;
+		// Floor +Y is counter-clockwise from +X seen from above; scene +Z is the other way, as on maps.
 		return buildTimedWalkPath(points.map((point) => ({
-			framePtsUs: point.framePtsUs, x: point.planeM[0] - originX, y: 0, z: point.planeM[1] - originZ,
+			framePtsUs: point.framePtsUs, x: point.planeM[0] - originX, y: 0, z: originY - point.planeM[1],
 		})));
 	});
 	const markers = $derived(path ? points.map((point, index) => ({
 		id: `${proposal.proposalId}:${point.framePtsUs}`,
 		posX: point.planeM[0] - points[0].planeM[0],
 		posY: 0,
-		posZ: point.planeM[1] - points[0].planeM[1],
+		posZ: points[0].planeM[1] - point.planeM[1],
 		index,
 	})) : []);
 	const layers = { evidence: false, markers: true, measurements: false, reconstruction: false, environment: true };

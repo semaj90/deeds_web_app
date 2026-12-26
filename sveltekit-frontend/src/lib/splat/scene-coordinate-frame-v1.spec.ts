@@ -10,7 +10,7 @@ const frame = { calibrationRevisionId: '11111111-1111-4111-8111-111111111111', o
 
 describe('scene coordinate frame', () => {
 	it('puts the ground plane at y=0 around the reviewed origin, rounded to millimetres', () => {
-		expect(groundPlaneToScenePositionV1(frame, [3.00049, 1])).toMatchObject({ space: 'SCENE_GROUND_METERS', position: [1, 0, -2] });
+		expect(groundPlaneToScenePositionV1(frame, [3.00049, 1])).toMatchObject({ space: 'SCENE_GROUND_METERS', position: [1, 0, 2] });
 		expect(mapEastNorthToSceneV1([5, 7])).toEqual([5, 0, -7]);
 	});
 

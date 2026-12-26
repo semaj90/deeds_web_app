@@ -22,7 +22,15 @@ export function rotate2(points: readonly Vec2[], angleRadians: number, pivot: Ve
 	});
 }
 
-/** Rotate a 3D point about the Z axis (up in the scene's Z-up convention). */
+/** Rotate about +Y, the scene document's up axis: counter-clockwise seen from above. */
+export function rotateY(point: Vec3, angleRadians: number): Vec3 {
+	assertFinite(angleRadians, ...point);
+	const c = Math.cos(angleRadians);
+	const s = Math.sin(angleRadians);
+	return [point[0] * c + point[2] * s, point[1], point[2] * c - point[0] * s];
+}
+
+/** Rotate about the Z axis, for Z-up data only. Scene documents are Y-up: use rotateY there. */
 export function rotateZ(point: Vec3, angleRadians: number): Vec3 {
 	assertFinite(angleRadians, ...point);
 	const c = Math.cos(angleRadians);

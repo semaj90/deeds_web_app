@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rotate2, rotateZ, shift2, wrapGridIndex } from './scene-transform-v1.js';
+import { rotate2, rotateY, rotateZ, shift2, wrapGridIndex } from './scene-transform-v1.js';
 
 const close = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-9);
 
@@ -38,5 +38,14 @@ describe('scene transform v1', () => {
 		expect(() => rotate2([[0, 0]], Number.POSITIVE_INFINITY)).toThrow();
 		expect(() => wrapGridIndex(1.5, 0, 0, 0, 8, 4)).toThrow();
 		expect(() => wrapGridIndex(0, 0, 0, 0, 0, 4)).toThrow();
+	});
+});
+
+describe('rotateY', () => {
+	it('turns east toward north (-z) and keeps height', () => {
+		const [x, y, z] = rotateY([1, 5, 0], Math.PI / 2);
+		expect(x).toBeCloseTo(0);
+		expect(y).toBe(5);
+		expect(z).toBeCloseTo(-1);
 	});
 });

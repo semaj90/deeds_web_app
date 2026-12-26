@@ -3,10 +3,10 @@
  * origin on the reviewed ground plane. Without a reviewed calibration a position stays
  * camera-frame and illustrative; it is never silently promoted into the scene frame.
  *
- * Ground-plane (u, v) maps to (x, 0, z) = (u - originU, 0, v - originV), the mapping
- * ReviewedWalkPreview and the timed walk path already use. Calibration plane axes are
- * operator-defined, so their handedness is not guaranteed by this module.
- * Reference maps use x east / y north, which maps to (east, 0, -north).
+ * Ground-plane (u, v) maps to (x, 0, z) = (u - originU, 0, originV - v), the same as
+ * ReviewedWalkPreview. Plane +v is counter-clockwise from +u seen from above, like reference
+ * maps (x east / y north -> (east, 0, -north)). Operators define the plane axes, so a plane
+ * measured clockwise appears mirrored.
  *
  * Pure module.
  */
@@ -45,7 +45,7 @@ export function groundPlaneToScenePositionV1(frame: unknown, planeM: readonly [n
 	return scenePositionV1Schema.parse({
 		space: 'SCENE_GROUND_METERS',
 		calibrationRevisionId,
-		position: rounded(planeM[0] - originPlaneM[0], heightM, planeM[1] - originPlaneM[1]),
+		position: rounded(planeM[0] - originPlaneM[0], heightM, originPlaneM[1] - planeM[1]),
 	});
 }
 
