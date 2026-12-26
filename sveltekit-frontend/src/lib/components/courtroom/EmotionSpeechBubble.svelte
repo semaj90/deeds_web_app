@@ -1,3 +1,16 @@
+<!--
+  EmotionSpeechBubble — anime-style expression portrait + manga speech bubble.
+  Current driver: offline deterministic `readTextEmotion()` lexicon (animation proposal only).
+
+  Future opt-in lane (NOT wired yet): WebRTC + OpenCV.js alignment -> VLM reactions.
+  - Requires explicit user camera consent; capture stays local in a Web Worker.
+  - OpenCV.js handles client-side face/landmark/head-pose alignment only (no raw video upload by default).
+  - Optional VLM reaction classification emits bounded `PROPOSAL_ONLY` animation cues (emotion + confidence)
+    to drive authentic expression/pose transitions here and in `JesterCompanionViewport.svelte`.
+  - Never treat detected facial/affect cues as legal evidence, credibility, deception, or user truth.
+  - Never persist raw webcam frames, `hiddenThoughts`, `chainOfThought`, `kv_cache`, or `tensor`.
+  - Live VLM calls remain gated behind explicit authorization and GPU VRAM preflight.
+-->
 <script lang="ts">
 	import { readTextEmotion } from '$lib/courtroom/text-emotion-v1.js';
 	import type { CourtroomEmotion } from '$lib/courtroom/courtroom-types.js';
