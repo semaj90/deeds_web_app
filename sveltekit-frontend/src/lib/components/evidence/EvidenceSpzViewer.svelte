@@ -225,6 +225,7 @@
 			const sourceBindings = [...(prior?.evidenceSources ?? []).filter((item) => item.evidenceId !== evidenceId), source];
 			const otherBindings = (prior?.evidenceBindings ?? []).filter((item) => item.evidenceId !== evidenceId);
 			const manifest = {
+				...(prior ?? {}),
 				schema: 'parent-atlas.scene-document.v1' as const,
 				sceneId,
 				caseId,
@@ -235,7 +236,7 @@
 				coordinateFrame: 'GLTF_Y_UP_METERS' as const,
 				objects: prior?.objects ?? [],
 				animations: prior?.animations ?? [],
-				...(otherBindings.length ? { evidenceBindings: otherBindings } : {}),
+				evidenceBindings: otherBindings.length ? otherBindings : undefined,
 				evidenceSources: sourceBindings,
 				surfaceMarkers: prior?.surfaceMarkers,
 				assets: prior?.assets ?? [],
@@ -243,6 +244,7 @@
 				spzMarkerSizes: prior?.spzMarkerSizes,
 				quality: prior?.quality ?? createSceneQualityReceiptV1({ derivedAssetBytes: 0, triangleCount: 0 })
 			};
+			if (!otherBindings.length) delete manifest.evidenceBindings;
 			const revision = await saveSceneManifestRevisionV1({
 				caseId, sceneId, expectedRevision: saved?.revision ?? 0, commandId: crypto.randomUUID(), manifest
 			});
