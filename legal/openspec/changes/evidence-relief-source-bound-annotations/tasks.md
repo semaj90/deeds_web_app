@@ -10,8 +10,9 @@
 
 ## 2. Verify Source-Bound Depth Artifacts
 
-- [ ] 2.1 Add manifest schema validation for evidence ID, source digest/revision, frame identity, dimensions, depth digest, and model revision.
-  - 2026-12-26: `buildDepthArtifactManifestV1` validates all of these and the depth route refuses to serve without it (13 route + 9 manifest tests pass). The response now names the source revision, depth digest and model-revision status. Open: the spec makes the model revision mandatory; today a missing one is served but reported as `UNRECORDED`. Decide whether to refuse it. Live read-only count: 15 legacy depth records, none with a digest, so none is served; 0 canonical depth records.
+- [x] 2.1 Add manifest schema validation for evidence ID, source digest/revision, frame identity, dimensions, depth digest, and model revision.
+  - 2026-12-26: `buildDepthArtifactManifestV1` validates all of these and the depth route refuses to serve without it (13 route + 9 manifest tests pass). The response now names the source revision, depth digest and model-revision status. Live read-only count: 15 legacy depth records, none with a digest, so none is served; 0 canonical depth records.
+  - 2026-12-27: closed under Option A (`modelRevision: null` stays explicitly visible as `UNRECORDED`, never fabricated or upgraded to `VERIFIED`, matching the existing unit-test contract in `depth-artifact-manifest-v1.spec.ts`). Fresh run: `cd sveltekit-frontend && npx vitest run src/lib/server/evidence/depth-artifact-manifest-v1.spec.ts` -> `9/9` PASS (`4.62s`).
 - [x] 2.2 Verify the exact fetched depth bytes by SHA-256 and validate decoded dimensions before labeling/rendering the artifact as stored depth. The route now requires the recorded digest and manifest dimensions, verifies the fetched PNG bytes and IHDR dimensions, and the viewer decodes both images and requires exact source/depth pixel-dimension parity; focused route/geometry tests pass. A live authorized evidence row currently has no source-bound depth artifact, so real artifact readback is still a separate open gate.
 - [ ] 2.3 Add real-dependency API tests for valid, stale, wrong-source, corrupt, missing, and unauthorized artifacts using disposable fixtures.
 
