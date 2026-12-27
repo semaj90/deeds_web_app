@@ -34,25 +34,45 @@ test('repository requires an explicit packet-key schema opt-in', () => {
 });
 
 test('writer preserves opaque workspace revision strings exactly', async () => {
-  let captured;
-  let statement;
-  const repository = createObservationFeatureRepository({
+  const calls = [];
+  const client = {
     query: async (sql, values) => {
-      statement = sql;
-      captured = values;
-      return { rows: [] };
+      calls.push({ sql, values });
+      if (sql.includes('information_schema.columns')) return { rows: [{ column_name: 'row_ordinal' }, { column_name: 'row_identity_checksum' }] };
+      if (sql.includes('INSERT INTO atlas_observation_feature_rows')) return { rows: [{ packet_key: 'packet-1' }], rowCount: 1 };
+      return { rows: [], rowCount: null };
     },
-  }, schema);
+    release() {},
+  };
+  let verified;
+  const repository = createObservationFeatureRepository({
+    connect: async () => client,
+  }, {
+    ...schema,
+    verifySourceReceipt: async (input) => { verified = input; return true; },
+  });
 
   await repository.upsertFeatureRow({
     row: row('workspace-r1'),
     packetKey: 'packet-1',
     featureRevision: 'features-r1',
+    sourceVersionReceiptId: 'receipt-1',
   });
-  assert.equal(captured[3], 'source-r1');
-  assert.equal(captured[4], 'registry-r1');
-  assert.equal(captured[6], 'workspace-r1');
+  const insert = calls.find(({ sql }) => sql.includes('INSERT INTO atlas_observation_feature_rows'));
+  assert.equal(insert.values[2], 0);
+  assert.equal(insert.values[3], checksum);
+  assert.equal(insert.values[5], 'source-r1');
+  assert.equal(insert.values[6], 'registry-r1');
+  assert.equal(insert.values[7], 'receipt-1');
+  assert.equal(insert.values[8], 'workspace-r1');
+  assert.equal(verified.sourceVersionReceiptId, 'receipt-1');
+  assert.equal(verified.packetKey, 'packet-1');
+  assert.equal(calls.some(({ sql }) => sql === 'BEGIN'), true);
+  assert.equal(calls.some(({ sql }) => sql === 'COMMIT'), true);
+  const statement = insert.sql;
   for (const column of [
+    'row_ordinal',
+    'row_identity_checksum',
     'source_revision',
     'registry_revision',
     'source_version_receipt_id',
@@ -63,6 +83,35 @@ test('writer preserves opaque workspace revision strings exactly', async () => {
   ]) {
     assert.match(statement, new RegExp(`${column} = EXCLUDED\\.${column}`));
   }
+});
+
+test('writer refuses to connect without an independent source-receipt verifier', async () => {
+  let connects = 0;
+  const repository = createObservationFeatureRepository({ connect: async () => { connects += 1; throw new Error('unexpected connect'); } }, schema);
+  await assert.rejects(repository.upsertFeatureRow({
+    row: row('workspace-r1'), packetKey: 'packet-1', featureRevision: 'features-r1', sourceVersionReceiptId: 'receipt-1',
+  }), /SOURCE_RECEIPT_VERIFIER_UNAVAILABLE/);
+  assert.equal(connects, 0);
+});
+
+test('writer requires both row-identity columns before the upsert', async () => {
+  const calls = [];
+  const repository = createObservationFeatureRepository({
+    connect: async () => ({
+      query: async (sql) => {
+        calls.push(sql);
+        if (sql.includes('information_schema.columns')) return { rows: [{ column_name: 'row_ordinal' }] };
+        return { rows: [], rowCount: 1 };
+      },
+      release() {},
+    }),
+  }, { ...schema, verifySourceReceipt: async () => true });
+
+  await assert.rejects(repository.upsertFeatureRow({
+    row: row('workspace-r1'), packetKey: 'packet-1', featureRevision: 'features-r1', sourceVersionReceiptId: 'receipt-1',
+  }), /LINEAGE_SCHEMA_V2_NOT_DEPLOYED/);
+  assert.equal(calls.some((sql) => sql.includes('INSERT INTO atlas_observation_feature_rows')), false);
+  assert.equal(calls.at(-1), 'ROLLBACK');
 });
 
 test('candidate lookup rejects an empty explicit revision instead of dropping the filter', async () => {

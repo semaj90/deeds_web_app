@@ -6,6 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, beforeAll } from 'vitest';
+import { assertScratchDatabase } from './scratch-database-guard.js';
 import { eq } from 'drizzle-orm';
 
 const ENABLED = process.env.INVESTIGATION_SCRATCH_E2E === '1';
@@ -27,6 +28,7 @@ describe.skipIf(!ENABLED)('investigation relations, lineage and review (scratch 
 		if (!(process.env.DATABASE_URL ?? '').includes(SCRATCH_DB)) {
 			throw new Error(`Refusing to run: DATABASE_URL must point at ${SCRATCH_DB}`);
 		}
+		await assertScratchDatabase();
 		const { db } = await import('$lib/server/db/client.js');
 		const schema = await import('$lib/server/db/schema-postgres.js');
 		const { casePersons } = await import('$lib/server/db/schema/persons.js');
@@ -156,6 +158,7 @@ describe.skipIf(!ENABLED)('investigation relations, lineage and review (scratch 
 		const { load } = await import('../../../routes/(app)/cases/[id]/crime-scene/+page.server.js');
 		const data = (await (load as unknown as (event: unknown) => Promise<Record<string, unknown>>)({
 			params: { id: caseId },
+			url: new URL(`http://scratch.invalid/cases/${caseId}/crime-scene`),
 			parent: async () => ({ caseData: { title: 'E2E rel', caseNumber: null } })
 		})) as { facets: Array<{ id: string; notes: unknown[] }>; loadError: string | null; latestExport: { status: string } | null };
 		expect(data.loadError).toBeNull();

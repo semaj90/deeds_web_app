@@ -65,6 +65,7 @@ import {
   chunkLargeTextAtSourceV1,
   chunkTextAtUtf8BoundariesV1,
 } from './lib/source-span-aware-chunk-metadata-v1.mjs';
+import { extractRawJsonChunkSpansV1 } from './lib/raw-json-chunk-spans-v1.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dir, '../..');
@@ -111,6 +112,7 @@ const FILES_FROM = getArgValue('--files-from'); // JSON array of workspace-relat
 const MAX_INDEX_FILE_BYTES = parseMaxIndexFileBytes(getArgValue('--max-file-bytes'));
 const INCLUDE_DOC_REPORTS = argv.includes('--include-doc-reports');
 const INCLUDE_OKF_RECOMMENDATIONS = argv.includes('--include-okf-recommendations');
+const EMIT_DRY_RUN_CANDIDATES = argv.includes('--emit-dry-run-candidates');
 const skipIndexPath = (value) => shouldSkipIndexPath(value, {
   includeDocReports: INCLUDE_DOC_REPORTS,
   includeOkfRecommendations: INCLUDE_OKF_RECOMMENDATIONS,
@@ -357,41 +359,13 @@ function buildAstChunks(text, relPath, rows) {
  * Falls back to sliding window on parse failure.
  * Limits output to MAX_CHUNKS_PER_FILE entries.
  */
-function chunkLargeJson(text, relPath, maxChunks = MAX_CHUNKS_PER_FILE) {
+function chunkLargeJson(text, sourceBytes, maxChunks = MAX_CHUNKS_PER_FILE) {
   try {
     const obj = JSON.parse(text);
-    const chunks = [];
-
-    if (Array.isArray(obj)) {
-      // Array: group every ~20 items into a chunk
-      const GROUP = 20;
-      for (let i = 0; i < obj.length && chunks.length < maxChunks; i += GROUP) {
-        const slice = obj.slice(i, i + GROUP);
-        const chunkText = JSON.stringify(slice, null, 0).slice(0, CHUNK_SIZE * 2);
-        chunks.push({
-          text: `[${relPath}] items[${i}–${i + GROUP - 1}]:\n${chunkText}`,
-          start: i * 10,
-          end: (i + GROUP) * 10,
-          key_path: `[${i}..${i + GROUP - 1}]`,
-          chunk_kind: 'json-array',
-        });
-      }
-    } else if (typeof obj === 'object' && obj !== null) {
-      // Object: one chunk per top-level key
-      for (const [key, val] of Object.entries(obj)) {
-        if (chunks.length >= maxChunks) break;
-        const valText = typeof val === 'string' ? val : JSON.stringify(val, null, 0);
-        const snippet = valText.slice(0, CHUNK_SIZE);
-        chunks.push({
-          text: `[${relPath}] .${key}:\n${snippet}`,
-          start: 0,
-          end: snippet.length,
-          key_path: `.${key}`,
-          chunk_kind: 'json-key',
-        });
-      }
-    }
-
+    const chunks = extractRawJsonChunkSpansV1(sourceBytes, {
+      maxChunks,
+      maxChunkBytes: Array.isArray(obj) ? CHUNK_SIZE * 2 : CHUNK_SIZE,
+    });
     if (chunks.length > 0) return chunks;
   } catch { /* fall through to sliding window */ }
 
@@ -645,6 +619,7 @@ async function refreshFileLexicalInsertOnly(pool, chunks, stats, relPath) {
   if (VERBOSE && insert.length > 0) console.log(`  [${status}] ${relPath} +${insert.length}`);
   if (insert.length === 0) {
     stats.skipped++;
+    stats.skippedReasons[status] = (stats.skippedReasons[status] ?? 0) + 1;
     return;
   }
   if (DRY_RUN) {
@@ -734,7 +709,7 @@ async function processFile(
   let rawChunks = astChunks;
   if (rawChunks.length === 0 && isLarge) {
     if (ext === '.json') {
-      rawChunks = chunkLargeJson(text, relPath, maxChunks);
+      rawChunks = chunkLargeJson(text, sourceBytes, maxChunks);
       if (VERBOSE)
         console.log(
           `  [large-json] ${relPath} (${(fileSize / 1024).toFixed(0)}KB) → ${rawChunks.length} semantic chunks`
@@ -892,16 +867,69 @@ async function processFile(
 
   if (toIndex.length === 0) {
     stats.skipped++;
+    stats.skippedReasons.ALREADY_INDEXED = (stats.skippedReasons.ALREADY_INDEXED ?? 0) + 1;
     return;
   }
 
   // Checked before any Qdrant or PostgreSQL write, and for the whole file, so a file is
   // never left half re-chunked.
   const eg2Conflicts = await eg2ContentConflicts(pool, toIndex);
+  const conflictIds = new Set(eg2Conflicts);
+  if (DRY_RUN && EMIT_DRY_RUN_CANDIDATES) {
+    console.log(JSON.stringify({
+      event: 'ATLAS_INDEX_DRY_RUN_CANDIDATE_BATCH',
+      sourceRef: relPath,
+      fileDisposition: conflictIds.size > 0 ? 'FILE_REFUSED_EG2_CONFLICT' : 'DRY_RUN_ELIGIBLE',
+      candidates: chunks.map((chunk) => ({
+        chunkId: chunk.chunk_id,
+        qdrantId: chunk.qdrant_id,
+        sourceRef: relPath,
+        sourceRevision: chunk.source_revision,
+        workspaceRevision: chunk.workspace_revision,
+        reuseStatus: indexedReuse.get(chunk.qdrant_id)?.status ?? 'STORED_ROW_MISSING',
+        reusable: indexedReuse.get(chunk.qdrant_id)?.reusable === true,
+        requiresIndex: indexedReuse.get(chunk.qdrant_id)?.reusable !== true,
+        eg2VectorConflict: conflictIds.has(chunk.qdrant_id),
+        candidateDisposition: conflictIds.has(chunk.qdrant_id)
+          ? 'EG2_VECTOR_CONTENT_CONFLICT'
+          : indexedReuse.get(chunk.qdrant_id)?.reusable === true
+            ? 'EXACT_REUSE'
+            : conflictIds.size > 0
+              ? 'FILE_REFUSED_EG2_CONFLICT'
+              : 'DRY_RUN_ELIGIBLE',
+        expectedContentHash: chunk.content_hash,
+        expectedFileHash: chunk.file_hash,
+        sourceSpan: chunk.metadata?.source_span ?? null,
+        extractionRecipeRevision: chunk.metadata?.extraction_recipe_revision ?? null,
+        tokenizerRevision: chunk.metadata?.tokenizer_revision ?? null,
+      })),
+    }));
+  }
   if (eg2Conflicts.length > 0) {
     stats.reuseReasons.EG2_VECTOR_CONTENT_CONFLICT =
       (stats.reuseReasons.EG2_VECTOR_CONTENT_CONFLICT ?? 0) + eg2Conflicts.length;
+    stats.eg2ConflictChunks += eg2Conflicts.length;
     stats.skipped++;
+    stats.skippedReasons.EG2_VECTOR_CONTENT_CONFLICT =
+      (stats.skippedReasons.EG2_VECTOR_CONTENT_CONFLICT ?? 0) + 1;
+    if (DRY_RUN) {
+      console.warn(JSON.stringify({
+        event: 'ATLAS_INDEX_EG2_CONFLICT_CANDIDATES',
+        sourceRef: relPath,
+        candidates: toIndex
+          .filter((chunk) => conflictIds.has(chunk.qdrant_id))
+          .map((chunk) => ({
+            chunkId: chunk.chunk_id,
+            qdrantId: chunk.qdrant_id,
+            sourceRevision: chunk.source_revision,
+            workspaceRevision: chunk.workspace_revision,
+            expectedContentHash: chunk.content_hash,
+            expectedSourceSpan: chunk.metadata?.source_span ?? null,
+            extractionRecipeRevision: chunk.metadata?.extraction_recipe_revision ?? null,
+            tokenizerRevision: chunk.metadata?.tokenizer_revision ?? null,
+          })),
+      }));
+    }
     console.warn(
       `  [refused] ${relPath}: EG2_VECTOR_CONTENT_CONFLICT on ${eg2Conflicts.length} chunk(s); no rows written`
     );
@@ -1042,6 +1070,9 @@ async function processFile(
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 async function main() {
+  if (EMIT_DRY_RUN_CANDIDATES && !DRY_RUN) {
+    throw new Error('DRY_RUN_CANDIDATE_EXPORT_REQUIRES_DRY_RUN');
+  }
   if (
     argv.some((argument) => argument === '--file' || argument.startsWith('--file=')) &&
     !FILE_ARG
@@ -1222,6 +1253,8 @@ async function main() {
     files: 0,
     chunks: 0,
     skipped: 0,
+    skippedReasons: {},
+    eg2ConflictChunks: 0,
     skippedLargeFiles: 0,
     skippedLargeFileBytes: 0,
     errors: 0,
@@ -1274,7 +1307,13 @@ async function main() {
   console.log('═══════════════════════════════════════════════════════════════');
   console.log(`Files processed  : ${stats.files}`);
   console.log(`Chunks indexed   : ${stats.chunks}`);
-  console.log(`Files skipped    : ${stats.skipped} (already indexed)`);
+  console.log(
+    `Files skipped    : ${stats.skipped} (by disposition: ${JSON.stringify(stats.skippedReasons)}; EG2 conflict chunks: ${stats.eg2ConflictChunks})`
+  );
+  const reuseDisposition = Object.fromEntries(
+    Object.entries(stats.reuseReasons).filter(([reason]) => reason !== 'EG2_VECTOR_CONTENT_CONFLICT')
+  );
+  console.log(`Chunk reuse disposition: ${JSON.stringify(reuseDisposition)}`);
   console.log(
     `Oversized skipped: ${stats.skippedLargeFiles} (${stats.skippedLargeFileBytes} bytes; not read or embedded)`
   );

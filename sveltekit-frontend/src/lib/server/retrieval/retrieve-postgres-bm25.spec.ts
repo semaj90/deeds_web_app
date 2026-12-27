@@ -56,6 +56,7 @@ describe('SearchRuntime PostgreSQL ParadeDB BM25 lane', () => {
       score: 4.25,
       scoreSource: 'postgres_bm25',
       retrievalExecutor: 'postgres-pg_search-bm25',
+      physicalChunkRowId: 'chunk-7',
       packet_key: 'packet-7',
       symbol_version_id: 'symbol-v7',
       sourceRevision: `sha256:${'b'.repeat(64)}`,

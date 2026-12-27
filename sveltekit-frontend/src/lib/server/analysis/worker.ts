@@ -37,6 +37,7 @@ import {
 import { computePacketKey } from '$lib/server/atlas/identity/packet-key-builder.js';
 import { Client, Pool } from 'pg';
 import type { AnalysisPassLedgerInput } from '$lib/server/db/schema/analysis-pass-results.js';
+import { db } from '$lib/server/db/client.js';
 import type { ExtractedFeature } from './ast-langextract-bridge.js';
 import { classifyPostgresError } from '$lib/server/db/readiness.js';
 import { getDatabaseUrl as getConfiguredDatabaseUrl } from '$lib/config/env.server.js';
@@ -356,6 +357,46 @@ const stageConfig: Record<string, AnalysisStageConfig> = {
 					}
 				},
 			});
+		},
+	},
+	video_vault_analysis: {
+		gate: entityGate,
+		concurrency: 1,
+		family: 'structural',
+		passName: 'video_vault_analysis',
+		passRevision: 'd-video-vault-analysis-v1',
+		backend: 'native-ts',
+		backendVersion: ANALYSIS_WORKER_REVISION,
+		device: 'cpu',
+		run: async (evidenceId, metadata, analysisJobId) => {
+			const { z } = await import('zod');
+			const { getLocalVideoVaultRootV1, resolveLocalVideoVaultObjectV1 } = await import(
+				'$lib/server/features/evidence/video/local-video-vault-v1.js'
+			);
+			const { processCanonicalVideoAnalysisV1 } = await import(
+				'$lib/server/features/evidence/video/durable-video-analysis-v1.js'
+			);
+			const payload = z.object({
+				caseId: z.string().uuid(),
+				fileName: z.string().min(1).max(512),
+				sourceVaultUri: z.string().regex(/^atlas-video-vault:\/\/sha256\/[a-f0-9]{64}$/),
+				sourceSha256: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+				uploadedBy: z.number().int().positive(),
+			}).parse(metadata);
+			const sourcePath = await resolveLocalVideoVaultObjectV1(getLocalVideoVaultRootV1(), payload.sourceVaultUri);
+			const receipt = await processCanonicalVideoAnalysisV1({
+				evidenceId,
+				caseId: payload.caseId,
+				analysisJobId,
+				uploadedBy: payload.uploadedBy,
+				sourceRevision: payload.sourceSha256,
+				fileName: payload.fileName,
+				sourcePath,
+				onProgress: async (stage: AnalysisJobProgressStageV1) => {
+					try { await recordAnalysisJobProgressStageV1(analysisJobId, stage); } catch { /* telemetry is optional */ }
+				},
+			});
+			return { ...receipt };
 		},
 	},
 	entity_extraction: {

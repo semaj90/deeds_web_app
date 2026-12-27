@@ -61,5 +61,50 @@ class BackgroundTests(unittest.TestCase):
             ex.cut_out(np.zeros((4, 4, 3), np.uint8), np.zeros((4, 4), np.uint8))
 
 
+class FillFromFramesTests(unittest.TestCase):
+    def setUp(self):
+        self.wall = np.random.default_rng(3).integers(0, 255, (48, 64, 3)).astype(np.uint8)
+
+    def frames(self, lefts):
+        frames, masks = [], []
+        for left in lefts:
+            rgb, mask = self.wall.copy(), np.zeros((48, 64), np.uint8)
+            rgb[16:32, left:left + 12] = (0, 255, 0)
+            mask[16:32, left:left + 12] = 1
+            frames.append(rgb)
+            masks.append(mask)
+        return frames, masks
+
+    def test_borrows_real_pixels_and_records_their_frame(self):
+        frames, masks = self.frames([4, 26, 46])
+        plate, source, rejected = ex.fill_from_frames(frames, masks, 1, dilate_px=0)
+        np.testing.assert_array_equal(plate, self.wall)
+        self.assertEqual(rejected, [])
+        hidden = masks[1] > 0
+        self.assertTrue(np.isin(source[hidden], [0, 2]).all())
+        self.assertTrue((source[~hidden] == 1).all())
+        np.testing.assert_array_equal(frames[1], self.frames([26])[0][0])  # input not modified
+
+    def test_pixels_no_frame_showed_are_marked_guessed(self):
+        frames, masks = self.frames([20, 24])
+        _, source, _ = ex.fill_from_frames(frames, masks, 0, dilate_px=0)
+        self.assertTrue((source[16:32, 24:32] == ex.GUESSED).all())  # covered in both
+        self.assertTrue((source[16:32, 20:24] == 1).all())
+
+    def test_frame_from_a_moved_camera_is_not_used(self):
+        frames, masks = self.frames([4, 26, 46])
+        frames[0] = np.roll(frames[0], 3, axis=1)
+        plate, source, rejected = ex.fill_from_frames(frames, masks, 1, dilate_px=0)
+        self.assertEqual(rejected, [0])
+        self.assertFalse((source == 0).any())
+        np.testing.assert_array_equal(plate, self.wall)
+
+    def test_bad_input_rejected(self):
+        frames, masks = self.frames([4, 26])
+        for bad in ((frames, masks[:1], 0), (frames, masks, 2)):
+            with self.assertRaises(ValueError):
+                ex.fill_from_frames(*bad)
+
+
 if __name__ == "__main__":
     unittest.main()

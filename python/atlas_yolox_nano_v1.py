@@ -95,6 +95,36 @@ def nms(dets: np.ndarray, iou_thr: float = 0.45) -> np.ndarray:
     return dets[keep]
 
 
+def tile_windows(width: int, height: int, overlap: float = 0.2) -> list[tuple[int, int, int, int]]:
+    """Four windows (x0, y0, x1, y1) in a 2x2 grid; neighbours share `overlap` of the image side."""
+    tw, th = int(np.ceil(width * (1 + overlap) / 2)), int(np.ceil(height * (1 + overlap) / 2))
+    return [(x, y, x + tw, y + th) for y in (0, height - th) for x in (0, width - tw)]
+
+
+def merge_tiled(full: list[dict], tiles: list[tuple], size: tuple[int, int], iou_thr: float = 0.45) -> list[dict]:
+    """Merge full-frame detections with per-window ones [(window, detections)] into image coordinates.
+
+    A window detection touching an edge that is inside the image is a cut-off piece and is dropped:
+    the neighbouring window or the full frame sees that object whole. Duplicates of the same class
+    are then suppressed by overlap, keeping the most confident.
+    """
+    width, height = size
+    merged = [dict(d, detectedIn="full") for d in full]
+    for (x0, y0, x1, y1), detections in tiles:
+        for d in detections:
+            bx0, by0, bx1, by1 = d["bboxXYXY"]
+            if ((x0 > 0 and bx0 <= 2) or (y0 > 0 and by0 <= 2)
+                    or (x1 < width and bx1 >= x1 - x0 - 2) or (y1 < height and by1 >= y1 - y0 - 2)):
+                continue
+            merged.append(dict(d, bboxXYXY=[bx0 + x0, by0 + y0, bx1 + x0, by1 + y0], detectedIn="tile"))
+    kept = []
+    for label in {d["classLabel"] for d in merged}:
+        same = [d for d in merged if d["classLabel"] == label]
+        rows = np.array([[*d["bboxXYXY"], d["detectionConfidence"], i] for i, d in enumerate(same)], np.float64)
+        kept += [same[int(row[5])] for row in nms(rows, iou_thr)]
+    return sorted(kept, key=lambda d: d["detectionConfidence"], reverse=True)
+
+
 class YoloxNano:
     def __init__(self, model_path: Path = MODEL_PATH, verify_hash: bool = True):
         import onnxruntime as ort
@@ -104,6 +134,13 @@ class YoloxNano:
         self.model_path = model_path
         self.session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
         self.input_name = self.session.get_inputs()[0].name
+
+    def detect_tiled(self, rgb: np.ndarray, conf_thr: float = 0.25, iou_thr: float = 0.45) -> list[dict]:
+        """Second pass for small objects: the full frame plus four overlapping windows (five model runs)."""
+        h, w = rgb.shape[:2]
+        tiles = [((x0, y0, x1, y1), self.detect(rgb[y0:y1, x0:x1], conf_thr, iou_thr))
+                 for x0, y0, x1, y1 in tile_windows(w, h)]
+        return merge_tiled(self.detect(rgb, conf_thr, iou_thr), tiles, (w, h), iou_thr)
 
     def detect(self, rgb: np.ndarray, conf_thr: float = 0.25, iou_thr: float = 0.45, max_det: int = 100) -> list[dict]:
         if rgb.ndim != 3 or rgb.shape[2] != 3 or rgb.dtype != np.uint8:

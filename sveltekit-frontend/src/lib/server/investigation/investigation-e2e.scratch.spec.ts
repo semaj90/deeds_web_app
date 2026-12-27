@@ -11,6 +11,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, beforeAll } from 'vitest';
+import { assertScratchDatabase } from './scratch-database-guard.js';
 import { eq } from 'drizzle-orm';
 
 const ENABLED = process.env.INVESTIGATION_SCRATCH_E2E === '1';
@@ -32,6 +33,7 @@ describe.skipIf(!ENABLED)('investigation end-to-end (scratch database)', () => {
 		if (!(process.env.DATABASE_URL ?? '').includes(SCRATCH_DB)) {
 			throw new Error(`Refusing to run: DATABASE_URL must point at ${SCRATCH_DB}`);
 		}
+		await assertScratchDatabase();
 		svc = await import('./investigation-v1.js');
 		({ db } = await import('$lib/server/db/client.js'));
 		schema = await import('$lib/server/db/schema-postgres.js');
@@ -168,6 +170,7 @@ describe.skipIf(!ENABLED)('investigation HTTP routes (scratch database)', () => 
 		if (!(process.env.DATABASE_URL ?? '').includes(SCRATCH_DB)) {
 			throw new Error(`Refusing to run: DATABASE_URL must point at ${SCRATCH_DB}`);
 		}
+		await assertScratchDatabase();
 		const { db } = await import('$lib/server/db/client.js');
 		const schema = await import('$lib/server/db/schema-postgres.js');
 		facetsPost = (await import('../../../routes/api/cases/[id]/investigation/facets/+server.js')).POST as never;

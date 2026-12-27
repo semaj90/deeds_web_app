@@ -1,0 +1,205 @@
+# Title-only classification rules for the local video catalog.
+# Output is PROPOSAL_ONLY: nothing here is canonical and nothing is written to a database.
+version: 1
+pipeline_id: atlas.video-catalog-v1
+canonical_authority: false
+canonical_writes: false
+entry_schema: .okf/schemas/video-catalog-entry-v1.schema.json
+packet_schema: .okf/schemas/video-transcript-packet-v1.schema.json
+domain_vocabulary: .okf/domains/atlas-domain-taxonomy.yaml  # group_id values must match exactly
+
+# Patterns are matched against the NFKC-normalized title (or chunk text).
+# A pattern is case-insensitive unless it starts with "cs:".
+# "explicit" means the language is named; "frameworks" only imply a language.
+languages:
+  python: ['\bpython\b']
+  typescript: ['\btype ?script\b', 'cs:\bTS\b']
+  javascript: ['\bjava ?script\b', 'cs:\bJS\b']
+  rust: ['\brust(lang)?\b']
+  go: ['\bgolang\b', '\bgoroutines?\b', 'cs:\b(in|with) Go\b(?!ogle)', 'cs:\bGo (programming|language|microservices?)\b']
+  c: ['cs:\bC (library|programming|language|code)\b', 'cs:\b(in|with|from) C\b(?![+#\w''-])']
+  cpp: ['(?<!\w)c\+\+', '\bcpp\b']
+  csharp: ['(?<!\w)c#', '\bc ?sharp\b', '\bdotnet\b', '(?<!\w)\.net\b']
+  java: ['\bjava\b(?! ?script)']
+  sql: ['\bsql\b']
+  html: ['\bhtml5?\b']
+  css: ['\bcss3?\b']
+  glsl: ['\bglsl\b', '\bwgsl\b']
+  bash: ['\bbash\b', '\bshell script']
+  powershell: ['\bpowershell\b']
+  lua: ['\blua\b', '\bluau\b']
+  gdscript: ['\bgdscript\b']
+  assembly: ['\bassembly language\b', '\bx86\b', '\bassembler\b']
+  zig: ['\bzig\b']
+  kotlin: ['\bkotlin\b']
+  swift: ['cs:\bSwift(UI)?\b']
+  ruby: ['\bruby\b']
+  php: ['\bphp\b']
+
+multi_language: ['\b(coding|programming) languages\b', '\bevery (programming )?language\b']
+
+frameworks:
+  svelte: {implies: javascript, patterns: ['\bsvelte(kit)?\b', '\brunes\b']}
+  react: {implies: javascript, patterns: ['cs:\bReact(\.js)?\b', '\bnext\.?js\b']}
+  vue: {implies: javascript, patterns: ['\bvue(\.js)?\b', '\bnuxt\b']}
+  nodejs: {implies: javascript, patterns: ['\bnode\.?js\b', '\bdeno\b', '\bbun\b']}
+  threejs: {implies: javascript, patterns: ['\bthree\.?js\b', '\bbabylon\.?js\b', '\bp5\.?js\b']}
+  pytorch: {implies: python, patterns: ['\bpy ?torch\b', '\bfast ?api\b', '\bdjango\b', '\bnumpy\b', '\bpandas\b']}
+  postgresql: {implies: sql, patterns: ['\bpostgres(ql)?\b', '\bpgvector\b', '\bsqlite\b', '\bmysql\b', '\bdrizzle\b']}
+  tailwind: {implies: css, patterns: ['\btailwind\b', '\bunocss\b']}
+  godot: {implies: gdscript, patterns: ['\bgodot\b']}
+  unity: {implies: csharp, patterns: ['cs:\bUnity\b']}
+  cuda: {implies: cpp, patterns: ['\bcuda\b']}
+  cargo: {implies: rust, patterns: ['\btauri\b', '\baxum\b', '\btokio\b']}
+
+domains:
+  api: ['\bapis?\b', '\bg?rpc\b', '\brest\b', '\bgraphql\b', '\bprotobuf\b', '\bwebsockets?\b', '\bmcp\b', '\bwebhooks?\b']
+  auth: ['\bauth(entication|orization)?\b', '\boauth\b', '\bjwt\b', '\bpasswords?\b', '\bsign[- ]?in\b', '\blog[- ]?in\b']
+  cache: ['\bcach(e|es|ing)\b', '\bredis\b', '\bvalkey\b']
+  compiler: ['\bcompilers?\b', '\bparsers?\b', '\bparsing\b', 'cs:\bASTs?\b', '\btree[- ]sitter\b', '\binterpreters?\b', '\btype[- ]?check']
+  database: ['\bdatabases?\b', '\bsql\b', '\bindex(es|ing)\b', '\btransactions?\b', '\bshard', '\breplication\b', '\bwrite skew\b', '\bbatch (job )?(data )?joins?\b', '\bdrizzle\b']
+  database.postgresql: ['\bpostgres(ql)?\b', '\bpgvector\b']
+  devops: ['\bdocker\b', '\bkubernetes\b', '\bk8s\b', '\bdeploy', '\bci/?cd\b', '\bnginx\b', '\bload ?balanc', '\bmonitoring\b', '\bobservability\b']
+  error-handling: ['\bdebug', '\berror handling\b', '\bexceptions?\b', '\bcrash']
+  frontend: ['\bfront[- ]?end\b', '\bui\b', '\bux\b', '\bwebsites?\b', '\bcss3?\b', '\breact\b', '\bbrowser\b', '\bpage options\b']
+  frontend.sveltekit: ['\bsvelte(kit)?\b']
+  gpu: ['\bgpus?\b', '\bcuda\b', '\bvram\b', '\bwebgpu\b', '\bshaders?\b', '\btensor', '\bllama\.cpp\b', 'quanti[sz]']
+  graph: ['\bgraphs?\b', '\bgraphrag\b', '\bontolog', '\bneo4j\b', 'cs:\bDAGs?\b', '\bpagerank\b']
+  machine-learning: ['\bml\b', '\bmachine learning\b', '\bdeep learning\b', '\bxgboost\b', '\bpytorch\b', '\breinforcement\b', '\brl(hf)?\b', '\bdiffusion\b', '\bmoe\b', '\blang(graph|chain|smith)\b', '\bopen ?code\b', '\bcodex\b', '\banthropic\b', '\bopenai\b', '\bchatbot', '\btokens?\b', '\bharness\b', '\bvibe ?cod', '\bloop engineering\b', '\bhermes\b', '\bai\b', '\bllms?\b', '\bagents?\b', '\bagentic\b', '\bneural\b', '\btransformers?\b', '\bfine[- ]?tun', '\bprompt', '\binference\b', '\bgpt\b', '\bclaude\b', '\bgemini\b', '\bgemma', '\bqwen', '\bembeddings?\b', '\battention\b']
+  retrieval: ['\brag\b', '\bretrieval\b', '\b(?:semantic|vector|hybrid|keyword|similarity|full[- ]text) search\b', '\bbm25\b', '\bvector\b', '\bembeddings?\b', '\brerank', '\bqdrant\b', '\bindexes\b']
+  test: ['\btest(s|ing)?\b', '\bplaywright\b', '\bvitest\b', '\bpytest\b']
+
+# Terms that match this repository's stack; used only to rank, never to classify.
+stack_terms: ['\bsvelte(kit)?\b', '\bdrizzle\b', '\bpostgres(ql)?\b', '\bpgvector\b', '\bqdrant\b', '\bredis\b', '\bvalkey\b', '\bneo4j\b', '\bcuda\b', '\bllama\.cpp\b', '\brag\b', '\bmcp\b', '\bagents?\b', '\btype ?script\b', '\bpython\b', '\btree[- ]sitter\b', '\bwebgpu\b', '\bembeddings?\b']
+
+# Titles that are not real titles: generator output and dataset fixtures.
+generated_or_fixture_paths: ['comfy', 'wanvideo', 'animatediff', 'teacache', '_output_\d', 'gemini_generated', 'generated-video', 'created-video', '^sample_0', '^mp_', 'vfffffid', 'vvvid', '^(?!ytdown)[^ /]*_[^ /]*$', '(^|/)(vid|video|teacache|v3_video)[_-]?\d', '(^|/)datasets/', 'wan-vid', '(^|/)video_d\d']
+
+# relevance = language evidence + domain matches + stack matches, capped at 1.
+# Unjudged heuristic: it orders a list, it is not a measured accuracy.
+ranking:
+  language_explicit: 0.4
+  language_framework: 0.25
+  per_domain_match: 0.1
+  domain_cap: 0.3
+  per_stack_match: 0.1
+  stack_cap: 0.3
+
+# Folder layout for organizing files. These are shelf names, not domain ids: the
+# domain vocabulary above stays exactly the taxonomy's.
+libraries:
+  # Titles the patterns could not place, assigned by reading the title. Matched as
+  # plain text (case-insensitive) and checked before everything else. A title that
+  # does not say what the video is about is left to fall into "unsorted".
+  overrides:
+    ai-ml:
+      - "ANN From First Principles"
+      - "FUGU Proves Intelligence"
+      - "Use MLOps"
+      - "6 AIs WORK TOGETHER"
+      - "1-bit Image Generator"
+      - "NotebookLM Clone Part 1"
+      - "Data Annotation & Labeling"
+      - "DeepSeek’s Price Cut"
+      - "Focus Dario Amodei"
+      - "TimesFM 2"
+      - "I Never Have to Explain This Codebase"
+      - "Introducing OpenSwarm"
+      - "Karpathy Bigram"
+      - "Speculative Decoding Explained"
+      - "Self-Hosted Alternative To Google NotebookLM"
+      - "AutoResearch tutorial"
+    retrieval-rag:
+      - "Crawl4AI vs. Firecrawl"
+      - "The real-time context engine"
+      - "Understand-Anything vs Graphify"
+    database:
+      - "DuckDB is becoming unstoppable"
+    devops:
+      - "Slow, Messy YAML CI"
+    systems-design:
+      - "data travels across the internet"
+      - "on recrée TOUT internet"
+      - "How They Handle Infinite Nesting"
+      - "Design a Video Recommendation System"
+    algorithms:
+      - "Speed Up My Matrix Multiplication"
+      - "speed up my Matrix Multiplication"
+    frontend-web:
+      - "how SVGs work"
+      - "pretext is a bigger deal"
+      - "Flexbox & Grid Tricks"
+      - "invisible layer behind modern GUIs"
+      - "App Design Trends"
+      - "Build UIs Like Blizzard"
+    games-graphics:
+      - "sine function for Nintendo 64"
+      - "N64s Artstyle"
+      - "Reallusion Characters"
+    programming-general:
+      - "with Tmux"
+      - "Compiled and Interpreted Languages"
+      - "self-tracking app in public"
+      - "Design Pattern - Wrapper"
+      - "Dependency Injection Finally Explained"
+      - "Free clones"
+      - "Learn Closures"
+      - "MarkItDown Review"
+      - "Microsoft Build event"
+      - "new spec-driven workflow"
+      - "Reads Your Entire Codebase"
+      - "Raspberry Pi into a"
+      - "Deleted printf()"
+    programming-general/cpp:
+      - "Data Dependency Chains"
+    generated-clips:
+      - "Giant_Monkey_King"
+      - "Frankenstein_s_Angelic"
+      - "Phoenix_wright_style"
+      - "The_Face_I_ll_Never_Be"
+      - "Tree_Climbing_Jackhammering"
+      - "Video_Game_Temple"
+      - "Waiting_in_the_Afterglow"
+      - "Wavy_American_Flag"
+      - "Video_Generation_Request"
+    # Not about programming: kept out of a bulk transcription run.
+    general-media:
+      - "Dane Cook"
+      - "Alt-Pop Live Set"
+      - "Throw Old PCs"
+      - "How Patents Saved Pixar"
+      - "I know goths will stay"
+      - "Economy Has Not COLLAPSED"
+      - "Ryu (Japanese Dragon)"
+      - "Operation Shady Rat"
+      - "Wildlife Sanctuary"
+      - "wandering hong kong"
+      - "Super-Troopers"
+      - "Zootopia 2"
+  # Checked before any domain match.
+  priority:
+    law: ['\bcalifornia\b.*\b(law|crime|penal|charge|murder|sentenc|lawsuit)', '\bpenal code\b', '\bprosecutors?\b', '\bD\.A\.', '\bmurder\b', '\bmanslaughter\b', '\bsentencing\b', '\blawsuits?\b', '\blitigation\b', '\bfiduciary\b', '\bmediation\b', '\blawyers?\b(?!.*\b(ai|saas|agents?)\b)', '\blaw\b', '\blegal\b', '\bsheriff', '\bcross examination\b', '\bpatents?\b(?!.*pixar)']
+  # One folder per matched domain id.
+  by_domain:
+    machine-learning: ai-ml
+    retrieval: retrieval-rag
+    graph: graph
+    database: database
+    database.postgresql: database
+    frontend: frontend-web
+    frontend.sveltekit: frontend-web
+    api: api
+    gpu: gpu
+    cache: cache
+    devops: devops
+    auth: auth
+    compiler: compiler
+    test: testing
+    error-handling: debugging
+  # Checked in this order when no domain matched.
+  fallback:
+    games-graphics: ['\bgames?\b', 'gamedev', '\bn64\b', '\bs?nes\b', 'pok[eé]mon', '\bmario\b', '\bzelda\b', '\bdoom\b', '\bgta\b', '\bsilksong\b', 'yu-?gi-?oh', '\bace attorney\b', '\bblender\b', '\b3d\b', '\b2d\b', 'gaussian splat', '\bsprites?\b', 'pixel', '\brender', '\banimat', '\bsvg\b', '\bemulator\b', '\bplaystation\b', '\bvfx\b', '\bvtuber\b', '\bearthbound\b', 'prince of persia', '\bmesh', 'triangles', 'glyph']
+    systems-design: ['systems? design', '\bconsensus\b', '\braft\b', '\bpartition', '\bhadoop\b', '\bmap ?reduce\b', '\bkafka\b', '\bstream processing\b', '\bisolation\b', '\bserializ', '\bcrdts?\b', '\btcp\b', '\bnetwork', '\bkernel\b', '\bcpu\b', '\bmemory\b', '\bssd\b', '\bconcurrency\b', '\basync\b', '\bqueues?\b', '\bspark\b', '\bcontainers?\b', '\bprocessing\b']
+    algorithms: ['\balgorithms?\b', 'data structure', 'dynamic programming', '\bDP\b', '\brecursion\b', '\bleetcode\b', '\bheaps?\b', '\btrees?\b', '\bsort\b', 'o\(n\)', '\bdijkstra\b', 'kruskal', 'linked lists?', 'hyperloglog', 'minhash', 'coding interview', 'technical interview', 'shazam', '\buuids?\b', '\bcompression\b']
+    math-science: ['\bmaths?\b', 'mathematic', '\bcalculus\b', 'fourier', 'bellman', 'eigenvalue', 'curl', 'diagonal argument', 'real numbers', '\buniverse\b', '\bgalaxy\b', '\bstar system\b', '\bplanets?\b', '\bspace\b', 'antimatter', '\btopology\b']
+    programming-general: ['program', '\bcod(e|ing)\b', 'developer', '\bdevs?\b', 'engineer', 'software', '\bIDEs?\b', '\bgit(hub)?\b', 'open[- ]?spec', '\bGSD\b', 'open[- ]source', '\bweb\b', 'framework', '\bfont\b', '\bunicode\b', 'utf-?8', '\bpcb\b', '\bcomputers?\b', '\bplugin\b', '\bhttp\b', 'cloudflare', '\bjava\b', '\bs3\b']

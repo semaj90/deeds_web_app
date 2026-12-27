@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, beforeAll } from 'vitest';
+import { assertScratchDatabase } from './scratch-database-guard.js';
 import { eq } from 'drizzle-orm';
 
 const ENABLED = process.env.INVESTIGATION_SCRATCH_E2E === '1';
@@ -21,6 +22,7 @@ describe.skipIf(!ENABLED)('investigation duplicate command IDs (scratch database
 		if (!(process.env.DATABASE_URL ?? '').includes(SCRATCH_DB)) {
 			throw new Error(`Refusing to run: DATABASE_URL must point at ${SCRATCH_DB}`);
 		}
+		await assertScratchDatabase();
 		const { db } = await import('$lib/server/db/client.js');
 		const schema = await import('$lib/server/db/schema-postgres.js');
 		const svc = await import('./investigation-v1.js');

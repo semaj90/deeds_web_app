@@ -5939,5 +5939,166 @@
     "sha256": "3a953a6c47f038eceeb0fa2d82d2cfa63834738a45988700b614753b2b72b6f3",
     "archived": "2026-12-22T00:00:00Z",
     "reason": "No importers found. Calls autoencoderEncode/Decode with 3 arguments; the native functions need 6 including trained weights, so every call threw. Recover by moving the file back."
+  },
+  {
+    "path": "deeds_labs/archive/2026-09-07/backups-atlas-2026-05-17.tar.gz",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-09-07/backups-atlas-2026-05-17.tar.gz",
+    "sha256": "3c555efb388dfe90e87d976b3cab54b96c9d3e96a7819b4458881cc672290271",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "deeds_labs/archive/2026-09-07/qdrant-volume-exports-2026-04-01.tar.gz",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-09-07/qdrant-volume-exports-2026-04-01.tar.gz",
+    "sha256": "846f3c1d390c17e383c00db6c1a945ba72a5c443a92cd2884bd41200023b866e",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "deeds_labs/archive/2026-09-07/smoke-trace-mcp-tools.mjs.dead-superseded.bak",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-09-07/smoke-trace-mcp-tools.mjs.dead-superseded.bak",
+    "sha256": "5eccb8f009f2f1c8534ecdd33216194e137850d2036b6c236205d60528730847",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "deeds_labs/archive/2026-09-07/tree-node-id-extractor.ts.dead-orphan.bak",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-09-07/tree-node-id-extractor.ts.dead-orphan.bak",
+    "sha256": "069f0e35112a3fc79726589d741dcb5a998ded3b04bd91a4887e5ecc33da89e8",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "backups/qdrant-upgrade-20260825-211412/backup-dir.txt",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/backups/qdrant-upgrade-20260825-211412/backup-dir.txt",
+    "sha256": "8af02e40f96ced6231ea968928c19408998a28fb93638f4a5374f29dd2bd1c39",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "backups/qdrant-upgrade-20260825-211412/backup-manifest.json",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/backups/qdrant-upgrade-20260825-211412/backup-manifest.json",
+    "sha256": "8c67a769b8d5dd79f88f9277f671aa009607da10337033074cc4d58f0bfbc729",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "backups/qdrant-upgrade-20260825-211412/codebase_chunks_768-3660490336087530-2026-08-26-04-14-17.snapshot",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/backups/qdrant-upgrade-20260825-211412/codebase_chunks_768-3660490336087530-2026-08-26-04-14-17.snapshot",
+    "sha256": "70d2ac0567f0b140e837736d0552a602edc1eafa5248f5cd6d3f64aaa5726426",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "backups/qdrant-upgrade-20260825-211412/codebase_chunks_768-3660490336087530-2026-08-26-04-14-17.snapshot.checksum",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/backups/qdrant-upgrade-20260825-211412/codebase_chunks_768-3660490336087530-2026-08-26-04-14-17.snapshot.checksum",
+    "sha256": "40df1e3e03b2880baeb8c25d61a29ac4230bd6f77793664e7a2b547fada70856",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "backups/qdrant-upgrade-20260825-211412/legal_ai_db.pg_dump",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/backups/qdrant-upgrade-20260825-211412/legal_ai_db.pg_dump",
+    "sha256": "540a7c3b57f8f801326c28dcffdf232d39f4352629fafc5860f8c017b10292c1",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "backups/qdrant-upgrade-20260825-211412/qdrant-snapshot-response.json",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/backups/qdrant-upgrade-20260825-211412/qdrant-snapshot-response.json",
+    "sha256": "986768c8f356ba299da0181edcc1cb0651a80fb032e2c314da0998f39f31ccba",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "backups/legal_ai_db_20260825_112807.dump",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/backups/legal_ai_db_20260825_112807.dump",
+    "sha256": "0d2d78221716f07f4af4a7c9e009800c0d076177d5c27a18c4e6071bef8bab67",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "deeds_labs/archive/2026-12-26-pg-container-tmp/files/legal_ai_db_20260825_112807.dump",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-12-26-pg-container-tmp/files/legal_ai_db_20260825_112807.dump",
+    "sha256": "0d2d78221716f07f4af4a7c9e009800c0d076177d5c27a18c4e6071bef8bab67",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "offline-data/backups/legal_ai_db_backup.dump",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/offline-data/backups/legal_ai_db_backup.dump",
+    "sha256": "6abe92b089719a2f724cf9eaf8f6c8bb967fd1d470a9433efcfcf7b12f812249",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "deeds_labs/archive/2026-12-17-seaweed-filer-metadata/filer-data.tar",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-12-17-seaweed-filer-metadata/filer-data.tar",
+    "sha256": "22b71a37f355d74841f7dd2659f004267679c2e28f79cedc7c5872e29faec935",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": ".tmp/backups/legal_ai_db_2026-07-03_18-06-35.sql",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/.tmp/backups/legal_ai_db_2026-07-03_18-06-35.sql",
+    "sha256": "e16ce7eb466fd79b33a7b227a936c88f4744f7a2e76226cd550251881b5207ba",
+    "archived": "2026-12-26T22:52:52Z",
+    "reason": "Moved to the D: offline archive to free space on C:. Recover by copying it back."
+  },
+  {
+    "path": "deeds_labs/archive/2026-10-25/",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-10-25.tar",
+    "sha256": "895164ddfbb8b0ac5e6754402d22dcb427f74398c88b8b14f5c1026fe8c3b8b7",
+    "archived": "2026-12-26T23:41:12Z",
+    "reason": "Moved to the D: offline archive to free space on C: (219460 files). Recover by extracting into deeds_labs/archive/. Per-file checksums are beside the .tar."
+  },
+  {
+    "path": "deeds_labs/archive/2026-09-12/",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-09-12.tar",
+    "sha256": "7afc268c4cafd96f1a1f6b47875a04cc3b33b4d7bed99d393199bb5dd33343e1",
+    "archived": "2026-12-27T00:00:14Z",
+    "reason": "Moved to the D: offline archive to free space on C: (54187 files). Recover by extracting into deeds_labs/archive/. Per-file checksums are beside the .tar."
+  },
+  {
+    "path": "deeds_labs/archive/2026-12-24-redundant-files/",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-12-24-redundant-files.tar",
+    "sha256": "f5da303050054a310054b9f14a828fb60c7c1646aad20de77127e848cca1864a",
+    "archived": "2026-12-27T00:01:40Z",
+    "reason": "Moved to the D: offline archive to free space on C: (9 files). Recover by extracting into deeds_labs/archive/. Per-file checksums are beside the .tar."
+  },
+  {
+    "path": "deeds_labs/archive/2026-12-20-parent-atlas-gateboard/",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-12-20-parent-atlas-gateboard.tar",
+    "sha256": "d7b03755cba01726a558dc154d6c9b0f7e71279490dd086af2d4b6d25276ddc1",
+    "archived": "2026-12-27T00:06:19Z",
+    "reason": "Moved to the D: offline archive to free space on C: (18904 files). Recover by extracting into deeds_labs/archive/. Per-file checksums are beside the .tar."
+  },
+  {
+    "path": "deeds_labs/archive/2026-10-24/",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-10-24.tar",
+    "sha256": "dbe14907f7afca7e916204fe3d1261370a60e3d0be9338fd2752707dfd23af82",
+    "archived": "2026-12-27T00:06:33Z",
+    "reason": "Moved to the D: offline archive to free space on C: (1 files). Recover by extracting into deeds_labs/archive/. Per-file checksums are beside the .tar."
+  },
+  {
+    "path": "deeds_labs/archive/2026-08-30/",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-08-30.tar",
+    "sha256": "e3566d03c6baadbec6779dc84a5f84b9cb439704d5cb4754aaff2b5a33792af2",
+    "archived": "2026-12-27T00:06:37Z",
+    "reason": "Moved to the D: offline archive to free space on C: (2 files). Recover by extracting into deeds_labs/archive/. Per-file checksums are beside the .tar."
+  },
+  {
+    "path": "deeds_labs/archive/2026-12-01-openspec-workboard/",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-12-01-openspec-workboard.tar",
+    "sha256": "3b5fb189c048d9472fcc4838d340587f601505711803561bf2d5e913cd5ee493",
+    "archived": "2026-12-27T00:06:39Z",
+    "reason": "Moved to the D: offline archive to free space on C: (28 files). Recover by extracting into deeds_labs/archive/. Per-file checksums are beside the .tar."
+  },
+  {
+    "path": "deeds_labs/archive/2026-11-16/",
+    "archive_path": "D:/deeds-offline-archive/2026-12-26/deeds_labs/archive/2026-11-16.tar",
+    "sha256": "df2b5355755031c43898d3928f98e53454a54575dbb371d4febeb3ef5648bef0",
+    "archived": "2026-12-27T00:06:41Z",
+    "reason": "Moved to the D: offline archive to free space on C: (1 files). Recover by extracting into deeds_labs/archive/. Per-file checksums are beside the .tar."
   }
 ]

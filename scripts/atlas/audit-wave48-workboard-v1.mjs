@@ -22,6 +22,7 @@ const partition = verifyProgramWorkPackagePartitionV1(tasks, packages);
 const assigned = new Set(packages.flatMap(p => p.taskKeys));
 const review = tasks.filter(t => !assigned.has(t.taskKey));
 const ids = new Set(packages.map(p => p.id));
+const unmappedReviewTasks = review.filter(t => !t.program?.architecture?.programId);
 if (ids.size !== packages.length || feasibility.currentPackageCount !== packages.length ||
     assigned.size + review.length !== tasks.length ||
     packages.flatMap(p => p.taskKeys).length !== assigned.size ||
@@ -32,7 +33,10 @@ const report = { schema: 'atlas.wave48.workboard-audit.v1', status: 'PASS',
   snapshotSha256: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
   sourceFileHashes: snapshot.sourceFileHashes, openTasks: tasks.length, packageCount: packages.length,
   snapshotPackageKeyCount: snapshotPackageKeys.size, packageFeasibilityMismatch: false,
-  assignedTasks: assigned.size, reviewTasks: review.length, uniquePackageIds: ids.size,
+  assignedTasks: assigned.size, reviewTasks: review.length, unmappedReviewTasks: unmappedReviewTasks.length,
+  reviewTaskMeaning: 'OPEN_TASKS_WITHOUT_A_WORK_PACKAGE_DUE_TO_MISSING_PRIMARY_PROGRAM_MAPPING',
+  uniquePackageIds: ids.size,
   partition, feasibility, openTop10Tasks: targets, persistentWrites: false, schedulerSelections: 0 };
 writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
-console.log(JSON.stringify({ output, openTasks: tasks.length, packages: packages.length, assigned: assigned.size, review: review.length }));
+console.log(JSON.stringify({ output, openTasks: tasks.length, packages: packages.length,
+  assigned: assigned.size, review: review.length, unmappedReviewTasks: unmappedReviewTasks.length }));

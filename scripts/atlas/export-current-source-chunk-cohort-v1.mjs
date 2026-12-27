@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import dotenv from 'dotenv';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
+import { currentSourceChunkCohortViolationsV2 } from './lib/current-source-chunk-cohort-contract-v2.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 dotenv.config({ path: path.resolve(root, '.env') });
@@ -39,8 +40,8 @@ if (!Number.isInteger(limit) || limit < 1 || limit > 10000) {
 }
 
 const workspaceRevision = String(args.get('workspace-revision') ?? '').trim() || null;
-const outputPath = path.resolve(root, String(args.get('out') ?? '.tmp/atlas/current-source-chunk-cohort-v1.ndjson'));
-const reportPath = path.resolve(root, String(args.get('report') ?? 'docs/reports/current-source-chunk-cohort-v1.json'));
+const outputPath = path.resolve(root, String(args.get('out') ?? '.tmp/atlas/current-source-chunk-cohort-v2.ndjson'));
+const reportPath = path.resolve(root, String(args.get('report') ?? 'docs/reports/current-source-chunk-cohort-v2.json'));
 const connectionString = resolveDatabaseUrl(loadRepoEnv(process.env));
 
 const sha256 = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
@@ -85,7 +86,16 @@ const joinSql = `
     l.chunk_ordinal,
     l.lineage_producer_revision::text AS lineage_producer_revision,
     l.evidence_refs,
+    p.source_ref::text AS packet_source_ref,
+    p.source_revision::text AS packet_source_revision,
+    p.workspace_revision_key::text AS packet_workspace_revision,
+    p.lineage_binding_checksum::text AS packet_lineage_binding_checksum,
     c.id::text AS physical_chunk_row_id,
+    c.source_ref::text AS chunk_source_ref,
+    c.source_revision::text AS chunk_source_revision,
+    c.workspace_revision::text AS chunk_workspace_revision,
+    c.lineage_binding_checksum::text AS chunk_lineage_binding_checksum,
+    c.representation_revision::text AS representation_revision,
     c.qdrant_id::text AS qdrant_id,
     c.relative_path::text AS relative_path,
     c.chunk_id::text AS chunk_id,
@@ -108,6 +118,8 @@ const joinSql = `
    AND l.revision_status = 'PROVEN'
   JOIN codebase_chunk_index c
     ON c.id = l.chunk_row_id
+  LEFT JOIN atlas_packets p
+    ON p.packet_key = l.packet_key
   WHERE ($2::text[] IS NULL OR b.source_ref = ANY($2::text[]))
   ORDER BY b.source_ref, l.canonical_chunk_id, l.chunk_row_id
   LIMIT $3
@@ -177,7 +189,16 @@ const projected = rows.map((row) => ({
   chunkOrdinal: row.chunk_ordinal == null ? null : Number(row.chunk_ordinal),
   lineageProducerRevision: text(row.lineage_producer_revision),
   evidenceRefs: row.evidence_refs ?? [],
+  packetSourceRef: text(row.packet_source_ref),
+  packetSourceRevision: text(row.packet_source_revision),
+  packetWorkspaceRevision: text(row.packet_workspace_revision),
+  packetLineageBindingChecksum: text(row.packet_lineage_binding_checksum),
   physicalChunkRowId: text(row.physical_chunk_row_id),
+  chunkSourceRef: text(row.chunk_source_ref),
+  chunkSourceRevision: text(row.chunk_source_revision),
+  chunkWorkspaceRevision: text(row.chunk_workspace_revision),
+  chunkLineageBindingChecksum: text(row.chunk_lineage_binding_checksum),
+  representationRevision: text(row.representation_revision),
   qdrantId: text(row.qdrant_id),
   relativePath: text(row.relative_path),
   chunkId: text(row.chunk_id),
@@ -200,15 +221,15 @@ const projected = rows.map((row) => ({
 const violations = [];
 if (Number(total.qualified_workspace_revisions ?? 0) > 1) violations.push('WORKSPACE_REVISION_MIXED');
 for (const row of projected) {
-  if (!row.sourceRef || !row.sourceRevision || !row.sourceContentDigest) violations.push('SOURCE_BINDING_INCOMPLETE');
-  if (!row.chunkRowId || row.physicalChunkRowId !== row.chunkRowId) violations.push('PHYSICAL_CHUNK_ID_MISMATCH');
-  if (!row.canonicalChunkId || !row.chunkId || !row.chunkContentHash) violations.push('CHUNK_IDENTITY_INCOMPLETE');
+  violations.push(...currentSourceChunkCohortViolationsV2(row));
   if (row.sourceRef !== row.relativePath && row.relativePath) {
     // relative_path is a physical location and may be normalized differently;
     // it is diagnostic only, never an identity join.
   }
   if (row.revisionStatus !== 'PROVEN') violations.push('REVISION_STATUS_NOT_PROVEN');
 }
+const violationCounts = Object.fromEntries([...new Set(violations)].sort().map((code) =>
+  [code, violations.filter((value) => value === code).length]));
 
 const sourceIdentityRows = [...new Map(projected.map((row) => [
   `${row.sourceRef}\0${row.sourceRevision}`,
@@ -228,15 +249,15 @@ const bounded = Number(total.qualified_rows ?? 0) > projected.length;
 const status = violations.length
   ? 'BLOCKED_INCONSISTENT_CURRENT_SOURCE_CHUNK_JOIN'
   : projected.length
-    ? (bounded ? 'BOUNDED_CURRENT_SOURCE_CHUNK_COHORT_PROVEN' : 'CURRENT_SOURCE_CHUNK_COHORT_PROVEN')
-    : 'BLOCKED_NO_QUALIFIED_CURRENT_SOURCE_CHUNKS';
+    ? (bounded ? 'BOUNDED_REVISION_BOUND_CHUNK_JOIN_READY_FOR_BYTE_READBACK' : 'REVISION_BOUND_CHUNK_JOIN_READY_FOR_BYTE_READBACK')
+    : 'BLOCKED_NO_REVISION_BOUND_CURRENT_SOURCE_CHUNKS';
 
 await fs.mkdir(path.dirname(outputPath), { recursive: true });
 await fs.mkdir(path.dirname(reportPath), { recursive: true });
 await fs.writeFile(outputPath, ndjson, 'utf8');
 
 const report = {
-  schema: 'atlas.current-source-chunk-cohort-export.v1',
+  schema: 'atlas.current-source-chunk-cohort-export.v2',
   generatedAt: new Date().toISOString(),
   status,
   readOnly: true,
@@ -263,21 +284,26 @@ const report = {
   checksums: { sourceSetChecksum, chunkSetChecksum, ndjsonChecksum },
   validation: {
     violations: [...new Set(violations)],
-    sourceRevisionJoin: violations.includes('SOURCE_BINDING_INCOMPLETE') ? 'FAIL' : 'PASS',
+    violationCounts,
+    sourceRevisionJoin: violations.some((v) => ['SOURCE_BINDING_INCOMPLETE', 'PACKET_IDENTITY_MISSING', 'PACKET_SOURCE_BINDING_MISMATCH', 'CHUNK_SOURCE_BINDING_MISMATCH'].includes(v)) ? 'FAIL' : 'PASS',
     physicalChunkRowJoin: violations.includes('PHYSICAL_CHUNK_ID_MISMATCH') ? 'FAIL' : 'PASS',
     chunkIdentity: violations.includes('CHUNK_IDENTITY_INCOMPLETE') ? 'FAIL' : 'PASS',
     revisionStatus: violations.includes('REVISION_STATUS_NOT_PROVEN') ? 'FAIL' : 'PASS',
-    workspaceRevisionParity: violations.includes('WORKSPACE_REVISION_MIXED') ? 'FAIL' : 'PASS',
+    workspaceRevisionParity: violations.some((v) => ['WORKSPACE_REVISION_MIXED', 'PACKET_WORKSPACE_BINDING_MISMATCH', 'CHUNK_WORKSPACE_BINDING_MISMATCH'].includes(v)) ? 'FAIL' : 'PASS',
+    packetChunkBindingChecksum: violations.includes('PACKET_CHUNK_BINDING_CHECKSUM_MISMATCH') ? 'FAIL' : 'PASS',
+    representationBinding: violations.includes('CHUNK_REPRESENTATION_BINDING_MISSING') ? 'FAIL' : 'PASS',
+    sourceByteSpanReadback: 'NOT_RUN',
   },
   outputPath: relativePath(outputPath),
   sourceTables: [
     'atlas_workspace_source_bindings',
     'atlas_packet_chunk_lineage',
+    'atlas_packets',
     'codebase_chunk_index',
   ],
   downstream: 'DuckDB/NDJSON offline analysis only; no online retrieval or projection admission',
-  nextGate: status === 'CURRENT_SOURCE_CHUNK_COHORT_PROVEN' || status === 'BOUNDED_CURRENT_SOURCE_CHUNK_COHORT_PROVEN'
-    ? 'SOURCE_CHUNK_MATERIALIZATION_BINDING_REVIEW'
+  nextGate: status === 'REVISION_BOUND_CHUNK_JOIN_READY_FOR_BYTE_READBACK' || status === 'BOUNDED_REVISION_BOUND_CHUNK_JOIN_READY_FOR_BYTE_READBACK'
+    ? 'INDEPENDENT_SOURCE_BYTE_SPAN_READBACK'
     : 'CURRENT_SOURCE_OWNER_RECONCILIATION',
 };
 await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');

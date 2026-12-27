@@ -14,6 +14,7 @@
  *   ... --create --only=<ID>[,<ID>]                                    # just the tasks whose title starts with these IDs
  *   ... --rank                                                           # read-only completion ranking per change
  *   ... --restore=<receipt.json> [--rehearse|--apply]                    # undo an apply; rolls back without --apply
+ *   ... --workboard=<file>                                               # preview from another workboard (not with --apply)
  * Build the workboard first: node scripts/atlas/build-openspec-workboard-v1.mjs
  */
 import { createHash } from 'node:crypto';
@@ -43,7 +44,9 @@ const pool = new pg.Pool({
 });
 
 function loadWorkboard() {
-  const bytes = readFileSync(path.join(ROOT, 'docs/reports/openspec-workboard-v1.json'));
+  const override = args.find((a) => a.startsWith('--workboard='))?.slice('--workboard='.length);
+  if (override && apply) throw new Error('KANBAN_SYNC_WORKBOARD_OVERRIDE_IS_PREVIEW_ONLY');
+  const bytes = readFileSync(override ? path.resolve(ROOT, override) : path.join(ROOT, 'docs/reports/openspec-workboard-v1.json'));
   const workboard = JSON.parse(bytes);
   const age = Date.now() - Date.parse(workboard.generatedAt);
   if (!(age >= 0 && age <= MAX_WORKBOARD_AGE_MS)) throw new Error(`KANBAN_SYNC_WORKBOARD_STALE:${workboard.generatedAt}`);
@@ -118,9 +121,9 @@ async function retitledBindings(client, taskInventory) {
 }
 
 /** Same identity rules as populate-kanban-from-openspec-workboard-v1.mjs. */
-function changeTitle(change) {
+function changeTitle(change, source) {
   for (const file of ['proposal.md', 'tasks.md']) {
-    const p = path.join(ROOT, 'openspec', 'changes', change, file);
+    const p = path.join(ROOT, path.posix.dirname(source), file);
     const heading = existsSync(p) && readFileSync(p, 'utf8').match(/^#\s+(.+)$/m);
     if (heading) return heading[1].trim().slice(0, 200);
   }
@@ -159,7 +162,7 @@ async function runCreate() {
       if (ticketedEarlier.has(key)) { rejected.TICKET_EXISTS_UNDER_EARLIER_TITLE = (rejected.TICKET_EXISTS_UNDER_EARLIER_TITLE ?? 0) + 1; continue; }
       const binding = verifyWorkboardTaskSourceBindingV1({ repoRoot: ROOT, task: t, sourceFileHashes: workboard.sourceFileHashes, fileCache });
       if (binding.status !== 'SOURCE_REFERENCE_CURRENT') { rejected[binding.status] = (rejected[binding.status] ?? 0) + 1; continue; }
-      if (!titles.has(t.change)) titles.set(t.change, changeTitle(t.change));
+      if (!titles.has(t.change)) titles.set(t.change, changeTitle(t.change, t.source));
       rows.push({
         task_id: key, feature_id: `openspec:${t.change}`, feature_label: titles.get(t.change),
         source_refs: [`${t.source}#L${t.line}`], priority: Math.max(0, Math.min(100, Math.trunc(t.priority ?? 0))),

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "atlas.video-transcript-packet.v1",
+  "title": "Timestamped transcript chunk packet for ACE context (derived, proposal only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "packetId", "videoSha256", "title", "startMs", "endMs", "text",
+    "textSha256", "transcriptSource", "asr", "suggestedLanguages", "suggestedDomains",
+    "rulesRevision", "classificationStatus", "canonicalAuthority"
+  ],
+  "properties": {
+    "schemaVersion": {"const": "atlas.video-transcript-packet.v1"},
+    "packetId": {"type": "string", "pattern": "^video:[0-9a-f]{12}:[0-9]+-[0-9]+$"},
+    "videoSha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "title": {"type": "string", "minLength": 1},
+    "startMs": {"type": "integer", "minimum": 0},
+    "endMs": {"type": "integer", "minimum": 0},
+    "text": {"type": "string", "minLength": 1},
+    "textSha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "transcriptSource": {"const": "faster-whisper"},
+    "asr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "modelRevision", "device", "computeType", "initialPrompt", "language", "languageProbability"],
+      "properties": {
+        "model": {"type": "string"},
+        "modelRevision": {"type": ["string", "null"]},
+        "device": {"type": "string"},
+        "computeType": {"type": "string"},
+        "initialPrompt": {"type": "string"},
+        "language": {"type": "string"},
+        "languageProbability": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "suggestedLanguages": {"type": "array", "items": {"type": "string"}},
+    "suggestedDomains": {"type": "array", "items": {"type": "string"}},
+    "rulesRevision": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "classificationStatus": {"const": "PROPOSAL_ONLY"},
+    "canonicalAuthority": {"const": false}
+  }
+}

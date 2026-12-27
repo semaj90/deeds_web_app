@@ -44,6 +44,6 @@ try {
     truncated: edges.length > 512, graphAdmission: 'UNVERIFIED', taskDependencyProven: false,
     canonicalAuthority: false, productionAdmission: false, writesPerformed: false };
   const bytes = JSON.stringify(report, null, 2) + '\n';
-  writeFileSync('.tmp/review/wave35-triage-source-graph-v1.json', bytes);
+  writeFileSync('.tmp/review/wave35-triage-source-graph-v2.json', bytes, { flag: 'wx' });
   console.log(JSON.stringify({ sources: sources.length, currentChunks: current.length, exactSymbols: symbolMatches.length, edges: edges.length, truncated: report.truncated, sha256: sha(bytes) }));
 } finally { try { await db.query('ROLLBACK'); } finally { await db.end(); } }

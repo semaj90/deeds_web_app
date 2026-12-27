@@ -215,4 +215,17 @@ describe('storyboard-manifest-contract-v1', () => {
 		expect(avProbe.videoCodec).toBe('hevc');
 		expect(avProbe.durationFilmcraftTicks).toBe(4n * FILMCRAFT_TICKS_PER_SECOND);
 	});
+
+	it('reports the decoded size for quarter-turned video', () => {
+		const probeAt = (rotation: number) => parseFfprobeStreamsJsonV1(JSON.stringify({
+			streams: [{ index: 0, codec_type: 'video', width: 1920, height: 1080, side_data_list: [{ rotation }] }],
+			format: { duration: '1' }
+		}));
+		for (const rotation of [90, -90, 270]) {
+			expect([probeAt(rotation).width, probeAt(rotation).height]).toEqual([1080, 1920]);
+		}
+		for (const rotation of [0, 180, -180]) {
+			expect([probeAt(rotation).width, probeAt(rotation).height]).toEqual([1920, 1080]);
+		}
+	});
 });

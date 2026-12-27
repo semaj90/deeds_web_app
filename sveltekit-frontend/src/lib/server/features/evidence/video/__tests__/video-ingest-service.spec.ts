@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	createJob: vi.fn(),
 	updateJob: vi.fn(),
 	enqueueJob: vi.fn(),
+	storeVaultStream: vi.fn(),
 }));
 
 vi.mock('$lib/server/db/client.js', () => ({ db: { insert: mocks.dbInsert, update: mocks.dbUpdate } }));
@@ -42,6 +43,10 @@ vi.mock('$lib/server/env.server.js', () => ({ ENV: { SEAWEED_EVIDENCE_BUCKET: 'e
 vi.mock('$lib/server/evidence-progress.js', () => ({ createJob: mocks.createJob, updateJob: mocks.updateJob }));
 vi.mock('$lib/server/evidence-case-admission-v1.js', () => ({ requireOwnedEvidenceCaseV1: vi.fn() }));
 vi.mock('$lib/server/analysis/analysis-jobs.js', () => ({ enqueueJob: mocks.enqueueJob }));
+vi.mock('../local-video-vault-v1.js', () => ({
+	getLocalVideoVaultRootV1: () => 'D:\\ParentAtlas\\Evidence',
+	writeLocalVideoVaultStreamV1: mocks.storeVaultStream,
+}));
 vi.mock('../transcript-service.js', () => ({
 	downloadApprovedVideoSource: vi.fn(),
 	extractAudioTrack: mocks.extractAudioTrack,
@@ -61,7 +66,7 @@ vi.mock('$lib/server/evidence/video/vision-service.js', () => ({
 	},
 }));
 
-import { admitVideoEvidenceV1, ingestVideoEvidence } from '../video-ingest-service.js';
+import { admitLocalVideoVaultStreamV1, admitVideoEvidenceV1, ingestVideoEvidence } from '../video-ingest-service.js';
 
 const CASE_ID = '6d5b269d-8834-469a-a6cf-d5ce88731b09';
 
@@ -92,6 +97,11 @@ describe('video ingestion stream guard', () => {
 		vi.clearAllMocks();
 		makeDbChains();
 		mocks.uploadFile.mockResolvedValue(undefined);
+		mocks.storeVaultStream.mockResolvedValue({
+			uri: `atlas-video-vault://sha256/${'a'.repeat(64)}`,
+			path: 'D:\\ParentAtlas\\Evidence\\objects\\fixture.mp4',
+			sha256: 'a'.repeat(64), byteLength: 1234, fileName: 'fixture.mp4',
+		});
 		mocks.probe.mockResolvedValue({ hasVideoStream: true, hasAudioStream: false });
 		mocks.extractAudioTrack.mockRejectedValue(new Error('must not extract audio for silent media'));
 		mocks.transcribeVideoAudio.mockRejectedValue(new Error('must not transcribe silent media'));
@@ -176,6 +186,27 @@ describe('video ingestion stream guard', () => {
 				}),
 			})
 		);
+	});
+
+	it('streams large uploads into the D vault and queues path-based analysis without Seaweed upload', async () => {
+		mocks.enqueueJob.mockResolvedValueOnce('vault-job-uuid');
+		const { Readable } = await import('node:stream');
+		const result = await admitLocalVideoVaultStreamV1({
+			caseId: CASE_ID,
+			fileName: 'long-video.mp4',
+			contentType: 'video/mp4',
+			contentLength: 1234,
+			stream: Readable.from([Buffer.from('stream-chunk')]),
+		}, 12);
+		expect(result.storageUri).toMatch(/^atlas-video-vault:\/\/sha256\//);
+		expect(mocks.storeVaultStream).toHaveBeenCalledWith(expect.objectContaining({
+			root: 'D:\\ParentAtlas\\Evidence', fileName: 'long-video.mp4', contentLength: 1234,
+		}));
+		expect(mocks.uploadFile).not.toHaveBeenCalled();
+		expect(mocks.enqueueJob).toHaveBeenCalledWith(expect.objectContaining({
+			jobType: 'video_vault_analysis',
+			result: expect.objectContaining({ sourceVaultUri: result.storageUri, sourceSha256: result.sourceRevision }),
+		}));
 	});
 
 	it('admitVideoEvidenceV1 removes the stored object and archives its row when the insert fails', async () => {

@@ -5,6 +5,12 @@ import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
+const outputArg = process.argv.indexOf('--out');
+const outputRelative = outputArg >= 0 ? process.argv[outputArg + 1] : '.tmp/review/wave48-doc-source-coverage-v1.json';
+if (!outputRelative || outputRelative.startsWith('-')) throw Error('OUTPUT_PATH_REQUIRED');
+const reviewRoot = path.resolve(REPO_ROOT, '.tmp/review');
+const out = path.resolve(REPO_ROOT, outputRelative);
+if (!out.startsWith(reviewRoot + path.sep)) throw Error('OUTPUT_PATH_OUTSIDE_REVIEW');
 const manifestPath = 'docs/.okf/dev/manifest.json';
 const bytes = fs.readFileSync(path.join(REPO_ROOT, manifestPath));
 const manifest = JSON.parse(bytes);
@@ -30,7 +36,6 @@ try {
 const report = { schema: 'atlas.wave48.doc-source-coverage.v1', manifestPath, manifestSha256: sha(bytes),
   registeredSources: sources.length, manifestPageEntries: sources.reduce((n,s) => n+(s.pages?.length ?? 0),0),
   matches, catalog, captureQualification: 'NOT_ESTABLISHED_BY_REGISTRATION', canonicalAuthority: false, writesPerformed: false };
-const out = path.join(REPO_ROOT, '.tmp/review/wave48-doc-source-coverage-v1.json');
 fs.writeFileSync(out, JSON.stringify(report, null, 2)+'\n', { flag: 'wx' });
 console.log(JSON.stringify({ registeredSources: report.registeredSources, manifestPageEntries: report.manifestPageEntries,
   counts: catalog.counts, topicsWithoutTitleOrUrlMatch: matches.filter(m => !m.registeredCandidates.length).map(m => m.topic), out }));

@@ -10,7 +10,7 @@ function sha256(bytes) {
 }
 
 const ALLOWED_OPENSPEC_TASK_PATHS = [
-	/^(?:sveltekit-frontend\/)?openspec\/changes\/[^/]+\/tasks\.md$/,
+	/^(?:(?:sveltekit-frontend|legal)\/)?openspec\/changes\/[^/]+\/tasks\.md$/,
 	/^openspec\/specs\/openspec\/changes\/[^/]+\/tasks\.md$/,
 	/^parent-atlas-qas-bundle\/openspec\/changes\/[^/]+\/tasks\.md$/,
 	/^parent-atlas-tensor-residency-integration\/openspec\/changes\/[^/]+\/tasks\.md$/,

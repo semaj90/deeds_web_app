@@ -1,0 +1,74 @@
+{
+  "schema": "atlas.repair-wave-audit-receipt.v1",
+  "date": "2026-12-26",
+  "taskIds": ["ARD-00A", "ARD-00B", "ARD-00C", "ARD-00D", "ARD-00E", "FB-01", "FB-02", "FB-03", "FB-04", "FB-06", "FB-08"],
+  "role": "read-only audit and review; another writer was implementing the same prompt",
+  "workspaceRevision": null,
+  "gitHead": "84b36bf337c",
+  "canonicalAuthority": false,
+  "writesPerformed": { "database": false, "valkey": false, "services": false, "files": ["this receipt", "TV-05 and TV-06 lines in parent-atlas-ml-graph-retrieval-convergence/tasks.md"] },
+  "status": {
+    "ARD-00A": "PARTIAL",
+    "ARD-00B": "PROVEN",
+    "ARD-00C": "PARTIAL",
+    "ARD-00D": "PARTIAL",
+    "ARD-00E": "BLOCKED",
+    "FB-01": "PARTIAL: delta helper exists (252a86646d7), no importer, queue carries no delta, removed votes queue nothing",
+    "FB-02": "NOT_STARTED: audited only",
+    "FB-03": "PARTIAL: thumbs route isolated; five other routes still mutate live weights",
+    "FB-04": "PARTIAL: caller inventory below",
+    "FB-06": "PARTIAL: fixed in source and type-checked, not viewed in a browser",
+    "FB-08": "PARTIAL: unwired precheck (84b36bf337c, labelled FB-04 in its commit) with a payload-hash gap"
+  },
+  "concurrentWriter": {
+    "commits": ["252a86646d7 12:59", "84b36bf337c 13:02"],
+    "action": "their files were not edited"
+  },
+  "liveWeightCallers": [
+    { "route": "POST /api/ai/feedback", "signal": "thumbs_up/down", "uiCallerFound": false, "note": "no dedupe; each POST nudges" },
+    { "route": "POST /api/analytics/rl-signal", "signal": "dwell_long, dwell_short, citation_saved", "uiCallerFound": "ResearchSummariesBrowser (admin); ChatMessage (demo route only)" },
+    { "route": "POST /api/analytics/research-summaries", "signal": "citation_saved" },
+    { "route": "POST /api/citations", "signal": "citation_saved" },
+    { "route": "POST /api/citations/saved", "signal": "citation_saved", "note": "pipeline cast from the body" }
+  ],
+  "liveWeightEffect": "Redis rlpolicy:pipeline_weights +/-0.01..0.05, clamped 0.5..2.0, non-atomic read-modify-write; every 8 signals triggers buildHypergraph4D",
+  "defects": [
+    "api/evidence/search-by-image/feedback calls rl-signal with eventType instead of signal and pipeline image_search, so it is rejected and the error swallowed. Making it valid would add a new live mutation path.",
+    "ChatMessage.svelte sends dwell_short (negative) after 2 s of visibility and dwell_long after 8 s, so the negative signal fires on a normal read. Demo route only.",
+    "ranking-weight-admission-v1 never checks that weights hash to candidateWeightSetHash; authorizedApprover and receipt ids are unverified strings.",
+    "drizzle/manual/20261226_openspec_receipt_summary_indexes_v1.sql is not listed in drizzle/sidecar-migrations.json; both indexes are already live."
+  ],
+  "rewardDelivery": {
+    "sinks": ["Redis LPUSH ace:reward:queue capped 10000", "PostgreSQL context_timeline"],
+    "atomicWithVote": false,
+    "idempotencyKey": false,
+    "retryOrDeadLetter": false,
+    "errorsSwallowed": true,
+    "consumers": "grpo-exporter peeks only; drainRewardQueue has no caller",
+    "existingOutboxTables": ["outbox_events", "atlas_projection_outbox", "promotion_outbox"],
+    "liveCounts": { "response_feedback": 0, "context_timeline_reward": 0, "context_timeline_feedback": 0, "queueLength": 0 }
+  },
+  "existingOwners": {
+    "repairDag": "parent-atlas-agentic-repair-fabric (live execution open); parent-atlas-task-validation-agentic-repair (VAL-01..06 open); extend these, do not open a new change",
+    "diagnosticContractsByName": ["AceRepairPacketV1", "FileRepairAttemptV1", "AstStructuralDiagnosticV1", "TaskAttemptReceiptV1"],
+    "rankFeatureAbi": "tree_node_ppr_hmm_multihead_ranker_v1 ATLAS_RANK_FEATURE_NAMES_V1 (13): eg2_768_cos, eg2_512_cos, eg2_256_cos, eg2_128_cos, bm25_csr_norm, byte_ngram_csr_norm, obo_overlap, tree_graphsage_cos, ppr_score, explicit_symbol_hit, user_term_weight_norm, ast_depth_norm, byte_span_log_norm",
+    "mcpToolsLive": 218,
+    "kagHypergraph": "features/cases/hypergraph-4d.ts and atlas hyperedge-evidence-v1 contracts present; behavior not audited"
+  },
+  "runtime": {
+    "up": [":5173", ":8090", ":8094", ":8095", ":8097", ":8098", ":8100", ":8121 (degraded, model not loaded)", ":8788", ":6333"],
+    "unreachable": [":8122", ":8791", ":18094"],
+    "gpuFreeMiB": 236,
+    "diskFreeGB": 14,
+    "graphifyCurrentness": "not verified; newest receipts found are dated 12-24 and 12-25"
+  },
+  "tests": {
+    "passed": 12,
+    "failed": 0,
+    "specs": ["reward-transition-v1.spec.ts 3", "response-feedback.route.spec.ts 6", "ranking-weight-admission-v1.spec.ts 3"],
+    "typeCheck": "svelte-check-native 2220 files 0 errors 0 warnings",
+    "liveReadbackVerified": false
+  },
+  "databaseObservation": "openspec_task_summary_change_triage_kind_idx and openspec_task_validation_receipt_sha256_idx exist and are valid; not created by this session",
+  "nextSafeAction": "operator picks one implementer for Wave 1 and 2 before further code changes"
+}

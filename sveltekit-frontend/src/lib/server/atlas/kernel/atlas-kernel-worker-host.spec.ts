@@ -7,6 +7,7 @@ import {
 } from './atlas-kernel-session.js';
 import {
   AtlasKernelWorkerHost,
+  assertJsonByteBudgetV1,
   buildAtlasKernelWorkerEnvironmentV1,
 } from './atlas-kernel-worker-host.js';
 import { ContextToolDagV1Schema } from '../workflow/context-tool-dag-contracts.js';
@@ -62,6 +63,40 @@ const dag = ContextToolDagV1Schema.parse({
     requiresValidation: false,
     maxAttempts: 2,
   }],
+});
+
+describe('bounded kernel response JSON byte accounting', () => {
+  it('matches UTF-8 JSON size for escaped strings, Unicode, arrays, and JSON numbers', () => {
+    const value = {
+      escaped: '"\\\n\u0000',
+      unicode: 'λ😀\u2028',
+      values: [0, -0, 1e-7, 1e21, Number.MIN_VALUE, 1e22, Number.NaN, Number.POSITIVE_INFINITY, null],
+      omitted: undefined,
+      sparse: [, undefined, () => {}, Symbol('omitted')],
+    };
+    const expectedBytes = Buffer.byteLength(JSON.stringify(value), 'utf8');
+    expect(assertJsonByteBudgetV1(value, expectedBytes)).toBe(expectedBytes);
+    expect(() => assertJsonByteBudgetV1(value, expectedBytes - 1)).toThrow('KERNEL_REQUEST_OUTPUT_BYTE_BUDGET_EXCEEDED');
+  });
+
+  it('refuses oversized strings before building a serialized copy', () => {
+    const value = { payload: 'x'.repeat(1_000_000) };
+    expect(() => assertJsonByteBudgetV1(value, 128)).toThrow('KERNEL_REQUEST_OUTPUT_BYTE_BUDGET_EXCEEDED');
+  });
+
+  it('refuses accessors and cycles without executing getters', () => {
+    let getterCalls = 0;
+    const accessor = Object.defineProperty({}, 'value', {
+      enumerable: true,
+      get: () => { getterCalls += 1; return 'unexpected'; },
+    });
+    expect(() => assertJsonByteBudgetV1(accessor, 128)).toThrow('KERNEL_REQUEST_OUTPUT_JSON_ACCESSOR_UNSUPPORTED');
+    expect(getterCalls).toBe(0);
+
+    const cycle: { self?: unknown } = {};
+    cycle.self = cycle;
+    expect(() => assertJsonByteBudgetV1(cycle, 128)).toThrow('KERNEL_REQUEST_OUTPUT_JSON_CYCLE');
+  });
 });
 
 describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)', () => {

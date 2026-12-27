@@ -56,6 +56,42 @@ class DecodeTests(unittest.TestCase):
         self.assertEqual(int(out[0, 5]), 0)
 
 
+def det(label, confidence, box):
+    return {"classLabel": label, "detectionConfidence": confidence, "bboxXYXY": box}
+
+
+class TiledTests(unittest.TestCase):
+    def test_windows_cover_the_frame_and_overlap(self):
+        windows = y.tile_windows(1280, 720)
+        self.assertEqual(windows, [(0, 0, 768, 432), (512, 0, 1280, 432), (0, 288, 768, 720), (512, 288, 1280, 720)])
+
+    def test_cut_off_pieces_are_dropped_and_duplicates_merged(self):
+        full = [det("cup", 0.6, [600, 100, 640, 160])]
+        tiles = [
+            # The same cup seen by both top windows, and a piece cut by the first window's right edge.
+            ((0, 0, 768, 432), [det("cup", 0.8, [601, 101, 640, 160]), det("tv", 0.9, [700, 10, 768, 90])]),
+            ((512, 0, 1280, 432), [det("cup", 0.7, [89, 100, 128, 161]), det("mouse", 0.5, [300, 200, 320, 215])]),
+        ]
+        merged = y.merge_tiled(full, tiles, (1280, 720))
+        self.assertEqual([(d["classLabel"], d["detectionConfidence"]) for d in merged], [("cup", 0.8), ("mouse", 0.5)])
+        self.assertEqual(merged[1]["bboxXYXY"], [812, 200, 832, 215])
+        self.assertEqual(merged[1]["detectedIn"], "tile")
+
+    def test_detect_tiled_runs_the_frame_and_four_windows(self):
+        sizes = []
+
+        class Fake(y.YoloxNano):
+            def __init__(self):
+                pass
+
+            def detect(self, rgb, conf_thr=0.25, iou_thr=0.45, max_det=100):
+                sizes.append(rgb.shape[:2])
+                return []
+
+        self.assertEqual(Fake().detect_tiled(np.zeros((720, 1280, 3), np.uint8)), [])
+        self.assertEqual(sizes, [(432, 768)] * 4 + [(720, 1280)])
+
+
 class ObservationShapeTests(unittest.TestCase):
     def test_records_are_image_frame_observed_without_world_position(self):
         recs = y.observation_records(

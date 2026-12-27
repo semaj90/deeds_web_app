@@ -78,6 +78,16 @@ export interface AtlasStructuralEvidenceChunk {
   parent_context?: string | null;
   signature_text?: string | null;
   syntax_ancestry?: Array<{ node_type: string; start_byte: number; end_byte: number }>;
+  cst_token_spans?: Array<{
+    node_type: string;
+    byte_start: number;
+    byte_end: number;
+    is_named: boolean;
+    text_sha256: string;
+  }>;
+  cst_token_span_status?: 'COMPLETE' | 'TRUNCATED' | 'UNAVAILABLE';
+  cst_parser_engine?: string | null;
+  cst_parser_version?: string | null;
   start_byte: number;
   end_byte: number;
   start_line: number;
@@ -87,6 +97,26 @@ export interface AtlasStructuralEvidenceChunk {
   calls: string[];
   imports: string[];
   exports: string[];
+}
+
+export interface AtlasAstChunkProvenanceBindingV1 {
+  schema: 'atlas.ast-chunk-provenance-binding.v1';
+  status: 'BOUND_OBSERVATION' | 'INCOMPLETE_BINDING';
+  source_ref?: string | null;
+  source_revision: string;
+  source_sha256: string;
+  workspace_revision?: string | null;
+  workspace_revision_status: 'CALLER_SUPPLIED_NOT_ADMITTED' | 'MISSING';
+  node_id?: string | null;
+  parser_engine: string;
+  parser_version: string;
+  byte_start: number;
+  byte_end: number;
+  node_type: string;
+  provenance_digest?: string | null;
+  cst_parser_engine?: string | null;
+  cst_parser_version?: string | null;
+  missing_fields: string[];
 }
 
 export interface AtlasStructuralEvidenceEdge {
@@ -146,6 +176,34 @@ const AstParserObservationSchema = z.object({
   missing_node_count: z.number().int().nonnegative().safe(),
 }).strict();
 
+const CstConcreteTokenSpanSchema = z.object({
+  node_type: z.string().min(1),
+  byte_start: z.number().int().nonnegative().safe(),
+  byte_end: z.number().int().positive().safe(),
+  is_named: z.boolean(),
+  text_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+
+const AstChunkProvenanceBindingSchema = z.object({
+  schema: z.literal('atlas.ast-chunk-provenance-binding.v1'),
+  status: z.enum(['BOUND_OBSERVATION', 'INCOMPLETE_BINDING']),
+  source_ref: z.string().nullable().optional(),
+  source_revision: z.string().min(1),
+  source_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  workspace_revision: z.string().nullable().optional(),
+  workspace_revision_status: z.enum(['CALLER_SUPPLIED_NOT_ADMITTED', 'MISSING']),
+  node_id: z.string().nullable().optional(),
+  parser_engine: z.string().min(1),
+  parser_version: z.string().min(1),
+  byte_start: z.number().int().nonnegative().safe(),
+  byte_end: z.number().int().positive().safe(),
+  node_type: z.string().min(1),
+  provenance_digest: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
+  cst_parser_engine: z.string().nullable().optional(),
+  cst_parser_version: z.string().nullable().optional(),
+  missing_fields: z.array(z.string()),
+}).strict();
+
 export interface AtlasStructuralEvidence {
   schema: 'atlas.ast.evidence.v1';
   engine: string;
@@ -156,6 +214,7 @@ export interface AtlasStructuralEvidence {
   source_ref?: string | null;
   workspace_revision?: string | null;
   chunks: AtlasStructuralEvidenceChunk[];
+  provenance_bindings?: AtlasAstChunkProvenanceBindingV1[];
   edges: AtlasStructuralEvidenceEdge[];
   diagnostics: string[];
   error_tag?: 'ChunkingError' | 'UnsupportedLanguageError' | null;
@@ -754,7 +813,7 @@ export function createMiniforgeNlpSidecarClient(baseUrl?: string): MiniforgeNlpS
         throw new Error('[miniforge-nlp] ast/chunk source_ref does not match the canonical source binding');
       }
       if (req.workspaceRevision !== undefined && raw.workspace_revision !== req.workspaceRevision) {
-        throw new Error('[miniforge-nlp] ast/chunk workspace_revision does not match the admitted workspace');
+        throw new Error('[miniforge-nlp] ast/chunk workspace_revision does not match the request correlation identity');
       }
       // Fail closed: a partial AST scan is never returned as complete evidence.
       // A missing receipt (older sidecar) is treated as incomplete.
@@ -773,6 +832,79 @@ export function createMiniforgeNlpSidecarClient(baseUrl?: string): MiniforgeNlpS
       )) {
         throw new Error('[miniforge-nlp] ast/chunk parser observation source bytes mismatch');
       }
+      const provenanceBindings = raw.provenance_bindings == null
+        ? undefined : z.array(AstChunkProvenanceBindingSchema).parse(raw.provenance_bindings);
+      const chunks: AtlasStructuralEvidenceChunk[] = raw.chunks.map((chunk) => ({
+        upstream_chunk_id: chunk.upstream_chunk_id,
+        upstream_node_id: chunk.upstream_node_id,
+        upstream_file_id: chunk.upstream_file_id,
+        upstream_symbol_id: chunk.upstream_symbol_id,
+        node_type: String(chunk.node_type),
+        kind: String(chunk.kind),
+        name: chunk.name ?? null,
+        parent_route: Array.isArray(chunk.parent_route) ? chunk.parent_route.map(String) : undefined,
+        parent_context: chunk.parent_context ?? null,
+        signature_text: typeof chunk.signature_text === 'string' ? chunk.signature_text : null,
+        syntax_ancestry: Array.isArray(chunk.syntax_ancestry) ? chunk.syntax_ancestry.map((node) => ({
+          node_type: String(node.node_type ?? ''),
+          start_byte: Number(node.start_byte),
+          end_byte: Number(node.end_byte),
+        })) : [],
+        cst_token_spans: Array.isArray(chunk.cst_token_spans)
+          ? chunk.cst_token_spans.map((token) => CstConcreteTokenSpanSchema.parse(token)) : undefined,
+        cst_token_span_status: chunk.cst_token_span_status === 'COMPLETE'
+          || chunk.cst_token_span_status === 'TRUNCATED'
+          || chunk.cst_token_span_status === 'UNAVAILABLE' ? chunk.cst_token_span_status : undefined,
+        cst_parser_engine: chunk.cst_parser_engine ?? null,
+        cst_parser_version: chunk.cst_parser_version ?? null,
+        start_byte: Number(chunk.start_byte),
+        end_byte: Number(chunk.end_byte),
+        start_line: Number(chunk.start_line),
+        start_column: Number(chunk.start_column),
+        end_line: Number(chunk.end_line),
+        end_column: Number(chunk.end_column),
+        calls: Array.isArray(chunk.calls) ? chunk.calls.map(String) : [],
+        imports: Array.isArray(chunk.imports) ? chunk.imports.map(String) : [],
+        exports: Array.isArray(chunk.exports) ? chunk.exports.map(String) : [],
+      }));
+      if (provenanceBindings && provenanceBindings.length !== chunks.length) {
+        throw new Error('[miniforge-nlp] ast/chunk provenance binding count does not match chunks');
+      }
+      const sourceBytes = new TextEncoder().encode(req.source);
+      chunks.forEach((chunk, index) => {
+        if (chunk.cst_token_span_status === 'COMPLETE' || chunk.cst_token_span_status === 'TRUNCATED') {
+          if (!chunk.cst_parser_engine || !chunk.cst_parser_version || !chunk.cst_token_spans?.length) {
+            throw new Error(`[miniforge-nlp] ast/chunk CST token identity is incomplete at chunk ${index}`);
+          }
+          for (const token of chunk.cst_token_spans) {
+            if (token.byte_start < chunk.start_byte || token.byte_end <= token.byte_start || token.byte_end > chunk.end_byte) {
+              throw new Error(`[miniforge-nlp] ast/chunk CST token span is outside chunk ${index}`);
+            }
+            const tokenDigest = createHash('sha256').update(sourceBytes.subarray(token.byte_start, token.byte_end)).digest('hex');
+            if (tokenDigest !== token.text_sha256) {
+              throw new Error(`[miniforge-nlp] ast/chunk CST token digest mismatch at chunk ${index}`);
+            }
+          }
+        }
+        const binding = provenanceBindings?.[index];
+        if (binding && (
+          binding.source_ref !== (raw.source_ref ?? null)
+          || binding.source_revision !== raw.source_revision
+          || binding.workspace_revision !== (raw.workspace_revision ?? null)
+          || binding.node_id !== (chunk.upstream_node_id ?? null)
+          || binding.parser_engine !== String(raw.engine ?? 'unknown')
+          || binding.parser_version !== String(raw.engine_version ?? 'unknown')
+          || binding.byte_start !== chunk.start_byte
+          || binding.byte_end !== chunk.end_byte
+          || binding.cst_parser_engine !== (chunk.cst_parser_engine ?? null)
+          || binding.cst_parser_version !== (chunk.cst_parser_version ?? null)
+        )) {
+          throw new Error(`[miniforge-nlp] ast/chunk provenance binding identity mismatch at chunk ${index}`);
+        }
+        if ((chunk.cst_token_span_status === 'COMPLETE' || chunk.cst_token_span_status === 'TRUNCATED') && !binding) {
+          throw new Error(`[miniforge-nlp] ast/chunk CST tokens lack provenance binding at chunk ${index}`);
+        }
+      });
       return {
         schema: raw.schema,
         engine: String(raw.engine ?? 'unknown'),
@@ -782,32 +914,8 @@ export function createMiniforgeNlpSidecarClient(baseUrl?: string): MiniforgeNlpS
         source_revision: raw.source_revision,
         source_ref: raw.source_ref ?? null,
         workspace_revision: raw.workspace_revision ?? null,
-        chunks: raw.chunks.map((chunk) => ({
-          upstream_chunk_id: chunk.upstream_chunk_id,
-          upstream_node_id: chunk.upstream_node_id,
-          upstream_file_id: chunk.upstream_file_id,
-          upstream_symbol_id: chunk.upstream_symbol_id,
-          node_type: String(chunk.node_type),
-          kind: String(chunk.kind),
-          name: chunk.name ?? null,
-          parent_route: Array.isArray(chunk.parent_route) ? chunk.parent_route.map(String) : undefined,
-          parent_context: chunk.parent_context ?? null,
-          signature_text: typeof chunk.signature_text === 'string' ? chunk.signature_text : null,
-          syntax_ancestry: Array.isArray(chunk.syntax_ancestry) ? chunk.syntax_ancestry.map((node) => ({
-            node_type: String(node.node_type ?? ''),
-            start_byte: Number(node.start_byte),
-            end_byte: Number(node.end_byte),
-          })) : [],
-          start_byte: Number(chunk.start_byte),
-          end_byte: Number(chunk.end_byte),
-          start_line: Number(chunk.start_line),
-          start_column: Number(chunk.start_column),
-          end_line: Number(chunk.end_line),
-          end_column: Number(chunk.end_column),
-          calls: Array.isArray(chunk.calls) ? chunk.calls.map(String) : [],
-          imports: Array.isArray(chunk.imports) ? chunk.imports.map(String) : [],
-          exports: Array.isArray(chunk.exports) ? chunk.exports.map(String) : [],
-        })),
+        chunks,
+        provenance_bindings: provenanceBindings,
         edges: Array.isArray(raw.edges) ? raw.edges.map((edge) => ({
           from_evidence_key: String(edge.from_evidence_key ?? ''),
           to_evidence_key: String(edge.to_evidence_key ?? ''),

@@ -346,6 +346,10 @@ describe('miniforge-nlp-sidecar', () => {
   });
 
   it('validates the atlas structural evidence endpoint without promoting upstream ids', async () => {
+    const source = 'export function hello() { return 1; }';
+    const token = 'hello';
+    const tokenStart = new TextEncoder().encode(source.slice(0, source.indexOf(token))).byteLength;
+    const tokenBytes = new TextEncoder().encode(token);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
       expect(String(input)).toBe('http://127.0.0.1:9997/ast/chunk');
       return new Response(JSON.stringify({
@@ -361,9 +365,20 @@ describe('miniforge-nlp-sidecar', () => {
         scan_failure: null,
         chunks: [{
           upstream_chunk_id: 'upstream-only',
+          upstream_node_id: 'upstream-node-only',
           node_type: 'function_declaration',
           kind: 'function',
           name: 'hello',
+          cst_parser_engine: 'tree-sitter-language-pack',
+          cst_parser_version: '0.9.0',
+          cst_token_span_status: 'COMPLETE',
+          cst_token_spans: [{
+            node_type: 'identifier',
+            byte_start: tokenStart,
+            byte_end: tokenStart + tokenBytes.byteLength,
+            is_named: true,
+            text_sha256: createHash('sha256').update(tokenBytes).digest('hex'),
+          }],
           start_byte: 0,
           end_byte: 32,
           start_line: 1,
@@ -373,6 +388,25 @@ describe('miniforge-nlp-sidecar', () => {
           calls: [],
           imports: [],
           exports: [],
+        }],
+        provenance_bindings: [{
+          schema: 'atlas.ast-chunk-provenance-binding.v1',
+          status: 'INCOMPLETE_BINDING',
+          source_ref: 'repo:root/src/example.ts',
+          source_revision: 'rev-1',
+          source_sha256: createHash('sha256').update(source).digest('hex'),
+          workspace_revision: 'sha256:' + 'a'.repeat(64),
+          workspace_revision_status: 'CALLER_SUPPLIED_NOT_ADMITTED',
+          node_id: 'upstream-node-only',
+          parser_engine: 'treesitter-chunker',
+          parser_version: '0.1.0',
+          byte_start: 0,
+          byte_end: 32,
+          node_type: 'function_declaration',
+          provenance_digest: null,
+          cst_parser_engine: 'tree-sitter-language-pack',
+          cst_parser_version: '0.9.0',
+          missing_fields: ['verifiedSourceRevision'],
         }],
         edges: [{
           from_evidence_key: 'example:hello',
@@ -393,7 +427,7 @@ describe('miniforge-nlp-sidecar', () => {
     const { createMiniforgeNlpSidecarClient } = await import('./miniforge-nlp-sidecar.js');
     const client = createMiniforgeNlpSidecarClient();
     const evidence = await client.astChunk({
-      source: 'export function hello() { return 1; }',
+      source,
       language: 'typescript',
       filePath: 'src/example.ts',
       sourceRevision: 'rev-1',
@@ -405,7 +439,13 @@ describe('miniforge-nlp-sidecar', () => {
     expect(evidence.source_ref).toBe('repo:root/src/example.ts');
     expect(evidence.workspace_revision).toBe('sha256:' + 'a'.repeat(64));
     expect(evidence.chunks[0]?.upstream_chunk_id).toBe('upstream-only');
+    expect(evidence.chunks[0]?.upstream_node_id).toBe('upstream-node-only');
     expect(evidence.chunks[0]?.kind).toBe('function');
+    expect(evidence.chunks[0]?.cst_token_span_status).toBe('COMPLETE');
+    expect(evidence.chunks[0]?.cst_parser_engine).toBe('tree-sitter-language-pack');
+    expect(evidence.chunks[0]?.cst_token_spans?.[0]?.node_type).toBe('identifier');
+    expect(evidence.provenance_bindings?.[0]?.node_id).toBe('upstream-node-only');
+    expect(evidence.provenance_bindings?.[0]?.status).toBe('INCOMPLETE_BINDING');
     expect(evidence.edges[0]?.type).toBe('CALLS');
     expect(evidence.edges[0]?.resolved).toBe(false);
     expect(evidence.edges[0]?.occurrence_positions).toEqual([[1, 7], [3, 4]]);

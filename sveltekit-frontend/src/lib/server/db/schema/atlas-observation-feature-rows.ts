@@ -3,6 +3,7 @@ import {
   pgTable,
   text,
   integer,
+  bigint,
   real,
   jsonb,
   timestamp,
@@ -22,6 +23,8 @@ export const atlasObservationFeatureRows = pgTable(
   {
     packetKey: text('packet_key').notNull(),
     featureRevision: text('feature_revision').notNull(),
+    rowOrdinal: bigint('row_ordinal', { mode: 'number' }),
+    rowIdentityChecksum: text('row_identity_checksum'),
     sourceRef: text('source_ref').notNull(),
     sourceRevision: text('source_revision'),
     registryRevision: text('registry_revision'),
@@ -95,6 +98,8 @@ export const atlasObservationFeatureRows = pgTable(
       name: 'atlas_observation_feature_rows_pk',
       columns: [table.packetKey, table.featureRevision],
     }),
+    rowOrdinalCheck: check('atlas_observation_feature_rows_row_ordinal_uint32', sql`${table.rowOrdinal} IS NULL OR (${table.rowOrdinal} >= 0 AND ${table.rowOrdinal} <= 4294967295)`),
+    rowIdentityChecksumCheck: check('atlas_observation_feature_rows_row_identity_checksum_len', sql`${table.rowIdentityChecksum} IS NULL OR ${table.rowIdentityChecksum} ~ '^[a-f0-9]{64}$'`),
     sourceRefIdx: index('atlas_observation_feature_rows_source_ref_idx').on(table.sourceRef),
     workspaceFeatureIdx: index('atlas_observation_feature_rows_workspace_feature_idx').on(
       table.workspaceRevision,

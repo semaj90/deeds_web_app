@@ -36,6 +36,8 @@ const mask32 = z.array(bit).length(32);
 export const ObservationFeatureProjectionV1Schema = z.object({
   schema: z.literal('atlas.observation-feature-projection.v1'),
   packetKey: z.string().min(1),
+  rowOrdinal: z.number().int().nonnegative().max(0xffff_ffff).nullable().default(null),
+  rowIdentityChecksum: z.string().regex(/^[a-f0-9]{64}$/).nullable().default(null),
   sourceRef: z.string().min(1),
   sourceRevision: z.string().min(1).nullable().default(null),
   registryRevision: z.string().min(1),
@@ -68,6 +70,8 @@ export type ObservationFeatureProjectionV1 = z.infer<typeof ObservationFeaturePr
 
 export interface BuildObservationFeatureProjectionInputV1 {
   packetKey: string;
+  rowOrdinal?: number | null;
+  rowIdentityChecksum?: string | null;
   sourceRef: string;
   sourceRevision?: string | null;
   registryRevision: string;
@@ -120,6 +124,8 @@ export function buildObservationFeatureProjectionV1(
   const astSet = new Set(astObservationKinds.map((value) => value.toUpperCase()));
   const normalizedInput = {
     packetKey: input.packetKey,
+    rowOrdinal: input.rowOrdinal ?? null,
+    rowIdentityChecksum: input.rowIdentityChecksum ?? null,
     sourceRef: input.sourceRef,
     sourceRevision: input.sourceRevision ?? null,
     registryRevision: input.registryRevision,

@@ -19,10 +19,12 @@ const changesRoot = join(root, 'openspec', 'changes');
 const secondaryChangesRoot = join(root, 'sveltekit-frontend', 'openspec', 'changes');
 const legalChangesRoot = join(root, 'legal', 'openspec', 'changes');
 const includeSecondaryRoots = process.argv.includes('--include-secondary-roots');
+// Legal product changes live in their own root; this adds them without the sveltekit-frontend tree.
+const includeLegalRoot = process.argv.includes('--include-legal-root');
 const includeCohortSourceRoots = process.argv.includes('--include-cohort-source-roots');
 const includeNestedRoots = process.argv.includes('--include-nested-roots');
 const taskSnapshotMode = process.argv.includes('--task-snapshot-stdout');
-const positionalArgs = process.argv.slice(2).filter((argument) => !['--task-snapshot-stdout', '--include-secondary-roots', '--include-cohort-source-roots', '--include-nested-roots'].includes(argument));
+const positionalArgs = process.argv.slice(2).filter((argument) => !['--task-snapshot-stdout', '--include-secondary-roots', '--include-legal-root', '--include-cohort-source-roots', '--include-nested-roots'].includes(argument));
 // Optional output overrides allow isolated audits to build a fresh snapshot
 // without replacing the shared projection while another session edits it.
 const reportPath = taskSnapshotMode ? null : positionalArgs[0]
@@ -100,7 +102,9 @@ const priorityFor = (text) => {
 const sourceFileHashes = {};
 
 const taskFiles = [];
-const activeChangesRoots = includeSecondaryRoots ? [changesRoot, secondaryChangesRoot, legalChangesRoot] : [changesRoot];
+const activeChangesRoots = includeSecondaryRoots
+  ? [changesRoot, secondaryChangesRoot, legalChangesRoot]
+  : includeLegalRoot ? [changesRoot, legalChangesRoot] : [changesRoot];
 if (includeCohortSourceRoots) {
   activeChangesRoots.push(
     join(root, 'openspec', 'specs', 'openspec', 'changes'),
@@ -300,6 +304,7 @@ for (const task of tasks) {
 const selectedChainOverlay = buildSelectedChainOverlay(hierarchy.changeGates);
 const generatedAt = new Date().toISOString();
 const completionTracking = computeCompletionTracking({ previous: previousWorkboard, tasks, generatedAt });
+const changeDirs = new Map(tasks.map((task) => [task.change, task.source.replace(/\/tasks\.md$/, '')]));
 const changes = [...new Set(tasks.map((task) => task.change))].sort().map((change) => {
   const rows = tasks.filter((task) => task.change === change);
   const done = rows.filter((task) => task.state === 'DONE').length;
@@ -670,7 +675,7 @@ const markdown = [
   '## Parallel proof frontiers', '',
   ...parallelFrontierTasks.slice(0, 50).map((task) => `- [ ] **P${task.priority}** [${task.change}](${task.source}#L${task.line}) ${task.text} — lane ${task.lane}; last updated ${task.lastUpdatedAt} (${task.timestampMethod}); ETA UNKNOWN`), '',
   '## Change execution states', '',
-  ...changes.map((change) => `- [${change.change}](openspec/changes/${change.change}/) — **${change.executionState}**; ${change.actionable} actionable, ${change.waiting} waiting, ${change.superseded} superseded/historical; raw progress ${change.progressBar} ${change.completed}/${change.total}`), '',
+  ...changes.map((change) => `- [${change.change}](${changeDirs.get(change.change)}/) — **${change.executionState}**; ${change.actionable} actionable, ${change.waiting} waiting, ${change.superseded} superseded/historical; raw progress ${change.progressBar} ${change.completed}/${change.total}`), '',
   '## Task indexing coverage', '',
   `- Declared source_ref: ${result.indexing.coverage.sourceRefDeclared}/${tasks.length}`,
   `- Declared source_revision: ${result.indexing.coverage.sourceRevisionDeclared}/${tasks.length}`,
@@ -694,7 +699,7 @@ const markdown = [
   '## Highest-volume consolidation candidates', '',
   ...consolidationCandidates.slice(0, 10).map((item) => `- **${item.groupId}** ${item.openCount}/${item.recordCount} open; ${item.featureIds.length} feature IDs; review only`), '',
   '## Change progress', '',
-  ...changes.map((change) => `- [${change.change}](openspec/changes/${change.change}/) ${change.progressBar} ${change.completed}/${change.total} complete; ${change.open} open`), '',
+  ...changes.map((change) => `- [${change.change}](${changeDirs.get(change.change)}/) ${change.progressBar} ${change.completed}/${change.total} complete; ${change.open} open`), '',
 ].join('\n');
 
 if (taskSnapshotMode) {

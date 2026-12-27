@@ -20,7 +20,9 @@ try {
   const rows = (await db.query(`select c.chunk_id,c.text,c.chunk_checksum,c.evidence_revision,
     p.id::text page_id,p.content_hash page_checksum,p.evidence_revision page_revision
     from public.atlas_external_doc_chunks c join public.atlas_external_doc_pages p on p.id=c.page_id
-    where c.content_embedding is not null and length(c.text) between 20 and 400
+    where c.content_embedding is not null and c.evidence_revision is not null
+      and p.evidence_revision is not null and p.content_hash is not null
+      and length(c.text) between 20 and 400
       and ($1::text is null or c.search_vector @@ plainto_tsquery('english',$1))
     order by case when $1::text is null then 0 else ts_rank(c.search_vector,plainto_tsquery('english',$1)) end desc,
       c.chunk_id limit 2`, [query])).rows;

@@ -4,6 +4,7 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, relative, isAbsolute } from 'node:path';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1 } from './lib/chunk-source-span-v1.mjs';
+import { resolveUniqueExactSourcePathV1 } from './lib/exact-source-path-resolution-v1.mjs';
 
 const workspace = process.argv[2], repo = process.argv[3];
 if (!/^sha256:[a-f0-9]{64}$/.test(workspace ?? '') || !repo) throw Error('WORKSPACE_AND_REPO_REQUIRED');
@@ -82,12 +83,16 @@ try {
   const sourceVerification = { uniqueSourceBindings: packetSources.length,
     sourceRevisionMatches: 0, bindingContentDigestMatches: 0, exactLocalSourceBytes: 0,
     sourceBytesMissing: 0, sourceBytesDrifted: 0, revisionBindingDigestDisagreements: 0,
-    invalidSourcePaths: 0, ambiguousLocalPaths: 0, exactSourceRefs: [], examples: [] };
+    invalidSourcePaths: 0, ambiguousLocalPaths: 0, exactSourceRefs: [], examples: [], issueExamples: [] };
+  const recordSourceIssue = (issue) => {
+    if (sourceVerification.issueExamples.length < 24) sourceVerification.issueExamples.push(issue);
+  };
   for (const source of packetSources) {
     const sourceRef = source.source_ref;
     if (!sourceRef || sourceRef.includes('\\') || sourceRef.split('/').includes('..') ||
         sourceRef.startsWith('/') || /^[A-Za-z]:/.test(sourceRef)) {
       sourceVerification.invalidSourcePaths++;
+      recordSourceIssue({ sourceRef, packetCount: source.packet_count, status: 'INVALID_SOURCE_PATH' });
       continue;
     }
     const matches = [];
@@ -101,15 +106,26 @@ try {
     }
     if (!matches.length) {
       sourceVerification.sourceBytesMissing++;
+      recordSourceIssue({ sourceRef, packetCount: source.packet_count, status: 'SOURCE_BYTES_MISSING' });
       continue;
+    }
+    if (matches.length > 1) {
+      const resolution = resolveUniqueExactSourcePathV1(matches, source.source_revision, source.content_digest);
+      if (resolution.status === 'UNIQUE_EXACT_SOURCE') {
+        matches.splice(0, matches.length, resolution.candidate);
+      }
     }
     if (matches.length !== 1) {
       sourceVerification.ambiguousLocalPaths++;
       if (sourceVerification.examples.length < 12) sourceVerification.examples.push({
         sourceRef, packetCount: source.packet_count,
         localCandidates: matches.map(m => relative(root, m.path).replaceAll('\\', '/')),
-        status: 'AMBIGUOUS_LOCAL_PATH'
+        status: 'AMBIGUOUS_LOCAL_PATH', exactDigestMatchCount: resolveUniqueExactSourcePathV1(matches, source.source_revision, source.content_digest).exactMatches
       });
+      recordSourceIssue({ sourceRef, packetCount: source.packet_count,
+        localCandidates: matches.map(m => relative(root, m.path).replaceAll('\\', '/')),
+        exactDigestMatchCount: resolveUniqueExactSourcePathV1(matches, source.source_revision, source.content_digest).exactMatches,
+        status: 'AMBIGUOUS_LOCAL_PATH' });
       continue;
     }
     const digest = sha(matches[0].bytes);
@@ -132,23 +148,29 @@ try {
         status: 'EXACT_SOURCE_BYTES'
       });
     } else if (sourceRevisionMatches) {
-      if (sourceVerification.examples.length < 12) sourceVerification.examples.push({
+      const issue = {
         sourceRef, sourceRevision: source.source_revision, bindingContentDigest: source.content_digest,
         observedDigest: digest, packetCount: source.packet_count,
         status: 'SOURCE_REVISION_MATCH_BINDING_DIGEST_MISMATCH'
-      });
+      };
+      recordSourceIssue(issue);
+      if (sourceVerification.examples.length < 12) sourceVerification.examples.push(issue);
     } else if (bindingContentDigestMatches) {
-      if (sourceVerification.examples.length < 12) sourceVerification.examples.push({
+      const issue = {
         sourceRef, sourceRevision: source.source_revision, bindingContentDigest: source.content_digest,
         observedDigest: digest, packetCount: source.packet_count,
         status: 'BINDING_DIGEST_MATCH_SOURCE_REVISION_MISMATCH'
-      });
+      };
+      recordSourceIssue(issue);
+      if (sourceVerification.examples.length < 12) sourceVerification.examples.push(issue);
     } else {
       sourceVerification.sourceBytesDrifted++;
-      if (sourceVerification.examples.length < 12) sourceVerification.examples.push({
+      const issue = {
         sourceRef, sourceRevision: source.source_revision, observedDigest: digest,
         packetCount: source.packet_count, status: 'SOURCE_BYTES_DRIFTED'
-      });
+      };
+      recordSourceIssue(issue);
+      if (sourceVerification.examples.length < 12) sourceVerification.examples.push(issue);
     }
   }
   for (const [packetKey, members] of Map.groupBy(rows, r => r.packet_key)) {

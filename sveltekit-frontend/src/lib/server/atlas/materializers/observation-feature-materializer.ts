@@ -17,6 +17,8 @@ export interface ObservationFeatureMaterializationReceiptV1 {
   registryRevision: string;
   featureRevision: string;
   inputDigest: string;
+  rowOrdinal: number;
+  rowIdentityChecksum: string;
   workspaceRevision: string;
   operation: 'inserted-or-updated';
   clusterAttached: boolean;
@@ -31,6 +33,13 @@ export async function materializeObservationFeatureProjectionV1(
   projectionInput: ObservationFeatureProjectionV1,
   options: {
     workspaceRevision: string;
+    verifySourceReceipt?: (input: {
+      sourceVersionReceiptId: string;
+      packetKey: string;
+      sourceRef: string;
+      sourceRevision: string;
+      workspaceRevision: string;
+    }) => Promise<boolean>;
     cluster?: ClusterFeatureProjectionV1 | null;
   },
 ): Promise<ObservationFeatureMaterializationReceiptV1> {
@@ -40,8 +49,19 @@ export async function materializeObservationFeatureProjectionV1(
   if (!projection.sourceRevision || !/^sha256:[a-f0-9]{64}$/.test(projection.sourceRevision)) {
     throw new Error('ORF_SOURCE_REVISION_NOT_QUALIFIED');
   }
-  if (!projection.registryRevision.trim()) throw new Error('ORF_REGISTRY_REVISION_REQUIRED');
+  if (!projection.sourceVersionReceiptId?.trim()) throw new Error('ORF_SOURCE_VERSION_RECEIPT_REQUIRED');
+  if (!options.verifySourceReceipt) throw new Error('ORF_SOURCE_RECEIPT_VERIFIER_UNAVAILABLE');
   if (!options.workspaceRevision?.trim()) throw new Error('ORF_WORKSPACE_REVISION_REQUIRED');
+  if (!projection.registryRevision.trim()) throw new Error('ORF_REGISTRY_REVISION_REQUIRED');
+  if (projection.rowOrdinal == null || !Number.isInteger(projection.rowOrdinal) || projection.rowOrdinal < 0) throw new Error('ORF_ROW_ORDINAL_INVALID');
+  if (!projection.rowIdentityChecksum || !/^[a-f0-9]{64}$/.test(projection.rowIdentityChecksum)) throw new Error('ORF_ROW_IDENTITY_CHECKSUM_INVALID');
+  if (!await options.verifySourceReceipt({
+    sourceVersionReceiptId: projection.sourceVersionReceiptId,
+    packetKey: projection.packetKey,
+    sourceRef: projection.sourceRef,
+    sourceRevision: projection.sourceRevision,
+    workspaceRevision: options.workspaceRevision,
+  })) throw new Error('ORF_SOURCE_RECEIPT_BINDING_REJECTED');
   if (projection.evidenceRefs.length === 0 || projection.evidenceRefs.includes(projection.packetKey)) {
     throw new Error('ORF_SOURCE_EVIDENCE_REFS_REQUIRED');
   }
@@ -69,10 +89,26 @@ export async function materializeObservationFeatureProjectionV1(
     hasErrorHandler: projection.hasErrorHandler,
   };
 
-  await pool.query(
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const schema = await client.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'atlas_observation_feature_rows'
+          AND column_name = ANY($1::text[])`,
+      [['row_ordinal', 'row_identity_checksum']],
+    );
+    const deployedColumns = new Set(schema.rows.map((row) => row.column_name));
+    if (!deployedColumns.has('row_ordinal') || !deployedColumns.has('row_identity_checksum')) {
+      throw new Error('ORF_LINEAGE_SCHEMA_V2_NOT_DEPLOYED');
+    }
+
+    const write = await client.query<{ packet_key: string }>(
     `INSERT INTO atlas_observation_feature_rows (
        packet_key,
        feature_revision,
+       row_ordinal,
+       row_identity_checksum,
        source_ref,
        source_revision,
        registry_revision,
@@ -98,13 +134,15 @@ export async function materializeObservationFeatureProjectionV1(
        input_digest,
        updated_at
      ) VALUES (
-       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-       $11::text[],$12::text[],$13::text[],$14::text[],
-       $15::jsonb,$16::jsonb,$17::jsonb,$18::text[],$19::jsonb,
-       $20,$21,$22,$23,$24,$25,now()
+       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+       $13::text[],$14::text[],$15::text[],$16::text[],
+       $17::jsonb,$18::jsonb,$19::jsonb,$20::text[],$21::jsonb,
+       $22,$23,$24,$25,$26,$27,now()
      )
      ON CONFLICT (packet_key, feature_revision)
      DO UPDATE SET
+       row_ordinal = EXCLUDED.row_ordinal,
+       row_identity_checksum = EXCLUDED.row_identity_checksum,
        source_ref = EXCLUDED.source_ref,
        source_revision = EXCLUDED.source_revision,
        registry_revision = EXCLUDED.registry_revision,
@@ -128,10 +166,20 @@ export async function materializeObservationFeatureProjectionV1(
        community_id = EXCLUDED.community_id,
        producer_revision = EXCLUDED.producer_revision,
        input_digest = EXCLUDED.input_digest,
-       updated_at = now()`,
+       updated_at = now()
+     WHERE atlas_observation_feature_rows.source_ref = EXCLUDED.source_ref
+       AND atlas_observation_feature_rows.source_revision = EXCLUDED.source_revision
+       AND atlas_observation_feature_rows.registry_revision = EXCLUDED.registry_revision
+       AND atlas_observation_feature_rows.source_version_receipt_id = EXCLUDED.source_version_receipt_id
+       AND atlas_observation_feature_rows.workspace_revision = EXCLUDED.workspace_revision
+       AND atlas_observation_feature_rows.row_ordinal = EXCLUDED.row_ordinal
+       AND atlas_observation_feature_rows.row_identity_checksum = EXCLUDED.row_identity_checksum
+     RETURNING packet_key`,
     [
       projection.packetKey,
       projection.featureRevision,
+      projection.rowOrdinal,
+      projection.rowIdentityChecksum,
       projection.sourceRef,
       projection.sourceRevision,
       projection.registryRevision,
@@ -156,7 +204,15 @@ export async function materializeObservationFeatureProjectionV1(
       projection.producerRevision,
       projection.inputDigest,
     ],
-  );
+    );
+    if (write.rowCount !== 1) throw new Error('ORF_EXISTING_ROW_IDENTITY_CONFLICT');
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 
   return {
     schema: 'atlas.observation-feature-materialization-receipt.v1',
@@ -167,6 +223,8 @@ export async function materializeObservationFeatureProjectionV1(
     featureRevision: projection.featureRevision,
     inputDigest: projection.inputDigest,
     workspaceRevision: options.workspaceRevision,
+    rowOrdinal: projection.rowOrdinal,
+    rowIdentityChecksum: projection.rowIdentityChecksum,
     operation: 'inserted-or-updated',
     clusterAttached: Boolean(cluster),
     materializerRevision: 'atlas.observation-feature-materializer.v1',

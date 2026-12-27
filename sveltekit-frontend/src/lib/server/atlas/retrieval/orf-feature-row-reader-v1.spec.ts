@@ -8,7 +8,7 @@ const REV = 'feature-rev:v1';
 const mask = (i: number) => Array.from({ length: 32 }, (_, k) => (k === i ? 1 : 0));
 const cand = (n: number): OrfCandidateV1 => ({ candidateOrdinal: n, canonicalId: `ace:packet:${n}`, packetKey: `ace:packet:${n}`, sourceRef: `src/f${n}.ts`, sourceRevision: `sha256:${String(n).padStart(64, 'a')}`, workspaceRevision: WS });
 const row = (n: number, over: Partial<OrfDbRowV1> = {}): OrfDbRowV1 => ({
-  packet_key: `ace:packet:${n}`, feature_revision: REV, source_revision: `sha256:${String(n).padStart(64, 'a')}`, registry_revision: 'registry:r1', source_ref: `src/f${n}.ts`, source_version_receipt_id: null,
+  packet_key: `ace:packet:${n}`, feature_revision: REV, row_ordinal: n, row_identity_checksum: String(n).padStart(64, 'a'), source_revision: `sha256:${String(n).padStart(64, 'a')}`, registry_revision: 'registry:r1', source_ref: `src/f${n}.ts`, source_version_receipt_id: `receipt:${n}:v1`,
   workspace_revision: WS, representation_id: 'semantic_768', representation_revision: 'repr:r1', tree_node_id: null,
   ontology_classes: [], ast_observation_kinds: ['FUNCTION'], langextract_classes: [], flattened_tags: ['ast=function'],
   ontology_mask: mask(0), ast_pattern_mask: mask(1), structural_flags: { hasFunction: true }, evidence_refs: ['e:1'],

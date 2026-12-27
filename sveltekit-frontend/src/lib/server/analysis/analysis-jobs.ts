@@ -16,7 +16,7 @@ import { postgresErrorDetails } from '$lib/server/db/postgres-error-details.js';
 import { classifyPostgresError } from '$lib/server/db/readiness.js';
 import { summarizeAnalysisStageFailuresV1 } from '$lib/server/evidence/analysis-stage-failures-v1.js';
 
-export type JobType = 'upload_pipeline' | 'entity_extraction' | 'forensics' | 'summarization' | 'code_feature_registry' | 'lexical_feature_registry' | 'scene_palette' | 'spz_encode';
+export type JobType = 'upload_pipeline' | 'video_vault_analysis' | 'entity_extraction' | 'forensics' | 'summarization' | 'code_feature_registry' | 'lexical_feature_registry' | 'scene_palette' | 'spz_encode';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed';
 
 export const ANALYSIS_JOBS_NOTIFY_CHANNEL = 'atlas_analysis_jobs';

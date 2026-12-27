@@ -74,6 +74,9 @@ const AI_REQUEST_TIMEOUT = 300_000; // 300s for AI/inference routes (LLM can tak
 const MAX_BODY_SIZE = 50 * 1024 * 1024; // 50MB default
 const MAX_UPLOAD_SIZE = 100 * 1024 * 1024; // 100MB for file uploads
 const UPLOAD_PATHS = ['/api/evidence/upload', '/api/vision/analyze', '/api/persons-of-interest'];
+// Streams its body to disk and enforces the same cap itself, so it gets its own size limit and no timeout.
+const VIDEO_LIBRARY_UPLOAD_PATH = '/api/video-library/upload';
+const MAX_VIDEO_LIBRARY_UPLOAD_SIZE = 2 * 1024 * 1024 * 1024;
 const shouldRunBootTasks = !building && process.env.NODE_ENV !== 'test';
 
 // Development warmups are opt-in; production keeps its existing opt-out behavior.
@@ -760,7 +763,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   ) {
     const contentLength = parseInt(event.request.headers.get('content-length') || '0', 10);
     const isUpload = UPLOAD_PATHS.some((p) => event.url.pathname.startsWith(p));
-    const limit = isUpload ? MAX_UPLOAD_SIZE : MAX_BODY_SIZE;
+    const limit =
+      event.url.pathname === VIDEO_LIBRARY_UPLOAD_PATH
+        ? MAX_VIDEO_LIBRARY_UPLOAD_SIZE
+        : isUpload ? MAX_UPLOAD_SIZE : MAX_BODY_SIZE;
 
     if (contentLength > limit) {
       return new Response(JSON.stringify({ error: 'Payload too large', maxBytes: limit }), {
@@ -912,7 +918,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     event.url.pathname.startsWith('/api/admin/atlas/') ||
     event.url.pathname.startsWith('/api/graph/som-topology') ||
     event.url.pathname.startsWith('/api/v1/chat/') ||
-    event.url.pathname.startsWith('/api/v1/agentic/');
+    event.url.pathname.startsWith('/api/v1/agentic/') ||
+    event.url.pathname === VIDEO_LIBRARY_UPLOAD_PATH;
 
   if (isStreamRoute) {
     // No timeout for SSE / streaming routes

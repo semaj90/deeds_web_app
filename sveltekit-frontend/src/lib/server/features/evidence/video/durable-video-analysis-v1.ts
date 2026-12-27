@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db/client.js';
 import { createAudioWindowLedgerIfAvailableV1, type AudioWindowLedgerDatabaseV1 } from './audio-window-ledger-v1.js';
@@ -156,7 +157,8 @@ export interface CanonicalVideoAnalysisV1Input {
 	uploadedBy: number;
 	sourceRevision: string;
 	fileName: string;
-	bytes: Buffer;
+	bytes?: Buffer;
+	sourcePath?: string;
 	onProgress?: (stage: AnalysisJobProgressStageV1) => Promise<void> | void;
 	onFrameProgress?: (progress: VideoFrameProgressV1) => Promise<void> | void;
 }
@@ -254,7 +256,7 @@ export interface VideoAnalysisDependenciesV1 {
 	audioEmbeddingsEnabled: boolean;
 	audioWindowLedger?: AudioWindowLedgerV1;
 	probe(path: string): ReturnType<typeof detectVideoAndAudioStreamsV1>;
-	extractFrames(bytes: Buffer, options: { fps: number; maxFrames: number; scaleWidth?: number }): Promise<Array<{ timestampMs: number; buffer: Buffer }>>;
+	extractFrames(source: Buffer | string, options: { fps: number; maxFrames: number; scaleWidth?: number }): Promise<Array<{ timestampMs: number; buffer: Buffer }>>;
 	selectAdaptiveKeyframes?(input: { videoPath: string; sourceRevision: string; sourceBytes: number; sampleFps: number; maxKeyframes: number }): Promise<AdaptiveKeyframeSelectionV1>;
 	extractSkimPreview?(input: {
 		videoPath: string;
@@ -319,6 +321,12 @@ export interface VideoAnalysisDependenciesV1 {
 
 function sha256(bytes: Uint8Array): string {
 	return createHash('sha256').update(bytes).digest('hex');
+}
+
+async function hashFileSha256V1(path: string): Promise<string> {
+	const digest = createHash('sha256');
+	for await (const chunk of createReadStream(path)) digest.update(chunk as Buffer);
+	return digest.digest('hex');
 }
 
 export interface VideoFrameProgressV1 {
@@ -782,9 +790,9 @@ const defaultDependencies: VideoAnalysisDependenciesV1 = {
 	audioEmbeddingsEnabled: ENV.ATLAS_EMBEDDINGGEMMA2_AUDIO_SEGMENTS_ENABLED === true,
 	probe: detectVideoAndAudioStreamsV1,
 	...(defaultKeyframeSelector ? { selectAdaptiveKeyframes: defaultKeyframeSelector } : {}),
-		extractFrames: async (bytes, options) => {
+		extractFrames: async (source, options) => {
 		const { VisionService } = await import('$lib/server/evidence/video/vision-service.js');
-			return new VisionService().extractFrames(bytes, { fps: options.fps, maxFrames: options.maxFrames, scaleWidth: options.scaleWidth ?? 768 });
+			return new VisionService().extractFrames(source, { fps: options.fps, maxFrames: options.maxFrames, scaleWidth: options.scaleWidth ?? 768 });
 	},
 	frameDimensions: async (buffer) => {
 		const sharpModule = await import('sharp');
@@ -824,8 +832,11 @@ export async function processCanonicalVideoAnalysisV1(
 		throw new Error('EVIDENCE_VIDEO_JOB_IDENTITY_INVALID');
 	}
 	if (!/^sha256:[a-f0-9]{64}$/.test(input.sourceRevision)) throw new Error('EVIDENCE_VIDEO_SOURCE_REVISION_INVALID');
-	if (input.bytes.byteLength === 0 || input.bytes.byteLength > MAX_VIDEO_BYTES_V1) throw new Error('EVIDENCE_VIDEO_SOURCE_SIZE_INVALID');
-	if (`sha256:${sha256(input.bytes)}` !== input.sourceRevision) throw new Error('EVIDENCE_VIDEO_SOURCE_SHA256_MISMATCH');
+	if (Boolean(input.bytes) === Boolean(input.sourcePath)) throw new Error('EVIDENCE_VIDEO_SOURCE_INPUT_INVALID');
+	const sourceBytes = input.bytes?.byteLength ?? (input.sourcePath ? (await stat(input.sourcePath)).size : 0);
+	if (sourceBytes <= 0 || sourceBytes > MAX_VIDEO_BYTES_V1) throw new Error('EVIDENCE_VIDEO_SOURCE_SIZE_INVALID');
+	const sourceDigest = input.bytes ? sha256(input.bytes) : await hashFileSha256V1(input.sourcePath!);
+	if (`sha256:${sourceDigest}` !== input.sourceRevision) throw new Error('EVIDENCE_VIDEO_SOURCE_SHA256_MISMATCH');
 	const sourceSha256 = input.sourceRevision.slice('sha256:'.length);
 
 	await dependencies.ensureCaseOwned(input.caseId, String(input.uploadedBy));
@@ -841,12 +852,12 @@ export async function processCanonicalVideoAnalysisV1(
 	if (!currentSource) throw new Error('EVIDENCE_VIDEO_SOURCE_REVISION_STALE');
 
 	// The faster-whisper worker only reads files staged under its allowed media root.
-	const mediaDir = join(process.cwd(), 'temp', 'media');
+	const mediaDir = input.sourcePath ? join(dirname(input.sourcePath), 'work') : join(process.cwd(), 'temp', 'media');
 	await mkdir(mediaDir, { recursive: true });
 	const workDir = await mkdtemp(join(mediaDir, 'atlas-video-'));
-	const sourcePath = join(workDir, `source-${input.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
+	const sourcePath = input.sourcePath ?? join(workDir, `source-${input.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
 	try {
-		await writeFile(sourcePath, input.bytes, { flag: 'wx' });
+		if (input.bytes) await writeFile(sourcePath, input.bytes, { flag: 'wx' });
 		await input.onProgress?.('content_analysis');
 		const probe = await dependencies.probe(sourcePath);
 		if (!probe.hasVideoStream) throw new Error('VIDEO_STREAM_NOT_FOUND');
@@ -901,7 +912,7 @@ export async function processCanonicalVideoAnalysisV1(
 		}
 
 		const samplingFps = computeVideoFrameSampleRateV1(probe.durationSeconds, MAX_FRAME_SAMPLES_V1);
-		const extractedFrames = await dependencies.extractFrames(input.bytes, { fps: samplingFps, maxFrames: MAX_FRAME_SAMPLES_V1 });
+		const extractedFrames = await dependencies.extractFrames(input.sourcePath ?? input.bytes!, { fps: samplingFps, maxFrames: MAX_FRAME_SAMPLES_V1 });
 		let analysisFrames: Array<{ timestampMs: number; buffer: Buffer; selectedPtsMs?: number }> = extractedFrames;
 		let keyframeSelection: CanonicalVideoAnalysisV1Receipt['analysis']['keyframeSelection'] = {
 			status: 'UNAVAILABLE', policy: null, receiptSha256: null, selectedPtsMs: [],
@@ -912,7 +923,7 @@ export async function processCanonicalVideoAnalysisV1(
 				const selection = await dependencies.selectAdaptiveKeyframes({
 					videoPath: sourcePath,
 					sourceRevision: input.sourceRevision,
-					sourceBytes: input.bytes.byteLength,
+					sourceBytes,
 					sampleFps: samplingFps,
 					maxKeyframes: MAX_FRAME_SAMPLES_V1,
 				});
@@ -936,7 +947,7 @@ export async function processCanonicalVideoAnalysisV1(
 			artifact: Omit<VideoMotionSampleManifestV1['artifact'], 'analysisRevision'>;
 		}> = [];
 		try {
-			const extractedMotionFrames = await dependencies.extractFrames(input.bytes, {
+			const extractedMotionFrames = await dependencies.extractFrames(input.sourcePath ?? input.bytes!, {
 				fps: motionSampleFps,
 				maxFrames: MAX_MOTION_FRAME_SAMPLES_V1,
 				scaleWidth: VIDEO_MOTION_LUT_WIDTH_V1,

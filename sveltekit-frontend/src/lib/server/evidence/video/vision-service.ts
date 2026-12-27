@@ -29,7 +29,7 @@ export class VisionService {
    * Produces 1 frame per second (50 frames for a 50s video) up to maxFrames.
    */
   async extractFrames(
-    videoBuffer: Buffer,
+    videoBuffer: Buffer | string,
     options?: { fps?: number; maxFrames?: number; scaleWidth?: number }
   ): Promise<{ timestampMs: number; buffer: Buffer }[]> {
     const fps = Math.min(4, Math.max(1 / 3600, options?.fps ?? 1));
@@ -37,12 +37,12 @@ export class VisionService {
     const scaleWidth = Math.min(2048, Math.max(64, options?.scaleWidth ?? 768));
 
     const tempId = randomUUID();
-    const inputPath = join(tmpdir(), `${tempId}_in.mp4`);
+    const inputPath = typeof videoBuffer === 'string' ? videoBuffer : join(tmpdir(), `${tempId}_in.mp4`);
     const outputDir = join(tmpdir(), `${tempId}_frames`);
     let extractedTimestamps: number[] = [];
 
     try {
-      await writeFile(inputPath, videoBuffer);
+      if (typeof videoBuffer !== 'string') await writeFile(inputPath, videoBuffer);
       await mkdir(outputDir, { recursive: true });
 
       await new Promise<void>((resolve, reject) => {
@@ -102,7 +102,7 @@ export class VisionService {
 
       return frames;
     } finally {
-      await unlink(inputPath).catch(() => {});
+      if (typeof videoBuffer !== 'string') await unlink(inputPath).catch(() => {});
       // Cleanup directory
       await rm(outputDir, { recursive: true, force: true }).catch(() => {});
     }

@@ -650,6 +650,9 @@ export async function retrievePostgresBm25(query: string, signal?: AbortSignal):
   };
   return (result.rows as PostgresBm25Row[]).map((row) => ({
     id: row.id,
+    // Fusion rewrites `id` to the packet key, which falls back to source_ref.
+    // This keeps the matched chunk row so hydration does not have to guess.
+    physicalChunkRowId: row.id,
     sourceRef: row.source_ref || '',
     summary: row.summary || '',
     content: row.content || '',

@@ -86,21 +86,142 @@ export async function withRequestDeadline<T>(
   }
 }
 
+const MAX_BOUNDED_JSON_DEPTH_V1 = 64;
+const MAX_BOUNDED_JSON_NODES_V1 = 100_000;
+
+function addJsonQuotedStringBytesV1(value: string, add: (bytes: number) => void): void {
+  add(2);
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 0x22 || code === 0x5c || code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d) {
+      add(2);
+    } else if (code < 0x20) {
+      add(6);
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        add(4);
+        index += 1;
+      } else {
+        add(6);
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      add(6);
+    } else if (code < 0x80) {
+      add(1);
+    } else if (code < 0x800) {
+      add(2);
+    } else {
+      add(3);
+    }
+  }
+}
+
+/**
+ * Counts JSON UTF-8 bytes without first allocating JSON.stringify(value).
+ * Only plain JSON data is accepted; accessors, cycles and custom toJSON hooks
+ * fail closed so response validation cannot invoke arbitrary caller code.
+ */
+export function assertJsonByteBudgetV1(value: unknown, maxBytes: number): number {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('KERNEL_REQUEST_OUTPUT_BYTE_BUDGET_INVALID');
+  let bytes = 0;
+  let nodes = 0;
+  const ancestors = new Set<object>();
+  const add = (count: number) => {
+    bytes += count;
+    if (bytes > maxBytes) throw new Error('KERNEL_REQUEST_OUTPUT_BYTE_BUDGET_EXCEEDED');
+  };
+  const visit = (current: unknown, depth: number, arraySlot: boolean): void => {
+    nodes += 1;
+    if (nodes > MAX_BOUNDED_JSON_NODES_V1 || depth > MAX_BOUNDED_JSON_DEPTH_V1) {
+      throw new Error('KERNEL_REQUEST_OUTPUT_BYTE_BUDGET_EXCEEDED');
+    }
+    if (current === null) { add(4); return; }
+    if (typeof current === 'string') { addJsonQuotedStringBytesV1(current, add); return; }
+    if (typeof current === 'boolean') { add(current ? 4 : 5); return; }
+    if (typeof current === 'number') {
+      const encoded = Number.isFinite(current) ? (Object.is(current, -0) ? '0' : String(current)) : 'null';
+      add(encoded.length);
+      return;
+    }
+    if (current === undefined || typeof current === 'function' || typeof current === 'symbol') {
+      if (arraySlot) add(4);
+      else throw new Error('KERNEL_REQUEST_OUTPUT_JSON_UNSUPPORTED');
+      return;
+    }
+    if (typeof current === 'bigint') throw new Error('KERNEL_REQUEST_OUTPUT_JSON_UNSUPPORTED');
+    if (typeof current !== 'object') throw new Error('KERNEL_REQUEST_OUTPUT_JSON_UNSUPPORTED');
+    if (ancestors.has(current)) throw new Error('KERNEL_REQUEST_OUTPUT_JSON_CYCLE');
+    if (Object.prototype.hasOwnProperty.call(current, 'toJSON')) throw new Error('KERNEL_REQUEST_OUTPUT_JSON_HOOK_UNSUPPORTED');
+    ancestors.add(current);
+    try {
+      if (Array.isArray(current)) {
+        if (Object.getPrototypeOf(current) !== Array.prototype || current.length > maxBytes) {
+          throw new Error('KERNEL_REQUEST_OUTPUT_BYTE_BUDGET_EXCEEDED');
+        }
+        add(1);
+        for (let index = 0; index < current.length; index += 1) {
+          if (index > 0) add(1);
+          const descriptor = Object.getOwnPropertyDescriptor(current, String(index));
+          if (!descriptor && String(index) in current) {
+            throw new Error('KERNEL_REQUEST_OUTPUT_JSON_INHERITED_ARRAY_VALUE_UNSUPPORTED');
+          } else if (!descriptor) add(4);
+          else if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+            throw new Error('KERNEL_REQUEST_OUTPUT_JSON_ACCESSOR_UNSUPPORTED');
+          } else visit(descriptor.value, depth + 1, true);
+        }
+        add(1);
+        return;
+      }
+      const prototype = Object.getPrototypeOf(current);
+      if (prototype !== Object.prototype && prototype !== null) throw new Error('KERNEL_REQUEST_OUTPUT_JSON_OBJECT_UNSUPPORTED');
+      const keys = Object.keys(current);
+      if (keys.length > maxBytes) throw new Error('KERNEL_REQUEST_OUTPUT_BYTE_BUDGET_EXCEEDED');
+      const entries: Array<[string, unknown]> = [];
+      for (const key of keys) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, key);
+        if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+          throw new Error('KERNEL_REQUEST_OUTPUT_JSON_ACCESSOR_UNSUPPORTED');
+        }
+        const child = descriptor.value;
+        if (child === undefined || typeof child === 'function' || typeof child === 'symbol') continue;
+        entries.push([key, child]);
+      }
+      add(1);
+      for (let index = 0; index < entries.length; index += 1) {
+        if (index > 0) add(1);
+        addJsonQuotedStringBytesV1(entries[index]![0], add);
+        add(1);
+        visit(entries[index]![1], depth + 1, false);
+      }
+      add(1);
+    } finally {
+      ancestors.delete(current);
+    }
+  };
+  visit(value, 0, false);
+  return bytes;
+}
+
 /** Host-side check of what a handler returned; the handler is not trusted to honour its budget. */
 function assertResponseWithinRequestBudget(
-  response: { payload: Record<string, unknown>; graphHops?: number },
+  response: unknown,
   budget: { maxCandidates: number; maxOutputBytes: number; maxGraphHops: number },
 ): void {
-  const candidates = response.payload.candidates;
+  const record = response && typeof response === 'object' && !Array.isArray(response)
+    ? response as Record<string, unknown>
+    : null;
+  const payload = record?.payload && typeof record.payload === 'object' && !Array.isArray(record.payload)
+    ? record.payload as Record<string, unknown>
+    : null;
+  const candidates = payload?.candidates;
   if (Array.isArray(candidates) && candidates.length > budget.maxCandidates) {
     throw new Error('KERNEL_REQUEST_CANDIDATE_BUDGET_EXCEEDED');
   }
-  if (Buffer.byteLength(JSON.stringify(response), 'utf8') > budget.maxOutputBytes) {
-    throw new Error('KERNEL_REQUEST_OUTPUT_BYTE_BUDGET_EXCEEDED');
-  }
+  assertJsonByteBudgetV1(response, budget.maxOutputBytes);
   // A handler that omits graphHops is treated as consuming 0 hops; only a reported
   // hop count above the budget is rejected.
-  const hops = typeof response.graphHops === 'number' ? response.graphHops : 0;
+  const hops = typeof record?.graphHops === 'number' ? record.graphHops : 0;
   if (hops > budget.maxGraphHops) {
     throw new Error('KERNEL_REQUEST_GRAPH_HOP_BUDGET_EXCEEDED');
   }
@@ -473,9 +594,8 @@ export class AtlasKernelWorkerHost {
                 ? this.executeGraphEvidence(validated, signal)
                 : this.onHostRequest(validated, { signal }),
             );
-            const parsedResp = AtlasKernelHostBridgeResponseV1Schema.parse(rawResp);
-            assertResponseWithinRequestBudget(parsedResp, budget);
-            response = parsedResp;
+            assertResponseWithinRequestBudget(rawResp, budget);
+            response = AtlasKernelHostBridgeResponseV1Schema.parse(rawResp);
           }
         } catch (err) {
           const reqObj = (frame.request ?? {}) as Record<string, unknown>;
