@@ -85,4 +85,17 @@ describe('N64TextureLODSystem', () => {
 		expect(() => system.registerTexture('bad', 'revision', [{ level: 0, width: 2, height: 2, data: new ArrayBuffer(3) }])).toThrow(/byte length/);
 		expect(() => system.registerTexture('compressed', 'revision', [{ level: 0, width: 1, height: 1, data: new ArrayBuffer(1), compressed: true }])).toThrow(/decoder/);
 	});
+
+	it('plans scene mesh LOD tiers strictly within i7 L2 worker cache budget', () => {
+		const system = new N64TextureLODSystem();
+		const plan = system.planSceneLodBudget([
+			{ id: 'exhibit-a', distanceMeters: 4, textureFormat: '4bpp' },
+			{ id: 'exhibit-b', distanceMeters: 30, textureFormat: '8bpp' },
+			{ id: 'exhibit-c', distanceMeters: 95, textureFormat: '4bpp' },
+			{ id: 'far-hill', distanceMeters: 200 },
+		]);
+		expect(plan.totals.fitsL2Worker).toBe(true);
+		expect(plan.decisions.map((d) => d.tier)).toEqual(['NEAR', 'MID', 'FAR', 'CULLED']);
+		expect(system.getStats().activeTextures).toBe(0);
+	});
 });

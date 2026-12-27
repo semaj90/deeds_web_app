@@ -3,6 +3,12 @@
  * The N64 4 KiB TMEM value is a design reference, not browser GPU memory.
  */
 
+import {
+	planNesLodBudgetV1,
+	type LodBudgetPlanV1,
+	type LodObjectInputV1,
+} from '../splat/nes-lod-budget-v1.js';
+
 export type N64TextureFormatV1 = 'r8uint' | 'r8unorm' | 'rgba8unorm';
 
 export interface LODLevelV1 {
@@ -203,6 +209,17 @@ export class N64TextureLODSystem {
 			cacheSize: this.textureCache.size,
 			initialized: this.isInitialized,
 		};
+	}
+
+	/**
+	 * Plan Tripo 3-tier mesh LOD + 128x128 tile residency inside Intel i7 L2/L3 cache caps.
+	 * Pure planning helper — does not mutate resident GPU allocations.
+	 */
+	planSceneLodBudget(
+		objects: LodObjectInputV1[],
+		opts?: { l2WorkerBudgetBytes?: number; l3SharedBudgetBytes?: number },
+	): LodBudgetPlanV1 {
+		return planNesLodBudgetV1(objects, opts);
 	}
 
 	destroy(): void {
