@@ -76,7 +76,12 @@
 	const hasUnsavedContourNotes = $derived(JSON.stringify(contourNotes) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.contourNotes ?? []));
 	let transformEdits = $state.raw<SceneObjectTransformEditV1[]>([]);
 	const selectedTransformEdit = $derived(transformEdits.find((edit) => edit.objectId === houseObject?.id) ?? null);
-	const hasUnsavedTransformEdits = $derived(polygonDraftsReady && JSON.stringify(transformEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.transformEdits ?? []));
+	// Heading about the vertical axis; positive matches the "Turn left" button.
+	const turnLabel = ([x, y, z, w]: readonly number[]) => {
+		const degrees = Math.round((Math.atan2(2 * (w * y + x * z), 1 - 2 * (x * x + y * y)) * 1800) / Math.PI) / 10;
+		return degrees === 0 ? '0°' : `${Math.abs(degrees)}° ${degrees > 0 ? 'left' : 'right'}`;
+	};
+	const hasUnsavedTransformEdits =$derived(polygonDraftsReady && JSON.stringify(transformEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.transformEdits ?? []));
 	let polygonSourceImageError = $state(false);
 	let dragMode = $state<'off' | 'move' | 'turn'>('off');
 	let keepProportions = $state(true);
@@ -939,6 +944,12 @@
 				const dragProxy = new THREE.Object3D();
 				const handle = new transform.TransformControls(camera, renderer.domElement);
 				scene.add(dragProxy, handle.getHelper());
+				const viewDirection = new THREE.Vector3();
+				// Drag-turn moves in 15 degree steps like the turn buttons; hold Shift to turn freely.
+				const turnStep = THREE.MathUtils.degToRad(15);
+				handle.rotationSnap = turnStep;
+				const snapTurn = (event: PointerEvent) => { handle.rotationSnap = event.shiftKey ? null : turnStep; };
+				window.addEventListener('pointermove', snapTurn, true);
 				let drag: { id: string; start: NonNullable<typeof selectedTransform>; turning: boolean; changed: boolean } | null = null;
 				let orbitEnabledBeforeDrag = true;
 				const draggedTransform = ({ start, turning }: NonNullable<typeof drag>): NonNullable<typeof selectedTransform> =>
@@ -978,9 +989,11 @@
 					dragProxy.quaternion.fromArray(target.rotation);
 					handle.setMode(dragMode === 'turn' ? 'rotate' : 'translate');
 					handle.showX = handle.showZ = dragMode !== 'turn';
+					// Seen from above, the vertical handle overlaps the X arrow of an off-centre object, and height changes are invisible.
+					handle.showY = dragMode === 'turn' || camera.getWorldDirection(viewDirection).y > -0.98;
 					if (!handle.object) handle.attach(dragProxy);
 				};
-				disposeDragHandle = () => { handle.detach(); handle.getHelper().removeFromParent(); handle.dispose(); };
+				disposeDragHandle = () => { window.removeEventListener('pointermove', snapTurn, true); handle.detach(); handle.getHelper().removeFromParent(); handle.dispose(); };
 				{
 					const objects: HouseObject[] = [];
 					runtime.root.traverse((node) => {
@@ -1098,7 +1111,7 @@
 		{#if selectedTransform}
 			<div class="drag-tools" role="group" aria-label="Drag the selected object">
 				<button type="button" aria-pressed={dragMode === 'move'} disabled={saving || preparing} onclick={() => { dragMode = dragMode === 'move' ? 'off' : 'move'; }}>Drag to move</button>
-				<button type="button" aria-pressed={dragMode === 'turn'} disabled={saving || preparing} onclick={() => { dragMode = dragMode === 'turn' ? 'off' : 'turn'; }}>Drag to turn</button>
+				<button type="button" title="Turns in 15° steps. Hold Shift to turn freely." aria-pressed={dragMode === 'turn'} disabled={saving || preparing} onclick={() => { dragMode = dragMode === 'turn' ? 'off' : 'turn'; }}>Drag to turn</button>
 			</div>
 		{/if}
 		{#if hasCameraCues}
@@ -1175,7 +1188,7 @@
 					<p>{selectedObjectInspector.object.id} · {selectedObjectInspector.object.kind} · {selectedObjectInspector.object.room ?? 'scene object'}</p>
 					{#if selectedObjectInspector.object.description}<p>{selectedObjectInspector.object.description}</p>{/if}
 					{#if selectedObjectInspector.object.placement}<p>Planned position {selectedObjectInspector.object.placement.positionMeters.join(', ')} m · {selectedObjectInspector.coordinateStatus.replaceAll('_', ' ')}.</p>{/if}
-					{#if selectedTransformEdit}<p>Changed by reviewer: position {selectedTransformEdit.position.map((value) => Number(value.toFixed(3))).join(', ')} m · size ×{selectedTransformEdit.scale.map((value) => Number(value.toFixed(3))).join(', ')}.</p>{/if}
+					{#if selectedTransformEdit}<p>Changed by reviewer: position {selectedTransformEdit.position.map((value) => Number(value.toFixed(3))).join(', ')} m · size ×{selectedTransformEdit.scale.map((value) => Number(value.toFixed(3))).join(', ')} · turn {turnLabel(selectedTransformEdit.rotation)}.</p>{/if}
 					{#if selectedObjectInspector.object.sourceEvidenceId}<p>Mask source revision {selectedObjectInspector.object.sourceRevision} · review token {selectedObjectInspector.object.reviewRevision} · image-pixel plane, not scene-calibrated.</p>{/if}
 					<h4>Related event cues</h4>
 					{#if selectedObjectInspector.events.length}

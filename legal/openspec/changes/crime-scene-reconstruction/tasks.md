@@ -1248,12 +1248,21 @@ Done in `SceneRuntimeRecipeCanvas.svelte`: **Drag to move** / **Drag to turn** h
 Proof: browser runs on the TEST ONLY case (headless, software graphics) with the save request captured and blocked; typed move and turn were also saved and reopened for real (scene 3114f453, revision 1). Native type check: 2 pre-existing errors only. DET-04 stays unticked.
 
 Next steps:
-- [ ] Save and reopen a dragged and resized object (adds one permanent revision row; needs operator approval).
-- [ ] Try the controls in a real browser and GPU, in all three camera views.
-- [ ] Show the edited position in the object details panel (it still shows the planned position). 2026-12-27: panel shows "Planned position" and "Changed by reviewer" (position, size); browser-checked on the temp copy with saves blocked. Turn is not shown.
-- [ ] Hide the sample cyan footprint trail in real cases (seen in the TEST ONLY case's Detective Mode, 2026-12-27; added to every scene). 2026-12-27: trail is now demo-only; before/after screenshots of the real case show it gone, and the demo still shows it. Shot-preview cleanup was changed to match but not run in a browser.
-- [ ] Decide whether drag-turn should snap to 15 degrees (a 25 px drag turns about 46 degrees).
+- [x] Save and reopen a dragged and resized object (adds one permanent revision row; needs operator approval).
+  - Receipt 2026-12-27: `node scripts/tests/crime-scene-controls-check.cjs <appDir> <out> save 1` on TEST ONLY scene 3114f453 (temp copy, one write allowed): POST 201, revision 2 (row 3c826377, sha256 48d7ee04…, parent 43ea99f3… = revision 1). psql readback and a fresh reopen both show OBJECT-01 position x=12.661, size ×2, 1.5, 1, turn kept.
+- [x] Try the controls in a real browser and GPU, in all three camera views.
+  - Receipt 2026-12-27: Chrome 159 (headless) on RTX 3060 Ti D3D11. Move and turn drags changed the object in Top down, Isometric and Perspective (`… drag 2 plan.json`, saves blocked). One Isometric 25 px turn after a move+Undo did not register once; a 60 px one did, and a repeat of the same move, Undo, 25 px sequence turned to 60° (not reproduced).
+- [x] Show the edited position in the object details panel (it still shows the planned position). 2026-12-27: panel shows "Planned position" and "Changed by reviewer" (position, size); browser-checked on the temp copy with saves blocked. Turn is not shown.
+  - Receipt 2026-12-27: panel line now also reads "turn N° left/right"; read back as 15°, 60°, 61.1° and 120° left during the drag runs.
+- [x] Hide the sample cyan footprint trail in real cases (seen in the TEST ONLY case's Detective Mode, 2026-12-27; added to every scene). 2026-12-27: trail is now demo-only; before/after screenshots of the real case show it gone, and the demo still shows it. Shot-preview cleanup was changed to match but not run in a browser.
+  - Receipt 2026-12-27: commit 74545ff6333; before/after screenshots of the real case (shot-preview restore path not browser-run).
+- [x] Decide whether drag-turn should snap to 15 degrees (a 25 px drag turns about 46 degrees).
+  - Receipt 2026-12-27: decided: snap to 15° steps, Shift turns freely. Observed 15°→60° and 15°→120° snapped; 61.1° and 60.9° with Shift. Also fixed: in Top down the vertical handle overlapped the X arrow (a sideways drag moved the box to y=-17.2); it is now hidden when looking down, and the same drag changes x only. Native check: 2 errors, both in untouched files.
 - [ ] Drag an actor while a timeline cue is animating it (handle may sit apart from the actor).
+  - Receipt 2026-12-27: code reading only: the handle is placed at the rest position (`getObjectTransform`, scene-runtime-three-v1.ts), so it sits apart while a cue moves the actor. Not reproduced; no change.
 - [ ] Design delete and duplicate: `transformEdits` cannot express them.
+  - Receipt 2026-12-27: proposal, needs review: keep the plan unchanged and add two optional draft fields, `removedObjectIds` (reversible) and `duplicates: [{ sourceObjectId, objectId, transform }]`, both undoable like `transformEdits`.
 - [ ] Check whether the hidden sample bloodstain hit plane is clickable in a real case (`CrimeSceneViewer3D`; code reading only). 2026-12-27, from code: it was (raycasting ignores visibility). The click target, stain and caliper box are now demo-only. Demo still shows the stain in a browser; no real-case click test.
-- [ ] Check the video-frame 404/400 responses for evidence e01988a0 on the TEST ONLY case.
+  - Receipt 2026-12-27: no click test run in this pass.
+- [x] Check the video-frame 404/400 responses for evidence e01988a0 on the TEST ONLY case.
+  - Receipt 2026-12-27: frame 30 = 404 VIDEO_FRAME_NOT_FOUND, 60 and 90 = 400 INVALID_FRAME_INDEX. The route indexes analysis samples (max 60); this synthetic video has one sample labelled 30, and the numbers come from test annotations. No code change.
