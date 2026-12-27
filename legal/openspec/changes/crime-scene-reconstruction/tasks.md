@@ -1250,9 +1250,10 @@ Proof: browser runs on the TEST ONLY case (headless, software graphics) with the
 Next steps:
 - [ ] Save and reopen a dragged and resized object (adds one permanent revision row; needs operator approval).
 - [ ] Try the controls in a real browser and GPU, in all three camera views.
-- [ ] Show the edited position in the object details panel (it still shows the planned position).
+- [ ] Show the edited position in the object details panel (it still shows the planned position). 2026-12-27: panel shows "Planned position" and "Changed by reviewer" (position, size); browser-checked on the temp copy with saves blocked. Turn is not shown.
+- [ ] Hide the sample cyan footprint trail in real cases (seen in the TEST ONLY case's Detective Mode, 2026-12-27; added to every scene). 2026-12-27: trail is now demo-only; before/after screenshots of the real case show it gone, and the demo still shows it. Shot-preview cleanup was changed to match but not run in a browser.
 - [ ] Decide whether drag-turn should snap to 15 degrees (a 25 px drag turns about 46 degrees).
 - [ ] Drag an actor while a timeline cue is animating it (handle may sit apart from the actor).
 - [ ] Design delete and duplicate: `transformEdits` cannot express them.
-- [ ] Check whether the hidden sample bloodstain hit plane is clickable in a real case (`CrimeSceneViewer3D`; code reading only).
+- [ ] Check whether the hidden sample bloodstain hit plane is clickable in a real case (`CrimeSceneViewer3D`; code reading only). 2026-12-27, from code: it was (raycasting ignores visibility). The click target, stain and caliper box are now demo-only. Demo still shows the stain in a browser; no real-case click test.
 - [ ] Check the video-frame 404/400 responses for evidence e01988a0 on the TEST ONLY case.

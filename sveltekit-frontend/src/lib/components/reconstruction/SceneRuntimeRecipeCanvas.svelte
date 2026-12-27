@@ -75,6 +75,7 @@
 	const hasUnsavedPolygonEdits = $derived(polygonDraftsReady && JSON.stringify(polygonEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.polygonEdits ?? []));
 	const hasUnsavedContourNotes = $derived(JSON.stringify(contourNotes) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.contourNotes ?? []));
 	let transformEdits = $state.raw<SceneObjectTransformEditV1[]>([]);
+	const selectedTransformEdit = $derived(transformEdits.find((edit) => edit.objectId === houseObject?.id) ?? null);
 	const hasUnsavedTransformEdits = $derived(polygonDraftsReady && JSON.stringify(transformEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.transformEdits ?? []));
 	let polygonSourceImageError = $state(false);
 	let dragMode = $state<'off' | 'move' | 'turn'>('off');
@@ -1173,7 +1174,8 @@
 					<strong>{selectedObjectInspector.object.label}</strong>
 					<p>{selectedObjectInspector.object.id} · {selectedObjectInspector.object.kind} · {selectedObjectInspector.object.room ?? 'scene object'}</p>
 					{#if selectedObjectInspector.object.description}<p>{selectedObjectInspector.object.description}</p>{/if}
-					{#if selectedObjectInspector.object.placement}<p>Scene position {selectedObjectInspector.object.placement.positionMeters.join(', ')} m · {selectedObjectInspector.coordinateStatus.replaceAll('_', ' ')}.</p>{/if}
+					{#if selectedObjectInspector.object.placement}<p>Planned position {selectedObjectInspector.object.placement.positionMeters.join(', ')} m · {selectedObjectInspector.coordinateStatus.replaceAll('_', ' ')}.</p>{/if}
+					{#if selectedTransformEdit}<p>Changed by reviewer: position {selectedTransformEdit.position.map((value) => Number(value.toFixed(3))).join(', ')} m · size ×{selectedTransformEdit.scale.map((value) => Number(value.toFixed(3))).join(', ')}.</p>{/if}
 					{#if selectedObjectInspector.object.sourceEvidenceId}<p>Mask source revision {selectedObjectInspector.object.sourceRevision} · review token {selectedObjectInspector.object.reviewRevision} · image-pixel plane, not scene-calibrated.</p>{/if}
 					<h4>Related event cues</h4>
 					{#if selectedObjectInspector.events.length}

@@ -702,7 +702,7 @@
 		const footprints = scene.getObjectByName('CyanFootsteps');
 		if (footprints) footprints.visible = false;
 		return () => {
-			if (footprints) footprints.visible = true;
+			if (footprints) footprints.visible = !caseMarkers;
 			shotStage = null;
 			shotActorModel?.removeFromParent();
 			stage.group.removeFromParent();
@@ -1205,7 +1205,8 @@
 		hitPlane.position.y = 0.006;
 		group.add(hitPlane);
 
-		pickables.push({ object: hitPlane, type: 'evidence', id: 'E-002' });
+		// The sample bloodstain is demo content: a real case must not be able to click it, even hidden.
+		if (!caseMarkers) pickables.push({ object: hitPlane, type: 'evidence', id: 'E-002' });
 
 		return group;
 	}
@@ -1359,16 +1360,19 @@
 
 			// 9. Cyan Footprints Trail
 			const footprints = createCyanFootsteps();
+			footprints.visible = !caseMarkers;
 			environmentGroup.add(footprints);
 
 			// 10. Evidence E-002: Bloodstain
 			const bloodstain = createBloodstainMesh();
 			bloodstain.position.set(2.4, 0, -1.2);
+			bloodstain.visible = !caseMarkers;
 			evidenceGroup.add(bloodstain);
 
 			// 11. 3D Caliper Bounding Box around Bloodstain
 			const boundingBox = createBoundingCaliperBox();
 			boundingBox.position.set(2.4, 0, -1.2);
+			boundingBox.visible = !caseMarkers;
 			measurementsGroup.add(boundingBox);
 
 			if (caseMarkers) {
