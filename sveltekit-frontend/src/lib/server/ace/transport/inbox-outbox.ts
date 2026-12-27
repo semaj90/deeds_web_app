@@ -30,8 +30,11 @@ export interface InboxEntry {
 }
 
 export class SemanticRpcOutbox {
-  async enqueue(message: SemanticRpcMessage): Promise<void> {
-    await db.execute(
+  async enqueue(
+    message: SemanticRpcMessage,
+    executor: Pick<typeof db, 'execute'> = db
+  ): Promise<void> {
+    await executor.execute(
       sql`
         INSERT INTO semantic_rpc_outbox (
           message_id, run_id, method, destination, payload,

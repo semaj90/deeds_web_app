@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "atlas.video-catalog-entry.v1",
+  "title": "Local video catalog entry (title-only classification proposal)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "videoSha256", "byteLength", "relativePath", "title", "kind",
+    "durationSeconds", "hasAudio", "embeddedSubtitleStreams", "probeError",
+    "languages", "primaryLanguage", "frameworks", "domains", "primaryDomain",
+    "relevanceScore", "rulesRevision", "classificationStatus", "canonicalAuthority"
+  ],
+  "properties": {
+    "schemaVersion": {"const": "atlas.video-catalog-entry.v1"},
+    "videoSha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "byteLength": {"type": "integer", "minimum": 0},
+    "relativePath": {"type": "string", "minLength": 1},
+    "title": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["titled", "generated_or_fixture"]},
+    "durationSeconds": {"type": ["number", "null"], "minimum": 0},
+    "hasAudio": {"type": ["boolean", "null"]},
+    "embeddedSubtitleStreams": {"type": ["integer", "null"], "minimum": 0},
+    "probeError": {"type": ["string", "null"]},
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "evidence", "matched", "okfLanguageProfile"],
+        "properties": {
+          "id": {"type": "string"},
+          "evidence": {"enum": ["explicit", "framework"]},
+          "matched": {"type": "string"},
+          "okfLanguageProfile": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "primaryLanguage": {"type": ["string", "null"]},
+    "frameworks": {"type": "array", "items": {"type": "string"}},
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["groupId", "matched"],
+        "properties": {
+          "groupId": {"type": "string"},
+          "matched": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+        }
+      }
+    },
+    "primaryDomain": {"type": ["string", "null"]},
+    "relevanceScore": {"type": "number", "minimum": 0, "maximum": 1},
+    "rulesRevision": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "classificationStatus": {"const": "PROPOSAL_ONLY"},
+    "canonicalAuthority": {"const": false}
+  }
+}

@@ -2,6 +2,10 @@ import pg from 'pg';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
+import {
+  isQualifiedExternalDocChunkEvidenceRevisionV1,
+  isQualifiedExternalDocPageEvidenceRevisionV1,
+} from './lib/external-doc-frozen-universe-v1.mjs';
 
 const sha = x => 'sha256:' + createHash('sha256').update(x).digest('hex');
 const norm = x => String(x ?? '').replace(/^sha256:/, '');
@@ -31,8 +35,8 @@ try {
     if (norm(row.chunk_checksum) !== norm(sha(row.text))) issues.push('CHUNK_DIGEST_MISMATCH');
     if (!Number.isSafeInteger(row.start_byte) || !Number.isSafeInteger(row.end_byte)
       || row.start_byte < 0 || row.end_byte - row.start_byte !== Buffer.byteLength(row.text)) issues.push('INVALID_BYTE_SPAN');
-    if (!/^sha256:[a-f0-9]{64}$/.test(row.evidence_revision ?? '')) issues.push('CHUNK_REVISION_MISSING');
-    if (!/^sha256:[a-f0-9]{64}$/.test(row.page_revision ?? '')) issues.push('PAGE_REVISION_MISSING');
+    if (!isQualifiedExternalDocChunkEvidenceRevisionV1(row.evidence_revision, row.chunk_id)) issues.push('CHUNK_REVISION_MISSING');
+    if (!isQualifiedExternalDocPageEvidenceRevisionV1(row.page_revision, row.content_hash)) issues.push('PAGE_REVISION_MISSING');
     if (!/^[a-f0-9]{64}$/.test(norm(row.content_hash))) issues.push('PAGE_DIGEST_MISSING');
     return {
       ordinal, chunkId: row.chunk_id, pageId: row.page_id, canonicalUrl: row.url,

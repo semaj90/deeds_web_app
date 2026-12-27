@@ -1,7 +1,7 @@
 /**
  * Gemma 4 E2B Client — 2.3B text generation in-browser via Transformers.js v4.
  *
- * Primary client-side LLM. Falls back to 270M ONNX (client-router handles fallback).
+ * Optional client-side helper. Chat synthesis falls back to the configured server route.
  *
  * Pipeline:
  *   1. Check WebGPU capabilities; adapter limits are NOT free VRAM

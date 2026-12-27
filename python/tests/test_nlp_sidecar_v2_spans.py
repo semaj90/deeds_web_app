@@ -5,9 +5,12 @@ import httpx
 
 from pydantic import ValidationError
 
+import python.miniforge_nlp_sidecar as legacy
 from python.miniforge_nlp_sidecar import AstChunkRequest, AstEvidenceChunk, _ast_evidence
 from python.miniforge_nlp_sidecar_v2 import (
     AstEvidenceChunkV2,
+    _cst_concrete_token_spans_v1,
+    _index_syntax_nodes,
     _native_ast_evidence,
     _span_matches_original,
     app as provenance_v2_app,
@@ -206,10 +209,84 @@ def test_ast_chunk_http_response_echoes_source_ref_and_revision_bindings():
         assert binding.get("node_id", binding.get("nodeId")) == chunk.get(
             "upstream_node_id", chunk.get("upstreamNodeId")
         )
-        if binding["status"] == "BOUND_OBSERVATION":
-            assert len(binding.get("provenance_digest", binding.get("provenanceDigest"))) == 64
-        else:
-            assert binding.get("provenance_digest", binding.get("provenanceDigest")) is None
+        assert chunk.get("cst_token_span_status") == "COMPLETE"
+        token_spans = chunk.get("cst_token_spans")
+        assert isinstance(token_spans, list)
+        assert token_spans
+        assert binding["status"] == "BOUND_OBSERVATION"
+        assert binding["parser_engine"] == payload["engine"]
+        assert binding["parser_version"] == payload["engine_version"]
+        assert binding["cst_parser_engine"] == chunk["cst_parser_engine"]
+        assert binding["cst_parser_version"] == chunk["cst_parser_version"]
+        assert binding["workspace_revision_status"] == "CALLER_SUPPLIED_NOT_ADMITTED"
+        assert binding["byte_start"] == chunk["start_byte"]
+        assert binding["byte_end"] == chunk["end_byte"]
+        assert len(binding["provenance_digest"]) == 64
+        for token in token_spans:
+            assert chunk["start_byte"] <= token["byte_start"] < token["byte_end"] <= chunk["end_byte"]
+            token_bytes = source.encode("utf-8")[token["byte_start"]:token["byte_end"]]
+            assert hashlib.sha256(token_bytes).hexdigest() == token["text_sha256"]
+
+
+def test_cst_tokens_are_real_tree_sitter_leaf_spans_and_revision_bound():
+    source_bytes = b"def retry_job():\n    return True\n"
+    source = source_bytes.decode("utf-8")
+    parser = legacy.get_parser("python")
+    root = parser.parse(source_bytes).root_node
+    node = next(item for item in root.named_children if item.type == "function_definition")
+    spans, status = _cst_concrete_token_spans_v1(
+        source_bytes,
+        _index_syntax_nodes(root),
+        node.type,
+        node.start_byte,
+        node.end_byte,
+        "retry_job",
+    )
+
+    assert status == "COMPLETE"
+    assert spans
+    token_texts = [source_bytes[item.byte_start:item.byte_end].decode("utf-8") for item in spans]
+    assert "def" in token_texts
+    assert "retry_job" in token_texts
+    assert all(item.byte_end > item.byte_start for item in spans)
+    assert all(item.text_sha256 == hashlib.sha256(source_bytes[item.byte_start:item.byte_end]).hexdigest() for item in spans)
+
+    first = spans[0]
+    chunk = AstEvidenceChunkV2(
+        upstream_node_id="native-node-17",
+        node_type=node.type,
+        kind="function",
+        start_byte=node.start_byte,
+        end_byte=node.end_byte,
+        start_line=1,
+        start_column=0,
+        end_line=2,
+        end_column=16,
+        cst_token_spans=spans,
+        cst_token_span_status=status,
+        cst_parser_engine="tree-sitter-language-pack",
+        cst_parser_version=legacy._package_version("tree-sitter-language-pack", "tree_sitter_language_pack"),
+    )
+    identity = {
+        "source_ref": "repo:root/retry.py",
+        "source_revision": "sha256:" + hashlib.sha256(source_bytes).hexdigest(),
+        "workspace_revision": "sha256:" + "a" * 64,
+        "parser_engine": "tree-sitter-language-pack",
+        "parser_version": "fixture-tested",
+        "chunks": [chunk],
+        "source_bytes": source_bytes,
+    }
+    binding = build_ast_chunk_provenance_bindings_v1(**identity)[0]
+    changed_chunk = chunk.model_copy(update={
+        "cst_token_spans": [*spans[1:], first.model_copy(update={"byte_start": first.byte_start + 1})],
+    })
+    changed_binding = build_ast_chunk_provenance_bindings_v1(
+        **{**identity, "chunks": [changed_chunk]}
+    )[0]
+
+    assert binding.status == "BOUND_OBSERVATION"
+    assert binding.provenance_digest is not None
+    assert changed_binding.provenance_digest != binding.provenance_digest
 
 
 def test_ast_chunk_provenance_digest_binds_all_required_observation_identity():

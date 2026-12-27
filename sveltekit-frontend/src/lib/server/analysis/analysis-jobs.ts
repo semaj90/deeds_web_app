@@ -16,7 +16,7 @@ import { postgresErrorDetails } from '$lib/server/db/postgres-error-details.js';
 import { classifyPostgresError } from '$lib/server/db/readiness.js';
 import { summarizeAnalysisStageFailuresV1 } from '$lib/server/evidence/analysis-stage-failures-v1.js';
 
-export type JobType = 'upload_pipeline' | 'entity_extraction' | 'forensics' | 'summarization' | 'code_feature_registry' | 'lexical_feature_registry' | 'scene_palette' | 'spz_encode';
+export type JobType = 'upload_pipeline' | 'video_vault_analysis' | 'entity_extraction' | 'forensics' | 'summarization' | 'code_feature_registry' | 'lexical_feature_registry' | 'scene_palette' | 'spz_encode';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed';
 
 export const ANALYSIS_JOBS_NOTIFY_CHANNEL = 'atlas_analysis_jobs';
@@ -238,13 +238,9 @@ export async function claimBatch(
       result: normalizeAnalysisJobPayload(item.result ?? {}, item.job_type),
     }));
   } catch (err: any) {
-    // Throw specific errors for backoff logic in worker.ts
-    if (
-      err.code === 'ECONNREFUSED' ||
-      err.message?.includes('57P03') ||
-      err.message?.includes('starting up') ||
-      classifyPostgresError(err).state === 'starting'
-    ) {
+    // Delegate startup/recovery and connection backoff classification to readiness.ts.
+    const readiness = classifyPostgresError(err);
+    if (readiness.state === 'starting' || readiness.retryable) {
       throw err; // Let caller handle backoff
     }
 
@@ -252,7 +248,6 @@ export async function claimBatch(
     const detailsText = `${details.drizzleMessage ?? ''} ${details.postgresMessage ?? ''}`.toLowerCase();
 
     if (
-      classifyPostgresError(err).retryable ||
       classifyPostgresError(details.postgresMessage).retryable ||
       /timeout|timed out|connection terminated/.test(detailsText)
     ) {

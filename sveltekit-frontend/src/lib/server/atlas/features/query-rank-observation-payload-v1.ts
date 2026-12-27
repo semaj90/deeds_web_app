@@ -123,6 +123,7 @@ export function bindQueryRankObservationToOrfV1(
     throw new Error('QUERY_FEATURE_PAYLOAD_DIGEST_MISMATCH');
   const projection = ObservationFeatureProjectionV1Schema.parse(staticInput);
   if (!projection.sourceVersionReceiptId || !projection.registryRevision
+    || projection.rowOrdinal == null || !projection.rowIdentityChecksum
     || projection.packetKey !== payload.packetKey || projection.sourceRef !== payload.sourceRef
     || projection.sourceRevision !== payload.sourceRevision || workspaceRevision !== payload.workspaceRevision
     || projection.representationId !== payload.representationId
@@ -134,6 +135,7 @@ export function bindQueryRankObservationToOrfV1(
     table: 'public.atlas_observation_feature_rows' as const,
     values: {
       packet_key: projection.packetKey, feature_revision: payload.featureRevision,
+      row_ordinal: projection.rowOrdinal, row_identity_checksum: projection.rowIdentityChecksum,
       source_ref: projection.sourceRef, source_revision: projection.sourceRevision,
       registry_revision: projection.registryRevision, source_version_receipt_id: projection.sourceVersionReceiptId,
       workspace_revision: workspaceRevision, representation_id: projection.representationId,
@@ -161,7 +163,7 @@ export function prepareQueryRankObservationInsertV1(
   bound: ReturnType<typeof bindQueryRankObservationToOrfV1>,
 ) {
   const columns = [
-    'packet_key', 'feature_revision', 'source_ref', 'source_revision', 'registry_revision',
+    'packet_key', 'feature_revision', 'row_ordinal', 'row_identity_checksum', 'source_ref', 'source_revision', 'registry_revision',
     'source_version_receipt_id', 'workspace_revision', 'representation_id', 'representation_revision',
     'tree_node_id', 'ontology_classes', 'ast_observation_kinds', 'langextract_classes', 'flattened_tags',
     'ontology_mask', 'ast_pattern_mask', 'structural_flags', 'evidence_refs', 'producer_revision', 'input_digest',

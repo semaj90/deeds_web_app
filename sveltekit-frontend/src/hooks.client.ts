@@ -186,7 +186,7 @@ async function preloadE2BAndWarmCache(): Promise<void> {
     await initE2B();
     console.info('[E2B] Preloaded during idle');
   } catch {
-    /* E2B unavailable — 270M ONNX fallback active */
+    /* E2B preload is optional; synthesis uses the configured server route. */
   }
 
   // Warm synthesis cache with common legal queries (best-effort)

@@ -12,21 +12,21 @@ const frames: ViterbiFrame<SymbolCandidate>[] = [
     revision: 'r0',
     candidates: [
       { id: 'foo:processUser', value: { lineage: 'user-flow', label: 'processUser' }, emissionScore: 0.9 },
-      { id: 'other:r0', value: { lineage: 'other', label: 'other' }, emissionScore: 0.8 },
+      { id: 'other:r0', value: { lineage: 'other-0', label: 'other' }, emissionScore: 0.8 },
     ],
   },
   {
     revision: 'r1',
     candidates: [
       { id: 'user:process', value: { lineage: 'user-flow', label: 'process' }, emissionScore: 0.7 },
-      { id: 'local-best:r1', value: { lineage: 'other', label: 'localBest' }, emissionScore: 0.95 },
+      { id: 'local-best:r1', value: { lineage: 'other-1', label: 'localBest' }, emissionScore: 0.95 },
     ],
   },
   {
     revision: 'r2',
     candidates: [
       { id: 'account:resolveAccount', value: { lineage: 'user-flow', label: 'resolveAccount' }, emissionScore: 0.72 },
-      { id: 'local-best:r2', value: { lineage: 'other', label: 'localBest2' }, emissionScore: 0.96 },
+      { id: 'local-best:r2', value: { lineage: 'other-2', label: 'localBest2' }, emissionScore: 0.96 },
     ],
   },
 ];

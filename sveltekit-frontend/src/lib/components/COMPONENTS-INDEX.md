@@ -27,7 +27,7 @@
 |------|------:|------:|-------:|---------|---------|--------|
 | **ChatPanel** | 180 | 3 | 1 | Main chat interface + message stream | `/routes/(app)/terminal` | ✅ ACTIVE |
 | **AIChatAssistant** | 165 | 4 | 2 | AI response formatting + suggestions | ChatPanel, CommandCenter | ✅ ACTIVE |
-| **ClientGemmaInference** | 240 | 2 | 0 | ONNX inference on browser (GPU fallback) | `/demos/client-gemma` | ✅ ACTIVE |
+| **ClientGemmaInference** | Retired | 0 | 0 | Retired notice; no browser model loading | `/demos/client-gemma` | ⏸ RETIRED |
 | **ClientGemmaDemo** | 255 | 1 | 0 | Demo page for client-side inference | `/demos/client-ai` | ✅ ACTIVE |
 | **ContextConfirmModal** | 120 | 3 | 1 | Confirm AI context before submission | ChatPanel | ✅ ACTIVE |
 | **ChatMessages** | 145 | 4 | 2 | Render message list with streaming support | ChatPanel, AnalysisCenter | ✅ ACTIVE |
@@ -99,16 +99,16 @@
 
 #### ClientGemmaInference
 - **Path:** `ai/ClientGemmaInference.svelte`
-- **Lines:** 240
-- **Props:** `query` (string), `onResponse` (callback)
+- **Lines:** Retired notice
+- **Props:** Optional legacy evidence item (ignored)
 - **Events:** None
-- **Purpose:** Client-side ONNX inference using Gemma 3 270M quantized model
+- **Purpose:** Retired notice for the removed Gemma 3 270M chat path
 - **Used By:** `/demos/client-gemma`, `/demos/client-ai`
-- **ONNX Model:** `static/gemma3_270m_onnx/` (418MB, WebGPU → WASM → CPU)
+- **ONNX Model:** None; this component does not load an inference model
 - **XState:** None
 - **SSR Safe:** No — `export const ssr = false` (uses `window.requestAnimationFrame`)
 - **Testing:** 8 E2E tests
-- **Notes:** Includes fallback to server inference on OOM
+- **Notes:** Use the configured server synthesis route for chat
 
 ---
 
@@ -442,7 +442,7 @@ These render correctly on server and client. Default `ssr=true`:
 
 ### Client-Only (7 components)
 These require `export const ssr = false` (browser APIs, WebGL, Canvas):
-- ClientGemmaInference (WebGPU ONNX inference)
+- ClientGemmaInference (retired notice; no inference)
 - ClientGemmaDemo (ONNX inference demo)
 - WebGPUSimilarityDemo (GPU compute)
 - CanvasEditor (HTML5 Canvas)
@@ -477,7 +477,7 @@ Mostly SSR-safe with guarded browser code in `$effect`:
 |---------|-----------|---------|
 | Tiptap v2 | TipTapEditor | Rich text editing |
 | Cytoscape.js | EvidenceConnections | Graph visualization |
-| ONNX Runtime | ClientGemmaInference, ClientGemmaDemo | Browser inference |
+| ONNX Runtime | ClientGemmaDemo | Browser inference; Gemma 3 chat is retired |
 | Bits UI v2 | DocumentDetailModal, RouteInspectorModal, APITesterModal | Headless components |
 | UnoCSS | All (styling) | Utility CSS framework |
 

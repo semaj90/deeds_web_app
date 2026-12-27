@@ -60,7 +60,7 @@ def test_ast_chunk_accepts_matching_content_digest(monkeypatch):
         sourceRevision=revision,
     )
 
-    response = ast_chunk(request)
+    response = ast_chunk(request, include_helpers=False, include_tensor_features=False, max_helper_chunks=256)
     assert response.source_revision == revision
     assert response.source_ref == request.source_ref
 
@@ -75,7 +75,7 @@ def test_ast_chunk_preserves_opaque_caller_revision(monkeypatch):
         sourceRevision=revision,
     )
 
-    assert ast_chunk(request).source_revision == revision
+    assert ast_chunk(request, include_helpers=False, include_tensor_features=False, max_helper_chunks=256).source_revision == revision
 
 
 def test_ast_chunk_echoes_caller_workspace_revision(monkeypatch):
@@ -88,7 +88,7 @@ def test_ast_chunk_echoes_caller_workspace_revision(monkeypatch):
         workspaceRevision="sha256:" + "c" * 64,
     )
 
-    response = ast_chunk(request)
+    response = ast_chunk(request, include_helpers=False, include_tensor_features=False, max_helper_chunks=256)
 
     assert response.workspace_revision == request.workspace_revision
     assert response.model_dump(by_alias=True)["workspace_revision"] == request.workspace_revision

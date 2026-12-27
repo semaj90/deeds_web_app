@@ -897,3 +897,55 @@ Self-prompting here means only this: a recommendation's `nextValidationStep` may
 - [ ] **WFU-NARY-02** Produce n-ary facts with more than one shared packet and `packet:<uuid>` keys before any GNN or ranking use; feed the existing `GnnInputV1` in `python/atlas_graph_runtime/gnn_reference.py`. Writes need approval.
 
 **WFU-CUDF-01 first reading (2026-12-25, quoted-name search only):** `cudf_feature_json_ingest.py` names `packetKey`, `sourceRef`, `sourceRevision`, `workspaceRevision`; `cudf_ace_packet_builder.py` (schema `atlas.ace-vectorized-packet.v1`) names only `source_ref`, with no `packet_key` or revision field seen. Both import `cudf`; neither import line names `pylibcudf`. Next: agree one field map (camelCase to snake_case, explicit nulls) with a CPU JSON parity test, then change the builder.
+
+## Documentation-to-function lane (PDFLEX / ASTLEX / FUNREG / FUNKG / FUNRET / FUNEXEC), added 2026-12-26
+
+Operator list reconciled against existing work. States are observations from 2026-12-26, not acceptance: no box is ticked. "Recorded" means taken from an earlier receipt and not re-run. Extend the owners named here; do not add peers.
+
+### P0 — PDF source authority
+- [ ] PDFLEX-01 Inventory captured technical PDFs and official versions. PARTIAL: one technical PDF (PostgreSQL manual, stored twice with identical SHA-256: `.okf/docs/postgresql/18.7/` and `docs/.okf/dev/raw/postgresql-pgvector/`). Title page says 18.7; `atlas_external_doc_pages.product_version` says 18.4, hardcoded at `upsert-wave48-pg18-pdf-to-postgres-v1.py:121`. Correcting the row is a database write.
+- [ ] PDFLEX-02 Verify PDF SHA-256 and source manifests. PARTIAL: file hash equals the stored `content_hash`; manifests not checked.
+- [ ] PDFLEX-03 Extract page text with layout metadata. PARTIAL: 5,881 chunks; layout metadata not checked. Owner: `ingest-wave48-postgres-pdf-local-v1.py`.
+- [ ] PDFLEX-04 Detect code blocks and declaration examples. PARTIAL: 359 chunks have code blocks and API signatures, 12 have symbols.
+- [ ] PDFLEX-05 Verify normalized UTF-8 byte spans. PARTIAL: all 5,881 have byte spans (byte verification recorded). Recorded: 3,106 rows have wrong `start_char/end_char`; CAS fix proposed, not applied.
+- [ ] PDFLEX-06 Create document extraction validation receipts. PARTIAL: Wave 48 receipts exist in `.tmp/review/`.
+
+### P0 — AST/CST alignment
+- [ ] ASTLEX-01 Inventory existing AST and CST parser owners. PARTIAL: TypeScript compiler API, ts-morph (`symbol-ace-align-v1.ts`), `scripts/atlas/lib/ast-grep-*`, `:8095` Tree-sitter, Clang canary.
+- [ ] ASTLEX-02 Verify Tree-sitter parser revisions. NOT CHECKED.
+- [ ] ASTLEX-03 Create ast-grep C/C++ declaration rules. NOT_STARTED: `sgconfig.yml` has `ruleDirs: []`; only a one-declaration Clang canary.
+- [ ] ASTLEX-04 Create TypeScript function signature rules. PARTIAL: covered by the compiler API extractor, not by ast-grep rules.
+- [ ] ASTLEX-05 Create Python and Go signature adapters. PARTIAL: Python proposals in Wave 48 (recorded); no Go adapter found.
+- [ ] ASTLEX-06 Run invalid UTF-8 and malformed syntax controls. NOT CHECKED.
+
+### P0 — Function registry
+- [ ] FUNREG-01 Classify callable and non-callable symbols. PARTIAL: extractor filters to `function`/`method`; no classification artifact.
+- [ ] FUNREG-02 Run 100-symbol parameter extraction canary. DONE (recorded): ACEPKT-16 canary, then 25,773 rows in `atlas_symbol_signature_extractions_v1`.
+- [ ] FUNREG-03 Extract parameter types and defaults. PARTIAL (TS only): 9,238 rows carry a declared type; defaults are a `hasDefault` flag, not the value.
+- [ ] FUNREG-04 Extract return types and overload identities. PARTIAL: 8,515 rows have a return type; no overload identity.
+- [ ] FUNREG-05 Bind signatures to exact symbol versions. PARTIAL: 23,365 of 25,773 extracted; 2,239 `SPAN_MISMATCH`, 74 `SOURCE_UNRESOLVED`, 95 `PARTIAL_SIGNATURE`.
+- [ ] FUNREG-06 Validate document-to-code signature alignment. NOT_STARTED: ACEPKT-15 aligned symbol mentions only.
+
+### P1 — Ontology and hypergraph
+- [ ] FUNKG-01 Define local function concept namespace. BLOCKED: `atlas_ontology_concepts` = 0; needs a reviewed concept source (ACEPKT-18).
+- [ ] FUNKG-02 Extract function-to-parameter tuples. PARTIAL (TS/JS, unreviewed, file only): `propose-funkg02-function-parameter-tuples-v1.mts` (3 tests pass) emitted 25,742 `PROPOSAL_ONLY` `has_parameter` tuples from 16,740 symbol versions in 4,953 files; independent readback 0 checksum or name failures. 474 of 17,214 rows refused (337 stale source, 99 not found, 24 empty name, 14 ambiguous). Output `.tmp/atlas/funkg02-function-parameter-tuples-v1.jsonl`; receipt `.tmp/review/funkg02-function-parameter-tuples-v1.json`. Open: review, workspace admission, concept IDs; the tuple schema has no AST `labelSource`.
+- [ ] FUNKG-03 Build documented API hyperedge proposals. NOT_STARTED.
+- [ ] FUNKG-04 Build implementation alignment hyperedges. NOT_STARTED.
+- [ ] FUNKG-05 Construct sparse function incidence matrices. NOT_STARTED; reuse `nary_hyperedge_tensors_v1.py`.
+- [ ] FUNKG-06 Validate source evidence and member roles. PARTIAL: FUNKG-02 spans verified; no admission run.
+
+### P1 — Retrieval and recommendations
+- [ ] FUNRET-01 Index function names using existing BM25 owner. NOT CHECKED (SearchRuntime lexical lane owns BM25).
+- [ ] FUNRET-02 Generate qualified EG2 function representations. NOT_STARTED; needs GPU and database write approval.
+- [ ] FUNRET-03 Calculate lexical and structural alignment. PARTIAL: symbol-align MCP/ACP tool (recorded).
+- [ ] FUNRET-04 Evaluate top-10 function retrieval. BLOCKED on reviewed labels.
+- [ ] FUNRET-05 Generate DSPy implementation-gap recommendations. NOT_STARTED.
+- [ ] FUNRET-06 Build bounded ACE function context packets. NOT CHECKED; reuse the ACE packet owners (ACEPKT-22).
+
+### P1 — Governed execution
+- [ ] FUNEXEC-01 Reconcile proposed tasks with existing OpenSpec IDs. PARTIAL: this section; none of the 36 IDs existed in the three `openspec` roots. Related: ACEPKT-15/16/18/23, SACT-02/05.
+- [ ] FUNEXEC-02 Register typed read-only MCP functions. PARTIAL: symbol-align tool (recorded).
+- [ ] FUNEXEC-03 Verify ACP and A2A adapter parity. PARTIAL: MCP and ACP recorded; A2A not checked.
+- [ ] FUNEXEC-04 Build dependency-aware function task DAG. NOT CHECKED.
+- [ ] FUNEXEC-05 Run independent implementation validation. NOT_STARTED.
+- [ ] FUNEXEC-06 Produce admission and replay receipts. NOT_STARTED.

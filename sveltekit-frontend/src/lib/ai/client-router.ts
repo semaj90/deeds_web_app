@@ -3,7 +3,7 @@
  *
  * Five routing tiers (local → server):
  *   LOCAL-HELPER  helper-only browser/local models (default)
- *   LOCAL-ONNX    Gemma 3 270M ONNX or other tiny helper models
+ *   LOCAL-ONNX    available tiny helper models (retired Gemma 3 chat is excluded)
  *   RETRIEVAL     Hybrid client+server — factual queries needing search
  *   SERVER        configured server generation with agentic tools
  *   VISION        multimodal server reasoning where needed

@@ -113,9 +113,8 @@
 				const loaded = await loader.loadAsync(objUrl);
 				if (disposed) {
 					loaded.traverse((node) => {
-						if ((node as { geometry?: { dispose: () => void } }).geometry) {
-							(node as { geometry: { dispose: () => void } }).geometry.dispose();
-						}
+						const mesh = node as unknown as { geometry?: { dispose: () => void } };
+						mesh.geometry?.dispose();
 					});
 					return;
 				}

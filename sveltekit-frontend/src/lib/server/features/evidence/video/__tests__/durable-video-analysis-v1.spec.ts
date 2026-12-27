@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 
 const mocks = vi.hoisted(() => ({
@@ -82,6 +84,24 @@ function dependencies(overrides: Partial<Parameters<typeof processCanonicalVideo
 }
 
 describe('durable video analysis worker stage', () => {
+	it('processes an admitted vault path without materializing the original video as a Buffer', async () => {
+		const bytes = Buffer.from('large-vault-file-fixture');
+		const vaultRoot = await mkdtemp(join(tmpdir(), 'atlas-video-source-test-'));
+		const sourcePath = join(vaultRoot, 'source.mp4');
+		try {
+			await writeFile(sourcePath, bytes);
+			mocks.extractFrames.mockResolvedValue([{ timestampMs: 1250, buffer: Buffer.from('frame') }]);
+			await processCanonicalVideoAnalysisV1({
+				evidenceId: EVIDENCE_ID, caseId: CASE_ID, analysisJobId: JOB_ID, uploadedBy: 7,
+				sourceRevision: sourceRevision(bytes), fileName: 'source.mp4', sourcePath,
+			}, dependencies());
+			expect(mocks.extractFrames).toHaveBeenCalledWith(sourcePath, expect.any(Object));
+			expect(mocks.probe).toHaveBeenCalledWith(sourcePath);
+		} finally {
+			await rm(vaultRoot, { recursive: true, force: true });
+		}
+	});
+
 	it('stores a 128 px copy of each keyframe with its scale, and records UNAVAILABLE when one cannot be made', async () => {
 		const bytes = Buffer.from('preview-fixture-video');
 		const { default: sharp } = await import('sharp');

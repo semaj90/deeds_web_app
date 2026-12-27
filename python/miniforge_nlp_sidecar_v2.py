@@ -80,6 +80,19 @@ def _validate_custom_attributes(value: Any) -> dict[str, str | int | float | boo
     return value
 
 
+class CstConcreteTokenSpanV1(BaseModel):
+    """One concrete Tree-sitter leaf token bound to original UTF-8 source bytes."""
+
+    node_type: str
+    byte_start: int = Field(ge=0)
+    byte_end: int = Field(gt=0)
+    is_named: bool
+    text_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+MAX_CST_TOKEN_SPANS_PER_CHUNK = 1024
+
+
 class AstEvidenceChunkV2(BaseModel):
     upstream_chunk_id: Optional[str] = None
     upstream_node_id: Optional[str] = None
@@ -92,6 +105,10 @@ class AstEvidenceChunkV2(BaseModel):
     parent_context: Optional[str] = None
     signature_text: Optional[str] = None
     syntax_ancestry: list[dict[str, Any]] = Field(default_factory=list)
+    cst_token_spans: list[CstConcreteTokenSpanV1] = Field(default_factory=list)
+    cst_token_span_status: Literal["COMPLETE", "TRUNCATED", "UNAVAILABLE"] = "UNAVAILABLE"
+    cst_parser_engine: Optional[str] = None
+    cst_parser_version: Optional[str] = None
     start_byte: int
     end_byte: int
     start_line: int
@@ -136,6 +153,8 @@ class AstChunkProvenanceBindingV1(BaseModel):
     byte_end: int = Field(gt=0)
     node_type: str
     provenance_digest: Optional[str] = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    cst_parser_engine: Optional[str] = None
+    cst_parser_version: Optional[str] = None
     missing_fields: list[str] = Field(default_factory=list)
 
 
@@ -201,6 +220,11 @@ def build_ast_chunk_provenance_bindings_v1(
             missing.append("parserEngine")
         if not parser_version or parser_version == "unknown":
             missing.append("parserVersion")
+        if chunk.cst_token_span_status != "UNAVAILABLE":
+            if not chunk.cst_parser_engine:
+                missing.append("cstParserEngine")
+            if not chunk.cst_parser_version or chunk.cst_parser_version == "unknown":
+                missing.append("cstParserVersion")
         if not span_valid:
             missing.append("exactUtf8Span")
 
@@ -215,9 +239,22 @@ def build_ast_chunk_provenance_bindings_v1(
                 "nodeId": chunk.upstream_node_id,
                 "parserEngine": parser_engine,
                 "parserVersion": parser_version,
+                "cstParserEngine": chunk.cst_parser_engine,
+                "cstParserVersion": chunk.cst_parser_version,
                 "byteStart": chunk.start_byte,
                 "byteEnd": chunk.end_byte,
                 "nodeType": chunk.node_type,
+                "cstTokenSpanStatus": chunk.cst_token_span_status,
+                "cstTokenSpans": [
+                    {
+                        "nodeType": token.node_type,
+                        "byteStart": token.byte_start,
+                        "byteEnd": token.byte_end,
+                        "isNamed": token.is_named,
+                        "textSha256": token.text_sha256,
+                    }
+                    for token in chunk.cst_token_spans
+                ],
             }
             digest = hashlib.sha256(
                 json.dumps(
@@ -243,6 +280,8 @@ def build_ast_chunk_provenance_bindings_v1(
             byte_end=chunk.end_byte,
             node_type=chunk.node_type,
             provenance_digest=digest,
+            cst_parser_engine=chunk.cst_parser_engine,
+            cst_parser_version=chunk.cst_parser_version,
             missing_fields=missing,
         ))
     return output
@@ -279,6 +318,19 @@ def validate_ast_evidence_byte_spans(chunks: list[AstEvidenceChunkV2], source_by
         if key in seen:
             issues.append({"index": index, "code": "DUPLICATE_SPAN"})
         seen.add(key)
+        for token_index, token in enumerate(chunk.cst_token_spans):
+            token_start, token_end = token.byte_start, token.byte_end
+            if token_start < start or token_end <= token_start or token_end > end:
+                issues.append({"index": index, "tokenIndex": token_index, "code": "CST_TOKEN_OUTSIDE_CHUNK"})
+                continue
+            if not _is_utf8_boundary(source_bytes, token_start) or not _is_utf8_boundary(source_bytes, token_end):
+                issues.append({"index": index, "tokenIndex": token_index, "code": "CST_TOKEN_NOT_UTF8_BOUNDARY"})
+                continue
+            token_digest = hashlib.sha256(source_bytes[token_start:token_end]).hexdigest()
+            if token_digest != token.text_sha256:
+                issues.append({"index": index, "tokenIndex": token_index, "code": "CST_TOKEN_DIGEST_MISMATCH"})
+        if chunk.cst_token_span_status == "COMPLETE" and not chunk.cst_token_spans:
+            issues.append({"index": index, "code": "CST_COMPLETE_WITHOUT_TOKENS"})
     return issues
 
 
@@ -1327,6 +1379,67 @@ def _index_syntax_nodes(root: Any) -> dict[str, tuple[list[int], list[Any]]]:
     return indexed
 
 
+def _cst_concrete_token_spans_v1(
+    source_bytes: bytes,
+    node_index: dict[str, tuple[list[int], list[Any]]],
+    node_type: str,
+    start_byte: int,
+    end_byte: int,
+    name: str | None,
+) -> tuple[list[CstConcreteTokenSpanV1], Literal["COMPLETE", "TRUNCATED", "UNAVAILABLE"]]:
+    """Return concrete leaf spans only when an exact Tree-sitter node matches.
+
+    The node is selected by parser node type and original byte span, with a
+    name check when the parser exposes a name field. AST-derived labels alone
+    never create CST tokens. Output is capped per chunk and explicitly marked
+    TRUNCATED when the cap is reached.
+    """
+
+    indexed = node_index.get(node_type)
+    if indexed is None:
+        return [], "UNAVAILABLE"
+    starts, candidates = indexed
+    matches = []
+    candidate_index = bisect_left(starts, start_byte)
+    while candidate_index < len(candidates) and starts[candidate_index] == start_byte:
+        node = candidates[candidate_index]
+        if int(getattr(node, "end_byte", -1)) == end_byte:
+            name_node = node.child_by_field_name("name") if hasattr(node, "child_by_field_name") else None
+            observed_name = source_bytes[name_node.start_byte:name_node.end_byte].decode("utf-8") if name_node else None
+            if name is None or observed_name == name:
+                matches.append(node)
+        candidate_index += 1
+    if len(matches) != 1:
+        return [], "UNAVAILABLE"
+
+    spans: list[CstConcreteTokenSpanV1] = []
+    stack = [matches[0]]
+    truncated = False
+    while stack:
+        node = stack.pop()
+        children = list(getattr(node, "children", []))
+        if children:
+            stack.extend(reversed(children))
+            continue
+        token_start = int(getattr(node, "start_byte", -1))
+        token_end = int(getattr(node, "end_byte", -1))
+        if token_start < start_byte or token_end <= token_start or token_end > end_byte:
+            continue
+        if not _is_utf8_boundary(source_bytes, token_start) or not _is_utf8_boundary(source_bytes, token_end):
+            continue
+        if len(spans) >= MAX_CST_TOKEN_SPANS_PER_CHUNK:
+            truncated = True
+            break
+        spans.append(CstConcreteTokenSpanV1(
+            node_type=str(getattr(node, "type", "")),
+            byte_start=token_start,
+            byte_end=token_end,
+            is_named=bool(getattr(node, "is_named", False)),
+            text_sha256=hashlib.sha256(source_bytes[token_start:token_end]).hexdigest(),
+        ))
+    return spans, "TRUNCATED" if truncated else "COMPLETE"
+
+
 def _parser_observation(root: Any, indexed: dict[str, tuple[list[int], list[Any]]], source_bytes: bytes) -> Optional[AstParserObservationV1]:
     if root is None or not isinstance(getattr(root, "has_error", None), bool) or not indexed:
         return None
@@ -1805,6 +1918,12 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
             scan_failure = scan_failure or "NO_STRUCTURAL_CHUNKS"
     evidence_chunks: list[AstEvidenceChunkV2] = []
     dependencies_by_chunk: list[list[str]] = []
+    cst_parser_engine = "tree-sitter-language-pack" if syntax_root is not None else None
+    cst_parser_version = (
+        legacy._package_version("tree-sitter-language-pack", "tree_sitter_language_pack")
+        if syntax_root is not None
+        else None
+    )
 
     for raw in raw_chunks:
         normalized = normalize_treesitter_chunker_chunk(raw)
@@ -1867,6 +1986,14 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
                 end,
                 _structural_symbol_name(normalized.get("name")),
             )
+        cst_token_spans, cst_token_span_status = _cst_concrete_token_spans_v1(
+            source_bytes,
+            syntax_node_index,
+            node_type,
+            start,
+            end,
+            _structural_symbol_name(normalized.get("name")),
+        ) if syntax_root is not None and cst_parser_version not in (None, "unknown") else ([], "UNAVAILABLE")
 
         evidence_chunks.append(
             AstEvidenceChunkV2(
@@ -1881,6 +2008,10 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
                 parent_context=normalized.get("parent_context"),
                 signature_text=signature_text,
                 syntax_ancestry=syntax_ancestry,
+                cst_token_spans=cst_token_spans,
+                cst_token_span_status=cst_token_span_status,
+                cst_parser_engine=cst_parser_engine if cst_token_span_status != "UNAVAILABLE" else None,
+                cst_parser_version=cst_parser_version if cst_token_span_status != "UNAVAILABLE" else None,
                 start_byte=start,
                 end_byte=end,
                 start_line=start_row,

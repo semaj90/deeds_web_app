@@ -148,8 +148,18 @@ The spec's conflicts are recorded in the table below so nothing is implemented f
 
 - [ ] **P4-01** Query-to-candidate retrieval through the existing SearchRuntime owner (no new RRF vote). Evidence: candidate
       count and lane attribution in a receipt.
+      PARTIAL 2026-12-26 (not independently reviewed), lexical lane only (`readOnly`, one query, candidates unadmitted): 7 retrieved, 5 returned (topK 5), lane
+      `bm25`. Receipt: `docs/reports/dag-prefill-p4-01-lexical-retrieval-after-fix-2026-12-26.json`. The first run returned 0
+      (`ambiguous_source_ref`, receipt without `-after-fix`): the local BM25 mapper did not set `physicalChunkRowId`
+      (fixed, uncommitted). Not run: dense lanes. The FTS, exact, AST and ripgrep mappers also do not set it (not tested).
 - [ ] **P4-02** ContextManifest admission, currently BLOCKED (`BLOCKED_RETRIEVAL_GATE`). Only revision-qualified evidence is
       admitted. Evidence: admission receipt with `source_revision` and `workspace_revision` present.
+      2026-12-26: all 5 P4-01 results carry `source_revision`; none carries `workspace_revision`, so none can be admitted.
+      Read-only follow-up: the chunk rows themselves have no `workspace_revision`. SearchRuntime already has a qualified BM25
+      path (needs a validated grant, a workspace revision and a source-revision map; goes through Go `/search/bm25`). Gaps
+      for the four files behind those results: 0 `PROVEN` rows in `atlas_packet_chunk_lineage`; the EmbeddingGemma doc's
+      chunk revision matches no `atlas_workspace_source_bindings` row (the other three match 10 to 15). The binding report
+      `docs/reports/graphify-workspace-snapshot-binding-v1.json` (2026-12-03) is `BLOCKED_SNAPSHOT_READBACK`.
 - [ ] **P4-03** Do not write `source_revision` into chunks or summaries. Deferred until after Phase 20 (operator decision,
       2026-10-15). Evidence: no such write in this change's diffs.
 - [ ] **P4-04** Hot cache keys follow the BitFrost/Valkey namespace rules. No BitFrost writes until the canary passes

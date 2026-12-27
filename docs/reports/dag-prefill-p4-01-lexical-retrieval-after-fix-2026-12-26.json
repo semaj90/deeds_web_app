@@ -1,0 +1,210 @@
+{
+  "schema": "atlas.search-runtime-lexical-readonly-replay.v1",
+  "head": "84b36bf337c85b9a8260872b732fcfed7fcea9ad",
+  "querySha256": "f553501a41ae81c6f3f8b03046e0242e5f130947ee079948bf4c9ce695581ada",
+  "readOnly": true,
+  "status": "LEXICAL_RESULTS_OBSERVED_UNADMITTED",
+  "counts": {
+    "retrieved": 7,
+    "fused": 7,
+    "scored": 7,
+    "reranked": 0,
+    "returned": 5
+  },
+  "latencyMs": 273,
+  "stages": {
+    "retrieve": 180,
+    "fuse": 12,
+    "score": 24,
+    "hydrate": 47,
+    "rerank": 0,
+    "postProcess": 8,
+    "promote": 0
+  },
+  "sources": [
+    "postgres_bm25"
+  ],
+  "laneReceipts": [
+    {
+      "lane": "bm25",
+      "logicalLane": "lexical",
+      "status": "ok",
+      "hitCount": 7,
+      "elapsedMs": 84,
+      "deadlineMs": 5000,
+      "cancellationRequested": false,
+      "cancellationConfirmed": false,
+      "cancellationSupport": "not_requested",
+      "executor": "postgres-pg_search-bm25",
+      "binding": {
+        "runId": "e07f8d4b-f80c-48aa-bc51-a9f30cadedf5",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "qdrant",
+      "logicalLane": "dense",
+      "status": "skipped",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "lexical_only",
+      "binding": {
+        "runId": "e07f8d4b-f80c-48aa-bc51-a9f30cadedf5",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "exact",
+      "logicalLane": "exact",
+      "status": "skipped",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "lexical_only",
+      "binding": {
+        "runId": "e07f8d4b-f80c-48aa-bc51-a9f30cadedf5",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "ast",
+      "logicalLane": "ast",
+      "status": "skipped",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "lexical_only",
+      "binding": {
+        "runId": "e07f8d4b-f80c-48aa-bc51-a9f30cadedf5",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "rg",
+      "logicalLane": "rg",
+      "status": "skipped",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "lexical_only",
+      "binding": {
+        "runId": "e07f8d4b-f80c-48aa-bc51-a9f30cadedf5",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "go-retrieval",
+      "logicalLane": "dense",
+      "status": "skipped",
+      "executionStatus": "DISABLED",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "vector_lanes_disabled",
+      "binding": {
+        "runId": "e07f8d4b-f80c-48aa-bc51-a9f30cadedf5",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    }
+  ],
+  "hydration": {
+    "canonicalJoinedCount": 5,
+    "canonicalJoinMissingCount": 0,
+    "validationReasons": {}
+  },
+  "modelRerankerUsed": false,
+  "graphReadback": null,
+  "lineageReadback": null,
+  "lexicalFeatureCoverage": {
+    "present": 5,
+    "returned": 5,
+    "sources": [
+      "postgres_bm25",
+      "postgres_bm25",
+      "postgres_bm25",
+      "postgres_bm25",
+      "postgres_bm25"
+    ]
+  },
+  "candidates": [
+    {
+      "packetKey": "python/tests/test_ast_chunk_routing_helpers.py",
+      "sourceRef": "python/tests/test_ast_chunk_routing_helpers.py",
+      "sourceRevision": "sha256:eda64431d39be8e5bad1abdeb0386e15db10afef5d67304114e46268a9f67d1f",
+      "workspaceRevision": null
+    },
+    {
+      "packetKey": "python/atlas_compute/ast_chunk_routing_helpers_v2.py",
+      "sourceRef": "python/atlas_compute/ast_chunk_routing_helpers_v2.py",
+      "sourceRevision": "sha256:7922eb159b364e46ca5f2f1c91e00a227ed984a97aa1e7149a230c6531f64222",
+      "workspaceRevision": null
+    },
+    {
+      "packetKey": "docs/EMBEDDINGGEMMA-COMPLETE-REFERENCE.md",
+      "sourceRef": "docs/EMBEDDINGGEMMA-COMPLETE-REFERENCE.md",
+      "sourceRevision": "sha256:c2d98f250f00d3e7f89d84d558b3e5ee9322aaab30a4f023b344937106b7c028",
+      "workspaceRevision": null
+    },
+    {
+      "packetKey": "sveltekit-frontend/openspec/changes/parent-atlas-ace-json-dag-prefill-pipeline/tasks.md",
+      "sourceRef": "sveltekit-frontend/openspec/changes/parent-atlas-ace-json-dag-prefill-pipeline/tasks.md",
+      "sourceRevision": "sha256:ecb6e3d9ba4119a53c36070142a1e45a9770c832d239f5c05a902e802ec4b060",
+      "workspaceRevision": null
+    },
+    {
+      "packetKey": "sveltekit-frontend/openspec/changes/parent-atlas-ace-json-dag-prefill-pipeline/tasks.md",
+      "sourceRef": "sveltekit-frontend/openspec/changes/parent-atlas-ace-json-dag-prefill-pipeline/tasks.md",
+      "sourceRevision": "sha256:ecb6e3d9ba4119a53c36070142a1e45a9770c832d239f5c05a902e802ec4b060",
+      "workspaceRevision": null
+    }
+  ],
+  "productionAdmission": false,
+  "writesAuthorized": false,
+  "limitations": [
+    "No actor grant or independently admitted workspace supplied",
+    "No graph, dense or model reranking executed"
+  ]
+}

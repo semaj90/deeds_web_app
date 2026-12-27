@@ -29,6 +29,13 @@ export type ObservationFeatureRepository = ReturnType<typeof createObservationFe
 
 export type ObservationFeatureRepositoryOptions = {
   schema: 'PACKET_KEY_ORF_V1';
+  verifySourceReceipt?: (input: {
+    sourceVersionReceiptId: string;
+    packetKey: string;
+    sourceRef: string;
+    sourceRevision: string;
+    workspaceRevision: string;
+  }) => Promise<boolean>;
 };
 
 function validateWorkspaceRevision(value: string | undefined): string | null {
@@ -55,7 +62,19 @@ export function createObservationFeatureRepository(pool: Pool, options: Observat
       producerRevision?: string;
     }): Promise<ObservationFeatureRowV1> {
       const row = observationFeatureRowSchema.parse(input.row);
-      validateWorkspaceRevision(row.workspace_revision);
+      const workspaceRevision = validateWorkspaceRevision(row.workspace_revision);
+      if (!row.source_revision.trim()) throw new Error('OBSERVATION_FEATURE_SOURCE_REVISION_REQUIRED');
+      if (!row.registry_revision.trim()) throw new Error('OBSERVATION_FEATURE_REGISTRY_REVISION_REQUIRED');
+      if (!input.sourceVersionReceiptId?.trim()) throw new Error('OBSERVATION_FEATURE_SOURCE_VERSION_RECEIPT_REQUIRED');
+      if (workspaceRevision === null) throw new Error('OBSERVATION_FEATURE_WORKSPACE_REVISION_REQUIRED');
+      if (!options.verifySourceReceipt) throw new Error('OBSERVATION_FEATURE_SOURCE_RECEIPT_VERIFIER_UNAVAILABLE');
+      if (!await options.verifySourceReceipt({
+        sourceVersionReceiptId: input.sourceVersionReceiptId,
+        packetKey: input.packetKey,
+        sourceRef: row.source_ref,
+        sourceRevision: row.source_revision,
+        workspaceRevision,
+      })) throw new Error('OBSERVATION_FEATURE_SOURCE_RECEIPT_BINDING_REJECTED');
       const featureRowChecksum = observationFeatureChecksum(row);
       const kmeansRaw = categoricalValue(row, 'cluster.kmeans');
       const kmeans = kmeansRaw === null ? null : Number(kmeansRaw);
@@ -63,19 +82,35 @@ export function createObservationFeatureRepository(pool: Pool, options: Observat
         throw new Error(`OBSERVATION_FEATURE_KMEANS_INVALID:${kmeansRaw}`);
       }
 
-      await pool.query(`
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const schema = await client.query<{ column_name: string }>(`
+          SELECT column_name FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'atlas_observation_feature_rows'
+            AND column_name = ANY($1::text[])
+        `, [['row_ordinal', 'row_identity_checksum']]);
+        const deployedColumns = new Set(schema.rows.map((value) => value.column_name));
+        if (!deployedColumns.has('row_ordinal') || !deployedColumns.has('row_identity_checksum')) {
+          throw new Error('OBSERVATION_FEATURE_LINEAGE_SCHEMA_V2_NOT_DEPLOYED');
+        }
+
+        const write = await client.query<{ packet_key: string }>(`
         INSERT INTO atlas_observation_feature_rows (
-          packet_key, feature_revision, source_ref, source_revision, registry_revision, source_version_receipt_id,
+          packet_key, feature_revision, row_ordinal, row_identity_checksum,
+          source_ref, source_revision, registry_revision, source_version_receipt_id,
           workspace_revision, representation_id, representation_revision, tree_node_id,
           ontology_classes, ast_observation_kinds, langextract_classes, flattened_tags,
           ontology_mask, ast_pattern_mask, structural_flags, evidence_refs,
           kmeans_cluster_id, som_row, som_col, community_id,
           producer_revision, input_digest, updated_at
         ) VALUES (
-          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::text[],$12::text[],$13::text[],$14::text[],
-          $15::jsonb,$16::jsonb,$17::jsonb,$18::text[],$19,$20,$21,$22,$23,$24,now()
+          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text[],$14::text[],$15::text[],$16::text[],
+          $17::jsonb,$18::jsonb,$19::jsonb,$20::text[],$21,$22,$23,$24,$25,$26,now()
         )
         ON CONFLICT (packet_key, feature_revision) DO UPDATE SET
+          row_ordinal = EXCLUDED.row_ordinal,
+          row_identity_checksum = EXCLUDED.row_identity_checksum,
           source_ref = EXCLUDED.source_ref,
           source_revision = EXCLUDED.source_revision,
           registry_revision = EXCLUDED.registry_revision,
@@ -99,9 +134,19 @@ export function createObservationFeatureRepository(pool: Pool, options: Observat
           producer_revision = EXCLUDED.producer_revision,
           input_digest = EXCLUDED.input_digest,
           updated_at = now()
-      `, [
+        WHERE atlas_observation_feature_rows.source_ref = EXCLUDED.source_ref
+          AND atlas_observation_feature_rows.source_revision = EXCLUDED.source_revision
+          AND atlas_observation_feature_rows.registry_revision = EXCLUDED.registry_revision
+          AND atlas_observation_feature_rows.source_version_receipt_id = EXCLUDED.source_version_receipt_id
+          AND atlas_observation_feature_rows.workspace_revision = EXCLUDED.workspace_revision
+          AND atlas_observation_feature_rows.row_ordinal = EXCLUDED.row_ordinal
+          AND atlas_observation_feature_rows.row_identity_checksum = EXCLUDED.row_identity_checksum
+        RETURNING packet_key
+        `, [
         input.packetKey,
         input.featureRevision,
+        row.row_ordinal,
+        row.row_identity_checksum,
         row.source_ref,
         row.source_revision,
         row.registry_revision,
@@ -124,7 +169,15 @@ export function createObservationFeatureRepository(pool: Pool, options: Observat
         categoricalValue(row, 'cluster.community'),
         input.producerRevision ?? 'parent-atlas-observation-feature-repository-v2',
         featureRowChecksum,
-      ]);
+        ]);
+        if (write.rowCount !== 1) throw new Error('OBSERVATION_FEATURE_EXISTING_ROW_IDENTITY_CONFLICT');
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
       return row;
     },
 

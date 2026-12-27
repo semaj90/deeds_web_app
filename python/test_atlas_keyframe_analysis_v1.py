@@ -3,7 +3,10 @@ python -m unittest python/test_atlas_keyframe_analysis_v1.py
 """
 import base64
 import io
+import json
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -19,6 +22,32 @@ class BoxTests(unittest.TestCase):
     def test_rejects_degenerate_after_normalization(self):
         with self.assertRaises(ValueError):
             ka.normalized_box([5, 5, 5, 9], 1280, 720)
+
+
+class BatchRunnerTests(unittest.TestCase):
+    BOXES = [[0, 0, 50, 50], [50, 50, 100, 100]]
+
+    def fake_runner(self, results):
+        stdout = json.dumps({"results": results, "device": "cpu", "peakGpuAllocatedMib": None})
+        return mock.patch.object(ka.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=stdout))
+
+    def test_all_boxes_go_in_one_process_in_order(self):
+        with self.fake_runner([{"iouScore": 0.9}, {"iouScore": 0.8}]) as run:
+            out = ka.run_sam2_boxes(Path("f.png"), self.BOXES, 100, 100)
+        self.assertEqual(run.call_count, 1)
+        sent = json.loads(run.call_args.kwargs["input"])
+        self.assertEqual(sent["bboxesNormalized"], [[0.0, 0.0, 0.5, 0.5], [0.5, 0.5, 1.0, 1.0]])
+        self.assertEqual([r["iouScore"] for r in out], [0.9, 0.8])
+        self.assertEqual(out[0]["device"], "cpu")
+
+    def test_no_boxes_starts_no_process(self):
+        with mock.patch.object(ka.subprocess, "run") as run:
+            self.assertEqual(ka.run_sam2_boxes(Path("f.png"), [], 100, 100), [])
+        run.assert_not_called()
+
+    def test_missing_result_is_an_error(self):
+        with self.fake_runner([{"iouScore": 0.9}]), self.assertRaises(RuntimeError):
+            ka.run_sam2_boxes(Path("f.png"), self.BOXES, 100, 100)
 
 
 class MaskTests(unittest.TestCase):

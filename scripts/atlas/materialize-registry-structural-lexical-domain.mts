@@ -19,7 +19,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pool } from '$lib/server/db/client.js';
-import { profileRegistryRowsWithDuckDb } from '../../sveltekit-frontend/packages/atlas-duckdb/src/index.ts';
+import { profileRegistryRowsWithDuckDb } from '../../packages/atlas-duckdb/src/index.ts';
 
 const CONTRACT_VERSION = 'atlas-feature-registry-enrichment-v1';
 const MATERIALIZATION_VERSION = 2;

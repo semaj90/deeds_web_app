@@ -1,7 +1,8 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { z } from 'zod';
-import { admitVideoEvidenceV1 } from '$lib/server/features/evidence/index.js';
+import { admitLocalVideoVaultStreamV1 } from '$lib/server/features/evidence/video/video-ingest-service.js';
+import { Readable } from 'node:stream';
 import {
   checkVideoUploadSizeV1,
   isVideoUploadContentLengthAllowedV1,
@@ -28,12 +29,59 @@ const videoIngestSchema = z
   });
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-  if (!locals.user && !process.env.DEV_BYPASS_AUTH) {
+  const localUser = (locals as typeof locals & { user?: { id: string | number } }).user;
+  if (!localUser && !process.env.DEV_BYPASS_AUTH) {
     return json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const ownerId = Number(locals.user?.id);
+  const ownerId = Number(localUser?.id);
   if (!Number.isSafeInteger(ownerId) || ownerId <= 0) {
     return json({ error: 'Authenticated user has no valid evidence-owner identity' }, { status: 403 });
+  }
+
+  if (request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() === 'application/octet-stream') {
+    const caseId = request.headers.get('x-atlas-case-id') ?? '';
+    let fileName = request.headers.get('x-atlas-file-name') ?? 'video.bin';
+    try { fileName = decodeURIComponent(fileName); } catch {
+      return json({ ok: false, error: 'Invalid encoded file name' }, { status: 400 });
+    }
+    let title = request.headers.get('x-atlas-title') ?? undefined;
+    let description = request.headers.get('x-atlas-description') ?? undefined;
+    try {
+      if (title) title = decodeURIComponent(title);
+      if (description) description = decodeURIComponent(description);
+    } catch {
+      return json({ ok: false, error: 'Invalid encoded video metadata' }, { status: 400 });
+    }
+    const parsed = z.object({
+      caseId: z.string().uuid(),
+      fileName: z.string().min(1).max(512),
+      title: z.string().max(256).optional(),
+      description: z.string().max(10_000).optional(),
+    }).safeParse({ caseId, fileName, title, description });
+    if (!parsed.success || !request.body) {
+      return json({ ok: false, error: parsed.success ? 'Upload body is required' : parsed.error.issues[0]?.message }, { status: 400 });
+    }
+    const rawLength = request.headers.get('content-length');
+    const contentLength = rawLength === null ? undefined : Number(rawLength);
+    if (contentLength !== undefined && (!Number.isSafeInteger(contentLength) || contentLength <= 0)) {
+      return json({ ok: false, error: 'Invalid Content-Length', code: 'VIDEO_UPLOAD_INVALID_SIZE' }, { status: 400 });
+    }
+    try {
+      const result = await admitLocalVideoVaultStreamV1({
+        ...parsed.data,
+        contentType: (request.headers.get('x-atlas-file-content-type') ?? 'application/octet-stream').slice(0, 255),
+        contentLength,
+        stream: Readable.fromWeb(request.body as import('node:stream/web').ReadableStream),
+      }, ownerId);
+      return json({ ...result, statusUrl: `/api/evidence/realtime?jobId=${encodeURIComponent(result.jobId)}` }, { status: 202 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Video vault upload failed';
+      const status = message === 'VIDEO_VAULT_CAPACITY_PREFLIGHT_FAILED' ? 507
+        : message.includes('STREAM_LIMIT') || message === 'VIDEO_VAULT_CONTENT_LENGTH_INVALID' ? 413
+          : message === 'VIDEO_VAULT_ROOT_MUST_BE_ON_D_DRIVE' || message === 'ATLAS_VIDEO_VAULT_ROOT_REQUIRED' ? 503
+            : 500;
+      return json({ ok: false, error: message, code: message }, { status });
+    }
   }
 
   if (!isVideoUploadContentLengthAllowedV1(request.headers.get('content-length'))) {
@@ -88,8 +136,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       }, { status: 501 });
     }
 
-    const result = await admitVideoEvidenceV1(parsed.data, ownerId);
-    return json(result, { status: 201 });
+    if (!parsed.data.file) {
+      return json({
+        ok: false,
+        code: 'VIDEO_URL_INGEST_REQUIRES_LOCAL_SOURCE',
+        error: 'URL-based video ingestion is unavailable on this route. Upload a local file so its original remains in the D: vault.',
+      }, { status: 501 });
+    }
+    const result = await admitLocalVideoVaultStreamV1({
+      caseId: parsed.data.caseId,
+      fileName: parsed.data.file.name,
+      title: parsed.data.title,
+      description: parsed.data.description,
+      contentType: parsed.data.file.type || 'application/octet-stream',
+      contentLength: parsed.data.file.size,
+      stream: Readable.fromWeb(parsed.data.file.stream() as import('node:stream/web').ReadableStream),
+    }, ownerId);
+    return json({ ...result, statusUrl: `/api/evidence/realtime?jobId=${encodeURIComponent(result.jobId)}` }, { status: 202 });
   } catch (error) {
     if (error instanceof EvidenceCaseNotFoundError) {
       return json({ ok: false, error: 'Case not found' }, { status: 404 });

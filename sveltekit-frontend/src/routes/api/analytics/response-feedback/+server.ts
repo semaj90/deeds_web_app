@@ -1,9 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db/client.js';
 import { responseFeedback } from '$lib/server/db/schema/search-analytics.js';
+import { SemanticRpcOutbox } from '$lib/server/ace/transport/inbox-outbox.js';
+import { SemanticRpcEnvelope } from '$lib/server/ace/transport/semantic-rpc.js';
+
+// const WEIGHTED_PIPELINES = new Set(['ace', 'rag', 'kag', 'dag', 'codebase']);
+import { recordRewardEvent, rewardForSignal } from '$lib/server/analytics/reward-events.js';
+
+const rewardOutbox = new SemanticRpcOutbox();
 
 const queryHashSchema = z.string().min(1).max(128);
 const feedbackBodySchema = z.object({
@@ -59,6 +67,32 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 	}
 };
 
+/**
+ * Queue a new or changed vote as a reward event for offline evaluation. It changes no ranking weight.
+ * The log is append-only: a removed vote leaves its earlier event, so consumers must treat
+ * `response_feedback` as the current state. Only the query hash is known here, not the query text.
+ */
+function queueVote(
+	userId: number,
+	queryHash: string,
+	rating: 'up' | 'down',
+	pipeline: string | undefined,
+	chunkIds: string[],
+): void {
+	const signal = rating === 'up' ? 'thumbs_up' : 'thumbs_down';
+	void recordRewardEvent({
+		query: '',
+		query_hash: queryHash,
+		selected_chunk_ids: chunkIds,
+		rejected_chunk_ids: [],
+		signal,
+		reward: rewardForSignal(signal),
+		pipeline: pipeline ?? 'unlabelled',
+		user_id: String(userId),
+		timestamp: Date.now(),
+	}).catch((err) => console.error('[response-feedback] reward queue failed:', err));
+}
+
 /** Upsert or remove this user's vote without changing the append-only analytics endpoint. */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const userId = numericUserId(locals.user?.id);
@@ -75,16 +109,71 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				eq(responseFeedback.userId, userId),
 			));
 		} else {
-			await db.insert(responseFeedback).values({
-				queryHash,
-				userId,
-				rating,
-				pipeline: pipeline ?? null,
-				chunkIds,
-			}).onConflictDoUpdate({
-				target: [responseFeedback.queryHash, responseFeedback.userId],
-				set: { rating, pipeline: pipeline ?? null, chunkIds, createdAt: new Date() },
+			const previousRating = await db.transaction(async (tx) => {
+				const [previous] = await tx
+					.select({ rating: responseFeedback.rating })
+					.from(responseFeedback)
+					.where(and(
+						eq(responseFeedback.queryHash, queryHash),
+						eq(responseFeedback.userId, userId),
+					))
+					.limit(1);
+
+				await tx.insert(responseFeedback).values({
+					queryHash,
+					userId,
+					rating,
+					pipeline: pipeline ?? null,
+					chunkIds,
+				}).onConflictDoUpdate({
+					target: [responseFeedback.queryHash, responseFeedback.userId],
+					set: { rating, pipeline: pipeline ?? null, chunkIds, createdAt: new Date() },
+				});
+
+				if (previous?.rating !== rating) {
+					const signal = rating === 'up' ? 'thumbs_up' : 'thumbs_down';
+					const envelope = SemanticRpcEnvelope.create(
+						'reward.observe.v1',
+						'offline-eval',
+						{
+							authority: 'OBSERVATION_ONLY',
+							queryHash,
+							userId,
+							previousRating: previous?.rating ?? null,
+							rating,
+							signal,
+							reward: rewardForSignal(signal),
+							pipeline: pipeline ?? 'unlabelled',
+							chunkIds,
+						},
+						randomUUID(),
+						'1.0',
+					);
+					envelope.idempotencyKey = `reward.observe.v1:${userId}:${queryHash}:${previous?.rating ?? 'none'}:${rating}`;
+					await rewardOutbox.enqueue(envelope, tx);
+				}
+
+				return previous?.rating ?? null;
 			});
+
+			if (previousRating !== rating) queueVote(userId, queryHash, rating, pipeline, chunkIds);
+
+			// Live weight update, off on purpose: votes are only queued until an offline evaluation
+			// approves a change. If it is turned on later, gate it on `previous?.rating !== rating`
+			// and drop `queryHash`, which AnalyticsSignal does not accept.
+			// const normalizedPipeline = pipeline?.trim().toLowerCase();
+			// if (normalizedPipeline && WEIGHTED_PIPELINES.has(normalizedPipeline)) {
+			// 	void import('$lib/server/graph/hypergraph-4d.js')
+			// 		.then(({ adaptFromAnalytics }) =>
+			// 			adaptFromAnalytics({
+			// 				signal: rating === 'up' ? 'thumbs_up' : 'thumbs_down',
+			// 				pipeline: normalizedPipeline as 'ace' | 'rag' | 'kag' | 'dag' | 'codebase',
+			// 				userId: String(userId),
+			// 				sessionId: String(userId),
+			// 			}),
+			// 		)
+			// 		.catch(() => {});
+			// }
 		}
 
 		return json(await readFeedback(queryHash, userId), { headers: { 'Cache-Control': 'no-store' } });

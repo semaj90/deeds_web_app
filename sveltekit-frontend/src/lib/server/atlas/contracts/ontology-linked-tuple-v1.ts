@@ -25,6 +25,7 @@ export const OntologyLinkedTupleLabelKindSchema = z.enum([
 ]);
 
 export const OntologyLinkedTupleLabelSourceSchema = z.enum([
+  'ast_parser',
   'pos_tagger',
   'semantic_tagger',
   'regex',

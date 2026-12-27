@@ -3,8 +3,8 @@
 Runs in the SAM 2 venv (numpy, PIL, OpenCV, pytesseract). Derivative outputs only:
 masks and OCR text are proposals tied to a frame and box; nothing is persisted here.
 
-- SAM 2 is invoked through the existing one-box runner (python/atlas_sam2_silhouette_runner_v1.py),
-  so its request/response contract is unchanged.
+- SAM 2 is invoked through the existing runner (python/atlas_sam2_silhouette_runner_v1.py), once
+  per frame with all of that frame's boxes, so the model loads and encodes the image only once.
 - Depth is sampled inside each box as an ordering key (relative monocular, no units).
 - OCR runs on the raw grayscale and on an OpenCV-enhanced variant (CLAHE + adaptive threshold);
   both results are recorded. Enhanced text is a reading to verify, not a fact.
@@ -37,11 +37,13 @@ def normalized_box(bbox_xyxy, width: int, height: int) -> list[float]:
     return nb
 
 
-def run_sam2_box(image_path: Path, bbox_xyxy, width: int, height: int, timeout_s: int = 600) -> dict:
-    """One SAM 2 mask for one box, via the existing subprocess runner."""
+def run_sam2_boxes(image_path: Path, boxes_xyxy, width: int, height: int, timeout_s: int = 600) -> list[dict]:
+    """One SAM 2 mask per box, all from a single runner process, in the order given."""
+    if not boxes_xyxy:
+        return []
     req = {
         "imagePath": str(image_path.resolve()),
-        "bboxNormalized": normalized_box(bbox_xyxy, width, height),
+        "bboxesNormalized": [normalized_box(box, width, height) for box in boxes_xyxy],
         "config": DEFAULT_CONFIG,
         "checkpoint": DEFAULT_CHECKPOINT,
     }
@@ -55,7 +57,10 @@ def run_sam2_box(image_path: Path, bbox_xyxy, width: int, height: int, timeout_s
     )
     if proc.returncode != 0:
         raise RuntimeError(f"SAM2_RUNNER_FAILED: {proc.stderr.strip()[:300]}")
-    return json.loads(proc.stdout)
+    answer = json.loads(proc.stdout)
+    if len(answer["results"]) != len(boxes_xyxy):
+        raise RuntimeError("SAM2_RESULT_COUNT_MISMATCH")
+    return [{**result, "device": answer.get("device")} for result in answer["results"]]
 
 
 def mask_from_png_b64(b64: str, width: int, height: int) -> np.ndarray:
@@ -163,8 +168,8 @@ def analyse_frame(
     full_gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     chosen = sorted(detections, key=lambda d: d["detectionConfidence"], reverse=True)[:max_boxes]
     results = []
-    for idx, det in enumerate(chosen):
-        sam = run_sam2_box(frame_png, det["bboxXYXY"], w, h)
+    masks = run_sam2_boxes(frame_png, [det["bboxXYXY"] for det in chosen], w, h)
+    for idx, (det, sam) in enumerate(zip(chosen, masks)):
         mask = mask_from_png_b64(sam["maskPngBase64"], w, h)
         stats = mask_stats(mask)
         mask_path = None

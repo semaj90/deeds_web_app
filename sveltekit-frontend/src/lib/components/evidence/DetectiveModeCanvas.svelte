@@ -55,6 +55,7 @@
 	}: Props = $props();
 
 	import type { SceneSnapshot } from '$lib/server/scene-markers/scene-snapshot-v1.js';
+	import type { CaseSurfaceAnchorV1 } from './case-model-surface-v1.js';
 	import SceneToolbar from '$lib/components/scene/SceneToolbar.svelte';
 
 	// Theme: 'dark' (Noir Obsidian/Gold) | 'light' (Image 2 Crisp White/Slate)
@@ -452,7 +453,22 @@
 		}
 	});
 
-	function chooseGroundPoint(point: PlacementPoint, evidenceId = placeEvidenceId) {
+	// The model surface under the chosen point, if any. It applies only while X, Y and Z still match.
+	let placeSurface = $state<(CaseSurfaceAnchorV1 & { at: PlacementPoint }) | null>(null);
+	const activeSurface = $derived(
+		placeSurface && placementPreview && (['x', 'y', 'z'] as const).every((axis) => placeSurface?.at[axis] === placementPreview[axis]) ? placeSurface : null
+	);
+	const caseModel = $derived(
+		sceneSnapshot?.model && caseId
+			? {
+					url: `/api/cases/${caseId}/scenes/${sceneSnapshot.model.sceneId}/assets?assetId=${sceneSnapshot.model.assetId}`,
+					assetId: sceneSnapshot.model.assetId,
+					assetSha256: sceneSnapshot.model.sha256
+				}
+			: null
+	);
+
+	function chooseGroundPoint(point: PlacementPoint, evidenceId = placeEvidenceId, surface?: CaseSurfaceAnchorV1) {
 		if (placing || markerSaving) return;
 		if (!placeableEvidence.some((item) => item.id === evidenceId)) {
 			inspectorMode = 'evidence-e002';
@@ -460,10 +476,12 @@
 			return;
 		}
 		placeEvidenceId = evidenceId;
-		placePosition = { x: Number(point.x.toFixed(3)), y: Number(point.y.toFixed(3)), z: Number(point.z.toFixed(3)) };
+		const at = { x: Number(point.x.toFixed(3)), y: Number(point.y.toFixed(3)), z: Number(point.z.toFixed(3)) };
+		placePosition = { ...at };
+		placeSurface = surface ? { ...surface, at } : null;
 		inspectorMode = 'evidence-e002';
 		transformMode = 'select';
-		placeMessage = 'Position selected. Save the marker to keep this placement.';
+		placeMessage = `Position selected on the ${surface ? 'model' : 'floor or open space'}. Save the marker to keep this placement.`;
 	}
 
 	function openPlacementTool() {
@@ -471,7 +489,7 @@
 		showCaseInspector = true;
 		inspectorMode = 'evidence-e002';
 		transformMode = 'marker';
-		placeMessage = 'Click the scene floor to choose a position.';
+		placeMessage = 'Click the floor or the model to choose a position.';
 	}
 
 	async function placeMarker() {
@@ -479,6 +497,8 @@
 		placing = true;
 		placeMessage = null;
 		const markerId = crypto.randomUUID();
+		const surface = activeSurface;
+		const revision = sceneSnapshot?.evidenceRevisions[selectedExhibit.id] ?? null;
 		const outcome = await runMarkerCommand({
 			kind: 'create',
 			caseId,
@@ -488,7 +508,14 @@
 			commandId: crypto.randomUUID(),
 			expectedRevision: 0,
 			position: placementPreview,
-			label: selectedExhibit.title ?? selectedExhibit.name ?? null
+			label: selectedExhibit.title ?? selectedExhibit.name ?? null,
+			...(surface
+				? {
+						anchor: { kind: 'MESH_SURFACE' as const, meshId: surface.meshId, triangleIndex: surface.triangleIndex, barycentric: surface.barycentric },
+						meshAsset: { assetId: surface.assetId, assetSha256: surface.assetSha256 },
+						provenance: { sourceRevision: revision, sourceSha256: revision }
+					}
+				: {})
 		});
 		if (outcome.ok === true) {
 			activeCaseMarkerId = markerId;
@@ -524,6 +551,9 @@
 		if (!marker || markerRevision === null || !caseId || placing || markerSaving) return;
 		markerSaving = true;
 		markerSaveMessage = null;
+		const position = { x: Number(markerDraft.x), y: Number(markerDraft.y), z: Number(markerDraft.z) };
+		// A typed position is no longer the point that was picked on the model, so the link is dropped.
+		const leavesSurface = marker.anchorState !== undefined && (position.x !== marker.posX || position.y !== marker.posY || position.z !== marker.posZ);
 		const outcome = await runMarkerCommand({
 			kind: 'move',
 			caseId,
@@ -532,7 +562,8 @@
 			evidenceId: marker.evidenceId,
 			commandId: crypto.randomUUID(),
 			expectedRevision: markerRevision,
-			position: { x: Number(markerDraft.x), y: Number(markerDraft.y), z: Number(markerDraft.z) }
+			position,
+			...(leavesSurface ? { anchor: null } : {})
 		});
 		if (outcome.ok === true) {
 			markerRevision = outcome.revision;
@@ -880,6 +911,7 @@
 			<div class="case-scene-actions">
 				<button type="button" aria-pressed={showCaseExhibits} onclick={() => showCaseExhibits = !showCaseExhibits}>Exhibits</button>
 				<button type="button" aria-pressed={showCaseInspector} onclick={() => showCaseInspector = !showCaseInspector}>Inspector</button>
+				<button type="button" aria-pressed={mainView === 'investigation'} onclick={() => mainView = mainView === 'investigation' ? 'canvas' : 'investigation'}>Investigation</button>
 				<a href={`/cases/${encodeURIComponent(caseId)}/crime-scene`}>Case events</a>
 			</div>
 		</header>
@@ -1748,6 +1780,7 @@
 							onGuideClipsReady={(durations) => guideClipDurations = durations}
 							placementPreview={placementPreview && selectedExhibit ? placementPreview : null}
 							onCaseGroundPoint={demoMode ? undefined : chooseGroundPoint}
+						caseModel={demoMode ? null : caseModel}
 							onCaseMarkerSelect={(id) => {
 								activeCaseMarkerId = id;
 								placeEvidenceId = sceneMarkers.find((marker) => marker.id === id)?.evidenceId ?? '';

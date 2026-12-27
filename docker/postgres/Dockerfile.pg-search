@@ -1,0 +1,24 @@
+# PostgreSQL 18.7 + pgvector 0.8.7 + ParadeDB pg_search 0.25.1 (Debian bookworm).
+# Rebuildable replacement for pgvector-pgsearch:pg18-local, which was made with `docker commit`.
+# Status 2026-12-26: not built or tested.
+#
+# Stay on bookworm. legal_ai_db records collation version 2.36 (bookworm glibc), and the plain
+# `pg18` tag is now trixie. Changing OS release under the same data volume can break text indexes.
+#
+# The pg_search .deb (72 MB) is not in git. Build from the repo root:
+#   docker build -f docker/postgres/Dockerfile.pg-search \
+#     --build-context debs=deeds_labs/archive/2026-12-26-pg-container-tmp/files \
+#     -t pgvector-pgsearch:pg18.7-local docker/postgres
+#
+# No POSTGRES_* variables here: docker-compose.yml supplies them.
+FROM pgvector/pgvector:0.8.7-pg18-bookworm@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+
+# The bookworm build of pg_search: its library matches the one in the running container.
+ARG PG_SEARCH_SHA256=6ff1f4e094bdd554bea42e2847ed48b29aa2914d24ba613946b50cdd0956315f
+
+RUN --mount=type=bind,from=debs,source=pg_search_bookworm.deb,target=/tmp/pg_search.deb \
+    echo "${PG_SEARCH_SHA256}  /tmp/pg_search.deb" | sha256sum -c - \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends /tmp/pg_search.deb \
+    && rm -rf /var/lib/apt/lists/* \
+    && postgres --version | grep -F ' 18.7 '

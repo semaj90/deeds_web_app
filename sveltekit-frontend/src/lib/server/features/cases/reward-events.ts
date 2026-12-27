@@ -38,6 +38,7 @@ export interface RewardEvent {
   user_id?:                 string;
   pipeline?:                string;
   context_tree_id?:         string;    // from ace.compact_search
+  query_hash?:              string;    // set when only the hash of the query is known
   timestamp:                number;    // Date.now()
 }
 
@@ -79,6 +80,7 @@ async function persistToTimeline(event: RewardEvent): Promise<void> {
         rejected_chunk_ids: event.rejected_chunk_ids,
         weight_snapshot:    event.weight_snapshot ?? null,
         context_tree_id:    event.context_tree_id ?? null,
+        query_hash:         event.query_hash ?? null,
       },
       createdAt:   new Date(event.timestamp),
     });

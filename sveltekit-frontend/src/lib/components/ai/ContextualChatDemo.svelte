@@ -37,14 +37,6 @@
 	let nowMs = $state(Date.now());
 	const elapsedMs = $derived(Math.max(0, nowMs - sessionStartedAt));
 	const idleMs = $derived(Math.max(0, nowMs - lastActivityAt));
-	const idleNudge = $derived(
-		buildContextualIdleNudgeV1({
-			idleMs,
-			elapsedMs,
-			hmmState: contextualState ? currentStateName : 'Listening',
-			queueDepth: predictions.length
-		})
-	);
 	let stats = $state<{
 		totalTurns: number;
 		avgConfidence: number;
@@ -71,6 +63,15 @@
 
 	let confidencePercentage = $derived(
 		contextualState ? (contextualState.confidence * 100).toFixed(1) : '0.0'
+	);
+
+	const idleNudge = $derived(
+		buildContextualIdleNudgeV1({
+			idleMs,
+			elapsedMs,
+			hmmState: contextualState ? currentStateName : 'Listening',
+			queueDepth: predictions.length
+		})
 	);
 
 	async function sendMessage(): Promise<void> {
@@ -294,7 +295,7 @@
 			<JesterCompanionViewport
 				stateLabel={isLoading ? 'Analyzing' : (contextualState ? currentStateName : 'Listening')}
 				busy={isLoading}
-				confidence={contextualState ? confidencePercentage : null}
+				confidence={contextualState ? Number(confidencePercentage) : null}
 			/>
 			<!-- Current State -->
 			<div class="state-card">

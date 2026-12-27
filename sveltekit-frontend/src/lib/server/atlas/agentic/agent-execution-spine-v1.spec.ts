@@ -90,6 +90,7 @@ const featureAdmission = admitCurrentCandidateFeatureSnapshotV1({
     featureRevision: 'feature:fixture-ts2345-v1',
     laneMask: ['semantic'],
     evidenceRefs: [sourceRef],
+    representationBindings: ordinalMap.candidates[0].representationBindings,
   }],
   featureRevision: 'feature:fixture-ts2345-v1',
   producerRevision: 'agent-spine-fixture-feature-v1',

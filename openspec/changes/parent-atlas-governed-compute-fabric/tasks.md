@@ -943,3 +943,5 @@ cache, Colab, or canonical task-board writes were performed.
   local `python/miniforge_nlp_sidecar.py`. Do not alter the grammar lock or promote recovered
   spans. Resolve the valid-text `>` disagreement in the existing parser/adapter owner, then
   repeat a bounded dry run and separately qualify canonical symbol reconciliation.
+
+Task 4.8 local follow-up (2026-12-27): raw response JSON byte accounting now runs before schema parsing; focused host suite 13/13 and implementation ESLint passed. Receipt `.tmp/review/wave35-kernel-output-budget-v1.json` SHA-256 `7a1c304868e8e4344018887885ca34b41bc8a269ac10d84629a8ea84b91fd906`. This narrows the output-allocation gap only; production lease/freshness, preemptive memory control, non-cooperative callback termination, and live authority are still open. Keep task unchecked.

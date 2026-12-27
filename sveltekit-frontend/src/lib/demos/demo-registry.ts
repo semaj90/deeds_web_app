@@ -406,7 +406,7 @@ export const DEMO_REGISTRY: readonly DemoEntry[] = [
 	{
 		href: "/demos/contextual-chat",
 		label: "Contextual Chat + HMM",
-		description: "Gemma3 agentic chat with HMM state machine visualization, next-step predictions, and entity extraction.",
+		description: "Agentic chat with HMM state machine visualization, next-step predictions, and entity extraction.",
 		icon: "message-square",
 		lines: 708,
 		category: "ai",

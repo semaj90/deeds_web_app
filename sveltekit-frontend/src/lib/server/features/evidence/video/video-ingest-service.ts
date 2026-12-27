@@ -37,6 +37,8 @@ import type {
   VideoIngestRequest,
   VideoIngestResult,
 } from './video-ingest-types.js';
+import { getLocalVideoVaultRootV1, writeLocalVideoVaultStreamV1 } from './local-video-vault-v1.js';
+import type { Readable } from 'node:stream';
 
 type UploadSource = {
   fileName: string;
@@ -206,6 +208,66 @@ export async function admitVideoEvidenceV1(
     fileName: originalFileName,
     storageUri: uploadedOriginalUri,
   };
+}
+
+/** Durable, bounded upload path for large videos. The request stream is spooled directly to D: and
+ * only a content-addressed URI and revision enter PostgreSQL and the durable analysis queue. */
+export async function admitLocalVideoVaultStreamV1(input: {
+	caseId: string;
+	fileName: string;
+	title?: string;
+	description?: string;
+	contentType: string;
+	contentLength?: number;
+	stream: Readable;
+}, ownerId: string | number): Promise<VideoAdmissionResultV1> {
+	const numericOwnerId = Number(ownerId);
+	await ensureCaseOwned(input.caseId, String(numericOwnerId));
+	const stored = await writeLocalVideoVaultStreamV1({
+		root: getLocalVideoVaultRootV1(),
+		stream: input.stream,
+		fileName: input.fileName,
+		contentLength: input.contentLength,
+	});
+	const evidenceId = crypto.randomUUID();
+	const jobId = crypto.randomUUID();
+	const sourceRevision = formatEvidenceSourceRevisionV1(stored.sha256);
+	await db.insert(canonicalEvidence).values({
+		id: evidenceId,
+		caseId: input.caseId,
+		userId: numericOwnerId,
+		uploadedBy: numericOwnerId,
+		title: input.title ?? stored.fileName,
+		description: input.description ?? null,
+		evidenceType: 'video',
+		fileUrl: stored.uri,
+		fileName: stored.fileName,
+		fileType: input.contentType || 'application/octet-stream',
+		mimeType: input.contentType || 'application/octet-stream',
+		fileSize: stored.byteLength,
+		hash: sourceRevision,
+		uploadedAt: new Date().toISOString(),
+		aiAnalysis: { uploadedVia: 'd-video-vault-stream-v1', analysisRequested: true, extractionStatus: 'pending' },
+	});
+	const { enqueueJob } = await import('$lib/server/analysis/analysis-jobs.js');
+	await enqueueJob({
+		id: jobId,
+		evidenceId,
+		caseId: input.caseId,
+		jobType: 'video_vault_analysis',
+		result: {
+			evidenceId,
+			caseId: input.caseId,
+			fileName: stored.fileName,
+			contentType: input.contentType || 'application/octet-stream',
+			sourceVaultUri: stored.uri,
+			sourceSha256: sourceRevision,
+			uploadedBy: numericOwnerId,
+		},
+	});
+	createJob(jobId, String(numericOwnerId));
+	updateJob(jobId, { evidenceId, step: 'queued', progress: 0, message: 'Video saved to the D: vault; durable analysis queued' });
+	return { ok: true, evidenceId, jobId, status: 'queued', sourceRevision, fileName: stored.fileName, storageUri: stored.uri };
 }
 
 export async function ingestVideoEvidence(request: VideoIngestRequest, ownerId: string): Promise<VideoIngestResult> {

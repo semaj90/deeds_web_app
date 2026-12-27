@@ -1,0 +1,175 @@
+{
+  "schema": "atlas.search-runtime-lexical-readonly-replay.v1",
+  "head": "84b36bf337c85b9a8260872b732fcfed7fcea9ad",
+  "querySha256": "f553501a41ae81c6f3f8b03046e0242e5f130947ee079948bf4c9ce695581ada",
+  "readOnly": true,
+  "status": "NO_HYDRATED_RESULTS",
+  "counts": {
+    "retrieved": 7,
+    "fused": 7,
+    "scored": 7,
+    "reranked": 0,
+    "returned": 0
+  },
+  "latencyMs": 680,
+  "stages": {
+    "retrieve": 507,
+    "fuse": 11,
+    "score": 38,
+    "hydrate": 99,
+    "rerank": 0,
+    "postProcess": 19,
+    "promote": 0
+  },
+  "sources": [
+    "postgres_bm25"
+  ],
+  "laneReceipts": [
+    {
+      "lane": "bm25",
+      "logicalLane": "lexical",
+      "status": "ok",
+      "hitCount": 7,
+      "elapsedMs": 436,
+      "deadlineMs": 5000,
+      "cancellationRequested": false,
+      "cancellationConfirmed": false,
+      "cancellationSupport": "not_requested",
+      "executor": "postgres-pg_search-bm25",
+      "binding": {
+        "runId": "ead40fcd-5b76-443d-8ec2-7adbdc2db5c1",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "qdrant",
+      "logicalLane": "dense",
+      "status": "skipped",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "lexical_only",
+      "binding": {
+        "runId": "ead40fcd-5b76-443d-8ec2-7adbdc2db5c1",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "exact",
+      "logicalLane": "exact",
+      "status": "skipped",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "lexical_only",
+      "binding": {
+        "runId": "ead40fcd-5b76-443d-8ec2-7adbdc2db5c1",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "ast",
+      "logicalLane": "ast",
+      "status": "skipped",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "lexical_only",
+      "binding": {
+        "runId": "ead40fcd-5b76-443d-8ec2-7adbdc2db5c1",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "rg",
+      "logicalLane": "rg",
+      "status": "skipped",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "lexical_only",
+      "binding": {
+        "runId": "ead40fcd-5b76-443d-8ec2-7adbdc2db5c1",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    },
+    {
+      "lane": "go-retrieval",
+      "logicalLane": "dense",
+      "status": "skipped",
+      "executionStatus": "DISABLED",
+      "hitCount": 0,
+      "elapsedMs": 0,
+      "deadlineMs": 5000,
+      "error": "vector_lanes_disabled",
+      "binding": {
+        "runId": "ead40fcd-5b76-443d-8ec2-7adbdc2db5c1",
+        "taskId": null,
+        "workspaceId": null,
+        "workspaceRevision": null,
+        "sourceRevision": null,
+        "representationId": null,
+        "representationRevision": null,
+        "bindingStatus": "incomplete",
+        "authorizationBindingStatus": "not_carried_by_search_runtime"
+      }
+    }
+  ],
+  "hydration": {
+    "canonicalJoinedCount": 0,
+    "canonicalJoinMissingCount": 0,
+    "validationReasons": {
+      "ambiguous_source_ref": 5
+    }
+  },
+  "modelRerankerUsed": false,
+  "graphReadback": null,
+  "lineageReadback": null,
+  "lexicalFeatureCoverage": {
+    "present": 0,
+    "returned": 0,
+    "sources": []
+  },
+  "candidates": [],
+  "productionAdmission": false,
+  "writesAuthorized": false,
+  "limitations": [
+    "No actor grant or independently admitted workspace supplied",
+    "No graph, dense or model reranking executed"
+  ]
+}

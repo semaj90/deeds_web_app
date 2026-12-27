@@ -107,7 +107,7 @@
 		</Tooltip.Trigger>
 		<Tooltip.Content>
 			<div class="tip">
-				{rating === 'up' ? 'Remove vote' : 'Good answer — promotes in QLoRA training'}
+				{rating === 'up' ? 'Remove vote' : 'Good answer — records feedback for evaluation and possible future ranking improvements'}
 				{#if up > 0}<span class="tip-count">↑ {up}</span>{/if}
 			</div>
 		</Tooltip.Content>
@@ -135,7 +135,7 @@
 		</Tooltip.Trigger>
 		<Tooltip.Content>
 			<div class="tip">
-				{rating === 'down' ? 'Remove vote' : 'Poor answer — marks for review, skips distillation'}
+				{rating === 'down' ? 'Remove vote' : 'Poor answer — records feedback for evaluation and review'}
 				{#if down > 0}<span class="tip-count">↓ {down}</span>{/if}
 			</div>
 		</Tooltip.Content>

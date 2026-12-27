@@ -22,6 +22,8 @@ import {
 export interface OrfDbRowV1 {
   packet_key: string;
   feature_revision: string;
+  row_ordinal: number | null;
+  row_identity_checksum: string | null;
   source_revision?: string | null;
   registry_revision?: string | null;
   source_ref: string;
@@ -55,7 +57,11 @@ export type OrfRejectionReasonV1 =
   | 'NO_ORF_ROW'
   | 'MULTIPLE_ORF_ROWS'
   | 'FEATURE_REVISION_MISMATCH'
+  | 'ORF_ROW_ORDINAL_NULL'
+  | 'ORF_ROW_ORDINAL_MISMATCH'
+  | 'ORF_ROW_IDENTITY_CHECKSUM_INVALID'
   | 'SOURCE_REF_MISMATCH'
+  | 'ORF_SOURCE_VERSION_RECEIPT_NULL'
   | 'ORF_SOURCE_REVISION_NULL'
   | 'ORF_SOURCE_REVISION_MISMATCH'
   | 'ORF_REGISTRY_REVISION_NULL'
@@ -113,7 +119,13 @@ export function readOrfRowsForCandidatesV1(input: {
     if (ofRevision.length === 0) { reject(c, 'FEATURE_REVISION_MISMATCH'); continue; }
     if (ofRevision.length > 1) { reject(c, 'MULTIPLE_ORF_ROWS'); continue; }
     const r = ofRevision[0];
+    if (r.row_ordinal == null) { reject(c, 'ORF_ROW_ORDINAL_NULL'); continue; }
+    if (r.row_ordinal !== c.candidateOrdinal) { reject(c, 'ORF_ROW_ORDINAL_MISMATCH'); continue; }
+    if (!r.row_identity_checksum || !/^[a-f0-9]{64}$/.test(r.row_identity_checksum)) {
+      reject(c, 'ORF_ROW_IDENTITY_CHECKSUM_INVALID'); continue;
+    }
     if (r.source_ref !== c.sourceRef) { reject(c, 'SOURCE_REF_MISMATCH'); continue; }
+    if (!r.source_version_receipt_id?.trim()) { reject(c, 'ORF_SOURCE_VERSION_RECEIPT_NULL'); continue; }
     if (r.source_revision == null) { reject(c, 'ORF_SOURCE_REVISION_NULL'); continue; }
     if (r.source_revision !== c.sourceRevision) { reject(c, 'ORF_SOURCE_REVISION_MISMATCH'); continue; }
     if (r.registry_revision == null || !r.registry_revision.trim()) { reject(c, 'ORF_REGISTRY_REVISION_NULL'); continue; }
@@ -123,7 +135,8 @@ export function readOrfRowsForCandidatesV1(input: {
     if (r.representation_revision !== input.expectedRepresentationRevision) { reject(c, 'ORF_REPRESENTATION_REVISION_MISMATCH'); continue; }
     const parsed = ObservationFeatureProjectionV1Schema.safeParse({
       schema: 'atlas.observation-feature-projection.v1',
-      packetKey: r.packet_key, sourceRef: r.source_ref, sourceRevision: r.source_revision,
+      packetKey: r.packet_key, rowOrdinal: r.row_ordinal, rowIdentityChecksum: r.row_identity_checksum,
+      sourceRef: r.source_ref, sourceRevision: r.source_revision,
       registryRevision: r.registry_revision, treeNodeId: r.tree_node_id,
       sourceVersionReceiptId: r.source_version_receipt_id,
       representationId: r.representation_id, representationRevision: r.representation_revision,

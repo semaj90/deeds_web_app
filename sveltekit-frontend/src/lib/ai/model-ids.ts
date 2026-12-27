@@ -10,7 +10,7 @@ export type { QuantRuntimeConfig, RuntimeBackend } from './quant-config.js';
  * Client inference tiers (priority order):
  *   1. Tiny ONNX / helper models (browser-local utility lane)
  *   2. Gemma 4 E2B ONNX client generation (WebGPU, canonical per browser-model-policy.ts; eval-testing)
- *   3. Gemma 3 270M ONNX (legacy helper fallback; artifact only in stale build/client, not static/)
+ *   3. Retired Gemma 3 270M ONNX compatibility identifiers (never an active fallback)
  *
  * Server inference tiers (priority order):
  *   1. TensorRT-LLM (INT4 AWQ, :8099)
@@ -80,7 +80,7 @@ export const CLIENT_EMBEDDING_MODEL = 'embeddinggemma-onnx';
 export const CLIENT_EMBEDDING_ONNX_PATH = '/embeddinggemma_300m_onnx/model.onnx';
 // Deliberate duplicate of embedding-contract-768.ts's SEMANTIC_DIMENSION, not
 // carelessness: this file is imported by client-side .svelte components
-// (Gemma270MWebAssembly.svelte, ClientGemmaInference.svelte), and
+// (including legacy browser components), and
 // embedding-contract-768.ts lives under $lib/server/ — importing it here
 // would break the SvelteKit client/server boundary. See
 // openspec/changes/parent-atlas-semantic-768-canonical-contract/tasks.md.

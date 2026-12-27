@@ -299,12 +299,22 @@ export function parseFfprobeStreamsJsonV1(rawJson: string): VideoAndAudioProbeRe
 		const item = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
 		const startTime = typeof item.start_time === 'number' ? item.start_time
 			: typeof item.start_time === 'string' && item.start_time.trim() ? Number(item.start_time) : null;
+		// ffmpeg applies the display matrix when it decodes, so a quarter-turned video (common from
+		// phones) comes out portrait while the coded size stays landscape. Report the decoded size,
+		// because detector boxes are scaled back to these dimensions.
+		const sideData = Array.isArray(item.side_data_list) ? item.side_data_list : [];
+		const rotation = sideData
+			.map((data) => Number((data as { rotation?: unknown } | null)?.rotation))
+			.find((value) => Number.isFinite(value)) ?? 0;
+		const quarterTurned = Math.abs(rotation % 180) === 90;
+		const codedWidth = typeof item.width === 'number' && Number.isFinite(item.width) ? item.width : null;
+		const codedHeight = typeof item.height === 'number' && Number.isFinite(item.height) ? item.height : null;
 		return {
 			index: typeof item.index === 'number' && Number.isInteger(item.index) ? item.index : idx,
 			codecType: typeof item.codec_type === 'string' ? item.codec_type : 'unknown',
 			codecName: typeof item.codec_name === 'string' && item.codec_name.length > 0 ? item.codec_name : null,
-			width: typeof item.width === 'number' && Number.isFinite(item.width) ? item.width : null,
-			height: typeof item.height === 'number' && Number.isFinite(item.height) ? item.height : null,
+			width: quarterTurned ? codedHeight : codedWidth,
+			height: quarterTurned ? codedWidth : codedHeight,
 			frameRate:
 				typeof item.r_frame_rate === 'string' && item.r_frame_rate.length > 0
 					? item.r_frame_rate
@@ -420,7 +430,7 @@ export function detectVideoAndAudioStreamsV1(
 		'-v',
 		'error',
 		'-show_entries',
-		'stream=index,codec_type,codec_name,width,height,r_frame_rate,time_base,start_time,duration:format=duration',
+		'stream=index,codec_type,codec_name,width,height,r_frame_rate,time_base,start_time,duration:stream_side_data=rotation:format=duration',
 		'-of',
 		'json',
 		videoPath

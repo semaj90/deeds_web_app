@@ -3,6 +3,7 @@ import { createActor } from 'xstate';
 import {
 	createMarkerSaveMachine,
 	deleteSavedMarker,
+	makeClientMarkerSaver,
 	MarkerSaveError,
 	type MarkerSaveCommand,
 	type MarkerSaveResult
@@ -24,6 +25,30 @@ const ok: MarkerSaveResult = { markerId: command.markerId, revision: 2, position
 function flush() {
 	return new Promise((r) => setTimeout(r, 0));
 }
+
+describe('client marker saver with a model surface', () => {
+	const saved = () => vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, data: ok }), {
+		status: 200,
+		headers: { 'content-type': 'application/json' }
+	}));
+	const sent = async (fetchFn: ReturnType<typeof saved>, extra: Partial<MarkerSaveCommand>) => {
+		await makeClientMarkerSaver(fetchFn)({ ...command, ...extra }, new AbortController().signal);
+		return JSON.parse(fetchFn.mock.calls[0][1].body as string);
+	};
+	const anchor = { kind: 'MESH_SURFACE', meshId: 'node:0:0', triangleIndex: 1, barycentric: [0.2, 0.3, 0.5] } as const;
+	const meshAsset = { assetId: '33333333-3333-4333-8333-333333333333', assetSha256: 'b'.repeat(64) };
+
+	it('sends the triangle and the stored model on create', async () => {
+		const body = await sent(saved(), { kind: 'create', anchor: { ...anchor, barycentric: [...anchor.barycentric] }, meshAsset });
+		expect(body.anchor).toEqual(anchor);
+		expect(body.meshAsset).toEqual(meshAsset);
+	});
+
+	it('keeps the anchor on a move that does not mention it, and clears it on null', async () => {
+		expect(await sent(saved(), {})).not.toHaveProperty('anchor');
+		expect(await sent(saved(), { anchor: null })).toHaveProperty('anchor', null);
+	});
+});
 
 describe('marker-save machine', () => {
 	it('soft-deletes a saved marker through the case-scoped endpoint', async () => {
