@@ -31,13 +31,14 @@
   - 2026-12-26: implemented in `DepthReliefViewer.svelte` (raycast on the active relief mesh for placing and dragging; projection from UV on the current LOD grid). Open: browser proof across a LOD change.
 - [ ] 4.2 Load and save annotations through the authorized routes while retaining the current modal, editor controls, clear unavailable-depth fallback, and cleanup behavior.
   - 2026-12-26: implemented in `Evidence3DModal.svelte` through `marker-save-machine.ts`; markers now also carry the depth digest shown on screen. Open: live save, close and reopen run.
-- [ ] 4.3 Add stale-revision and concurrent-edit conflict UI without silently overwriting or rebinding annotations.
-  - 2026-12-26: a 409 shows a conflict message and does not overwrite; markers placed on an earlier depth map are counted in a notice and are only rebound when the user moves them. Open: browser proof of the 409 path.
+- [x] 4.3 Add stale-revision and concurrent-edit conflict UI without silently overwriting or rebinding annotations.
+  - 2026-12-26: a 409 shows a conflict message and does not overwrite; markers placed on an earlier depth map are counted in a notice and are only rebound when the user moves them.
+  - 2026-12-27: browser-proven via `RELIEF_TEST_CASE_ID=b8fbe1be-dad0-4986-b51d-b28338acd71a npx playwright test --config playwright.relief-binding.config.ts` -> `1 passed (9.2s)` after fixing root cause (`serviceWorkers: 'block'` in `playwright.relief-binding.config.ts`; previously the SW bypassed `page.route` and triggered `Image HTTP 409` from live `download/+server.ts:115`).
 
 ## 5. Prove End-to-End Behavior and Gate Promotion
 
 - [ ] 5.1 Run authenticated Playwright against the actual app and disposable dependencies: open evidence, verify paired depth, place/move/delete, save, close/reopen, and verify exact UV/readback.
-  - 2026-12-26: not proven. One scripted browser run on the running app, with depth, markers and saves stubbed, showed the stored-depth label, the earlier-depth notice, a centre marker at u=0.5 v=0.5 and the 409 conflict message. A repeat of that script did not show the relief, and the committed spec `tests/e2e/evidence-relief-depth-binding.spec.ts` (config `playwright.relief-binding.config.ts`, no writes) failed on every run at or before the relief view. The cause is not known. `evidence-relief-actions-diagnostic.spec.ts` was not run: its global setup creates cases in the live database, and its selectors (`.evidence-card`, `3D Relief View`) no longer match the board.
+  - 2026-12-27: fixed the committed stubbed spec (`playwright.relief-binding.config.ts` now sets `serviceWorkers: 'block'`; root cause was the Service Worker bypassing `page.route` and hitting live `download/+server.ts:115` with `HTTP 409`). Verified: `RELIEF_TEST_CASE_ID=b8fbe1be-dad0-4986-b51d-b28338acd71a npx playwright test --config playwright.relief-binding.config.ts` -> `1 passed (9.2s)`. Still `[ ]` pending disposable PG + SeaweedFS unstubbed run.
 - [ ] 5.2 Verify unauthorized access, wrong-source/depth rejection, duplicate retries, concurrent edits, resize/close disposal, and zero page/console errors.
 - [ ] 5.3 Record separate results for live read-path proof, disposable write/readback proof, browser proof, and hardware WebGPU; mark any unavailable service or hardware gate BLOCKED.
 - [ ] 5.4 Obtain separate operator approval before any production migration, source/depth artifact write, evidence URI rewrite, or production annotation write.
