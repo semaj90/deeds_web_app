@@ -34,8 +34,8 @@ export const DEFAULT_TAAU_PARAMS_V1: Omit<
 };
 
 /** Pack TaauUniformsV1 into a 48-byte (16B-aligned) little-endian Float32Array. */
-export function packTaauUniformsV1(u: TaauUniformsV1): Float32Array {
-	const out = new Float32Array(TAAU_UNIFORM_BYTES_V1 / 4);
+export function packTaauUniformsV1(u: TaauUniformsV1): Float32Array<ArrayBuffer> {
+	const out = new Float32Array(new ArrayBuffer(TAAU_UNIFORM_BYTES_V1));
 	out[0] = u.renderWidth;
 	out[1] = u.renderHeight;
 	out[2] = u.displayWidth;
