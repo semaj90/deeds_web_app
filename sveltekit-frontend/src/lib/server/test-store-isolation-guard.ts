@@ -82,3 +82,49 @@ export function checkTestQdrantAccessV1(
 		return { allowed: false, reason: 'TEST_QDRANT_URL_INVALID' };
 	}
 }
+
+const LIVE_SEAWEED_BUCKET_BLOCKLIST = new Set([
+	'legal-evidence',
+	'evidence',
+	'atlas-video-corpus',
+	'documents',
+	'cases',
+	'production',
+]);
+
+export function checkScratchSeaweedFsTargetV1(
+	url: string | undefined,
+	bucket: string | undefined,
+	prefix: string | undefined = undefined,
+	env: NodeJS.ProcessEnv = process.env,
+): StoreIsolationCheckResult {
+	const cleanBucket = (bucket ?? '').trim();
+	if (!cleanBucket) {
+		return { allowed: false, reason: 'TEST_SEAWEED_BUCKET_MISSING' };
+	}
+	if (LIVE_SEAWEED_BUCKET_BLOCKLIST.has(cleanBucket.toLowerCase())) {
+		return { allowed: false, reason: `TEST_SEAWEED_LIVE_BUCKET_BLOCKED:${cleanBucket}` };
+	}
+	if (prefix !== undefined && /(^|\/)\.\.(\/|$)/.test(prefix)) {
+		return { allowed: false, reason: `TEST_SEAWEED_PREFIX_TRAVERSAL_BLOCKED:${prefix}` };
+	}
+	if (!/(-|_)(scratch|test)$/i.test(cleanBucket) && env.ATLAS_ALLOW_LIVE_SEAWEED_TEST !== '1') {
+		return { allowed: false, reason: `TEST_SEAWEED_REQUIRES_SCRATCH_OR_TEST_SUFFIX:${cleanBucket}` };
+	}
+	if (!url || !url.trim()) {
+		return { allowed: false, reason: 'TEST_SEAWEED_URL_MISSING' };
+	}
+	try {
+		const parsed = new URL(url.trim());
+		const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
+		if ((port === '8888' || port === '8333') && env.ATLAS_ALLOW_LIVE_SEAWEED_TEST !== '1') {
+			return {
+				allowed: false,
+				reason: `TEST_SEAWEED_LIVE_PORT_${port}_BLOCKED (use disposable port e.g. :55442 or set ATLAS_ALLOW_LIVE_SEAWEED_TEST=1)`,
+			};
+		}
+		return { allowed: true, reason: `SCRATCH_SEAWEED_ALLOWED:${cleanBucket}:${port}` };
+	} catch {
+		return { allowed: false, reason: 'TEST_SEAWEED_URL_INVALID' };
+	}
+}

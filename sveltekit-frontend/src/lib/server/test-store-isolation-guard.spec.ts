@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	checkScratchPostgresUriV1,
+	checkScratchSeaweedFsTargetV1,
 	checkTestQdrantAccessV1,
 	checkTestValkeyAccessV1,
 } from './test-store-isolation-guard.js';
@@ -30,5 +31,16 @@ describe('TEST-ISOLATION-01 fail-closed store guards', () => {
 		expect(checkTestQdrantAccessV1('http://127.0.0.1:6333', {}).allowed).toBe(false);
 		expect(checkTestQdrantAccessV1('http://127.0.0.1:6334', {}).allowed).toBe(false);
 		expect(checkTestQdrantAccessV1('http://127.0.0.1:16333', {}).allowed).toBe(true);
+	});
+
+	it('blocks live SeaweedFS buckets/ports and traversal prefixes; allows disposable scratch targets', () => {
+		expect(checkScratchSeaweedFsTargetV1('http://127.0.0.1:55442', 'legal-evidence', undefined, {}).allowed).toBe(false);
+		expect(checkScratchSeaweedFsTargetV1('http://127.0.0.1:55442', 'atlas-video-corpus', undefined, {}).allowed).toBe(false);
+		expect(checkScratchSeaweedFsTargetV1('http://127.0.0.1:8888', 'evidence-relief-test', undefined, {}).allowed).toBe(false);
+		expect(checkScratchSeaweedFsTargetV1('http://127.0.0.1:8333', 'evidence-relief-test', undefined, {}).allowed).toBe(false);
+		expect(checkScratchSeaweedFsTargetV1('http://127.0.0.1:55442', 'evidence-relief-test', 'a/../b', {}).allowed).toBe(false);
+		expect(checkScratchSeaweedFsTargetV1('http://127.0.0.1:55442', 'evidence-relief-plain', undefined, {}).allowed).toBe(false);
+		expect(checkScratchSeaweedFsTargetV1('http://127.0.0.1:55442', 'evidence-relief-scratch', 'depth/v1/', {}).allowed).toBe(true);
+		expect(checkScratchSeaweedFsTargetV1('http://127.0.0.1:8888', 'evidence-relief-test', 'depth/', { ATLAS_ALLOW_LIVE_SEAWEED_TEST: '1' }).allowed).toBe(true);
 	});
 });

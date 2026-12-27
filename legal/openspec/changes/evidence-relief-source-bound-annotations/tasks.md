@@ -2,8 +2,9 @@
 
 - [x] 1.1 Trace the current modal depth URL to its authenticated route and define the canonical manifest fields without adding a parallel route.
   - 2026-12-26: done by code trace. `Evidence3DModal` and `board/relief` both use `/api/evidence/[id]/depth-map` (owner of authorization, digest and dimension checks). Order of sources: canonical `evidence_multimodal_vectors.metadata.visualAnalysis.depthMap`, then legacy `evidence.ai_analysis.depthAnalysis`. Manifest fields are fixed in `src/lib/server/evidence/depth-artifact-manifest-v1.ts`. No parallel route was added.
-- [ ] 1.2 Select the existing case/evidence authorization helper and verify the disposable PostgreSQL and SeaweedFS integration targets are independently allowlisted.
-  - 2026-12-26: helper selected: `authorizeSceneAccess`, which calls `getAuthorizedCase`. PostgreSQL is limited to `legal_ai_live_integration_scratch` by the scratch specs, and `test-store-isolation-guard.ts` requires a `_scratch` or `_test` name. Open: that guard has no SeaweedFS check, so no disposable bucket or prefix is allowlisted yet.
+- [x] 1.2 Select the existing case/evidence authorization helper and verify the disposable PostgreSQL and SeaweedFS integration targets are independently allowlisted.
+  - 2026-12-26: helper selected: `authorizeSceneAccess`, which calls `getAuthorizedCase`. PostgreSQL is limited to `legal_ai_live_integration_scratch` by the scratch specs, and `test-store-isolation-guard.ts` requires a `_scratch` or `_test` name.
+  - 2026-12-27: added `checkScratchSeaweedFsTargetV1` to `src/lib/server/test-store-isolation-guard.ts` (blocks live buckets and ports `8888`/`8333` by default, rejects `..` prefix traversal, requires `(-|_)(scratch|test)` suffix unless `ATLAS_ALLOW_LIVE_SEAWEED_TEST=1`). Verified: `cd sveltekit-frontend && npx vitest run src/lib/server/test-store-isolation-guard.spec.ts` -> `4/4` PASS (`12.49s`).
 - [x] 1.3 Confirm the annotation owner and migration entrypoint; do not reuse generic canvas JSON unless it can enforce the complete source/depth contract.
   - 2026-12-26: owner confirmed as `scene_markers` plus `scene_events` (writer `src/lib/server/scene-markers/move-marker.ts`); migrations go to `drizzle/manual/`. The source revision is a column. The depth digest is kept in the append-only `scene_events.payload`, so no new column is needed. Canvas JSON is not used.
 
