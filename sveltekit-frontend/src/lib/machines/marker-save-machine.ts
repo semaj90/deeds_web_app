@@ -27,6 +27,8 @@ export type MarkerSaveCommand = {
 	expectedRevision: number;
 	position: MarkerPosition;
 	anchor?: MarkerAnchorV1 | null;
+	/** The stored model a MESH_SURFACE anchor was picked on. Create only. */
+	meshAsset?: { assetId: string; assetSha256: string };
 	provenance?: MarkerAnchorProvenanceV1;
 	label?: string | null;
 };
@@ -177,6 +179,7 @@ export function makeClientMarkerSaver(fetchFn: typeof fetch = fetch): MarkerSave
 					label: command.label ?? null,
 					position: command.position,
 					anchor: command.anchor ?? null,
+					...(command.meshAsset ? { meshAsset: command.meshAsset } : {}),
 					provenance: command.provenance ?? { sourceRevision: null, sourceSha256: null }
 				}
 			: {

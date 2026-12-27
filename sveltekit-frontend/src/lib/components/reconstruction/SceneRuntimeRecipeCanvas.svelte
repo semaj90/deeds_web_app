@@ -77,6 +77,8 @@
 	let transformEdits = $state.raw<SceneObjectTransformEditV1[]>([]);
 	const hasUnsavedTransformEdits = $derived(polygonDraftsReady && JSON.stringify(transformEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.transformEdits ?? []));
 	let polygonSourceImageError = $state(false);
+	let dragMode = $state<'off' | 'move' | 'turn'>('off');
+	let keepProportions = $state(true);
 	let activePolygonDrag: { ring: 'outer' | 'hole'; vertexIndex: number; holeIndex?: number } | null = null;
 	$effect(() => { onPolygonEditsChanged?.(hasUnsavedPolygonEdits || hasUnsavedContourNotes || hasUnsavedTransformEdits); });
 	let saveError = $state('');
@@ -429,11 +431,25 @@
 		editSelectedTransform({ ...selectedTransform, position });
 	}
 
+	/** Size is a multiple of the planned size, never a measurement. */
+	function resizeSelectedObject(axis: 0 | 1 | 2, input: HTMLInputElement) {
+		if (!houseObject || !selectedTransform) return;
+		const current = selectedTransform.scale;
+		const value = input.valueAsNumber;
+		if (Number.isFinite(value)) {
+			const ratio = value / current[axis];
+			const scale = current.map((size, i) => i === axis ? value : keepProportions ? Number((size * ratio).toFixed(6)) : size);
+			editSelectedTransform({ ...selectedTransform, scale: scale as [number, number, number] });
+		}
+		// A rejected size is not kept, so show what the object really has.
+		input.value = String(Number((selectedTransform?.scale[axis] ?? current[axis]).toFixed(3)));
+	}
+
 	function editSelectedTransform(next: NonNullable<typeof selectedTransform>) {
 		if (!houseObject || saving || preparing) return;
 		try {
 			sceneController.transformObject(houseObject.id, next);
-			materialStatus = 'Moved locally. Not stored until you save the scene.';
+			materialStatus = 'Changed locally. Not stored until you save the scene.';
 		} catch {
 			materialStatus = 'That position or size is outside the allowed range.';
 		}
@@ -817,15 +833,16 @@
 		let controls: import('three/addons/controls/OrbitControls.js').OrbitControls | null = null;
 		let frame = 0;
 		let clearPicking: (() => void) | undefined;
+		let disposeDragHandle: (() => void) | undefined;
 		let previous = performance.now();
 		let lastVisibleFrame: number | null = null;
 		const resetFrameWindow = () => { lastVisibleFrame = null; };
 		document.addEventListener('visibilitychange', resetFrameWindow);
 		async function start() {
 			try {
-				const [THREE, orbit, runtimeModule, browserScene] = await Promise.all([
+				const [THREE, orbit, runtimeModule, browserScene, transform] = await Promise.all([
 					import('three'), import('three/addons/controls/OrbitControls.js'), import('$lib/reconstruction/scene-runtime-three-v1.js'),
-					import('$lib/reconstruction/scene-browser-runtime-v1.js')
+					import('$lib/reconstruction/scene-browser-runtime-v1.js'), import('three/addons/controls/TransformControls.js')
 				]);
 				if (disposed) return;
 				runtime = runtimeModule.createSceneRuntimeThreeV1(recipe);
@@ -917,6 +934,52 @@
 					updateCameraCue(null);
 					setCameraPreset(preset);
 				};
+				// The drag handle moves a stand-in, so one whole drag becomes one undoable edit.
+				const dragProxy = new THREE.Object3D();
+				const handle = new transform.TransformControls(camera, renderer.domElement);
+				scene.add(dragProxy, handle.getHelper());
+				let drag: { id: string; start: NonNullable<typeof selectedTransform>; turning: boolean; changed: boolean } | null = null;
+				let orbitEnabledBeforeDrag = true;
+				const draggedTransform = ({ start, turning }: NonNullable<typeof drag>): NonNullable<typeof selectedTransform> =>
+					turning
+						? { ...start, rotation: dragProxy.quaternion.clone().normalize().toArray() as [number, number, number, number] }
+						: { ...start, position: dragProxy.position.toArray() };
+				handle.addEventListener('dragging-changed', (event) => {
+					if (event.value) orbitEnabledBeforeDrag = orbitControls.enabled;
+					orbitControls.enabled = event.value ? false : orbitEnabledBeforeDrag;
+				});
+				handle.addEventListener('mouseDown', () => {
+					const start = houseObject ? runtime!.getObjectTransform(houseObject.id) : null;
+					drag = start ? { id: houseObject!.id, start, turning: handle.getMode() === 'rotate', changed: false } : null;
+				});
+				handle.addEventListener('objectChange', () => {
+					if (!drag) return;
+					drag.changed = true;
+					runtime!.setObjectTransform(drag.id, draggedTransform(drag));
+				});
+				handle.addEventListener('mouseUp', () => {
+					const finished = drag;
+					drag = null;
+					if (!finished?.changed) return;
+					const next = draggedTransform(finished);
+					// Put the object back first so the edit history records where it really started.
+					runtime!.setObjectTransform(finished.id, finished.start);
+					if (houseObject?.id === finished.id) editSelectedTransform(next);
+				});
+				const syncDragHandle = () => {
+					if (drag) return;
+					const target = dragMode !== 'off' && houseObject && !saving && !preparing ? runtime!.getObjectTransform(houseObject.id) : null;
+					if (!target) {
+						if (handle.object) handle.detach();
+						return;
+					}
+					dragProxy.position.fromArray(target.position);
+					dragProxy.quaternion.fromArray(target.rotation);
+					handle.setMode(dragMode === 'turn' ? 'rotate' : 'translate');
+					handle.showX = handle.showZ = dragMode !== 'turn';
+					if (!handle.object) handle.attach(dragProxy);
+				};
+				disposeDragHandle = () => { handle.detach(); handle.getHelper().removeFromParent(); handle.dispose(); };
 				{
 					const objects: HouseObject[] = [];
 					runtime.root.traverse((node) => {
@@ -933,7 +996,8 @@
 					const cursor = new THREE.Vector2();
 					let pointerStart: { id: number; x: number; y: number } | null = null;
 					const down = (event: PointerEvent) => {
-						pointerStart = event.button === 0 && event.isPrimary
+						// A press on the drag handle must not change which object is selected.
+						pointerStart = event.button === 0 && event.isPrimary && !(handle.object && handle.axis)
 							? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
 					};
 					const up = (event: PointerEvent) => {
@@ -1001,6 +1065,7 @@
 						const nextStatus = `Illustrative preview · ${runtime.environmentInstanceCount} repeated instances · ${residency.loadedCells} cells${residency.queuedCells ? ` · ${residency.queuedCells} loading` : ''} · 8 MiB authored-data target`;
 						if (status !== nextStatus) status = nextStatus;
 					}
+					syncDragHandle();
 					renderer.render(scene, camera); frame = requestAnimationFrame(draw);
 				};
 				frame = requestAnimationFrame(draw);
@@ -1020,7 +1085,7 @@
 			readRenderMetrics = undefined;
 			releasePreviewCacheHandler = undefined;
 			cancelAnimationFrame(frame);
-			stopObserver?.(); clearPicking?.(); controls?.dispose(); runtime?.dispose(); renderer?.dispose(); polygonMeshes.clear();
+			stopObserver?.(); clearPicking?.(); disposeDragHandle?.(); controls?.dispose(); runtime?.dispose(); renderer?.dispose(); polygonMeshes.clear();
 		};
 	});
 
@@ -1029,6 +1094,12 @@
 <section class="runtime" aria-label="Scene preview and event timeline">
 	<div class="viewport"><canvas bind:this={canvas} aria-label="Illustrative 3D scene preview"></canvas><span class="status">{status}</span>
 		<div class="camera-presets" aria-label="Scene camera"><button type="button" onclick={() => chooseManualCamera('top-down')}>Top down</button><button type="button" onclick={() => chooseManualCamera('isometric')}>Isometric</button><button type="button" onclick={() => chooseManualCamera('perspective')}>Perspective</button></div>
+		{#if selectedTransform}
+			<div class="drag-tools" role="group" aria-label="Drag the selected object">
+				<button type="button" aria-pressed={dragMode === 'move'} disabled={saving || preparing} onclick={() => { dragMode = dragMode === 'move' ? 'off' : 'move'; }}>Drag to move</button>
+				<button type="button" aria-pressed={dragMode === 'turn'} disabled={saving || preparing} onclick={() => { dragMode = dragMode === 'turn' ? 'off' : 'turn'; }}>Drag to turn</button>
+			</div>
+		{/if}
 		{#if hasCameraCues}
 			<label><input type="checkbox" bind:checked={followsCameraCues} /> Follow camera cues</label>
 			{#if cameraCue?.conflict}<p role="status">Conflicting camera cues. Using your manual view.</p>
@@ -1228,7 +1299,7 @@
 					</div>
 					{#if selectedTransform}
 						<fieldset data-testid="object-transform-editor" disabled={saving || preparing}>
-							<legend>Move object (illustrative units, not a measurement)</legend>
+							<legend>Move and resize object (illustrative units, not a measurement)</legend>
 							<div style="display:flex;gap:.35rem;align-items:center;flex-wrap:wrap">
 								{#each ['X', 'Y (up)', 'Z'] as label, axis (label)}
 									<label>{label} <input type="number" step="0.1" style="width:5.5rem" value={Number(selectedTransform.position[axis].toFixed(3))}
@@ -1237,7 +1308,14 @@
 								<button type="button" aria-label="Turn left 15 degrees" onclick={() => editSelectedTransform(yawTransformV1(selectedTransform, 15))}>⟲ 15°</button>
 								<button type="button" aria-label="Turn right 15 degrees" onclick={() => editSelectedTransform(yawTransformV1(selectedTransform, -15))}>⟳ 15°</button>
 							</div>
-							{#if hasUnsavedTransformEdits}<small>Unsaved moves. Undo and redo stay in this browser until you save the scene.</small>{/if}
+							<div style="display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;margin-top:.35rem">
+								{#each ['Width', 'Height', 'Depth'] as label, axis (label)}
+									<label>{label} × <input type="number" step="0.1" min="0.01" max="1000" style="width:5.5rem" value={Number(selectedTransform.scale[axis].toFixed(3))}
+										onchange={(event) => resizeSelectedObject(axis as 0 | 1 | 2, event.currentTarget as HTMLInputElement)} /></label>
+								{/each}
+								<label><input type="checkbox" bind:checked={keepProportions} /> Keep proportions</label>
+							</div>
+							{#if hasUnsavedTransformEdits}<small>Unsaved changes. Undo and redo stay in this browser until you save the scene.</small>{/if}
 						</fieldset>
 					{/if}
 					{#if materialStatus}<small role="status">{materialStatus}</small>{/if}
@@ -1373,5 +1451,6 @@
 	:global(.dossier-brutal-body) .live05-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 	:global(.dossier-brutal-body) p { margin: .5rem 0; color: #141312; }
 	.camera-presets{position:absolute;top:.6rem;left:.6rem;display:flex;gap:.3rem}.camera-presets button{padding:.35rem .5rem;background:#0b131bcc;color:#eef4f4;border:1px solid #809196;border-radius:.25rem}
+	.drag-tools{position:absolute;top:2.9rem;left:.6rem;display:flex;gap:.3rem}.drag-tools button{padding:.35rem .5rem;background:#0b131bcc;color:#eef4f4;border:1px solid #809196;border-radius:.25rem}.drag-tools button[aria-pressed='true']{background:#087f9c !important;color:#fff !important;border-color:#45d2f0 !important;box-shadow:0 0 0 2px #45d2f0}
 	.runtime{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(18rem,1fr);gap:1rem}.viewport{position:relative;min-height:34rem;background:#172630;border:1px solid #43545b;border-radius:.45rem;overflow:hidden}.viewport canvas{display:block;width:100%;height:34rem}.status{position:absolute;left:.6rem;bottom:.6rem;padding:.35rem .55rem;color:#eef4f4;background:#0b131bcc;border-radius:.25rem;font-size:.76rem}.timeline{padding:1rem;background:#f7f5ef;color:#1d2830;border:1px solid #cfc9bb;border-radius:.45rem}.controls{display:grid;gap:.6rem}.controls label{display:grid;gap:.25rem;font-size:.8rem}.controls select,.controls button{min-height:2.4rem;padding:.45rem}.scrub input{width:100%}.event-list{display:grid;gap:.4rem;margin-top:.8rem}.event-list button{display:grid;gap:.25rem;text-align:left;padding:.6rem;background:#fff;border:1px solid #c9c6bd;border-radius:.35rem}.event-list button.active{border-color:#a26a16;box-shadow:0 0 0 1px #a26a16}.event-list span,.event-list small{font-size:.74rem;color:#49565d}.synopsis{margin-top:.8rem;padding:.7rem;background:#fff;border-left:3px solid #c88e2e}.synopsis p{font-size:.82rem;margin:.4rem 0}.error{color:#8d1723}@media(max-width:850px){.runtime{grid-template-columns:1fr}.viewport,.viewport canvas{min-height:23rem;height:23rem}}
 </style>

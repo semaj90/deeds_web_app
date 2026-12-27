@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import * as THREE from 'three';
 	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -37,6 +37,8 @@
 	import { createMode7FloorMaterialV1, type Mode7FloorViewV1 } from '$lib/splat/mode7-floor-three-v1.js';
 	import { INDEXED_PALETTE16_V1, quantizeRgbaToIndexed4BppV1 } from '$lib/splat/indexed-palette-texture-v1.js';
 	import { buildWalkPath, type buildTimedWalkPath, type Vec3 } from '$lib/courtroom/walk-path-v1.js';
+	import type { MarkerAnchorStateV1 } from '$lib/server/scene/marker-anchor-binding-v1.js';
+	import { caseSurfaceHitV1, loadCaseModelV1, type CaseModelRefV1, type CaseSurfaceAnchorV1, type LoadedCaseModelV1 } from './case-model-surface-v1.js';
 	import {
 		legalMotionEnvelope,
 		ATLAS_MOTION_DURATIONS,
@@ -47,7 +49,15 @@
 	);
 	const pickBvhManager = new SpatialBvhManagerV1();
 	const sceneCameraDirector = new SceneCameraDirectorV1();
-	type CaseMarker = { id: string; posX: number; posY: number; posZ: number };
+	/** `anchorState` is set only for markers attached to a model's surface. */
+	type CaseMarker = { id: string; posX: number; posY: number; posZ: number; anchorState?: MarkerAnchorStateV1 };
+	// Colour is never the only cue: the same names appear in the status line over the view.
+	const MARKER_STATE_VIEW: Record<MarkerAnchorStateV1, { color: number; label: string }> = {
+		CURRENT: { color: 0x4caf6a, label: 'current (green)' },
+		STALE: { color: 0xe8822a, label: 'out of date (orange)' },
+		UNVERIFIABLE: { color: 0xd9d4cb, label: 'cannot be checked (white)' },
+		INVALID: { color: 0xd8453a, label: 'invalid (red)' }
+	};
 
 	interface Props {
 		activeEvidenceId?: string;
@@ -95,7 +105,10 @@
 		onCaseMarkerSelect?: (id: string) => void;
 		/** Ground position of the visible rigged guide, once per rendered frame. */
 		onGuideMove?: (x: number, z: number) => void;
-		onCaseGroundPoint?: (point: Vec3, evidenceId?: string) => void;
+		/** `surface` is set when the point is on the case model rather than the floor. */
+		onCaseGroundPoint?: (point: Vec3, evidenceId?: string, surface?: CaseSurfaceAnchorV1) => void;
+		/** Stored model of this case to show and place markers on. */
+		caseModel?: CaseModelRefV1 | null;
 	}
 
 	let {
@@ -139,7 +152,8 @@
 		placementPreview = null,
 		onCaseMarkerSelect,
 		onGuideMove,
-		onCaseGroundPoint
+		onCaseGroundPoint,
+		caseModel = null
 	}: Props = $props();
 
 	let containerEl = $state<HTMLDivElement>();
@@ -187,6 +201,29 @@
 	let previewMaterial: THREE.MeshBasicMaterial | null = null;
 	let caseMarkerPreview: THREE.Mesh | null = null;
 	const caseMarkerMeshes = new Map<string, THREE.Mesh>();
+	const caseMarkerStateMaterials = new Map<MarkerAnchorStateV1, THREE.MeshBasicMaterial>();
+	let loadedCaseModel: LoadedCaseModelV1 | null = null;
+	let caseModelLoad = 0;
+	let caseModelMessage = $state<string | null>(null);
+	// The board passes a new object after every save; reload only when the stored file changes.
+	const caseModelKey = $derived(caseModel ? `${caseModel.url}|${caseModel.assetSha256}` : null);
+
+	const modelMarkerSummary = $derived(
+		Object.entries(MARKER_STATE_VIEW)
+			.map(([state, view]) => ({ count: caseMarkers?.filter((marker) => marker.anchorState === state).length ?? 0, view }))
+			.filter((entry) => entry.count > 0)
+			.map((entry) => `${entry.count} ${entry.view.label}`)
+			.join(', ')
+	);
+
+	function caseMarkerStateMaterial(state: MarkerAnchorStateV1): THREE.MeshBasicMaterial {
+		let material = caseMarkerStateMaterials.get(state);
+		if (!material) {
+			material = new THREE.MeshBasicMaterial({ color: MARKER_STATE_VIEW[state].color });
+			caseMarkerStateMaterials.set(state, material);
+		}
+		return material;
+	}
 
 	// Pickable objects map
 	let pickables: { object: THREE.Object3D; type: string; id: any }[] = [];
@@ -544,6 +581,7 @@
 				markersGroup.add(mesh);
 				topologyChanged = true;
 			}
+			mesh.material = marker.anchorState ? caseMarkerStateMaterial(marker.anchorState) : caseMarkerMaterial;
 			mesh.position.set(marker.posX, marker.posY, marker.posZ);
 			mesh.updateWorldMatrix(true, false);
 		}
@@ -554,6 +592,38 @@
 		} else {
 			pickBvhManager.refit();
 		}
+	});
+
+	function removeCaseModel(): void {
+		if (!loadedCaseModel) return;
+		loadedCaseModel.root.removeFromParent();
+		disposeGuideModel(loadedCaseModel.root);
+		loadedCaseModel = null;
+	}
+
+	$effect(() => {
+		if (!sceneReady) return;
+		const key = caseModelKey;
+		const ref = untrack(() => caseModel);
+		const generation = ++caseModelLoad;
+		removeCaseModel();
+		caseModelMessage = key ? 'Loading the case model…' : null;
+		if (!key || !ref) return;
+		void loadCaseModelV1(ref).then(
+			(model) => {
+				if (generation !== caseModelLoad) return disposeGuideModel(model.root);
+				loadedCaseModel = model;
+				environmentGroup.add(model.root);
+				const { meshes, triangles, meshesWithUv, fileBytes, geometryBytes } = model.stats;
+				const kb = (bytes: number) => `${Math.ceil(bytes / 1024).toLocaleString()} KB`;
+				caseModelMessage = `Case model: ${meshes} meshes, ${triangles.toLocaleString()} triangles, UVs on ${meshesWithUv}, file ${kb(fileBytes)}, geometry ${kb(geometryBytes)}`;
+			},
+			(cause) => {
+				if (generation !== caseModelLoad) return;
+				console.error('[crime-scene-viewer] case model failed', cause instanceof Error ? cause.message : 'unknown');
+				caseModelMessage = 'Case model unavailable. Markers can still be placed on the floor.';
+			}
+		);
 	});
 
 	$effect(() => {
@@ -1503,8 +1573,15 @@
 	function selectCaseGroundPoint(event: MouseEvent, evidenceId?: string): void {
 		if (!groundMesh || !camera || !onCaseGroundPoint) return;
 		setPointerRay(event);
-		const point = raycaster.intersectObject(groundMesh, false)[0]?.point;
-		if (point) onCaseGroundPoint({ x: point.x, y: point.y, z: point.z }, evidenceId);
+		const floor = raycaster.intersectObject(groundMesh, false)[0];
+		const surface = loadedCaseModel && environmentGroup.visible ? caseSurfaceHitV1(raycaster, loadedCaseModel) : null;
+		// The model wins a tie, so a face lying on the floor can still be marked.
+		if (surface && !(floor && floor.distance < surface.distance - 0.001)) {
+			const { x, y, z } = surface.point;
+			onCaseGroundPoint({ x, y, z }, evidenceId, surface.anchor ?? undefined);
+		} else if (floor) {
+			onCaseGroundPoint({ x: floor.point.x, y: floor.point.y, z: floor.point.z }, evidenceId);
+		}
 	}
 
 	function primitiveIdForPick(pick: { type: string; id: any }): string | null {
@@ -1763,6 +1840,10 @@
 		controls?.dispose();
 		caseMarkerGeometry?.dispose();
 		caseMarkerMaterial?.dispose();
+		caseModelLoad += 1;
+		removeCaseModel();
+		for (const material of caseMarkerStateMaterials.values()) material.dispose();
+		caseMarkerStateMaterials.clear();
 		pointCloudObject?.removeFromParent();
 		pointCloudObject?.geometry.dispose();
 		pointCloudObject?.material.dispose();
@@ -1793,6 +1874,12 @@
 <div class="crime-scene-3d-wrapper" bind:this={containerEl}>
 	{#if caseMarkers && !sceneReady && isWebGLAvailable}
 		<div class="case-scene-loading" role="status">Preparing the 3D scene…</div>
+	{/if}
+	{#if modelMarkerSummary}
+		<p class="case-marker-states" role="status">Model markers: {modelMarkerSummary}</p>
+	{/if}
+	{#if caseModelMessage}
+		<p class="case-model-status" role="status">{caseModelMessage}</p>
 	{/if}
 	{#if guideVisible && guideLoadState === 'fallback'}
 		<p class="case-guide-fallback" role="status">Using the static guide. Its animations are unavailable.</p>
@@ -1865,6 +1952,34 @@
 		background: var(--dossier-bg-card, #faf6f0);
 		color: var(--dossier-text-main, #141312);
 		font-size: 0.8rem;
+		pointer-events: none;
+	}
+	.case-marker-states {
+		position: absolute;
+		z-index: 2;
+		top: 0.75rem;
+		right: 0.75rem;
+		max-width: min(22rem, calc(100% - 1.5rem));
+		margin: 0;
+		padding: 0.4rem 0.65rem;
+		border-radius: 6px;
+		background: var(--dossier-bg-card, #faf6f0);
+		color: var(--dossier-text-main, #141312);
+		font-size: 0.8rem;
+		pointer-events: none;
+	}
+	.case-model-status {
+		position: absolute;
+		z-index: 2;
+		bottom: 3rem;
+		right: 0.75rem;
+		max-width: min(24rem, calc(100% - 1.5rem));
+		margin: 0;
+		padding: 0.4rem 0.65rem;
+		border-radius: 6px;
+		background: var(--dossier-bg-card, #faf6f0);
+		color: var(--dossier-text-main, #141312);
+		font-size: 0.75rem;
 		pointer-events: none;
 	}
 	.case-scene-loading {

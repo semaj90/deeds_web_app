@@ -12,7 +12,7 @@ import { evidence } from '../db/schema-postgres.js';
 import { readCurrentDepthSha256V1 } from '../evidence/depth-artifact-manifest-v1.js';
 import { normalizeSha256 } from '../features/evidence/evidence-revision-v1.js';
 import { anchorRowValues, type MarkerAnchor } from './marker-anchor-v1.js';
-import type { MeshAssetRefV1, VideoFrameRefV1 } from '../scene/marker-anchor-binding-v1.js';
+import { evaluateMarkerAnchorV1, type MarkerAnchorStateV1, type MeshAssetRefV1, type VideoFrameRefV1 } from '../scene/marker-anchor-binding-v1.js';
 
 /** Raised when a marker would reference evidence that is not active in the same case. */
 export class EvidenceNotInCaseError extends Error {
@@ -27,9 +27,29 @@ export class MarkerSourceMismatchError extends Error {
 	}
 }
 
-/** IMAGE_UV on a still image takes no frame; on video it needs a frame of the same source revision. */
+function objectRecord(value: unknown): Record<string, unknown> | null {
+	if (typeof value === 'string') {
+		try { value = JSON.parse(value); } catch { return null; }
+	}
+	return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+/** Frames the current video analysis sampled from this file revision. Sample times, not decoder PTS. */
+function analyzedFrames(aiAnalysis: unknown, sourceRevision: string) {
+	const video = objectRecord(objectRecord(aiAnalysis)?.videoAnalysis);
+	if (video?.schema !== 'atlas.video-analysis.v1' || video.sourceRevision !== sourceRevision ||
+		typeof video.analysisRevision !== 'string' || !Array.isArray(video.frames)) return [];
+	return video.frames.flatMap((value: unknown) => {
+		const frame = objectRecord(value);
+		return frame && frame.sourceRevision === sourceRevision && frame.analysisRevision === video.analysisRevision &&
+			typeof frame.frameIndex === 'number' && typeof frame.timestampMs === 'number'
+			? [{ frameIndex: frame.frameIndex, framePtsUs: Math.round(frame.timestampMs * 1000) }] : [];
+	});
+}
+
+/** IMAGE_UV on a still image takes no frame; on video it needs an analyzed frame of the same source revision. */
 function assertImageAnchorSource(
-	source: { hash: string | null; mimeType: string | null; fileType: string | null },
+	source: { hash: string | null; mimeType: string | null; fileType: string | null; aiAnalysis: unknown },
 	cmd: Pick<CreateMarkerCommand, 'sourceRevision' | 'sourceSha256' | 'position' | 'videoFrame'>,
 	anchor: Extract<MarkerAnchor, { kind: 'IMAGE_UV' }>
 ) {
@@ -42,6 +62,10 @@ function assertImageAnchorSource(
 		cmd.position.x !== anchor.u || cmd.position.y !== anchor.v || cmd.position.z !== 0) {
 		throw new MarkerSourceMismatchError();
 	}
+	if (frame && evaluateMarkerAnchorV1(
+		{ anchor, sourceRevision: hash, videoFrame: frame },
+		{ mediaKind: 'VIDEO', currentSourceRevision: hash, frames: analyzedFrames(source.aiAnalysis, hash) }
+	).state !== 'CURRENT') throw new MarkerSourceMismatchError();
 }
 
 /** A marker placed on a relief must reference the depth map stored now, not one that was since replaced. */
@@ -84,6 +108,47 @@ async function assertMeshAsset(
 		FOR SHARE`);
 	const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows;
 	if (!rows?.length) throw new MeshAssetMismatchError();
+}
+
+/** The asset is the case's own, but it has no such triangle. A subclass, so the routes answer 422. */
+export class MarkerMeshGeometryError extends MeshAssetMismatchError {
+	constructor(public readonly code: 'MARKER_MESH_ID_NOT_IN_ASSET' | 'MARKER_TRIANGLE_INDEX_OUT_OF_RANGE') {
+		super();
+		this.message = code === 'MARKER_MESH_ID_NOT_IN_ASSET'
+			? 'The model has no mesh with this id. Place the marker on the model again.'
+			: 'The mesh has no triangle with this number. Place the marker on the model again.';
+		this.name = 'MarkerMeshGeometryError';
+	}
+}
+
+export type MarkerWriterDeps = {
+	/** Triangle count per mesh id of a stored GLB; null when the case has no such asset. */
+	meshTriangles?: (ref: MeshAssetRefV1 & { caseId: string }) => Promise<ReadonlyMap<string, number> | null>;
+};
+
+const storedMeshTriangles: NonNullable<MarkerWriterDeps['meshTriangles']> = async (ref) =>
+	(await import('../scene/mesh-asset-triangles-v1.js')).loadMeshTriangleCountsV1(ref);
+
+/**
+ * Checks the anchor against the file before the transaction opens, so storage is never read
+ * while rows are locked. Returns the failure instead of throwing: a replayed command writes
+ * nothing and must still replay.
+ */
+async function meshGeometryProblem(
+	cmd: Pick<CreateMarkerCommand, 'caseId' | 'anchor' | 'meshAsset'>,
+	deps: MarkerWriterDeps
+): Promise<unknown> {
+	const { anchor, meshAsset } = cmd;
+	if (!meshAsset || anchor?.kind !== 'MESH_SURFACE') return null; // assertMeshAsset refuses the wrong anchor kind
+	try {
+		const counts = await (deps.meshTriangles ?? storedMeshTriangles)({ caseId: cmd.caseId, ...meshAsset });
+		if (!counts) return new MeshAssetMismatchError();
+		const triangles = counts.get(anchor.meshId);
+		if (triangles === undefined) return new MarkerMeshGeometryError('MARKER_MESH_ID_NOT_IN_ASSET');
+		return anchor.triangleIndex < triangles ? null : new MarkerMeshGeometryError('MARKER_TRIANGLE_INDEX_OUT_OF_RANGE');
+	} catch (err) {
+		return err;
+	}
 }
 
 function sameMeshAsset(a: MeshAssetRefV1 | null | undefined, b: MeshAssetRefV1 | null | undefined): boolean {
@@ -189,8 +254,10 @@ export type CreateMarkerCommand = {
  */
 export async function createMarker(
 	db: TransactionalDb,
-	cmd: CreateMarkerCommand
+	cmd: CreateMarkerCommand,
+	deps: MarkerWriterDeps = {}
 ): Promise<MoveMarkerResult> {
+	const meshProblem = await meshGeometryProblem(cmd, deps);
 	const run = () =>
 		db.transaction(async (tx) => {
 			const [prior] = await tx
@@ -242,7 +309,7 @@ export async function createMarker(
 
 			// Same-case evidence only: a marker may not reference another case's (or a deleted) exhibit.
 			const [owned] = await tx
-				.select({ hash: evidence.hash, mimeType: evidence.mimeType, fileType: evidence.fileType })
+				.select({ hash: evidence.hash, mimeType: evidence.mimeType, fileType: evidence.fileType, aiAnalysis: evidence.aiAnalysis })
 				.from(evidence)
 				.where(and(eq(evidence.id, cmd.evidenceId), eq(evidence.caseId, cmd.caseId), isNull(evidence.deletedAt)))
 				.limit(1)
@@ -252,6 +319,7 @@ export async function createMarker(
 			if (cmd.anchor?.kind === 'IMAGE_UV') assertImageAnchorSource(owned, cmd, cmd.anchor);
 			await assertDepthBinding(tx, cmd);
 			if (cmd.meshAsset) await assertMeshAsset(tx, cmd.caseId, cmd.anchor, cmd.meshAsset);
+			if (meshProblem) throw meshProblem;
 
 			await tx.insert(sceneMarkers).values({
 				id: cmd.markerId,
@@ -320,7 +388,7 @@ function isUniqueViolation(err: unknown): boolean {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type TransactionalDb = { transaction: <T>(fn: (tx: any) => Promise<T>) => Promise<T> };
 
-async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<MoveMarkerResult> {
+async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand, meshProblem: unknown): Promise<MoveMarkerResult> {
 	return db.transaction(async (tx) => {
 		const [prior] = await tx
 			.select()
@@ -395,7 +463,7 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 				throw new MarkerSourceMismatchError();
 			}
 			const [source] = await tx
-				.select({ hash: evidence.hash, mimeType: evidence.mimeType, fileType: evidence.fileType })
+				.select({ hash: evidence.hash, mimeType: evidence.mimeType, fileType: evidence.fileType, aiAnalysis: evidence.aiAnalysis })
 				.from(evidence)
 				.where(and(eq(evidence.id, cmd.evidenceId), eq(evidence.caseId, cmd.caseId), isNull(evidence.deletedAt)))
 				.limit(1)
@@ -406,6 +474,7 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
 
 		await assertDepthBinding(tx, cmd);
 		if (cmd.meshAsset) await assertMeshAsset(tx, cmd.caseId, cmd.anchor, cmd.meshAsset);
+		if (meshProblem) throw meshProblem;
 
 		const [updated] = await tx
 			.update(sceneMarkers)
@@ -469,12 +538,14 @@ async function attempt(db: TransactionalDb, cmd: MoveMarkerCommand): Promise<Mov
  */
 export async function moveMarker(
 	db: TransactionalDb,
-	cmd: MoveMarkerCommand
+	cmd: MoveMarkerCommand,
+	deps: MarkerWriterDeps = {}
 ): Promise<MoveMarkerResult> {
+	const meshProblem = await meshGeometryProblem(cmd, deps);
 	try {
-		return await attempt(db, cmd);
+		return await attempt(db, cmd, meshProblem);
 	} catch (err) {
-		if (isUniqueViolation(err)) return attempt(db, cmd);
+		if (isUniqueViolation(err)) return attempt(db, cmd, meshProblem);
 		throw err;
 	}
 }
@@ -548,6 +619,10 @@ export type SavedMarker = {
 	anchorStatus: string;
 	/** Present only for anchors placed on a video frame. */
 	videoFrame?: VideoFrameRefV1;
+	/** Stored model behind a mesh anchor. */
+	meshAsset?: MeshAssetRefV1;
+	/** Whether a mesh anchor still points at the same surface; set by the reader, never stored. */
+	anchorState?: { state: MarkerAnchorStateV1; reasons: string[] };
 	/** depthSha256: depth map the latest create or move was made against; absent when none was on screen. */
 	provenance: { sourceRevision: string | null; sourceSha256: string | null; depthSha256?: string };
 };
@@ -593,6 +668,9 @@ export async function listSceneMarkers(
 		anchorStatus: row.anchorStatus,
 		...(row.frameIndex != null && row.framePtsUs != null && row.sourceRevision
 			? { videoFrame: { sourceRevision: row.sourceRevision, frameIndex: row.frameIndex, framePtsUs: row.framePtsUs } }
+			: {}),
+		...(row.meshAssetId && row.meshAssetSha256
+			? { meshAsset: { assetId: row.meshAssetId, assetSha256: row.meshAssetSha256 } }
 			: {}),
 		provenance: {
 			sourceRevision: row.sourceRevision,

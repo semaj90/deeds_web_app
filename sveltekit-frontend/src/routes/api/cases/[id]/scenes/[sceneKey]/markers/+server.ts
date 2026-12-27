@@ -18,6 +18,7 @@ import {
 import { authorizeSceneAccess } from '$lib/server/scene-markers/scene-access-v1.js';
 import { anchorProvenanceSchema, markerAnchorSchema } from '$lib/server/scene-markers/marker-anchor-v1.js';
 import { meshAssetRefV1Schema, videoFrameRefV1Schema } from '$lib/server/scene/marker-anchor-binding-v1.js';
+import { readMeshMarkerStatesV1 } from '$lib/server/scene/mesh-marker-state-v1.js';
 import type { RequestHandler } from './$types';
 
 const uuid = z.uuid();
@@ -50,7 +51,14 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	const access = await authorizeSceneAccess(locals, caseId.data);
 	if (access.ok === false) return json({ success: false, data: null, message: access.message }, { status: access.status });
 	try {
-		const markers = await listSceneMarkers(db, caseId.data, sceneKey);
+		const saved = await listSceneMarkers(db, caseId.data, sceneKey);
+		const states = await readMeshMarkerStatesV1(db, caseId.data, saved.flatMap((m) => m.anchor?.kind === 'MESH_SURFACE'
+			? [{ markerId: m.markerId, evidenceId: m.evidenceId, anchor: m.anchor, meshAsset: m.meshAsset ?? null, sourceRevision: m.provenance.sourceRevision }]
+			: []));
+		const markers = saved.map((m) => {
+			const anchorState = states.get(m.markerId);
+			return anchorState ? { ...m, anchorState } : m;
+		});
 		return json({ success: true, data: { markers }, message: 'OK' });
 	} catch {
 		console.error('[scene-markers] list failed', { caseId: caseId.data });
