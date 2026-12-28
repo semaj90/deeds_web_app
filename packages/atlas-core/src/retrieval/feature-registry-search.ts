@@ -360,7 +360,7 @@ async function searchBitfrostCache(
         results.push({
           feature_spec: {
             feature_id: trace.feature_ids?.[0] || 'unknown',
-            feature_label: trace.feature_ids?.[0] || 'Cached Workflow',
+            feature_label: trace.feature_ids?.[0] || 'unresolved',
             source_ref: trace.source_refs?.[0] || '',
             directory_path: '',
             task_type: isFeatureTaskType(trace.task_type) ? trace.task_type : 'other',
@@ -448,7 +448,7 @@ async function searchPostgresFeatureRegistry(
       results.push({
         feature_spec: {
           feature_id: packet.feature_id || 'unknown',
-          feature_label: packet.feature_id || 'Unknown Feature',
+          feature_label: packet.feature_id || 'unresolved',
           source_ref: packet.source_ref || '',
           directory_path: packet.directory_path || '',
           task_type: inferTaskType(packet.feature_id || ''),

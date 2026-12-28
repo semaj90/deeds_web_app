@@ -44,7 +44,7 @@ export interface Chrom97SummaryPacket {
   source_ref: string;
   canonical_source_ref: string;
   feature_id: string;
-  feature_label: string;
+  feature_label: string | null;
   domain_class: string;
   ontology_label: string;
   topology_label: string;
@@ -103,7 +103,7 @@ export function makeGemma4SummaryPacket(row: Record<string, unknown>, index = 0)
     ? (row.packet_context as ReturnType<typeof buildSummaryContext>)
     : buildSummaryContext(row);
   const featureId = normalizeText(row.feature_id || (row.packet_context as Record<string, unknown> | undefined)?.feature_id || `gemma4.summary.${index + 1}`);
-  const featureLabel = normalizeText(row.feature_label || (row.packet_context as Record<string, unknown> | undefined)?.feature_label || path.basename(String(row.source_ref || `summary-${index + 1}`)));
+  const featureLabel = normalizeText(row.feature_label || (row.packet_context as Record<string, unknown> | undefined)?.feature_label || '');
   const sourceRef = normalizeText(row.source_ref || (row.packet_context as Record<string, unknown> | undefined)?.source_ref || '');
   const canonicalSourceRef = normalizeText(row.canonical_source_ref || sourceRef);
   const packetKey = normalizeText(row.packet_key || row.summary_packet_key || sha256(`${sourceRef}:${featureId}`).slice(0, 16));
@@ -149,7 +149,7 @@ export function makeChrom97Packet(row: Record<string, unknown>, index = 0): Chro
     ? (row.packet_context as ReturnType<typeof buildSummaryContext>)
     : buildSummaryContext(row);
   const featureId = firstText(row.feature_id, (row.packet_context as Record<string, unknown> | undefined)?.feature_id, `gemma4.summary.${index + 1}`);
-  const featureLabel = firstText(row.feature_label, (row.packet_context as Record<string, unknown> | undefined)?.feature_label, path.basename(String(row.source_ref || `summary-${index + 1}`)));
+  const featureLabel = firstText(row.feature_label, (row.packet_context as Record<string, unknown> | undefined)?.feature_label) || null;
   const sourceRef = firstText(row.source_ref, (row.packet_context as Record<string, unknown> | undefined)?.source_ref);
   const canonicalSourceRef = firstText(row.canonical_source_ref, sourceRef);
   const packetKey = firstText(row.packet_key, row.summary_packet_key, sha256(`${sourceRef}:${featureId}`).slice(0, 16));

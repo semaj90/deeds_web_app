@@ -99,7 +99,7 @@ function buildCanonicalEnvelope(packet: {
       // Topology (coordinates)
       source_ref: packet.sourceRef,
       directory_path: packet.directoryPath || dirPath,
-      feature_label: packet.featureLabel || moduleName,
+      feature_label: packet.featureLabel || null,
 
       // Permissions (access control)
       permissions: {
