@@ -149,8 +149,33 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	const { documentId } = params;
 	if (!isUuid(documentId)) return json({ error: 'Invalid ID format' }, { status: 400 });
 
-	// No foreign key references this table: sections and chunks of the document are left orphaned.
-	await pool.query('DELETE FROM library_documents WHERE id = $1', [documentId]);
+	// Fail closed: no FK cascade exists, so refuse to delete a document that still owns nodes or chunks.
+	const depRes = await pool.query(
+		`SELECT
+			(SELECT count(*)::int FROM legal_nodes WHERE document_id = $1) AS node_count,
+			(SELECT count(*)::int FROM legal_chunks lc
+			  JOIN legal_nodes ln ON ln.id = lc.legal_node_id
+			  WHERE ln.document_id = $1) AS chunk_count`,
+		[documentId]
+	);
+	const nodeCount = Number(depRes.rows[0]?.node_count ?? 0);
+	const chunkCount = Number(depRes.rows[0]?.chunk_count ?? 0);
+	if (nodeCount > 0 || chunkCount > 0) {
+		return json(
+			{
+				error: 'Document cannot be deleted while linked legal nodes or chunks exist',
+				nodeCount,
+				chunkCount,
+				deleted: false,
+			},
+			{ status: 409 }
+		);
+	}
 
-	return json({ success: true });
+	const delRes = await pool.query('DELETE FROM library_documents WHERE id = $1', [documentId]);
+	if ((delRes.rowCount ?? 0) === 0) {
+		return json({ error: 'Not found', deleted: false }, { status: 404 });
+	}
+
+	return json({ success: true, deleted: true });
 };
