@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from scripts.atlas.w3c_webgpu_section_matcher_v1 import (
     build_section_idf_v1,
+    build_webgpu_spec_tuples_and_hmm_rec_v1,
     load_webgpu_sections_v1,
     match_task_to_webgpu_sections_v1,
     score_task_0_to_100_v1,
@@ -74,3 +75,32 @@ def test_score_task_hard_gates_override_weighted_score() -> None:
 
     failed_test = score_task_0_to_100_v1(**{**perfect, "required_test_failed": True})
     assert failed_test["finalScore"] == 49.0 and failed_test["recommendedState"] == "PARTIAL"
+
+
+def test_build_webgpu_spec_tuples_and_hmm_recommendation(tmp_path: Path) -> None:
+    rankable, _ = load_webgpu_sections_v1(_write_fixture(tmp_path))
+    idf = build_section_idf_v1(rankable)
+    score = score_task_0_to_100_v1(
+        evidence_support=0.8, code_alignment=0.9, spec_alignment=0.8,
+        task_completion_evidence=0.5, retrieval_confidence=0.8,
+        temporal_consistency=1.0, explanation_quality=0.7,
+        has_cited_source=True, cited_locator_valid=True, has_named_file_or_symbol=True,
+    )
+    rec = build_webgpu_spec_tuples_and_hmm_rec_v1(
+        task_id="task:webgpu:14.8g",
+        task_text="Verify adapter capability guarantees on RTX 3060 Ti",
+        sections=rankable,
+        score_result=score,
+        ast_spans=[{"filePath": "src/lib/webgpu/taau-webgpu-runner-v1.ts", "symbol": "runTaauCanary", "startByte": 120, "endByte": 480}],
+        idf=idf,
+        min_score=1.0,
+    )
+    assert rec["authority"] == "PROPOSAL_ONLY"
+    assert rec["canonicalAuthority"] is False
+    assert rec["writesPerformed"] is False
+    assert rec["transitionConfidenceStatus"] == "DETERMINISTIC_RULE_PRIOR"
+    assert rec["currentState"] == "VERIFIED"
+    assert rec["recommendedAction"] == "present_for_human_accept_or_reject"
+    predicates = {t["predicate"] for t in rec["tuples"]}
+    assert "aligns_to_spec_section" in predicates
+    assert "grounded_in_ast_span" in predicates

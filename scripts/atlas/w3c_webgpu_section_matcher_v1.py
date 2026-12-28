@@ -180,3 +180,88 @@ def score_task_0_to_100_v1(
         "components": {"E": e, "C": c, "S": s, "T": t, "R": r, "V": v, "Q": q},
     }
 
+
+# Deterministic stage transition table (HMM-style state prior; NOT a trained model).
+HMM_NEXT_STATE_PRIORS: dict[str, tuple[str, ...]] = {
+    "UNNAMED": ("GROUNDED", "RESEARCH"),
+    "GROUNDED": ("EVIDENCE_RETRIEVED", "BUILD", "BLOCKED"),
+    "EVIDENCE_RETRIEVED": ("GENERATED", "RESEARCH"),
+    "GENERATED": ("VERIFIED", "PARTIAL"),
+    "PARTIAL": ("BUILD", "VERIFIED", "BLOCKED"),
+    "VERIFIED": ("DONE", "PARTIAL"),
+    "DONE": ("DONE",),
+    "BUILD": ("VERIFIED", "BLOCKED"),
+    "BLOCKED": ("GROUNDED", "RESEARCH"),
+    "RESEARCH": ("GROUNDED", "EVIDENCE_RETRIEVED"),
+}
+
+HMM_ACTION_BY_STATE: dict[str, str] = {
+    "UNNAMED": "locate_file_or_ast_symbol_span",
+    "GROUNDED": "retrieve_spec_sections_and_code_chunks",
+    "EVIDENCE_RETRIEVED": "run_dspy_proposal_with_citations",
+    "GENERATED": "run_deterministic_verifier_and_tests",
+    "PARTIAL": "fix_failing_test_or_invalid_citation",
+    "VERIFIED": "present_for_human_accept_or_reject",
+    "DONE": "no_action_verified_complete",
+    "BUILD": "implement_missing_module_or_route",
+    "BLOCKED": "record_blocker_evidence",
+    "RESEARCH": "inspect_normative_reference_or_version_delta",
+}
+
+
+def build_webgpu_spec_tuples_and_hmm_rec_v1(
+    *,
+    task_id: str,
+    task_text: str,
+    sections: Sequence[Mapping[str, Any]],
+    score_result: Mapping[str, Any],
+    ast_spans: Sequence[Mapping[str, Any]] = (),
+    idf: Mapping[str, float] | None = None,
+    top_k: int = 3,
+    min_score: float = 2.0,
+) -> dict[str, Any]:
+    """Emit PROPOSAL_ONLY AST/CST-to-WebGPU-spec tuples plus a deterministic HMM next-action recommendation."""
+    matches = match_task_to_webgpu_sections_v1(task_text, sections, idf, top_k=top_k, min_score=min_score)
+    current_state = str(score_result.get("recommendedState") or "UNNAMED")
+    allowed_next = list(HMM_NEXT_STATE_PRIORS.get(current_state, ("RESEARCH",)))
+
+    tuples: list[dict[str, Any]] = []
+    for match in matches:
+        predicate = "aligns_to_spec_section" if ast_spans else "needs_grounding_for_spec_section"
+        tuples.append({
+            "subject": task_id,
+            "predicate": predicate,
+            "object": match["titleId"],
+            "anchor": match["anchor"],
+            "sourceUrl": match["sourceUrl"],
+            "documentDate": match["documentDate"],
+            "matchedTerms": match["matchedTerms"],
+            "idfScore": match["idfScore"],
+            "authority": "PROPOSAL_ONLY",
+        })
+    for span in ast_spans:
+        tuples.append({
+            "subject": task_id,
+            "predicate": "grounded_in_ast_span",
+            "object": f"{span.get('filePath', '')}:{span.get('symbol', '')}",
+            "startByte": span.get("startByte"),
+            "endByte": span.get("endByte"),
+            "authority": "PROPOSAL_ONLY",
+        })
+
+    return {
+        "schema": "atlas.webgpu-ast-tuple-hmm-rec.v1",
+        "authority": "PROPOSAL_ONLY",
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+        "taskId": task_id,
+        "currentState": current_state,
+        "finalScore": score_result.get("finalScore"),
+        "allowedNextStates": allowed_next,
+        "recommendedAction": HMM_ACTION_BY_STATE.get(current_state, "inspect_normative_reference_or_version_delta"),
+        "transitionConfidenceStatus": "DETERMINISTIC_RULE_PRIOR",
+        "tupleCount": len(tuples),
+        "tuples": tuples,
+    }
+
+
