@@ -1128,6 +1128,8 @@ docs/reports/archive/**/openspec-workboard-v1*.json
 /target/
 # llms.txt reference files under docs/.okf are source material for OKF; re-include them past the *.txt rule above
 !docs/.okf/**/llms.txt
+# OKF chunk corpora (36 files, ~8 MB) are source material for AST-grep/ts-morph/OAK lookup; re-include past *.jsonl
+!docs/.okf/**/chunks.jsonl
 
 # Nested claude-mem repo and node_modules (local plugin data, not project source)
 /claude-mem/
