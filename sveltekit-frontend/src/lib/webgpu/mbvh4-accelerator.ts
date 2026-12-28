@@ -205,26 +205,21 @@ export function intersectMbvh4Node(
 }
 
 /**
- * Stackless 4-bit Nibble-Bitmask Traversal (`bitstack: vec2<u32>`) over an `MBVH4NodeInput[]` hierarchy.
- * Uses zero per-ray array stack allocations.
+ * Stackless 4-bit nibble-bitmask walk that hands every box-hit leaf to `onLeaf`.
+ * `onLeaf` returns the new closest distance, which prunes the rest of the walk; a caller
+ * with real primitives tests them there. Returns the number of node visits.
+ *
+ * Does not validate the tree: call `assertMbvh4SupportedDepth(nodes)` once first.
  */
-export function traverseMbvh4Stackless(
+export function traverseMbvh4Leaves(
   nodes: readonly MBVH4NodeInput[],
   rayOrigin: Vec3,
   rayDir: Vec3,
-  tMin = 0,
-  tMax = Number.POSITIVE_INFINITY
-): Mbvh4TraversalResult {
-  if (nodes.length === 0) {
-    return {
-      hitLeafId: -1,
-      closestT: tMax,
-      promotedLodTier: 3,
-      nodesVisited: 0,
-      allHitLeaves: [],
-    };
-  }
-  assertMbvh4SupportedDepth(nodes);
+  tMin: number,
+  tMax: number,
+  onLeaf: (leafId: number, tEnter: number, closestT: number, node: MBVH4NodeInput) => number
+): number {
+  if (nodes.length === 0) return 0;
 
   const rayInvDir: Vec3 = [
     1 / (Math.abs(rayDir[0]) < 1e-12 ? (rayDir[0] >= 0 ? 1e-12 : -1e-12) : rayDir[0]),
@@ -233,10 +228,7 @@ export function traverseMbvh4Stackless(
   ];
 
   let closestT = tMax;
-  let bestLeafId = -1;
-  let bestLodTier = 3;
   let nodesVisited = 0;
-  const allHitLeaves: number[] = [];
 
   let depth = 0;
   const bitstack: [number, number] = [0, 0];
@@ -259,14 +251,7 @@ export function traverseMbvh4Stackless(
         depth++;
         continue;
       } else {
-        const leafId = ~nextId;
-        allHitLeaves.push(leafId);
-        const laneT = hit.tEnter[firstChildLane]!;
-        if (laneT <= closestT) {
-          closestT = laneT;
-          bestLeafId = leafId;
-          bestLodTier = node.lodTier;
-        }
+        closestT = onLeaf(~nextId, hit.tEnter[firstChildLane]!, closestT, node);
       }
     }
 
@@ -296,14 +281,7 @@ export function traverseMbvh4Stackless(
       } else {
         const siblingHit = intersectMbvh4Node(parentNode, rayOrigin, rayInvDir, tMin, closestT);
         if ((siblingHit.mask & (1 << siblingLane)) !== 0) {
-          const leafId = ~siblingId;
-          allHitLeaves.push(leafId);
-          const laneT = siblingHit.tEnter[siblingLane]!;
-          if (laneT <= closestT) {
-            closestT = laneT;
-            bestLeafId = leafId;
-            bestLodTier = parentNode.lodTier;
-          }
+          closestT = onLeaf(~siblingId, siblingHit.tEnter[siblingLane]!, closestT, parentNode);
         }
       }
     }
@@ -313,11 +291,137 @@ export function traverseMbvh4Stackless(
     }
   }
 
+  return nodesVisited;
+}
+
+/**
+ * AABB-leaf picking over an `MBVH4NodeInput[]` hierarchy: the hit distance is the leaf box
+ * entry distance, not a primitive intersection. Uses zero per-ray array stack allocations.
+ */
+export function traverseMbvh4Stackless(
+  nodes: readonly MBVH4NodeInput[],
+  rayOrigin: Vec3,
+  rayDir: Vec3,
+  tMin = 0,
+  tMax = Number.POSITIVE_INFINITY
+): Mbvh4TraversalResult {
+  assertMbvh4SupportedDepth(nodes);
+
+  let bestT = tMax;
+  let bestLeafId = -1;
+  let bestLodTier = 3;
+  const allHitLeaves: number[] = [];
+
+  const nodesVisited = traverseMbvh4Leaves(
+    nodes,
+    rayOrigin,
+    rayDir,
+    tMin,
+    tMax,
+    (leafId, laneT, closestT, node) => {
+      allHitLeaves.push(leafId);
+      if (laneT > closestT) return closestT;
+      bestT = laneT;
+      bestLeafId = leafId;
+      bestLodTier = node.lodTier;
+      return laneT;
+    }
+  );
+
   return {
     hitLeafId: bestLeafId,
-    closestT,
+    closestT: bestT,
     promotedLodTier: bestLodTier,
     nodesVisited,
     allHitLeaves,
   };
+}
+
+/** Outward padding, so f32 storage and flat (zero-thickness) triangles never shrink a box. */
+function padBound(value: number, direction: -1 | 1): number {
+  return Math.fround(value + direction * Math.max(1e-4, Math.abs(value) * 1e-6));
+}
+
+/**
+ * Deterministic median-split builder over a triangle soup (9 numbers per triangle).
+ * Each leaf lane holds one triangle: `leafId` is the triangle index.
+ */
+export function buildMbvh4FromTriangles(positions: ArrayLike<number>): MBVH4NodeInput[] {
+  if (positions.length % 9 !== 0) {
+    throw new RangeError(`MBVH4_TRIANGLE_SOUP_LENGTH:${positions.length}`);
+  }
+  for (let i = 0; i < positions.length; i++) {
+    if (!Number.isFinite(positions[i])) throw new RangeError(`MBVH4_NON_FINITE_POSITION:${i}`);
+  }
+  const count = positions.length / 9;
+  const nodes: MBVH4NodeInput[] = [];
+  if (count === 0) return nodes;
+
+  const centroid = (id: number, axis: number): number =>
+    positions[id * 9 + axis]! + positions[id * 9 + 3 + axis]! + positions[id * 9 + 6 + axis]!;
+
+  const split = (ids: number[]): [number[], number[]] => {
+    let axis = 0;
+    let widest = -1;
+    for (let a = 0; a < 3; a++) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const id of ids) {
+        const c = centroid(id, a);
+        if (c < lo) lo = c;
+        if (c > hi) hi = c;
+      }
+      if (hi - lo > widest) {
+        widest = hi - lo;
+        axis = a;
+      }
+    }
+    const sorted = [...ids].sort((a, b) => centroid(a, axis) - centroid(b, axis) || a - b);
+    const mid = sorted.length >> 1;
+    return [sorted.slice(0, mid), sorted.slice(mid)];
+  };
+
+  const build = (ids: number[], parentIndex: number): number => {
+    const groups = ids.length <= 4 ? ids.map((id) => [id]) : split(ids).flatMap(split);
+    const nodeIndex = nodes.length;
+    const lo = [0, 1, 2].map(() => [0, 0, 0, 0] as [number, number, number, number]);
+    const hi = [0, 1, 2].map(() => [0, 0, 0, 0] as [number, number, number, number]);
+    const childIndices: [number, number, number, number] = [-1, -1, -1, -1];
+    nodes.push({
+      bminX: lo[0]!,
+      bmaxX: hi[0]!,
+      bminY: lo[1]!,
+      bmaxY: hi[1]!,
+      bminZ: lo[2]!,
+      bmaxZ: hi[2]!,
+      childIndices,
+      parentIndex,
+      validChildMask: (1 << groups.length) - 1,
+      lodTier: 0,
+    });
+
+    groups.forEach((group, lane) => {
+      for (let axis = 0; axis < 3; axis++) {
+        let min = Infinity;
+        let max = -Infinity;
+        for (const id of group) {
+          for (let corner = 0; corner < 3; corner++) {
+            const v = positions[id * 9 + corner * 3 + axis]!;
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+        }
+        lo[axis]![lane] = padBound(min, -1);
+        hi[axis]![lane] = padBound(max, 1);
+      }
+      childIndices[lane] = group.length === 1 ? ~group[0]! : build(group, nodeIndex);
+    });
+    return nodeIndex;
+  };
+
+  build(
+    Array.from({ length: count }, (_, i) => i),
+    0
+  );
+  return nodes;
 }

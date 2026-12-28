@@ -3,7 +3,7 @@
  * Metric size needs both a passing calibration and an entered real-object size.
  * Everything else is a screen-constant UI handle and makes no size claim.
  */
-import { markerDiameterM, type CalibrationEvidence } from './calibration.js';
+import { markerDiameterM, type AnyCalibrationEvidence } from './calibration.js';
 
 export const SPZ_HANDLE_GLYPH_PX = 28;
 export const SPZ_HANDLE_HIT_PX = 44;
@@ -12,9 +12,9 @@ export type SpzMarkerSizingV1 =
 	| { mode: 'METRIC'; diameterM: number; label: string }
 	| { mode: 'HANDLE'; reason: 'UNCALIBRATED' | 'NO_OBJECT_SIZE'; label: string };
 
-/** Pass only a calibration already bound to this splat (`calibrationForEvidenceV1`). */
+/** Pass only a calibration already bound to this splat (`calibrationForEvidenceV1` or `V2`). */
 export function resolveSpzMarkerSizingV1(
-	calibration: CalibrationEvidence | null | undefined,
+	calibration: AnyCalibrationEvidence | null | undefined,
 	objectSizeM: number | null | undefined,
 ): SpzMarkerSizingV1 {
 	const sized = typeof objectSizeM === 'number' && Number.isFinite(objectSizeM) && objectSizeM > 0;

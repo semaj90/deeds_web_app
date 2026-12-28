@@ -40,6 +40,7 @@ The full list is in `spz-loader.ts`.
 
 - `solveTwoAnchorTransform(a, b)`: scale from the distance ratio, yaw from the XZ direction, translation from anchor A.
 - `calibrate(anchors, toleranceM)`: fits the first two anchors, then reports residuals for all anchors. PASS needs at least one independent check anchor (distinct from both fitted anchors) and every residual within tolerance.
+- `calibrateSimilarity3d(fitAnchors, checkAnchors, toleranceM)`: least-squares fit with full 3D rotation (pitch, roll, yaw), for splats that are not level. Needs three or more non-collinear fit anchors; check anchors are held out of the fit. Saved as the scene manifest's `calibrationV2` block (contract `atlas.splat-calibration.v2`, quaternion), an alternative to the yaw-only V1 `calibration`; a revision holds at most one. The viewer saves V2 only when "Full 3D rotation" is ticked, and applies either through `applyCalibratedTransform`. `POST /api/splat/calibrate` takes the V2 request when the body has `contractVersion`.
 - `markerDiameterM(realSizeM, calibration)`: markers are sized in meters of the real object, never in screen pixels. Throws without a passing calibration.
 
 ## Provenance of fixtures

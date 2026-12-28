@@ -5,6 +5,8 @@
  * Dispatches parallel WGSL compute shaders for high-throughput ray-box slab intersection
  * and stackless nibble-bitmask hierarchy traversal.
  *
+ * `traverseRays` picks leaf boxes; `traceTriangles` intersects the triangles in the leaves.
+ *
  * Backs:
  *   1. 3D Courtroom evidence & character picking (courtroom-scene.svelte.ts)
  *   2. N64 4KB Texture LOD promotion (N64TextureLODSystem.ts)
@@ -22,6 +24,9 @@ import {
   type Mbvh4TraversalResult,
   type Vec3,
 } from './mbvh4-accelerator.js';
+import { raycastBvh, type RtHit, type RtScene } from './mbvh4-raytracer-v1.js';
+import { ShaderCacheManager } from './shader-cache-manager.js';
+import traversalWgsl from './shaders/mbvh4_traversal.wgsl?raw';
 import { WebGPUInit } from './webgpu-init.js';
 
 export interface RayQueryInput {
@@ -87,186 +92,34 @@ export function batchTraverseMbvh4Cpu(
   });
 }
 
-const MBVH4_TRAVERSAL_WGSL = `
-struct MBVH4Node {
-    bmin_x: vec4<f32>,
-    bmax_x: vec4<f32>,
-    bmin_y: vec4<f32>,
-    bmax_y: vec4<f32>,
-    bmin_z: vec4<f32>,
-    bmax_z: vec4<f32>,
-    child_indices: vec4<i32>,
-    meta: vec4<u32>,
-};
-
-struct RayQuery {
-    origin: vec3<f32>,
-    t_min: f32,
-    inv_dir: vec3<f32>,
-    t_max: f32,
-};
-
-struct RayHitResult {
-    hit_leaf_id: i32,
-    closest_t: f32,
-    promoted_lod_tier: u32,
-    nodes_visited: u32,
-};
-
-struct HitMask4 {
-    mask: u32,
-    t_enter: vec4<f32>,
-};
-
-@group(0) @binding(0) var<storage, read> mbvh_nodes: array<MBVH4Node>;
-@group(0) @binding(1) var<storage, read> rays: array<RayQuery>;
-@group(0) @binding(2) var<storage, read_write> results: array<RayHitResult>;
-
-fn stack_mask(stack: vec2<u32>, depth: u32) -> u32 {
-    if (depth < 8u) { return (stack.x >> (depth * 4u)) & 0xFu; }
-    return (stack.y >> ((depth - 8u) * 4u)) & 0xFu;
+export interface Mbvh4TriangleTrace {
+  backend: 'webgpu' | 'cpu';
+  /** Why the CPU ran instead of the GPU; `null` on the GPU path. */
+  fallbackReason: string | null;
+  /** One entry per ray, `null` on a miss. */
+  hits: (RtHit | null)[];
 }
 
-fn stack_set(stack_in: vec2<u32>, depth: u32, mask: u32) -> vec2<u32> {
-    var stack = stack_in;
-    if (depth < 8u) {
-        let shift = depth * 4u;
-        stack.x = (stack.x & ~(0xFu << shift)) | ((mask & 0xFu) << shift);
-    } else {
-        let shift = (depth - 8u) * 4u;
-        stack.y = (stack.y & ~(0xFu << shift)) | ((mask & 0xFu) << shift);
+/** Longest `dispatchWorkgroups` dimension WebGPU guarantees, times the workgroup size. */
+const MAX_RAYS_PER_DISPATCH = 65_535 * 64;
+
+/**
+ * Packs a triangle soup (9 numbers per triangle) as `struct Triangle`: v0, e1, e2 (48 bytes).
+ * Edges are subtracted here in f64, before the values are rounded to f32.
+ */
+export function packTriangles(positions: ArrayLike<number>): Float32Array<ArrayBuffer> {
+  const count = positions.length / 9;
+  const out = new Float32Array(count * 12);
+  for (let i = 0; i < count; i++) {
+    for (let axis = 0; axis < 3; axis++) {
+      const v0 = positions[i * 9 + axis]!;
+      out[i * 12 + axis] = v0;
+      out[i * 12 + 4 + axis] = positions[i * 9 + 3 + axis]! - v0;
+      out[i * 12 + 8 + axis] = positions[i * 9 + 6 + axis]! - v0;
     }
-    return stack;
+  }
+  return out;
 }
-
-fn stack_top_depth(stack: vec2<u32>) -> i32 {
-    if (stack.y != 0u) { return 8 + i32(firstLeadingBit(stack.y) / 4u); }
-    if (stack.x != 0u) { return i32(firstLeadingBit(stack.x) / 4u); }
-    return -1;
-}
-
-fn intersect_mbvh4_node(
-    node: MBVH4Node,
-    ray_origin: vec3<f32>,
-    ray_inv_dir: vec3<f32>,
-    t_min: f32,
-    t_max: f32
-) -> HitMask4 {
-    let tx0 = (node.bmin_x - vec4<f32>(ray_origin.x)) * ray_inv_dir.x;
-    let tx1 = (node.bmax_x - vec4<f32>(ray_origin.x)) * ray_inv_dir.x;
-    let ty0 = (node.bmin_y - vec4<f32>(ray_origin.y)) * ray_inv_dir.y;
-    let ty1 = (node.bmax_y - vec4<f32>(ray_origin.y)) * ray_inv_dir.y;
-    let tz0 = (node.bmin_z - vec4<f32>(ray_origin.z)) * ray_inv_dir.z;
-    let tz1 = (node.bmax_z - vec4<f32>(ray_origin.z)) * ray_inv_dir.z;
-
-    let t_enter = max(
-        max(min(tx0, tx1), min(ty0, ty1)),
-        max(min(tz0, tz1), vec4<f32>(t_min))
-    );
-    let t_exit = min(
-        min(max(tx0, tx1), max(ty0, ty1)),
-        min(max(tz0, tz1), vec4<f32>(t_max))
-    );
-
-    let hit_vec: vec4<bool> = t_enter <= t_exit;
-    var raw_mask: u32 = 0u;
-    if (hit_vec.x) { raw_mask |= 1u; }
-    if (hit_vec.y) { raw_mask |= 2u; }
-    if (hit_vec.z) { raw_mask |= 4u; }
-    if (hit_vec.w) { raw_mask |= 8u; }
-
-    return HitMask4(raw_mask & node.meta.y, t_enter);
-}
-
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let ray_idx = gid.x;
-    if (ray_idx >= arrayLength(&rays)) {
-        return;
-    }
-
-    let ray = rays[ray_idx];
-    var closest_t: f32 = ray.t_max;
-    var best_leaf_id: i32 = -1;
-    var best_lod_tier: u32 = 3u;
-    var visited: u32 = 0u;
-
-    var depth: u32 = 0u;
-    // 2 x u32 stores sixteen 4-bit sibling masks (depth 0..15).
-    var bitstack = vec2<u32>(0u, 0u);
-    var node_idx: u32 = 0u;
-
-    loop {
-        visited += 1u;
-        let node = mbvh_nodes[node_idx];
-        let hit = intersect_mbvh4_node(node, ray.origin, ray.inv_dir, ray.t_min, closest_t);
-
-        if (hit.mask != 0u) {
-            let first_child_lane = firstTrailingBit(hit.mask);
-            let remaining_siblings = hit.mask & (hit.mask - 1u);
-
-            bitstack = stack_set(bitstack, depth, remaining_siblings);
-
-            let next_id = node.child_indices[first_child_lane];
-            if (next_id >= 0) {
-                node_idx = u32(next_id);
-                depth += 1u;
-                continue;
-            } else {
-                let leaf_id = ~next_id;
-                let lane_t = hit.t_enter[first_child_lane];
-                if (lane_t <= closest_t) {
-                    closest_t = lane_t;
-                    best_leaf_id = leaf_id;
-                    best_lod_tier = node.meta.z;
-                }
-            }
-        }
-
-        var descended_to_internal: bool = false;
-        while (bitstack.x != 0u || bitstack.y != 0u) {
-            let target_depth = u32(stack_top_depth(bitstack));
-
-            while (depth > target_depth) {
-                node_idx = mbvh_nodes[node_idx].meta.x;
-                depth -= 1u;
-            }
-
-            let level_mask = stack_mask(bitstack, depth);
-            let sibling_lane = firstTrailingBit(level_mask);
-
-            let cleared_level_mask = level_mask & (level_mask - 1u);
-            bitstack = stack_set(bitstack, depth, cleared_level_mask);
-
-            let parent_node = mbvh_nodes[node_idx];
-            let sibling_id = parent_node.child_indices[sibling_lane];
-            if (sibling_id >= 0) {
-                node_idx = u32(sibling_id);
-                depth += 1u;
-                descended_to_internal = true;
-                break;
-            } else {
-                let sibling_hit = intersect_mbvh4_node(parent_node, ray.origin, ray.inv_dir, ray.t_min, closest_t);
-                if ((sibling_hit.mask & (1u << sibling_lane)) != 0u) {
-                    let leaf_id = ~sibling_id;
-                    let lane_t = sibling_hit.t_enter[sibling_lane];
-                    if (lane_t <= closest_t) {
-                        closest_t = lane_t;
-                        best_leaf_id = leaf_id;
-                        best_lod_tier = parent_node.meta.z;
-                    }
-                }
-            }
-        }
-
-        if (!descended_to_internal && bitstack.x == 0u && bitstack.y == 0u) {
-            break;
-        }
-    }
-
-    results[ray_idx] = RayHitResult(best_leaf_id, closest_t, best_lod_tier, visited);
-}
-`;
 
 export class Mbvh4WebGpuEngine {
   private static instance: Mbvh4WebGpuEngine | null = null;
@@ -326,102 +179,135 @@ export class Mbvh4WebGpuEngine {
     }
   }
 
+  /**
+   * Closest triangle per ray. Runs the WGSL kernel when it can, otherwise the CPU reference
+   * (`raycastBvh`); `backend` says which one produced the hits.
+   */
+  async traceTriangles(
+    scene: Pick<RtScene, 'positions' | 'materialIds' | 'nodes' | 'materials'>,
+    rays: readonly RayQueryInput[]
+  ): Promise<Mbvh4TriangleTrace> {
+    const cpu = (reason: string): Mbvh4TriangleTrace => ({
+      backend: 'cpu',
+      fallbackReason: reason,
+      hits: rays.map((ray) => raycastBvh(scene, ray.origin, ray.dir, ray.tMin, ray.tMax)),
+    });
+
+    if (rays.length === 0 || scene.nodes.length === 0) return cpu('nothing to dispatch');
+    assertMbvh4SupportedDepth(scene.nodes);
+    if (!(await this.init()) || !this.device) return cpu('WebGPU is unavailable');
+
+    try {
+      const results = await this.dispatchWebGpu(scene.nodes, rays, scene.positions);
+      return {
+        backend: 'webgpu',
+        fallbackReason: null,
+        hits: results.map((r) => (r.hitLeafId < 0 ? null : { triangle: r.hitLeafId, t: r.closestT })),
+      };
+    } catch (err) {
+      console.warn('WebGPU MBVH4 dispatch failed, falling back to CPU:', err);
+      return cpu(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  private async getPipeline(device: GPUDevice): Promise<GPUComputePipeline> {
+    if (this.pipeline) return this.pipeline;
+
+    // One manager per device: its cached modules die with the device.
+    const cache = new ShaderCacheManager();
+    await cache.initialize(device);
+    // WebGPU reports a bad shader/pipeline asynchronously instead of throwing; without this
+    // scope the dispatch is a no-op and the zero-filled staging buffer reads as hits.
+    device.pushErrorScope('validation');
+    const compiling = cache.getShader('mbvh4_traversal', traversalWgsl, {
+      type: 'compute',
+      entryPoint: 'main',
+    });
+    const scope = device.popErrorScope();
+    const [compiled, error] = await Promise.all([compiling, scope]);
+    if (error) throw new Error(`MBVH4_PIPELINE_INVALID:${error.message}`);
+    this.pipeline = compiled.pipeline as GPUComputePipeline;
+    return this.pipeline;
+  }
+
+  /** With `positions`, leaf ids are triangle indices; without, a leaf hit is its box entry. */
   private async dispatchWebGpu(
     nodes: readonly MBVH4NodeInput[],
-    rays: readonly RayQueryInput[]
+    rays: readonly RayQueryInput[],
+    positions?: ArrayLike<number>
   ): Promise<Mbvh4GpuHitResult[]> {
     const device = this.device!;
     const numRays = rays.length;
+    if (numRays > MAX_RAYS_PER_DISPATCH) throw new RangeError(`MBVH4_TOO_MANY_RAYS:${numRays}`);
+    const pipeline = await this.getPipeline(device);
 
-    // 1. Pack nodes & rays into storage buffers
-    const packedNodes = packMbvh4Nodes(nodes);
-    const nodesGpuBuffer = device.createBuffer({
-      size: packedNodes.byteLength,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    device.queue.writeBuffer(nodesGpuBuffer, 0, packedNodes);
+    const buffers: GPUBuffer[] = [];
+    const createBuffer = (size: number, usage: GPUBufferUsageFlags): GPUBuffer => {
+      const buffer = device.createBuffer({ size, usage });
+      buffers.push(buffer);
+      return buffer;
+    };
+    const upload = (data: ArrayBuffer, usage: GPUBufferUsageFlags): GPUBuffer => {
+      const buffer = createBuffer(data.byteLength, usage | GPUBufferUsage.COPY_DST);
+      device.queue.writeBuffer(buffer, 0, data);
+      return buffer;
+    };
 
-    const packedRays = packRayQueries(rays);
-    const raysGpuBuffer = device.createBuffer({
-      size: packedRays.byteLength,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    device.queue.writeBuffer(raysGpuBuffer, 0, packedRays.buffer as ArrayBuffer);
+    try {
+      const directions = new Float32Array(numRays * 4);
+      rays.forEach((ray, i) => directions.set(ray.dir, i * 4));
+      // Box mode still needs a bound triangle; one zeroed record satisfies the layout.
+      const triangleData = positions ? packTriangles(positions) : new Float32Array(12);
 
-    // 2. Results buffer (16 bytes per ray: hit_leaf_id, closest_t, promoted_lod_tier, nodes_visited)
-    const resultByteLength = Math.max(16, numRays * 16);
-    const resultsBuffer = device.createBuffer({
-      size: resultByteLength,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-    });
+      // Results: 16 bytes per ray (hit_leaf_id, closest_t, promoted_lod_tier, nodes_visited).
+      const resultByteLength = numRays * 16;
 
-    const stagingBuffer = device.createBuffer({
-      size: resultByteLength,
-      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
-    });
+      device.pushErrorScope('validation');
+      const inputs = [
+        upload(packMbvh4Nodes(nodes), GPUBufferUsage.STORAGE),
+        upload(packRayQueries(rays).buffer as ArrayBuffer, GPUBufferUsage.STORAGE),
+        createBuffer(resultByteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC),
+        upload(triangleData.buffer, GPUBufferUsage.STORAGE),
+        upload(directions.buffer, GPUBufferUsage.STORAGE),
+        upload(new Uint32Array([positions ? 1 : 0, 0, 0, 0]).buffer, GPUBufferUsage.UNIFORM),
+      ];
+      const stagingBuffer = createBuffer(
+        resultByteLength,
+        GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST
+      );
 
-    // 3. Compile pipeline (cached)
-    if (!this.pipeline) {
-      const shaderModule = device.createShaderModule({
-        label: 'mbvh4_traversal_module',
-        code: MBVH4_TRAVERSAL_WGSL,
+      const bindGroup = device.createBindGroup({
+        label: 'mbvh4_bind_group',
+        layout: pipeline.getBindGroupLayout(0),
+        entries: inputs.map((buffer, binding) => ({ binding, resource: { buffer } })),
       });
-      this.pipeline = device.createComputePipeline({
-        label: 'mbvh4_traversal_pipeline',
-        layout: 'auto',
-        compute: {
-          module: shaderModule,
-          entryPoint: 'main',
-        },
-      });
+
+      const commandEncoder = device.createCommandEncoder();
+      const passEncoder = commandEncoder.beginComputePass();
+      passEncoder.setPipeline(pipeline);
+      passEncoder.setBindGroup(0, bindGroup);
+      passEncoder.dispatchWorkgroups(Math.ceil(numRays / 64));
+      passEncoder.end();
+      commandEncoder.copyBufferToBuffer(inputs[2]!, 0, stagingBuffer, 0, resultByteLength);
+      device.queue.submit([commandEncoder.finish()]);
+      const error = await device.popErrorScope();
+      if (error) throw new Error(`MBVH4_DISPATCH_INVALID:${error.message}`);
+
+      await stagingBuffer.mapAsync(GPUMapMode.READ);
+      const copy = stagingBuffer.getMappedRange().slice(0);
+      stagingBuffer.unmap();
+
+      const intView = new Int32Array(copy);
+      const floatView = new Float32Array(copy);
+      const uintView = new Uint32Array(copy);
+      return rays.map((_, i) => ({
+        hitLeafId: intView[i * 4]!,
+        closestT: floatView[i * 4 + 1]!,
+        promotedLodTier: uintView[i * 4 + 2]!,
+        nodesVisited: uintView[i * 4 + 3]!,
+      }));
+    } finally {
+      for (const buffer of buffers) buffer.destroy();
     }
-
-    const bindGroup = device.createBindGroup({
-      label: 'mbvh4_bind_group',
-      layout: this.pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: nodesGpuBuffer } },
-        { binding: 1, resource: { buffer: raysGpuBuffer } },
-        { binding: 2, resource: { buffer: resultsBuffer } },
-      ],
-    });
-
-    // 4. Dispatch compute passes
-    const commandEncoder = device.createCommandEncoder();
-    const passEncoder = commandEncoder.beginComputePass();
-    passEncoder.setPipeline(this.pipeline);
-    passEncoder.setBindGroup(0, bindGroup);
-    passEncoder.dispatchWorkgroups(Math.ceil(numRays / 64));
-    passEncoder.end();
-
-    commandEncoder.copyBufferToBuffer(resultsBuffer, 0, stagingBuffer, 0, resultByteLength);
-    device.queue.submit([commandEncoder.finish()]);
-
-    // 5. Read back mapped results
-    await stagingBuffer.mapAsync(GPUMapMode.READ);
-    const copyArrayBuffer = stagingBuffer.getMappedRange().slice(0);
-    stagingBuffer.unmap();
-
-    nodesGpuBuffer.destroy();
-    raysGpuBuffer.destroy();
-    resultsBuffer.destroy();
-    stagingBuffer.destroy();
-
-    const intView = new Int32Array(copyArrayBuffer);
-    const floatView = new Float32Array(copyArrayBuffer);
-    const uintView = new Uint32Array(copyArrayBuffer);
-
-    const hitResults: Mbvh4GpuHitResult[] = [];
-    for (let i = 0; i < numRays; i++) {
-      const offset = i * 4;
-      hitResults.push({
-        hitLeafId: intView[offset + 0],
-        closestT: floatView[offset + 1],
-        promotedLodTier: uintView[offset + 2],
-        nodesVisited: uintView[offset + 3],
-      });
-    }
-
-    return hitResults;
   }
 }

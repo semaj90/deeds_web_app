@@ -1,6 +1,7 @@
 /**
- * Splat calibration: a similarity transform (uniform scale + yaw about Y + translation)
+ * Splat calibration: a similarity transform (uniform scale + rotation + translation)
  * that maps Gaussian-splat coordinates (unitless) into a calibrated scene in meters.
+ * V1 calibrations are yaw-only (`calibrate`); V2 calibrations solve full rotation (`calibrateSimilarity3d`).
  *
  * Engine-agnostic. No Three/Babylon/PlayCanvas imports. Adapters live beside this file.
  *
@@ -28,26 +29,37 @@ const vec3Schema = z
 	.tuple([z.number(), z.number(), z.number()])
 	.transform((v): Vec3 => [v[0], v[1], v[2]]);
 
+const anchorRequestSchema = z.object({
+	id: z.string().min(1).max(100),
+	splat: vec3Schema,
+	worldM: vec3Schema
+});
+
 export const calibrationRequestSchema = z.object({
 	splat: z.object({
 		format: z.literal('spz'),
 		sha256: z.string().regex(/^[a-f0-9]{64}$/, 'sha256 must be 64 lowercase hex chars'),
 		uri: z.url().optional()
 	}),
-	anchors: z
-		.array(
-			z.object({
-				id: z.string().min(1).max(100),
-				splat: vec3Schema,
-				worldM: vec3Schema
-			})
-		)
-		.min(2)
-		.max(16),
+	anchors: z.array(anchorRequestSchema).min(2).max(16),
 	toleranceM: z.number().positive().max(0.5).default(0.02)
 });
 
 export type CalibrationRequest = z.infer<typeof calibrationRequestSchema>;
+
+/** Contract version of the full-rotation calibration. V1 payloads carry no version field. */
+export const SPLAT_CALIBRATION_V2 = 'atlas.splat-calibration.v2';
+
+export const calibrationRequestV2Schema = z
+	.object({
+		contractVersion: z.literal(SPLAT_CALIBRATION_V2),
+		splat: calibrationRequestSchema.shape.splat,
+		fitAnchors: z.array(anchorRequestSchema).min(3).max(16),
+		/** Held out of the fit. With none, the verdict is FAIL. */
+		checkAnchors: z.array(anchorRequestSchema).max(16).default([]),
+		toleranceM: calibrationRequestSchema.shape.toleranceM
+	})
+	.strict();
 
 const EPS = 1e-9;
 
@@ -204,6 +216,209 @@ export function calibrate(
 	};
 }
 
+// ── Full-rotation fit ────────────────────────────────────────────────────────
+// The yaw-only fit above assumes the splat is already level. A reconstructed cloud can also be
+// pitched or rolled; this least-squares fit solves all three rotation axes.
+
+/** p_world = s * R(rotation) * p_splat + t. */
+export interface Similarity3dTransform {
+	scale: number;
+	/** Unit quaternion [x, y, z, w] with w >= 0 (Three.js component order). */
+	rotation: readonly [number, number, number, number];
+	translation: Vec3;
+}
+
+export interface Similarity3dResult {
+	transform: Similarity3dTransform;
+	residualsM: Array<{ id: string; role: 'fit' | 'check'; residualM: number }>;
+	maxResidualM: number;
+	rmsResidualM: number;
+	toleranceM: number;
+	independentCheckCount: number;
+	pass: boolean;
+	failureReason: CalibrationResult['failureReason'];
+}
+
+/** Fit anchors whose second-widest spread is below this fraction of the widest count as collinear. */
+export const FIT_ANCHOR_MIN_SPREAD_RATIO = 0.05;
+
+/** Jacobi eigen-decomposition of a small symmetric matrix, sorted by descending eigenvalue. */
+function symmetricEigen(input: number[][]): Array<{ value: number; vector: number[] }> {
+	const n = input.length;
+	const a = input.map((row) => [...row]);
+	const v = a.map((_, i) => a.map((__, j) => (i === j ? 1 : 0)));
+	for (let sweep = 0; sweep < 50; sweep++) {
+		for (let p = 0; p < n - 1; p++) {
+			for (let q = p + 1; q < n; q++) {
+				if (a[p][q] === 0) continue;
+				const angle = 0.5 * Math.atan2(2 * a[p][q], a[q][q] - a[p][p]);
+				const c = Math.cos(angle);
+				const s = Math.sin(angle);
+				for (const row of [...a, ...v]) {
+					const [left, right] = [row[p], row[q]];
+					row[p] = c * left - s * right;
+					row[q] = s * left + c * right;
+				}
+				const [rowP, rowQ] = [[...a[p]], [...a[q]]];
+				a[p] = rowP.map((value, k) => c * value - s * rowQ[k]);
+				a[q] = rowP.map((value, k) => s * value + c * rowQ[k]);
+			}
+		}
+	}
+	return a.map((row, i) => ({ value: row[i], vector: v.map((r) => r[i]) })).sort((x, y) => y.value - x.value);
+}
+
+function centroid(points: readonly Vec3[]): Vec3 {
+	const sum = [0, 0, 0];
+	for (const p of points) for (let k = 0; k < 3; k++) sum[k] += p[k];
+	return [sum[0] / points.length, sum[1] / points.length, sum[2] / points.length];
+}
+
+/** True when centred points are coincident or close to a single line, leaving a rotation axis free. */
+function isCollinearCloud(centred: readonly Vec3[]): boolean {
+	const scatter = [0, 1, 2].map((i) => [0, 1, 2].map((j) => centred.reduce((sum, p) => sum + p[i] * p[j], 0)));
+	const [widest, second] = symmetricEigen(scatter);
+	return !(widest.value > EPS * EPS && second.value >= widest.value * FIT_ANCHOR_MIN_SPREAD_RATIO ** 2);
+}
+
+function rotateByQuaternion(p: Vec3, [x, y, z, w]: Similarity3dTransform['rotation']): Vec3 {
+	const tx = 2 * (y * p[2] - z * p[1]);
+	const ty = 2 * (z * p[0] - x * p[2]);
+	const tz = 2 * (x * p[1] - y * p[0]);
+	return [p[0] + w * tx + y * tz - z * ty, p[1] + w * ty + z * tx - x * tz, p[2] + w * tz + x * ty - y * tx];
+}
+
+/** Apply a full-rotation transform to a splat-space point, returning meters. */
+export function applySimilarity3d(t: Similarity3dTransform, p: Vec3): Vec3 {
+	const r = rotateByQuaternion(p, t.rotation);
+	return [
+		t.scale * r[0] + t.translation[0],
+		t.scale * r[1] + t.translation[1],
+		t.scale * r[2] + t.translation[2]
+	];
+}
+
+/**
+ * Least-squares similarity transform over three or more correspondences (Horn's quaternion
+ * rotation, Umeyama's scale). Always a proper rotation: mirrored input shows up as residual,
+ * except when every anchor lies in one plane, where a mirrored frame cannot be detected.
+ */
+export function solveSimilarity3d(anchors: readonly CalibrationAnchor[]): Similarity3dTransform {
+	if (anchors.length < 3) throw new Error('CALIBRATION_NEEDS_THREE_FIT_ANCHORS');
+	anchors.forEach(assertFinitePoints);
+	const splatMean = centroid(anchors.map((a) => a.splat));
+	const worldMean = centroid(anchors.map((a) => a.worldM));
+	const sub = (p: Vec3, m: Vec3): Vec3 => [p[0] - m[0], p[1] - m[1], p[2] - m[2]];
+	const splat = anchors.map((a) => sub(a.splat, splatMean));
+	const world = anchors.map((a) => sub(a.worldM, worldMean));
+	if (isCollinearCloud(splat)) throw new Error('CALIBRATION_FIT_ANCHORS_DEGENERATE_IN_SPLAT_SPACE');
+	if (isCollinearCloud(world)) throw new Error('CALIBRATION_FIT_ANCHORS_DEGENERATE_IN_WORLD_SPACE');
+
+	const m = [0, 1, 2].map((i) => [0, 1, 2].map((j) => splat.reduce((sum, p, n) => sum + p[i] * world[n][j], 0)));
+	const [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = m;
+	const [best, next] = symmetricEigen([
+		[xx + yy + zz, yz - zy, zx - xz, xy - yx],
+		[yz - zy, xx - yy - zz, xy + yx, zx + xz],
+		[zx - xz, xy + yx, -xx + yy - zz, yz + zy],
+		[xy - yx, zx + xz, yz + zy, -xx - yy + zz]
+	]);
+	if (!(best.value - next.value > Math.abs(best.value) * 1e-9)) {
+		throw new Error('CALIBRATION_ROTATION_AMBIGUOUS');
+	}
+	const sign = best.vector[0] < 0 ? -1 : 1;
+	const [w, x, y, z] = best.vector.map((value) => sign * value);
+	const rotation = [x, y, z, w] as const;
+
+	let cross = 0;
+	let spread = 0;
+	splat.forEach((p, n) => {
+		const r = rotateByQuaternion(p, rotation);
+		cross += r[0] * world[n][0] + r[1] * world[n][1] + r[2] * world[n][2];
+		spread += p[0] ** 2 + p[1] ** 2 + p[2] ** 2;
+	});
+	const scale = cross / spread;
+	if (!Number.isFinite(scale) || scale <= 0) throw new Error('CALIBRATION_SCALE_NOT_POSITIVE');
+
+	const rotatedMean = rotateByQuaternion(splatMean, rotation);
+	const translation: Vec3 = [
+		worldMean[0] - scale * rotatedMean[0],
+		worldMean[1] - scale * rotatedMean[1],
+		worldMean[2] - scale * rotatedMean[2]
+	];
+	return { scale, rotation, translation };
+}
+
+/**
+ * Fit on `fitAnchors` only, then measure residuals on those and on the held-out `checkAnchors`.
+ * PASS needs a check anchor separated from every fit anchor and every line between two of them,
+ * and every residual within tolerance. The result is derived; no input or splat byte changes.
+ */
+export function calibrateSimilarity3d(
+	fitAnchors: readonly CalibrationAnchor[],
+	checkAnchors: readonly CalibrationAnchor[],
+	toleranceM: number
+): Similarity3dResult {
+	if (!Number.isFinite(toleranceM) || toleranceM <= 0) throw new Error('CALIBRATION_TOLERANCE_INVALID');
+	const all = [...fitAnchors, ...checkAnchors];
+	all.forEach(assertFinitePoints);
+	if (new Set(all.map((a) => a.id)).size !== all.length) {
+		throw new Error('CALIBRATION_ANCHOR_IDS_NOT_UNIQUE');
+	}
+	const transform = solveSimilarity3d(fitAnchors);
+	const residualsM = all.map((anc, index) => ({
+		id: anc.id,
+		role: index < fitAnchors.length ? ('fit' as const) : ('check' as const),
+		residualM: dist3(applySimilarity3d(transform, anc.splat), anc.worldM)
+	}));
+	const maxResidualM = Math.max(...residualsM.map((r) => r.residualM));
+	const rmsResidualM = Math.sqrt(residualsM.reduce((sum, r) => sum + r.residualM ** 2, 0) / residualsM.length);
+	const independentCheckCount = checkAnchors.filter((check) =>
+		fitAnchors.every((a, i) =>
+			fitAnchors.slice(i + 1).every(
+				(b) =>
+					isSeparatedCheck(a.splat, b.splat, check.splat) &&
+					isSeparatedCheck(a.worldM, b.worldM, check.worldM)
+			)
+		)
+	).length;
+	const failureReason = !(maxResidualM <= toleranceM)
+		? 'RESIDUAL_EXCEEDS_TOLERANCE'
+		: independentCheckCount === 0
+			? 'NO_INDEPENDENT_CHECK_ANCHOR'
+			: null;
+	return {
+		transform,
+		residualsM,
+		maxResidualM,
+		rmsResidualM,
+		toleranceM,
+		independentCheckCount,
+		pass: failureReason === null,
+		failureReason
+	};
+}
+
+/** The inputs a V2 verdict is recomputed from, e.g. the manifest's `calibrationV2` block. */
+export interface CalibrationEvidenceV2 {
+	contractVersion: typeof SPLAT_CALIBRATION_V2;
+	fitAnchors: readonly CalibrationAnchor[];
+	checkAnchors: readonly CalibrationAnchor[];
+	toleranceM: number;
+}
+
+export type AnyCalibrationEvidence = CalibrationEvidence | CalibrationEvidenceV2;
+
+function calibrationPasses(calibration: AnyCalibrationEvidence): boolean {
+	if ('contractVersion' in calibration) {
+		return (
+			calibration.contractVersion === SPLAT_CALIBRATION_V2 &&
+			calibrateSimilarity3d(calibration.fitAnchors, calibration.checkAnchors, calibration.toleranceM).pass
+		);
+	}
+	const requireSeparatedChecks = calibration.checkRule === CALIBRATION_CHECK_RULE_V1;
+	return calibrate(calibration.anchors, calibration.toleranceM, { requireSeparatedChecks }).pass;
+}
+
 /**
  * Marker size is a real-world quantity. Diameter is in meters of the physical object.
  * Do not derive it from screen pixels. Screen-constant size is only for UI handles.
@@ -213,10 +428,9 @@ export function calibrate(
  */
 export function markerDiameterM(
 	realObjectSizeM: number,
-	calibration: CalibrationEvidence | null | undefined
+	calibration: AnyCalibrationEvidence | null | undefined
 ): number {
-	const requireSeparatedChecks = calibration?.checkRule === CALIBRATION_CHECK_RULE_V1;
-	if (!calibration || !calibrate(calibration.anchors, calibration.toleranceM, { requireSeparatedChecks }).pass) {
+	if (!calibration || !calibrationPasses(calibration)) {
 		throw new Error('SPLAT_UNCALIBRATED_NO_METRIC_SIZE');
 	}
 	if (!Number.isFinite(realObjectSizeM) || realObjectSizeM <= 0) {

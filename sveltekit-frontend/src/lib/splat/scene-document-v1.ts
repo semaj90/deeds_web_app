@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { calibrate, CALIBRATION_CHECK_RULE_V1, type CalibrationAnchor } from './calibration.js';
+import { calibrate, calibrateSimilarity3d, CALIBRATION_CHECK_RULE_V1, SPLAT_CALIBRATION_V2, type CalibrationAnchor } from './calibration.js';
 import { generatedSceneAssetProvenanceV1Schema } from './generated-scene-asset-provenance-v1.js';
 import { storybookVideoChapterV1Schema } from '$lib/shared/storybook-video-chapter-v1.js';
 import { storybookImageChapterV1Schema } from '$lib/shared/storybook-image-chapter-v1.js';
@@ -139,6 +139,68 @@ export const sceneCalibrationV1Schema = z.object({
 	}
 });
 
+const calibrationResidualV2Schema = z.object({
+	id: z.string().min(1).max(100),
+	role: z.enum(['fit', 'check']),
+	residualM: finite.nonnegative()
+}).strict();
+
+/**
+ * Full-rotation splat calibration. Derived and demonstrative: it positions the decoded splat for
+ * display and changes no evidence or splat bytes. The stored values must match a recomputation.
+ */
+export const sceneCalibrationV2Schema = z.object({
+	contractVersion: z.literal(SPLAT_CALIBRATION_V2),
+	sourceSha256: digest,
+	sourceCoordinateSystem: z.literal('RUB'),
+	targetCoordinateSystem: z.literal('GLTF_Y_UP_METERS'),
+	fitAnchors: z.array(calibrationAnchorV1Schema).min(3).max(16),
+	checkAnchors: z.array(calibrationAnchorV1Schema).min(1).max(16),
+	toleranceM: finite.positive().max(0.5),
+	transform: z.object({
+		scale: finite.positive(),
+		/** Quaternion [x, y, z, w]. */
+		rotation: z.tuple([finite, finite, finite, finite]),
+		translation: z.tuple([finite, finite, finite])
+	}).strict(),
+	residualsM: z.array(calibrationResidualV2Schema).max(32),
+	maxResidualM: finite.nonnegative(),
+	rmsResidualM: finite.nonnegative()
+}).strict().superRefine((calibration, context) => {
+	const close = (a: number, b: number) => Math.abs(a - b) <= 1e-8;
+	try {
+		const result = calibrateSimilarity3d(
+			calibration.fitAnchors as unknown as CalibrationAnchor[],
+			calibration.checkAnchors as unknown as CalibrationAnchor[],
+			calibration.toleranceM
+		);
+		const actual = result.transform;
+		const rotation = calibration.transform.rotation as readonly number[];
+		const translation = calibration.transform.translation as readonly number[];
+		// q and -q are the same rotation.
+		const sameRotation = [1, -1].some((sign) => actual.rotation.every((value, index) => close(sign * value, rotation[index])));
+		if (!close(actual.scale, calibration.transform.scale) || !sameRotation
+			|| !actual.translation.every((value, index) => close(value, translation[index]))) {
+			context.addIssue({ code: 'custom', message: 'Calibration transform must match the anchor-derived transform', path: ['transform'] });
+		}
+		if (result.failureReason === 'RESIDUAL_EXCEEDS_TOLERANCE') context.addIssue({ code: 'custom', message: 'Calibration anchor residual exceeds tolerance', path: ['toleranceM'] });
+		if (result.failureReason === 'NO_INDEPENDENT_CHECK_ANCHOR') context.addIssue({ code: 'custom', message: 'Calibration needs an independent check anchor', path: ['checkAnchors'] });
+		if (calibration.residualsM.length !== result.residualsM.length
+			|| result.residualsM.some((expected, index) => {
+				const stored = calibration.residualsM[index];
+				return stored?.id !== expected.id || stored.role !== expected.role || !close(stored.residualM, expected.residualM);
+			})) {
+			context.addIssue({ code: 'custom', message: 'Calibration per-anchor residuals must match recomputed anchors', path: ['residualsM'] });
+		}
+		if (!close(result.maxResidualM, calibration.maxResidualM) || !close(result.rmsResidualM, calibration.rmsResidualM)) {
+			context.addIssue({ code: 'custom', message: 'Calibration residual receipt must match recomputed anchors', path: ['maxResidualM'] });
+		}
+	} catch (cause) {
+		const reason = cause instanceof Error ? cause.message : 'CALIBRATION_FAILED';
+		context.addIssue({ code: 'custom', message: `Calibration anchors do not define a valid transform: ${reason}`, path: ['fitAnchors'] });
+	}
+});
+
 /** A reviewed source-time event attached to a scene timeline; it does not assert a 3D position. */
 export const sceneVideoEventBindingV1Schema = z.object({
 	evidenceId: z.string().uuid(),
@@ -274,6 +336,28 @@ export function createSceneCalibrationV1(input: {
 		residualsM: result.residualsM
 	});
 }
+export function createSceneCalibrationV2(input: {
+	sourceSha256: string;
+	fitAnchors: readonly CalibrationAnchor[];
+	checkAnchors: readonly CalibrationAnchor[];
+	toleranceM: number;
+}) {
+	const result = calibrateSimilarity3d(input.fitAnchors, input.checkAnchors, input.toleranceM);
+	if (result.failureReason) throw new Error(`SCENE_CALIBRATION_${result.failureReason}`);
+	return sceneCalibrationV2Schema.parse({
+		contractVersion: SPLAT_CALIBRATION_V2,
+		sourceSha256: input.sourceSha256,
+		sourceCoordinateSystem: 'RUB',
+		targetCoordinateSystem: 'GLTF_Y_UP_METERS',
+		fitAnchors: input.fitAnchors,
+		checkAnchors: input.checkAnchors,
+		toleranceM: input.toleranceM,
+		transform: result.transform,
+		residualsM: result.residualsM,
+		maxResidualM: result.maxResidualM,
+		rmsResidualM: result.rmsResidualM
+	});
+}
 export type SurfaceMarkerV1 = {
 	markerId: string;
 	evidenceId: string;
@@ -337,6 +421,8 @@ export const sceneDocumentV1Schema = z.object({
 	// Optional to preserve hashes of existing v1 manifests. Calibration maps SPZ RUB
 	// coordinates into the scene's GLTF-compatible Y-up meter frame, not GPS coordinates.
 	calibration: sceneCalibrationV1Schema.optional(),
+	// Full-rotation alternative to `calibration`; a revision carries at most one of the two.
+	calibrationV2: sceneCalibrationV2Schema.optional(),
 	// Real object size per saved SPZ marker, bound to the source revision. Optional for old hashes.
 	spzMarkerSizes: z.array(z.object({
 		markerId: z.string().uuid(),
@@ -528,10 +614,15 @@ export const sceneDocumentV1Schema = z.object({
 	const admittedSourceHashes = new Set(document.assets.map((asset) => asset.sha256));
 	for (const binding of (document.evidenceBindings ?? [])) admittedSourceHashes.add(binding.sourceRevision.slice('sha256:'.length));
 	for (const source of document.evidenceSources) admittedSourceHashes.add(source.sourceRevision.slice('sha256:'.length));
-	if (document.calibration) {
+	if (document.calibration && document.calibrationV2) {
+		context.addIssue({ code: 'custom', message: 'A scene revision carries one splat calibration, V1 or V2', path: ['calibrationV2'] });
+	}
+	for (const key of ['calibration', 'calibrationV2'] as const) {
+		const calibration = document[key];
+		if (!calibration) continue;
 		if (document.coordinateFrame !== 'GLTF_Y_UP_METERS') context.addIssue({ code: 'custom', message: 'Splat calibration target requires GLTF_Y_UP_METERS scene coordinates', path: ['coordinateFrame'] });
-		const calibratedEvidenceSource = document.evidenceSources.some((source) => source.format === 'SPZ' && source.coordinateSystem === 'RUB' && source.sourceRevision === `sha256:${document.calibration?.sourceSha256}`);
-		if (!calibratedEvidenceSource) context.addIssue({ code: 'custom', message: 'Calibration source hash must match an SPZ evidence source revision', path: ['calibration', 'sourceSha256'] });
+		const calibratedEvidenceSource = document.evidenceSources.some((source) => source.format === 'SPZ' && source.coordinateSystem === 'RUB' && source.sourceRevision === `sha256:${calibration.sourceSha256}`);
+		if (!calibratedEvidenceSource) context.addIssue({ code: 'custom', message: 'Calibration source hash must match an SPZ evidence source revision', path: [key, 'sourceSha256'] });
 	}
 	for (const [index, asset] of document.assets.entries()) {
 		if (asset.modelGeneration) {
@@ -672,6 +763,13 @@ export function calibrationForEvidenceV1(document: SceneDocumentV1, evidenceId: 
 	const source = document.evidenceSources.find((candidate) => candidate.evidenceId === evidenceId && candidate.sourceRevision === sourceRevision);
 	if (!source || source.format !== 'SPZ' || source.coordinateSystem !== 'RUB' || !document.calibration) return null;
 	return document.calibration.sourceSha256 === sourceRevision.slice('sha256:'.length) ? document.calibration : null;
+}
+
+/** As `calibrationForEvidenceV1`, for the full-rotation calibration. */
+export function calibrationForEvidenceV2(document: SceneDocumentV1, evidenceId: string, sourceRevision: string) {
+	const source = document.evidenceSources.find((candidate) => candidate.evidenceId === evidenceId && candidate.sourceRevision === sourceRevision);
+	if (!source || source.format !== 'SPZ' || source.coordinateSystem !== 'RUB' || !document.calibrationV2) return null;
+	return document.calibrationV2.sourceSha256 === sourceRevision.slice('sha256:'.length) ? document.calibrationV2 : null;
 }
 
 /** Canonical JSON encoding shared by the scene server and browser readback verifier. */

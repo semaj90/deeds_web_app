@@ -2,7 +2,11 @@
 	import { onMount } from 'svelte';
 	import * as THREE from 'three';
 	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-	import { createN64Material } from '$lib/courtroom/n64/n64-material.js';
+	import {
+		makeRetroMaterial,
+		applyLookToMaterial,
+		warmRetroLook
+	} from '$lib/courtroom/n64/retro-shader.js';
 	import { N64_BROWSER_PROFILE_V1 } from '$lib/courtroom/n64-browser-profile-v1.js';
 	import { sceneFsmCache, transitionState, type N64FsmStateType } from '$lib/courtroom/n64/scene-fsm-cache.js';
 
@@ -178,7 +182,14 @@
 		dirLight.position.set(2, 4, 3);
 		scene.add(dirLight);
 
-		material = createN64Material({ fogNear: 5, fogFar: 14 });
+		material = makeRetroMaterial();
+		applyLookToMaterial(material, 'n64');
+		material.uniforms.uDither.value = dither;
+
+		// Compile the look's program before the first frame so the first draw does not stall
+		warmRetroLook(renderer, camera, 'n64').catch((err) => {
+			console.warn('[n64-shader] look warm-up failed', err);
+		});
 
 		// Initial load
 		handleModelSelect(selectedModelId);
@@ -447,5 +458,18 @@
 		color: #636b83;
 		text-align: center;
 		max-width: 650px;
+	}
+
+	/* The app theme restyles headings and labels; restate the colours that must stay readable. */
+	.wrap .header h1 {
+		color: #e7b84b !important;
+	}
+
+	.wrap .header .subtitle {
+		color: #9ba1b6 !important;
+	}
+
+	.wrap .controls-panel .toggle-label {
+		color: #3d372e;
 	}
 </style>

@@ -4,7 +4,9 @@ import { addEvidenceMarker, createCalibratedGroup, measureMarkerWorldDiameterM }
 import {
 	applyTransform,
 	calibrate,
+	calibrateSimilarity3d,
 	markerDiameterM,
+	solveSimilarity3d,
 	solveTwoAnchorTransform,
 	type CalibrationAnchor
 } from './calibration.js';
@@ -150,6 +152,96 @@ describe('calibration receipt fails closed', () => {
 		]) {
 			expect(() => markerDiameterM(0.5, calibration)).toThrow('SPLAT_UNCALIBRATED_NO_METRIC_SIZE');
 		}
+	});
+});
+
+describe('full-rotation similarity fit', () => {
+	// Synthetic truth built with Three.js, independent of the solver's own rotation math.
+	const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.9, -2.1, 0.4, 'XYZ'));
+	const truth = new THREE.Matrix4().compose(new THREE.Vector3(4, 1, -3), q, new THREE.Vector3(2.5, 2.5, 2.5));
+	const at = (id: string, splat: [number, number, number]): CalibrationAnchor => ({
+		id,
+		splat,
+		worldM: new THREE.Vector3(...splat).applyMatrix4(truth).toArray()
+	});
+	const fit = () => [at('f0', [0, 0, 0]), at('f1', [2, 0.1, 0]), at('f2', [0.3, 1.5, 0.2]), at('f3', [0.2, 0.1, 1.8])];
+	const checks = () => [at('c0', [1, 0.8, 0.9])];
+	const nudge = (a: CalibrationAnchor, dx: number): CalibrationAnchor => ({
+		...a,
+		worldM: [a.worldM[0] + dx, a.worldM[1], a.worldM[2]]
+	});
+
+	it('recovers pitch, roll, yaw, scale and translation that the yaw-only fit cannot', () => {
+		const r = calibrateSimilarity3d(fit(), checks(), 0.02);
+		expect(r.pass).toBe(true);
+		expect(r.independentCheckCount).toBe(1);
+		expect(r.maxResidualM).toBeLessThan(1e-8);
+		expect(r.transform.scale).toBeCloseTo(2.5, 9);
+		expect(Math.abs(new THREE.Quaternion(...r.transform.rotation).dot(q))).toBeCloseTo(1, 9);
+		r.transform.translation.forEach((v, i) => expect(v).toBeCloseTo([4, 1, -3][i], 8));
+		expect(calibrate([...fit(), ...checks()], 0.02).pass).toBe(false);
+	});
+
+	it('works from three coplanar fit anchors', () => {
+		expect(calibrateSimilarity3d(fit().slice(0, 3), checks(), 0.02).pass).toBe(true);
+	});
+
+	it('reports per-anchor, max and RMS residuals for noisy measurements', () => {
+		const noisy = fit().map((a, i) => nudge(a, i % 2 === 0 ? 0.01 : -0.01));
+		const loose = calibrateSimilarity3d(noisy, checks(), 0.05);
+		expect(loose.pass).toBe(true);
+		expect(loose.residualsM.map((x) => x.role)).toEqual(['fit', 'fit', 'fit', 'fit', 'check']);
+		expect(loose.rmsResidualM).toBeGreaterThan(0);
+		expect(loose.rmsResidualM).toBeLessThanOrEqual(loose.maxResidualM);
+		expect(calibrateSimilarity3d(noisy, checks(), 0.001).failureReason).toBe('RESIDUAL_EXCEEDS_TOLERANCE');
+	});
+
+	it('keeps check anchors out of the fit and fails when one disagrees', () => {
+		const r = calibrateSimilarity3d(fit(), [nudge(checks()[0], 0.2)], 0.02);
+		expect(r.failureReason).toBe('RESIDUAL_EXCEEDS_TOLERANCE');
+		expect(r.transform).toEqual(solveSimilarity3d(fit()));
+		expect(r.residualsM[4].residualM).toBeCloseTo(0.2, 6);
+	});
+
+	it('does not pass without an independent check anchor', () => {
+		const onFitPoint = { ...fit()[0], id: 'copy' };
+		for (const check of [[], [onFitPoint], [at('mid', [1, 0.05, 0])]]) {
+			expect(calibrateSimilarity3d(fit(), check, 0.02).failureReason).toBe('NO_INDEPENDENT_CHECK_ANCHOR');
+		}
+	});
+
+	it('fails a mirrored non-coplanar correspondence set', () => {
+		const mirrored = [...fit(), ...checks()].map(
+			(a): CalibrationAnchor => ({ ...a, worldM: [-a.worldM[0], a.worldM[1], a.worldM[2]] })
+		);
+		expect(calibrateSimilarity3d(mirrored.slice(0, 4), mirrored.slice(4), 0.02).pass).toBe(false);
+	});
+
+	it('throws on degenerate, non-finite and ambiguous input', () => {
+		const f = fit();
+		const line = [at('l0', [0, 0, 0]), at('l1', [1, 1, 1]), at('l2', [2, 2, 2])];
+		expect(() => solveSimilarity3d(f.slice(0, 2))).toThrow('CALIBRATION_NEEDS_THREE_FIT_ANCHORS');
+		expect(() => solveSimilarity3d(line)).toThrow('CALIBRATION_FIT_ANCHORS_DEGENERATE_IN_SPLAT_SPACE');
+		expect(() => solveSimilarity3d(f.map((a) => ({ ...a, splat: f[0].splat })))).toThrow(
+			'CALIBRATION_FIT_ANCHORS_DEGENERATE_IN_SPLAT_SPACE'
+		);
+		expect(() => solveSimilarity3d(f.slice(0, 3).map((a, i) => ({ ...a, worldM: line[i].worldM })))).toThrow(
+			'CALIBRATION_FIT_ANCHORS_DEGENERATE_IN_WORLD_SPACE'
+		);
+		expect(() => calibrateSimilarity3d(f, [{ ...checks()[0], worldM: [Number.NaN, 0, 0] }], 0.02)).toThrow(
+			'CALIBRATION_ANCHOR_NOT_FINITE'
+		);
+		expect(() => calibrateSimilarity3d(f, [{ ...checks()[0], id: 'f0' }], 0.02)).toThrow(
+			'CALIBRATION_ANCHOR_IDS_NOT_UNIQUE'
+		);
+		expect(() => calibrateSimilarity3d(f, checks(), 0)).toThrow('CALIBRATION_TOLERANCE_INVALID');
+	});
+
+	it('does not mutate its inputs', () => {
+		const [f, c] = [fit(), checks()];
+		const before = JSON.stringify([f, c]);
+		calibrateSimilarity3d(f, c, 0.02);
+		expect(JSON.stringify([f, c])).toBe(before);
 	});
 });
 

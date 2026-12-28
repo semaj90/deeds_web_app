@@ -5,6 +5,7 @@ import {
 	type PrimitiveDetailLevelV1, type SceneMaterialKeyV1, type ScenePrimitiveGeometryV1, type ScenePrimitiveKindV1
 } from './scene-primitive-registry-v1.js';
 import { triangulateSimplePolygonV1 } from './polygon-prism-validation-v1.js';
+import { applyLook, makeRetroMaterial, LOOKS } from '../courtroom/n64/retro-shader.js';
 
 function geometryFromRecipe(recipe: ScenePrimitiveGeometryV1): THREE.BufferGeometry {
 	switch (recipe.kind) {
@@ -26,11 +27,16 @@ function geometryFromRecipe(recipe: ScenePrimitiveGeometryV1): THREE.BufferGeome
 
 export function createScenePrimitiveMeshV1(
 	kind: ScenePrimitiveKindV1,
-	options: { detail?: PrimitiveDetailLevelV1; material?: SceneMaterialKeyV1; name?: string } = {}
+	options: { detail?: PrimitiveDetailLevelV1; material?: SceneMaterialKeyV1; name?: string; look?: keyof typeof LOOKS } = {}
 ): THREE.Mesh {
 	const spec = resolveScenePrimitiveV1(kind, options.detail ?? 'retro');
 	const palette = resolveSceneMaterialV1(options.material ?? 'ivory');
-	const mesh = new THREE.Mesh(geometryFromRecipe(spec.geometry), new THREE.MeshStandardMaterial({ color: palette.color, metalness: palette.metalness, roughness: palette.roughness }));
+	// Without a look, keep the standard PBR material unchanged. With one, use the shared retro toon/dither shader.
+	const material = options.look
+		? makeRetroMaterial(new THREE.Color(palette.color))
+		: new THREE.MeshStandardMaterial({ color: palette.color, metalness: palette.metalness, roughness: palette.roughness });
+	const mesh = new THREE.Mesh(geometryFromRecipe(spec.geometry), material);
+	if (options.look) applyLook(mesh, options.look);
 	mesh.name = options.name ?? `primitive:${kind}`;
 	mesh.castShadow = true;
 	mesh.receiveShadow = true;

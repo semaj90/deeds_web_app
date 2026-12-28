@@ -78,16 +78,52 @@ export function makeRetroMaterial(sourceColor = new THREE.Color('#60e0bb')) {
   });
 }
 
+// Compile each look's GL program once per renderer, before the first visible frame.
+// Three.js caches programs by source + settings, so this warms the cache that every
+// later material with the same look reuses. Renderer state is tracked in a WeakMap
+// so tests and route remounts do not leak or double-compile.
+const warmedLooks = new WeakMap<object, Set<string>>();
+
+export async function warmRetroLook(
+  renderer: THREE.WebGLRenderer | null | undefined,
+  camera: THREE.Camera,
+  look: keyof typeof LOOKS | string = 'n64'
+): Promise<boolean> {
+  if (!renderer || typeof renderer.compileAsync !== 'function') return false;
+  const key = LOOKS[look] ? look : 'n64';
+  let done = warmedLooks.get(renderer);
+  if (!done) {
+    done = new Set();
+    warmedLooks.set(renderer, done);
+  }
+  if (done.has(key)) return false;
+  const scene = new THREE.Scene();
+  const probe = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), makeRetroMaterial());
+  scene.add(probe);
+  applyLook(scene, key);
+  await renderer.compileAsync(scene, camera);
+  probe.geometry.dispose();
+  probe.material.dispose();
+  done.add(key);
+  return true;
+}
+
+export function applyLookToMaterial(material, look) {
+  const settings = LOOKS[look] ?? LOOKS.n64;
+  const u = material?.uniforms;
+  if (!u?.uSteps) return settings;
+  u.uSteps.value = settings.steps;
+  u.uSpecular.value = settings.specular;
+  u.uSpecPower.value = settings.specPower;
+  u.uRim.value = settings.rim;
+  u.uDither.value = settings.dither;
+  return settings;
+}
+
 export function applyLook(root, look) {
   const settings = LOOKS[look] ?? LOOKS.n64;
   root.traverse((object) => {
-    if (!object.isMesh || !object.material?.uniforms?.uSteps) return;
-    const u = object.material.uniforms;
-    u.uSteps.value = settings.steps;
-    u.uSpecular.value = settings.specular;
-    u.uSpecPower.value = settings.specPower;
-    u.uRim.value = settings.rim;
-    u.uDither.value = settings.dither;
+    if (object.isMesh) applyLookToMaterial(object.material, look);
   });
   return settings;
 }

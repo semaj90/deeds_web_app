@@ -3,10 +3,10 @@
 	import { createSpzDecodeClient, type SpzDecodeClient } from '$lib/splat/spz-decode-client.js';
 	import { workerPayloadToGaussianGeometry } from '$lib/splat/worker-three-geometry.js';
 	import { renderImageRenderingV1, renderPixelRatioV1 } from '$lib/splat/render-sampling-v1.js';
-	import { calibrationForEvidenceV1, createSceneCalibrationV1, createSceneQualityReceiptV1, SPZ_DECODER_REVISION_V1, SPZ_GAUSSIAN_REPRESENTATION_REVISION_V1 } from '$lib/splat/scene-document-v1.js';
+	import { calibrationForEvidenceV1, calibrationForEvidenceV2, createSceneCalibrationV1, createSceneCalibrationV2, createSceneQualityReceiptV1, SPZ_DECODER_REVISION_V1, SPZ_GAUSSIAN_REPRESENTATION_REVISION_V1, type SceneDocumentV1 } from '$lib/splat/scene-document-v1.js';
 	import { evidenceSceneIdV1, fetchSceneRevisionV1, saveSceneManifestRevisionV1 } from '$lib/splat/scene-persistence-client-v1.js';
-	import { createCalibratedGroup } from '$lib/splat/three-calibrated-markers.js';
-	import type { CalibrationAnchor, CalibrationEvidence } from '$lib/splat/calibration.js';
+	import { applyCalibratedTransform, createCalibratedGroup, type CalibratedTransform } from '$lib/splat/three-calibrated-markers.js';
+	import type { AnyCalibrationEvidence, CalibrationAnchor } from '$lib/splat/calibration.js';
 	import { decideSplatViewerV1, probeSplatViewerCapabilitiesV1 } from '$lib/splat/splat-viewer-policy-v1.js';
 	import { resolveSpzSourceV1, type ResolvedSpzSourceV1 } from '$lib/splat/spz-source-client-v1.js';
 	import { resolveSpzMarkerSizingV1, spzMarkerSizesForSourceV1, spzMarkerWorldDiametersV1, withSpzMarkerSizeV1 } from '$lib/splat/spz-marker-sizing-v1.js';
@@ -33,6 +33,9 @@
 	let calibrationCapturePending = $state(false);
 	let calibrationWorldDraft = $state({ x: '0', y: '0', z: '0' });
 	let calibrationToleranceM = $state('0.02');
+	// Off keeps the yaw-only V1 calibration. On solves pitch, roll and yaw (V2).
+	let calibrationFullRotation = $state(false);
+	let calibrationMinimumPoints = $derived(calibrationFullRotation ? 4 : 3);
 	let busy = $state(false);
 	let renderer = $state.raw<any>(null);
 	let scene: any = null;
@@ -47,7 +50,7 @@
 	let markerRoot: any = null;
 	let calibratedFrame: any = null;
 	// Set only for a calibration bound to the loaded splat; drives metric marker sizing.
-	let activeCalibration = $state.raw<CalibrationEvidence | null>(null);
+	let activeCalibration = $state.raw<AnyCalibrationEvidence | null>(null);
 	let markerSizes = $state.raw<Record<string, number>>({});
 	// Follows the selected marker's saved size; typing overrides it until saved or reselected.
 	let markerObjectSizeM = $derived<number | null>(selectedMarkerId ? (markerSizes[selectedMarkerId] ?? null) : null);
@@ -161,16 +164,21 @@
 			return null;
 		}
 		markerSizes = spzMarkerSizesForSourceV1(saved.manifest.spzMarkerSizes, evidenceId, asset.sourceSha256);
-		const calibration = calibrationForEvidenceV1(saved.manifest, evidenceId, asset.sourceSha256);
+		const calibration = calibrationForEvidenceV2(saved.manifest, evidenceId, asset.sourceSha256)
+			?? calibrationForEvidenceV1(saved.manifest, evidenceId, asset.sourceSha256);
 		if (!calibration) {
-			calibrationStatus = saved.manifest.calibration
+			calibrationStatus = saved.manifest.calibration || saved.manifest.calibrationV2
 				? 'Saved calibration does not match this SPZ source revision; showing source-frame coordinates.'
 				: 'No saved scene calibration; coordinates are source-frame hypotheses, not GPS.';
 			return null;
 		}
-		calibrationStatus = `Saved local frame applied · max anchor residual ${calibration.maxResidualM.toFixed(4)} m · not GPS`;
+		calibrationStatus = 'contractVersion' in calibration
+			? `Saved full-rotation frame applied · max anchor residual ${calibration.maxResidualM.toFixed(4)} m · RMS ${calibration.rmsResidualM.toFixed(4)} m · demonstrative, not GPS`
+			: `Saved local frame applied · max anchor residual ${calibration.maxResidualM.toFixed(4)} m · not GPS`;
 		return calibration;
 	}
+
+	type SavedCalibration = NonNullable<ReturnType<typeof calibrationForEvidenceV1> | ReturnType<typeof calibrationForEvidenceV2>>;
 
 	function armCalibrationAnchor() {
 		if (!renderer || calibrationCapturePending || placeMarkerMode) return;
@@ -195,15 +203,13 @@
 		calibrationStatus = `${calibrationAnchors.length} source-to-local control point(s) captured. Add at least three, including an independent check point.`;
 	}
 
-	function applyCalibrationToViewer(calibration: NonNullable<ReturnType<typeof calibrationForEvidenceV1>>) {
+	function applyCalibrationToViewer(calibration: SavedCalibration) {
 		if (!calibratedFrame || !camera || !controls) return;
 		const cameraInSourceFrame = calibratedFrame.worldToLocal(camera.position.clone());
 		const targetInSourceFrame = calibratedFrame.worldToLocal(controls.target.clone());
-		calibratedFrame.scale.setScalar(calibration.transform.scale);
-		calibratedFrame.rotation.set(0, calibration.transform.yawRad, 0);
-		calibratedFrame.position.set(...calibration.transform.translation);
+		applyCalibratedTransform(calibratedFrame, calibration.transform as unknown as CalibratedTransform);
 		calibratedFrame.updateMatrixWorld(true);
-		activeCalibration = calibration as unknown as CalibrationEvidence | null;
+		activeCalibration = calibration as unknown as AnyCalibrationEvidence;
 		camera.position.copy(calibratedFrame.localToWorld(cameraInSourceFrame));
 		controls.target.copy(calibratedFrame.localToWorld(targetInSourceFrame));
 		camera.lookAt(controls.target);
@@ -211,11 +217,16 @@
 	}
 
 	async function saveLocalCalibration() {
-		if (!caseId || !evidenceId || !sourceDigest || calibrationAnchors.length < 3 || busy) return;
+		if (!caseId || !evidenceId || !sourceDigest || calibrationAnchors.length < calibrationMinimumPoints || busy) return;
 		busy = true;
 		try {
 			const toleranceM = Number(calibrationToleranceM);
-			const calibration = createSceneCalibrationV1({ sourceSha256: sourceDigest.replace(/^sha256:/, ''), anchors: calibrationAnchors, toleranceM });
+			const sourceSha256 = sourceDigest.replace(/^sha256:/, '');
+			// In full-rotation mode the last captured point is held out of the fit as the check.
+			const calibrationFields = calibrationFullRotation
+				? { calibrationV2: createSceneCalibrationV2({ sourceSha256, fitAnchors: calibrationAnchors.slice(0, -1), checkAnchors: calibrationAnchors.slice(-1), toleranceM }) }
+				: { calibration: createSceneCalibrationV1({ sourceSha256, anchors: calibrationAnchors, toleranceM }) };
+			const calibration = calibrationFields.calibrationV2 ?? calibrationFields.calibration!;
 			const sceneId = await evidenceSceneIdV1(caseId, evidenceId);
 			const saved = await fetchSceneRevisionV1({ caseId, sceneId });
 			const source = {
@@ -227,10 +238,12 @@
 				representationRevision: SPZ_GAUSSIAN_REPRESENTATION_REVISION_V1
 			};
 			const prior = saved?.manifest;
+			// A revision holds one calibration, so drop whichever the prior revision carried.
+			const { calibration: _priorV1, calibrationV2: _priorV2, ...carried } = (prior ?? {}) as Partial<SceneDocumentV1>;
 			const sourceBindings = [...(prior?.evidenceSources ?? []).filter((item) => item.evidenceId !== evidenceId), source];
 			const otherBindings = (prior?.evidenceBindings ?? []).filter((item) => item.evidenceId !== evidenceId);
 			const manifest = {
-				...(prior ?? {}),
+				...carried,
 				schema: 'parent-atlas.scene-document.v1' as const,
 				sceneId,
 				caseId,
@@ -245,7 +258,7 @@
 				evidenceSources: sourceBindings,
 				surfaceMarkers: prior?.surfaceMarkers,
 				assets: prior?.assets ?? [],
-				calibration,
+				...calibrationFields,
 				spzMarkerSizes: prior?.spzMarkerSizes,
 				quality: prior?.quality ?? createSceneQualityReceiptV1({ derivedAssetBytes: 0, triangleCount: 0 })
 			};
@@ -515,26 +528,18 @@
 			const decodeJob = decodeClient.decode(bytes);
 			const decoded = await decodeJob.result;
 			if (currentGeneration !== generation) return;
-			if (decoded.sourceSha256 !== asset.sourceSha256) throw new Error('Worker decode source digest does not match the admitted evidence digest.');
+			if (`sha256:${decoded.sourceSha256}` !== asset.sourceSha256) throw new Error('Worker decode source digest does not match the admitted evidence digest.');
 			geometry = workerPayloadToGaussianGeometry(decoded);
 			decodeClient.dispose();
 			decodeClient = null;
 			splat = new GaussianSplat(geometry, { autoSort: true });
 			splat.name = `Case evidence ${evidenceId} SPZ`;
 			calibratedFrame = calibration
-				? createCalibratedGroup({
-					scale: calibration.transform.scale,
-					yawRad: calibration.transform.yawRad,
-					translation: [
-						Number(calibration.transform.translation[0]),
-						Number(calibration.transform.translation[1]),
-						Number(calibration.transform.translation[2])
-					]
-				})
+				? createCalibratedGroup(calibration.transform as unknown as CalibratedTransform)
 				: new THREE.Group();
 			calibratedFrame.name = calibration ? 'case-evidence-calibrated-frame' : 'case-evidence-source-frame';
 			scene.add(calibratedFrame);
-			activeCalibration = calibration as unknown as CalibrationEvidence | null;
+			activeCalibration = calibration as unknown as AnyCalibrationEvidence | null;
 			calibratedFrame.add(splat);
 			markerRoot = new THREE.Group();
 			markerRoot.name = 'case-evidence-anchors';
@@ -587,7 +592,7 @@
 			resize();
 			renderer.setAnimationLoop(() => { controls?.update(); sizeMarkerVisuals(); renderer?.render(scene, camera); });
 			pointCount = decoded.numPoints;
-			sourceDigest = decoded.sourceSha256;
+			sourceDigest = asset.sourceSha256;
 			displayLabel = resolved.display.label;
 			try { await loadSceneMarkers(sourceDigest, THREE, currentGeneration); }
 			catch (cause) { markerStatus = `Scene anchors could not be loaded: ${cause instanceof Error ? cause.message : String(cause)}`; }
@@ -643,6 +648,7 @@
 	<section class="spz-calibration" aria-label="Local scene calibration">
 		<strong>Local scene calibration</strong>
 		<p>Capture SPZ points and enter corresponding surveyed local X/Y/Z meters. Use three or more non-collinear control points; this local frame is not GPS.</p>
+		<label><input type="checkbox" bind:checked={calibrationFullRotation} disabled={busy} /> Full 3D rotation for a pitched or rolled splat (four or more points; the last is held out as the check)</label>
 		<div class="spz-calibration-inputs">
 			<label>X meters<input aria-label="Control point X meters" type="number" step="any" bind:value={calibrationWorldDraft.x} disabled={!renderer || busy || calibrationCapturePending} /></label>
 			<label>Y meters<input aria-label="Control point Y meters" type="number" step="any" bind:value={calibrationWorldDraft.y} disabled={!renderer || busy || calibrationCapturePending} /></label>
@@ -653,7 +659,7 @@
 			<button type="button" onclick={armCalibrationAnchor} disabled={!renderer || busy || calibrationCapturePending || placeMarkerMode}>Capture control point on scene</button>
 			{#if calibrationCapturePending}<button type="button" onclick={() => { calibrationCapturePending = false; calibrationStatus = 'Calibration point capture cancelled.'; }}>Cancel capture</button>{/if}
 			<button type="button" onclick={() => (calibrationAnchors = calibrationAnchors.slice(0, -1))} disabled={!calibrationAnchors.length || busy}>Remove last point</button>
-			<button type="button" onclick={saveLocalCalibration} disabled={!caseId || !renderer || calibrationAnchors.length < 3 || busy}>Save calibration revision</button>
+			<button type="button" onclick={saveLocalCalibration} disabled={!caseId || !renderer || calibrationAnchors.length < calibrationMinimumPoints || busy}>Save calibration revision</button>
 		</div>
 		{#if calibrationAnchors.length}<ol aria-label="Captured calibration control points">{#each calibrationAnchors as anchor (anchor.id)}<li>{anchor.id}: SPZ ({anchor.splat.map((value) => value.toFixed(3)).join(', ')}) → local m ({anchor.worldM.join(', ')})</li>{/each}</ol>{/if}
 		<p class="spz-calibration-status" role="status" data-testid="spz-calibration-status">{calibrationStatus}</p>
