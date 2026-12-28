@@ -9,20 +9,36 @@
 		query = '',
 		product = '',
 		version = '',
-		localSnapshot = null,
-		captures = [],
+		localSnapshot = null,
 		workboard = null,
 		localQuery = ''
-	}: { snapshot?: DocIntelligenceStudioSnapshotV1 | null; search?: DocSearchResult | null; query?: string; product?: string; version?: string; localSnapshot?: LocalChunkSnapshotPageV1 | null; captures?: { site: string; capture: string; pages: number; failures: number; complete: boolean; admission: string }[]; workboard?: OkfWorkboardSummaryV1 | null; localQuery?: string } = $props();
+	}: { snapshot?: DocIntelligenceStudioSnapshotV1 | null; search?: DocSearchResult | null; query?: string; product?: string; version?: string; localSnapshot?: LocalChunkSnapshotPageV1 | null; workboard?: OkfWorkboardSummaryV1 | null; localQuery?: string } = $props();
 
 	const issueCount = $derived(snapshot?.issues.length ?? 0);
 	const yes = (value: boolean | null | undefined) => (value ? 'yes' : 'no');
 	const badgeClass = (badge: string) =>
 		badge === 'CANONICAL_POSTGRES' ? 'border-[#7fae6b] text-[#a8d394]' : 'border-[#5c594c] text-[#d1cdb8]';
-	const cell = 'border border-[#3f3e37] bg-[#23221c] px-3 py-2';
-	const label = 'text-[#a39f90] font-bold uppercase';
-	const value = 'mt-1 text-[#efede4] font-mono';
+	const cell = 'min-w-0 border border-[#3f3e37] bg-[#23221c] px-3 py-2';
+	const label = 'text-[#a39f90] font-bold uppercase break-words leading-snug';
+	const value = 'mt-1 text-[#efede4] font-mono whitespace-nowrap tabular-nums';
 	const excerptPreview = (excerpt: string) => excerpt.replace(/[«»]/g, '');
+	// Presentation only. Keep every citation and never give a document extra votes for chunk count.
+	let newestFirst = $state(false);
+	const documents = $derived.by(() => {
+		const groups = new Map<string, DocSearchResult['hits']>();
+		for (const [i, hit] of (search?.hits ?? []).entries()) {
+			const page = hit.pageId || hit.filePath || hit.url;
+			const key = page && hit.revision
+				? JSON.stringify([hit.sourceClass, page, hit.revision, hit.productVersion])
+				: 'unresolved-' + i;
+			const group = groups.get(key) ?? [];
+			group.push(hit);
+			groups.set(key, group);
+		}
+		const list = Array.from(groups.values());
+		if (newestFirst) list.sort((a, b) => (b[0]?.retrievedAt ?? '').localeCompare(a[0]?.retrievedAt ?? ''));
+		return list;
+	});
 	const verifiedCitation = (chunkId: string | null) =>
 		search?.citationReadback?.status === 'VERIFIED'
 			? search.citationReadback.citations.find((citation) => citation.chunkId === chunkId)
@@ -49,23 +65,26 @@
 
 <!-- Documentation Intelligence: server-rendered from DocIntelligenceStudioSnapshotV1; every section is native <details> and the search form is a plain GET, so it all works without JS. -->
 <section id="docs-corpus" class="p-4 border-b border-[#3f3e37] bg-[#1c1b18]/40 space-y-3" aria-labelledby="docs-corpus-title" data-testid="docs-corpus-panel">
-	<div class="flex items-start justify-between gap-3">
-		<div>
+	<div class="flex flex-wrap items-start justify-between gap-2">
+		<div class="min-w-0 flex-1">
 			<h3 id="docs-corpus-title" class="text-[0.68rem] text-[#a39f90] font-bold uppercase tracking-wider">// Documentation Intelligence</h3>
-			<p class="mt-1 text-[0.62rem] text-[#5c594c] leading-relaxed">Canonical owner: PostgreSQL <code>atlas_external_doc_*</code>. Local captures are reference-only and are never shown as admitted.</p>
+			<p class="mt-1 text-[0.62rem] text-[#a39f90] leading-relaxed">Canonical owner: PostgreSQL <code>atlas_external_doc_*</code>. Local captures are reference-only and are never shown as admitted.</p>
 		</div>
-		<span class="px-2 py-1 border border-[#5c594c] bg-[#1c1b18] text-[0.6rem] font-bold uppercase tracking-wider text-[#d1cdb8]" data-testid="docs-corpus-status">
-			{snapshot ? `${snapshot.validation.status} · PG ${snapshot.canonicalCorpus.status}` : 'SNAPSHOT_UNAVAILABLE'}
-		</span>
+		<div class="flex flex-wrap items-center gap-2 shrink-0">
+			<a data-sveltekit-reload href="/admin/atlas#docs-corpus" class="text-[0.62rem] text-[#d8b26a] underline whitespace-nowrap">Refresh inventory</a>
+			<span class="px-2 py-1 border border-[#5c594c] bg-[#1c1b18] text-[0.6rem] font-bold uppercase tracking-wider text-[#d1cdb8] whitespace-nowrap" data-testid="docs-corpus-status">
+				{snapshot ? `${snapshot.validation.status} · PG ${snapshot.canonicalCorpus.status}` : 'SNAPSHOT_UNAVAILABLE'}
+			</span>
+		</div>
 	</div>
 
 	{#if snapshot}
 		<details open class="text-[0.62rem]" data-testid="docs-overview">
 			<summary class="cursor-pointer text-[#a39f90] font-bold uppercase">Overview</summary>
-			<dl class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2">
+			<dl class="mt-2 grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2">
 				<div class={cell}><dt class={label}>Manifest sources</dt><dd class={value}>{snapshot.manifestSources.length}</dd></div>
 				<div class={cell}><dt class={label}>Local pages · {snapshot.localCorpus.authority}</dt><dd class={value}>{snapshot.localCorpus.pageCount}</dd></div>
-				<div class={cell}><dt class={label}>Admitted pages / chunks · {snapshot.canonicalCorpus.authority}</dt><dd class={value}>{snapshot.canonicalCorpus.pageCount ?? '—'} / {snapshot.canonicalCorpus.chunkCount ?? '—'}</dd></div>
+				<div class={cell}><dt class={label}>Stored pages / chunks · {snapshot.canonicalCorpus.authority}</dt><dd class={value}>{snapshot.canonicalCorpus.pageCount ?? '—'} / {snapshot.canonicalCorpus.chunkCount ?? '—'}</dd></div>
 				<div class={cell}><dt class={label}>Last local capture</dt><dd class={value}>{snapshot.localCorpus.capturedAt?.slice(0, 10) ?? '—'}</dd></div>
 			</dl>
 			{#if snapshot.canonicalCorpus.status !== 'PRESENT'}
@@ -73,20 +92,77 @@
 			{/if}
 		</details>
 
-		<details class="text-[0.62rem]" data-testid="docs-firecrawl">
-			<summary class="cursor-pointer text-[#a39f90] font-bold uppercase">Firecrawl snapshots · local, not admitted</summary>
-			{#each snapshot.firecrawlSnapshots ?? [] as corpus (corpus.corpusId)}
-				<details class="mt-2">
-					<summary class="cursor-pointer text-[#efede4] font-mono">{corpus.corpusId} · {corpus.fetched} pages · {corpus.failed} failed · {corpus.generatedAt?.slice(0, 10) ?? '—'} · {corpus.admissionState}</summary>
-					<ul class="mt-1 max-h-64 overflow-y-auto text-[#d1cdb8]">
+		{@const coverage = snapshot.storedCoverage}
+		{@const extract = snapshot.localExtract}
+		{#if workboard}
+			<details class="text-xs text-[#d1cdb8]" data-testid="docs-okf-workboard">
+				<summary class="cursor-pointer font-bold">OKF workboard · {workboard.stage4Count} / {workboard.totalSpecs} at stage 4 or later · {workboard.stage1Count} at stage 1</summary>
+				<p class="my-2">Reported stages as of {workboard.verifiedAt}. Each row is a corpus. Stage 4 records local key-value and tuple proposals. PostgreSQL storage and evaluation follow separately.</p>
+				<div class="overflow-auto max-h-80">
+					<table class="w-full text-left border-collapse"><thead><tr><th class="py-1.5 pr-3">Corpus</th><th class="py-1.5 pr-3 whitespace-nowrap">Version</th><th class="py-1.5 pr-3">Taxonomy</th><th class="py-1.5 pr-3 whitespace-nowrap">Stage</th><th class="py-1.5">Status</th></tr></thead>
+						<tbody>{#each workboard.entries as entry (entry.id)}
+							<tr class="border-t border-[#3f3e37]">
+								<th class="py-2 pr-3 font-medium" scope="row">{entry.name}</th><td class="py-2 pr-3 whitespace-nowrap font-mono">{entry.version}</td><td class="py-2 pr-3">{entry.feature_namespace}</td>
+								<td class="py-2 pr-3 whitespace-nowrap font-mono">{entry.completed_stage}/7</td><td class="py-2">{entry.status}</td>
+							</tr>
+						{/each}</tbody>
+					</table>
+				</div>
+				<p class="mt-1 break-all">{workboard.sidecarCount} sidecars listed · Workboard SHA-256 {workboard.sourceSha256}</p>
+			</details>
+		{:else}<p class="text-xs text-[#d8b26a]">OKF workboard unavailable.</p>{/if}
+		<details class="text-xs text-[#d1cdb8]" open data-testid="docs-stored-coverage">
+			<summary class="cursor-pointer font-bold">PostgreSQL coverage by version</summary>
+			{#if coverage}
+				<p class="my-2">Counts show chunks with each field populated. A vector or URL match alone cannot qualify a page for ACE or training.</p>
+				<div class="overflow-x-auto">
+					<table class="w-full text-left tabular-nums">
+						<thead><tr>{#each ['Product', 'Version', 'Pages', 'Chunks', 'Vectors', 'Symbols', 'APIs', 'Concepts', 'Domains', 'Ordered spans'] as key}
+							<th class="pr-3 py-1" scope="col">{key}</th>
+						{/each}</tr></thead>
+						<tbody>{#each coverage.products as row}
+							<tr class="border-t border-[#3f3e37]"><th class="pr-3 py-1" scope="row">{row.provider} / {row.product}</th><td>{row.version ?? 'Unknown'}</td>
+								{#each [row.pages,row.chunks,row.vectors,row.symbols,row.signatures,row.concepts,row.domains,row.spans] as n}<td>{n}</td>{/each}
+							</tr>
+						{:else}<tr><td colspan="10">No stored pages.</td></tr>{/each}</tbody>
+					</table>
+				</div>
+				{#if coverage.truncated}<p>Showing the first 100 product versions.</p>{/if}
+			{:else}<p class="mt-2 text-[#d8b26a]">Stored coverage unavailable.</p>{/if}
+		</details>
+		{#if extract}
+			<section id="docs-extract" class="p-3 text-xs bg-[#23221c] border border-[#5c594c] break-all" aria-label="Local extract">
+				{#if extract.status === 'BLOCKED'}
+					<p class="text-[#d8b26a]">Preview blocked. Refresh the inventory and check the capture size and checksums.</p>
+				{:else}
+					<h4 class="font-bold text-[#efede4]">Local extract · {extract.status}</h4>
+					<p class="my-1">{extract.url} · Markdown bytes [{extract.previewSourceByteStart}, {extract.previewSourceByteEnd})</p>
+					<pre class="whitespace-pre-wrap break-words text-[#efede4]">{extract.verifiedPreview}</pre>
+					<details class="mt-2"><summary class="cursor-pointer">Source checksums · {extract.snapshotId}</summary>
+						<p>HTML {extract.htmlSha256}</p><p>Markdown {extract.markdownSha256}</p><p>Manifest {extract.manifestSha256}</p>
+					</details>
+				{/if}
+			</section>
+		{/if}
+		<details class="text-xs text-[#d1cdb8]" data-testid="docs-firecrawl" open>
+			<summary class="cursor-pointer font-bold">Local OAK and DSPy captures · {snapshot.firecrawlSnapshots?.length ?? 0} snapshots</summary>
+			<p class="my-2">Exact URLs in PostgreSQL · {coverage ? coverage.matchedUrls + ' / ' + coverage.distinctUrls : 'Unknown'}. Refresh reads existing files and counts only. Previews check HTML and Markdown hashes.</p>
+			{#each snapshot.firecrawlSnapshots ?? [] as corpus (corpus.site + '/' + corpus.snapshotId)}
+				<details class="border-t border-[#3f3e37] py-2">
+					<summary class="cursor-pointer text-[#efede4]">{corpus.corpusId} · {corpus.fetched} pages · {corpus.failed} failed · {corpus.generatedAt.slice(0, 10)} · {corpus.admissionState}</summary>
+					<p class="my-1 text-[#d8b26a]">{corpus.method} · {corpus.snapshotId} · {coverage?.byManifest[corpus.manifestSha256] ?? 'Unknown'} URL matches{corpus.frontierExhausted === false ? ' · partial crawl' : ''}</p>
+					<ul class="max-h-64 overflow-y-auto">
 						{#each corpus.pages as page (page.url)}
-							<li><a class="underline" href={page.url} target="_blank" rel="noreferrer noopener">{page.title || page.url}</a></li>
+							<li class="flex gap-3 py-1">
+								{#if page.extractId}
+									<a class="text-[#d8b26a] underline" data-sveltekit-preload-data="off" href={'/admin/atlas?extract=' + page.extractId + '#docs-extract'} aria-label={'Preview ' + (page.title || page.url)}>Preview</a>
+								{/if}
+								<a class="underline break-all" href={page.url} target="_blank" rel="noreferrer noopener">{page.title || page.url}</a>
+							</li>
 						{/each}
 					</ul>
 				</details>
-			{:else}
-				<p class="mt-1 text-[#5c594c]">No local Firecrawl snapshots found.</p>
-			{/each}
+			{:else}<p>No supported manifests found.</p>{/each}
 		</details>
 
 		<details open class="text-[0.62rem]" data-testid="docs-versions">
@@ -122,7 +198,14 @@
 		<details open class="text-[0.62rem]" data-testid="docs-analysis">
 			<summary class="cursor-pointer text-[#a39f90] font-bold uppercase">Analysis readiness</summary>
 			<dl class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2">
-				<div class={cell}><dt class={label}>ast-grep / symbols · {snapshot.symbolIndexStatus.authority}</dt><dd class={value}>{snapshot.symbolIndexStatus.result === 'AST_GREP_DOC_SYMBOL_MAPPING_PROVEN' ? 'PROVEN' : 'INCOMPLETE'} · {snapshot.symbolIndexStatus.symbols ?? '—'} symbols</dd></div>
+				<div class={cell}>
+					<dt class={label}>Local symbol extractor scan · {snapshot.symbolIndexStatus.authority}</dt>
+					<dd class={value}>
+						{snapshot.symbolIndexStatus.methods.length ? snapshot.symbolIndexStatus.methods.join(' / ') : 'no extractor detected'}
+						· {snapshot.symbolIndexStatus.result === 'AST_GREP_DOC_SYMBOL_MAPPING_PROVEN' ? 'SOURCE SCAN COMPLETE' : 'SOURCE SCAN INCOMPLETE'}
+						· {snapshot.symbolIndexStatus.symbols ?? '—'} symbols
+					</dd>
+				</div>
 				<div class={cell}><dt class={label}>LangExtract · {snapshot.langExtractStatus.authority}</dt><dd class={value}>{snapshot.langExtractStatus.result === 'LANGEXTRACT_DOC_EVIDENCE_JOIN_READY' ? 'JOIN READY' : 'JOIN BLOCKED'} · {snapshot.langExtractStatus.documents} docs</dd></div>
 				<div class={cell}><dt class={label}>Analysis contract · {snapshot.analysisStatus.authority}</dt><dd class={value}>{snapshot.analysisStatus.result === 'EXTERNAL_DOC_ANALYSIS_CONTRACT_READY' ? 'READY' : 'INVALID'} · Ornith {snapshot.analysisStatus.ornithSummary}</dd></div>
 				<div class={cell}><dt class={label}>DOC-06A handoff</dt><dd class={value}>{snapshot.admissionHandoff ? snapshot.admissionHandoff.result : 'NO_REPORT'}</dd></div>
@@ -132,6 +215,7 @@
 					{#each snapshot.admissionHandoff.blockers as blocker (blocker.code)}<li>{blocker.code}{blocker.count ? ` ×${blocker.count}` : ''}</li>{/each}
 				</ul>
 			{/if}
+			<p class="mt-1 text-[#5c594c]" data-testid="docs-symbol-authority-note">Counts reflect local scans. Live AST/CST execution, registry bindings, ACE readiness and QLoRA eligibility require separate verification.</p>
 		</details>
 
 		{#if issueCount > 0}
@@ -155,16 +239,22 @@
 
 	{#if search}
 		<p class="text-[0.6rem] text-[#a39f90]" data-testid="docs-search-mode">
-			{search.hits.length} result{search.hits.length === 1 ? '' : 's'} for “{search.query}” · {search.mode}{search.postgresNote ? ` · ${search.postgresNote}` : ''}{search.mode === 'LOCAL_LEXICAL' ? ' · NONCANONICAL (local reference fallback, not canonical Postgres results)' : ' · SOURCE CANONICAL'}{search.filters?.product || search.filters?.productVersion ? ` · filter ${search.filters?.product ?? '*'}${search.filters?.productVersion ? ` @ ${search.filters.productVersion}` : ''}` : ''}
+			{documents.length} result{documents.length === 1 ? '' : 's'} · {search.hits.length} matching excerpts for “{search.query}” · {search.mode}{search.postgresNote ? ` · ${search.postgresNote}` : ''}{search.mode === 'LOCAL_LEXICAL' ? ' · NONCANONICAL (local reference fallback, not canonical Postgres results)' : ' · SOURCE CANONICAL'}{search.filters?.product || search.filters?.productVersion ? ` · filter ${search.filters?.product ?? '*'}${search.filters?.productVersion ? ` @ ${search.filters.productVersion}` : ''}` : ''}
 		</p>
+		{#if search.hits.some(hit => hit.retrievedAt)}
+			<label class="text-xs text-[#d1cdb8]"><input type="checkbox" bind:checked={newestFirst} /> Newest capture first within these results</label>
+		{/if}
 		<ul class="space-y-2" data-testid="docs-search-results">
-			{#each search.hits as hit (hit.chunkId ?? hit.url + hit.excerpt.slice(0, 40))}
+			{#each documents as group}
+				{@const first = group[0]!}
 				<li class="border border-[#3f3e37] bg-[#23221c] px-3 py-2 text-[0.62rem]">
 					<div class="flex flex-wrap items-center gap-2">
-						<strong class="text-[#efede4]">{hit.title}</strong>
-						<span class="px-1.5 py-0.5 border text-[0.55rem] font-bold uppercase {badgeClass(hit.badge)}" data-source-class={hit.sourceClass}>{hit.sourceClass}</span>
-						<span class="text-[#a39f90] font-mono">{hit.provider ?? '—'} / {hit.product ?? hit.sourceId}{hit.productVersion ? ` @ ${hit.productVersion}` : ''} · {hit.authorityClass}{hit.revision && !hit.chunkEvidenceRevision ? ` · ${hit.revision}` : ''}</span>
+						<strong class="text-[#efede4]">{first.title}</strong>
+						<span class="px-1.5 py-0.5 border text-[0.55rem] font-bold uppercase {badgeClass(first.badge)}" data-source-class={first.sourceClass}>{first.sourceClass}</span>
+						<span class="text-[#a39f90] font-mono">{first.provider ?? '—'} / {first.product ?? first.sourceId}{first.productVersion ? ` @ ${first.productVersion}` : ''} · {first.authorityClass}{first.revision && !first.chunkEvidenceRevision ? ` · ${first.revision}` : ''}</span>
 					</div>
+					{#if first.retrievedAt}<p class="text-[#a39f90]">Captured <time datetime={first.retrievedAt}>{first.retrievedAt}</time></p>{/if}
+					{#each group as hit}
 					{#if hit.chunkId}<p class="mt-1 text-[#a39f90] font-mono break-all" data-testid="docs-hit-provenance">chunk {hit.chunkId} · evidence {hit.chunkEvidenceRevision?.slice(0, 19)}… · page {hit.pageId?.slice(0, 8)}{hit.headingPath?.length ? ` · ${hit.headingPath.join(' › ')}` : ''}</p>{/if}
 					{#if hit.headingPath?.length || hit.domainClass || hit.domainTags?.length}
 						<p class="mt-1 text-[#d8b26a]" data-testid="docs-advisory-topic-domain">Advisory metadata only{hit.headingPath?.length ? ` · topic: ${hit.headingPath.join(' › ')}` : ''}{hit.domainClass ? ` · domain: ${hit.domainClass}` : ''}{hit.domainTags?.length ? ` · tags: ${hit.domainTags.join(', ')}` : ''}</p>
@@ -178,8 +268,9 @@
 						<p class="mt-1 text-[#a39f90] text-[0.55rem] uppercase">Search excerpt preview</p>
 						<p class="text-[#d1cdb8] leading-relaxed" data-testid="docs-search-excerpt-preview">{excerptPreview(hit.excerpt)}</p>
 					{/if}
-					{#if hit.filePath}<p class="mt-1 text-[#a39f90] font-mono break-all">Local capture: {hit.filePath}</p>{/if}
-					{#if hit.url}<a href={hit.url} class="text-[#a39f90] underline break-all" rel="noreferrer noopener">{hit.url}</a>{/if}
+					{/each}
+					{#if first.filePath}<p class="mt-1 text-[#a39f90] font-mono break-all">Local capture: {first.filePath}</p>{/if}
+					{#if first.url}<a href={first.url} class="text-[#a39f90] underline break-all" rel="noreferrer noopener">{first.url}</a>{/if}
 				</li>
 			{:else}
 				<li class="text-[#a39f90]">No matching documentation.</li>
@@ -187,7 +278,7 @@
 		</ul>
 	{/if}
 
-	<details class="text-[0.62rem]" data-testid="docs-local-snapshot">
+	<details id="docs-local-snapshot" open={!!localQuery} class="text-[0.62rem]" data-testid="docs-local-snapshot">
 		<summary class="cursor-pointer text-[#a39f90] font-bold uppercase">Pinned local chunk snapshot · never canonical</summary>
 		{#if localSnapshot}
 			<p class="mt-2 text-[#d8b26a]" data-testid="docs-local-snapshot-status">{localSnapshot.status} · {localSnapshot.note ?? 'No note'}</p>
@@ -218,22 +309,5 @@
 			<p class="mt-2 text-[#a39f90]">Pinned snapshot unavailable. Canonical corpus search remains separate.</p>
 		{/if}
 	</details>
-	{#if workboard}
-		<div class="mt-3 border border-[#3f3e37] bg-[#23221c] px-3 py-2 text-[0.65rem]" data-testid="docs-okf-workboard">
-			<p class="font-bold uppercase text-[#a39f90]">OKF Corpus Workboard &amp; Master Sidecar TOC (local reference only · {workboard.verifiedAt})</p>
-			<p class="mt-1 font-mono text-[#efede4]">
-				Stage 4/7: {workboard.stage4Count} / {workboard.totalSpecs} · Stage 1 queued: {workboard.stage1Count} · Pinned sidecars: {workboard.sidecarCount} · canonicalAuthority: false
-			</p>
-		</div>
-	{/if}
-	<div class="mt-3" data-testid="docs-local-captures">
-		<p class="font-bold uppercase text-[#a39f90]">Captured sites (files only, not in PostgreSQL)</p>
-		<ul class="mt-1">
-			{#each captures as item (item.site)}
-				<li>{item.site}: {item.pages} pages, {item.failures} failures, {item.complete ? 'whole site' : 'partial'} · {item.admission} · {item.capture}</li>
-			{:else}
-				<li>No captures found.</li>
-			{/each}
-		</ul>
-	</div>
+
 </section>
