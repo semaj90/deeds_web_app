@@ -1,6 +1,6 @@
 # LangGraph Synthesis Service
 # CPU orchestration RAG → KAG → LangGraph DAG pipeline
-# Connects to: Ollama (:11434), Qdrant (:6333), Neo4j (:7687), PostgreSQL (:5432), RabbitMQ (:5672)
+# Connects to: Ollama (:11434), Qdrant (:6333), Neo4j (:7687), PostgreSQL 18.7 (:5434), RabbitMQ (:5672)
 #
 # GPU inference is external: llama-server owns chat and the embedding service
 # owns EmbeddingGemma. Keep GPU providers in their dedicated sidecars.
@@ -16,7 +16,7 @@ langgraph-checkpoint-postgres==3.1.2
 psycopg[binary,pool]==3.2.9
 
 # ── Vector + DB clients ───────────────────────────────────────────────────────
-qdrant-client==1.15.1
+qdrant-client==1.20.2  # matches live Qdrant v1.20.2 (rebuild required for running container)
 neo4j==5.28.3
 psycopg2-binary==2.9.10
 asyncpg==0.30.0              # async PostgreSQL — HMM evidence summary seeding at startup

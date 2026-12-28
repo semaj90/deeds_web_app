@@ -30,6 +30,7 @@ const DOCLING_V2_ALLOWLIST = new Set([
 	'ibm-granite/granite-docling-v2-2b',
 ]);
 
+const DRY_RUN = process.argv.includes('--dry-run');
 const QDRANT_COLLECTION = process.env.QDRANT_CONSTITUTION_COLLECTION || 'legal_documents';
 const EMBED_FAMILY = 'embeddinggemma2';
 const DOCLING_MODEL = process.env.DOCLING_V2_MODEL || 'ibm-granite/granite-docling-v2-500m';
@@ -226,6 +227,32 @@ async function main() {
 	console.log(`\nPDF: ${path.basename(PDF_FILE)}`);
 	console.log(`Size: ${Math.round(pdfBuffer.length / 1024)} KB | Pages: ${totalPages} | SHA-256: ${pdfHash.slice(0, 16)}...`);
 
+	const documentId = deterministicUuid('atlas.doc', `us_constitution:${pdfHash}`);
+	const storageKey = `legal-library/uploads/raw/${documentId}.pdf`;
+	if (DRY_RUN) {
+		console.log('\n--- DRY RUN PLAN (zero writes to SeaweedFS / PG / Qdrant / Redis) ---');
+		console.log(JSON.stringify({
+			mode: 'dry-run',
+			pdfFile: path.basename(PDF_FILE),
+			bytes: pdfBuffer.length,
+			pages: totalPages,
+			sourceHash: pdfHash,
+			documentId,
+			jurisdictionCode: 'federal',
+			sourceType: 'govinfo',
+			corpusType: 'constitution',
+			minioKey: storageKey,
+			processingStatusPlan: ['chunking', 'embedding', 'complete'],
+			doclingV2Model: DOCLING_MODEL,
+			doclingV2Url: DOCLING_V2_URL,
+			parserRevision: PARSER_REVISION,
+			qdrantCollection: QDRANT_COLLECTION,
+			embedUrl: EG2_EMBED_URL,
+			embedDim: EG2_EXPECTED_DIM,
+		}, null, 2));
+		return;
+	}
+
 	// ── 2. Extract ALL pages through Granite-Docling ──
 	console.log(`\n--- Granite-Docling Extraction (${totalPages} pages) ---`);
 	const allBlocks = [];
@@ -267,9 +294,7 @@ async function main() {
 
 	// ── 3. SeaweedFS Filer Storage (replaces deprecated MinIO :9000) ──
 	console.log('\n--- SeaweedFS Filer Storage ---');
-	const documentId = deterministicUuid('atlas.doc', `us_constitution:${pdfHash}`);
 	let docDbId = documentId;
-	const storageKey = `legal-library/uploads/raw/${documentId}.pdf`;
 	const storageUrl = `${SEAWEEDFS_FILER_URL}/${storageKey}`;
 
 	try {
@@ -300,19 +325,20 @@ async function main() {
 		const jurRes = await pool.query(`SELECT id FROM jurisdictions WHERE code = 'federal' LIMIT 1`);
 		const jurisdictionId = jurRes.rows[0]?.id ?? null;
 
-		// Check for existing document (same source_hash) — keep docDbId consistent everywhere
+		// Check for existing document (same source_hash) — keep docDbId consistent everywhere.
+		// Live PG18.7 library_documents_source_hash_idx is NON-unique, so pre-query explicitly.
 		const dupCheck = await pool.query(`SELECT id FROM library_documents WHERE source_hash = $1 LIMIT 1`, [pdfHash]);
 		if (dupCheck.rows.length > 0) {
 			docDbId = dupCheck.rows[0].id;
-			console.log(`  Document already exists (id: ${docDbId}), marking processing...`);
+			console.log(`  Document already exists (id: ${docDbId}), marking chunking...`);
 			await pool.query(
-				`UPDATE library_documents SET processing_status = 'processing', page_count = $1, updated_at = NOW() WHERE id = $2`,
+				`UPDATE library_documents SET processing_status = 'chunking', page_count = $1, updated_at = NOW() WHERE id = $2`,
 				[totalPages, docDbId]
 			);
 		} else {
 			await pool.query(
-				`INSERT INTO library_documents (id, source_type, corpus_type, jurisdiction_id, title, citation, source_hash, mime_type, object_storage_key, page_count, processing_status, is_official, source_confidence, source_kind, created_at, updated_at)
-				VALUES ($1, 'fetched', 'constitution', $2, $3, $4, $5, 'application/pdf', $6, $7, 'processing', true, 'high', 'local_pdf', NOW(), NOW())`,
+				`INSERT INTO library_documents (id, source_type, corpus_type, jurisdiction_id, title, citation, source_hash, mime_type, minio_key, page_count, processing_status, is_official, source_confidence, source_kind, created_at, updated_at)
+				VALUES ($1, 'govinfo', 'constitution', $2, $3, $4, $5, 'application/pdf', $6, $7, 'chunking', true, 'high', 'local_pdf', NOW(), NOW())`,
 				[
 					docDbId,
 					jurisdictionId,
@@ -341,13 +367,14 @@ async function main() {
 		);
 		console.log(`  ingestion_jobs: ${jobId}`);
 
-		// Build deterministic legal_nodes from headings
+		// Build deterministic legal_nodes from headings (full_text & text_clean are NOT NULL on PG18.7)
 		const rootNodeId = deterministicUuid('atlas.node', `${docDbId}:root`);
+		const rootText = fullText || 'United States Constitution with Declaration of Independence';
 		await pool.query(
-			`INSERT INTO legal_nodes (id, document_id, node_type, ordinal, heading, citation_label, node_path, depth)
-			VALUES ($1, $2, 'document', 0, $3, 'U.S. Const.', 'root', 0)
-			ON CONFLICT DO NOTHING`,
-			[rootNodeId, docDbId, 'United States Constitution']
+			`INSERT INTO legal_nodes (id, document_id, node_type, ordinal, heading, citation_label, node_path, depth, full_text, text_clean)
+			VALUES ($1, $2, 'document', '0', $3, 'U.S. Const.', 'root', 0, $4, $5)
+			ON CONFLICT (document_id, node_path) DO NOTHING`,
+			[rootNodeId, docDbId, 'United States Constitution', rootText, rootText]
 		);
 
 		let currentNodeId = rootNodeId;
@@ -364,7 +391,7 @@ async function main() {
 					currentNodeId = nodeIds.get(heading);
 					continue;
 				}
-				const nodePath = heading.toLowerCase().replace(/\s+/g, '-');
+				const nodePath = heading.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `node-${nodeOrdinal}`;
 				currentNodeId = deterministicUuid('atlas.node', `${docDbId}:${nodePath}`);
 				chunkIndex = 0;
 
@@ -377,7 +404,7 @@ async function main() {
 					nodeType = 'section';
 					depth = 2;
 				} else if (/^Amendment\s/i.test(heading)) {
-					nodeType = 'article';
+					nodeType = 'amendment';
 					depth = 1;
 				} else if (/^Preamble/i.test(heading)) {
 					nodeType = 'section';
@@ -391,10 +418,10 @@ async function main() {
 						: heading;
 
 				await pool.query(
-					`INSERT INTO legal_nodes (id, document_id, parent_node_id, node_type, ordinal, heading, citation_label, node_path, depth, page_start, page_end)
-					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
-					ON CONFLICT DO NOTHING`,
-					[currentNodeId, docDbId, rootNodeId, nodeType, nodeOrdinal++, heading, citationLabel, nodePath, depth, block.page]
+					`INSERT INTO legal_nodes (id, document_id, parent_node_id, node_type, ordinal, heading, citation_label, node_path, depth, page_start, page_end, full_text, text_clean)
+					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, $11)
+					ON CONFLICT (document_id, node_path) DO NOTHING`,
+					[currentNodeId, docDbId, rootNodeId, nodeType, String(nodeOrdinal++), heading, citationLabel, nodePath, depth, block.page, heading]
 				);
 				nodeIds.set(heading, currentNodeId);
 				nodeCount++;
@@ -404,7 +431,7 @@ async function main() {
 				await pool.query(
 					`INSERT INTO legal_chunks (id, legal_node_id, chunk_index, chunk_text, page_start, page_end, chunk_hash, parser_revision, char_offset_unit, created_at)
 					VALUES ($1, $2, $3, $4, $5, $5, $6, $7, 'utf16_code_units', NOW())
-					ON CONFLICT DO NOTHING`,
+					ON CONFLICT (legal_node_id, chunk_index) DO NOTHING`,
 					[chunkId, currentNodeId, chunkIndex++, block.text, block.page, chunkHash, PARSER_REVISION]
 				);
 				chunkCount++;
