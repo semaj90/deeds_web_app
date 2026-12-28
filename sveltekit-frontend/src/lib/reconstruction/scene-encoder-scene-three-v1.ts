@@ -34,10 +34,14 @@ export function buildEncoderSceneV1() {
 	scene.background = new THREE.Color(SKY);
 	const fog = new THREE.Fog(SKY, 55, 175);
 	scene.fog = fog;
-	scene.add(new THREE.HemisphereLight('#eaf6ff', '#6f8a5c', 1.7));
+	const hemi = new THREE.HemisphereLight('#eaf6ff', '#6f8a5c', 1.7);
+	scene.add(hemi);
 	const sun = new THREE.DirectionalLight('#fff1d6', 1.7);
 	sun.position.set(25, 40, 15);
 	scene.add(sun);
+	const nightFill = new THREE.DirectionalLight('#ffdca8', 0);
+	nightFill.position.set(-14, 18, 16);
+	scene.add(nightFill);
 
 	const groups = {} as Record<Exclude<EncoderLayerIdV1, 'fog' | 'tiles'>, THREE.Group>;
 	for (const { id } of ENCODER_LAYERS_V1) {
@@ -299,6 +303,9 @@ export function buildEncoderSceneV1() {
 			scene.background = defaultSkyColor.clone();
 			fog.color.copy(defaultSkyColor);
 			groundFlat.color.copy(defaultGroundColor);
+			hemi.intensity = 1.7;
+			sun.intensity = 1.7;
+			nightFill.intensity = 0;
 			syncVisibility(latestHidden);
 			return;
 		}
@@ -307,6 +314,12 @@ export function buildEncoderSceneV1() {
 		scene.background = sky;
 		fog.color.copy(sky);
 		groundFlat.color.set(plan.groundColor);
+		const hsl = { h: 0, s: 0, l: 0 };
+		sky.getHSL(hsl);
+		const isNight = hsl.l < 0.35;
+		hemi.intensity = isNight ? 2.35 : 1.7;
+		sun.intensity = isNight ? 1.35 : 1.7;
+		nightFill.intensity = isNight ? 0.95 : 0;
 
 		for (const item of plan.items) {
 			const mesh = createScenePrimitiveMeshV1(item.kind, { detail: 'retro', material: item.material, name: item.id });

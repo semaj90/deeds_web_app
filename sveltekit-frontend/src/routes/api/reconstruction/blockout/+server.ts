@@ -6,6 +6,11 @@ import {
 	buildPromptBlockoutSystemPrompt,
 	parsePromptBlockoutV1
 } from '$lib/reconstruction/prompt-blockout-v1.js';
+import {
+	buildCarPrefabV1,
+	classifyWorldEnvironmentV1,
+	inferCarSpecFromPromptV1
+} from '$lib/reconstruction/world-scene-taxonomy-v1.js';
 
 /**
  * Stateless prompt -> Zod-validated primitive blockout generator.
@@ -89,7 +94,31 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	try {
 		const plan = parsePromptBlockoutV1(content, { modelId: activeModel, prompt: parsedReq.data.prompt });
-		return json({ ok: true, modelId: activeModel, elapsedMs: Date.now() - startedAt, plan, error: null });
+		const environment = classifyWorldEnvironmentV1(parsedReq.data.prompt);
+		const inferredCar = inferCarSpecFromPromptV1(parsedReq.data.prompt);
+		const carPrefab = inferredCar ? buildCarPrefabV1(inferredCar) : null;
+		return json({
+			ok: true,
+			modelId: activeModel,
+			elapsedMs: Date.now() - startedAt,
+			plan,
+			taxonomy: {
+				environmentId: environment.id,
+				environmentLabel: environment.label,
+				conceptId: environment.conceptId,
+				tilePreset: environment.tilePreset,
+				carPrefab: carPrefab
+					? {
+							style: carPrefab.spec.style,
+							partCounts: carPrefab.partCounts,
+							bspTier: carPrefab.bsp.tier,
+							tileKey: carPrefab.texture.tileKey,
+							shaderTarget: carPrefab.texture.shaderTarget
+						}
+					: null
+			},
+			error: null
+		});
 	} catch (err) {
 		return json(
 			{

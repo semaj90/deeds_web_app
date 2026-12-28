@@ -10,6 +10,11 @@
 		walkBspIdsV1
 	} from '$lib/spatial/bsp-tree-v1.js';
 	import {
+		buildCarPrefabV1,
+		classifyWorldEnvironmentV1,
+		inferCarSpecFromPromptV1
+	} from '$lib/reconstruction/world-scene-taxonomy-v1.js';
+	import {
 		ENCODER_DURATION_MS_V1, ENCODER_FPS_V1, ENCODER_KEYFRAME_NAMES_V1, ENCODER_LAST_FRAME_V1, ENCODER_TRACK_V1,
 		activeKeyframeV1, buildKeyframeDocumentV1, clampFrameV1, encoderPoseAtV1, formatTimecodeV1, frameToMsV1,
 		gzipJsonV1, keyframeFrameV1, stepKeyframeFrameV1, vehiclePositionAtV1
@@ -27,10 +32,19 @@
 	let blockoutError = $state('');
 	let blockoutMeta = $state<{ modelId: string; elapsedMs: number } | null>(null);
 	let activeBlockout = $state<PromptBlockoutPlanV1 | null>(null);
+	let streetAngle = $state(false);
 
 	const ms = $derived(frameToMsV1(frame));
-	const pose = $derived(encoderPoseAtV1(ms));
+	const basePose = $derived(encoderPoseAtV1(ms));
+	const pose = $derived(
+		streetAngle
+			? { ...basePose, position: [10.5, 3.2, 13.5] as [number, number, number], lookAt: [0, 1.4, -1.0] as [number, number, number], fov: 50 }
+			: basePose
+	);
 	const active = $derived(activeKeyframeV1(frame));
+	const activeEnvironment = $derived(activeBlockout ? classifyWorldEnvironmentV1(activeBlockout.prompt) : null);
+	const activeCarSpec = $derived(activeBlockout ? inferCarSpecFromPromptV1(activeBlockout.prompt) : null);
+	const activeCarPrefab = $derived(activeCarSpec ? buildCarPrefabV1(activeCarSpec) : null);
 	const bspTree = $derived(
 		activeBlockout
 			? buildBspFromCenteredBoxesV1(
@@ -69,7 +83,10 @@
 		const target = new THREE.Vector3();
 		const render = (at: number) => {
 			built.vehicle.position.set(...vehiclePositionAtV1(at));
-			applySceneCameraPoseV1(camera, target, encoderPoseAtV1(at));
+			const p = streetAngle
+				? { ...encoderPoseAtV1(at), position: [10.5, 3.2, 13.5] as [number, number, number], lookAt: [0, 1.4, -1.0] as [number, number, number], fov: 50 }
+				: encoderPoseAtV1(at);
+			applySceneCameraPoseV1(camera, target, p);
 			renderer.render(built.scene, camera);
 		};
 		draw = () => render(frameToMsV1(frame));
@@ -196,8 +213,14 @@
 		activeBlockout = null;
 		blockoutMeta = null;
 		blockoutError = '';
+		streetAngle = false;
 		applyBlockout(null);
 		drawThumbnails();
+	}
+
+	function toggleStreetAngle() {
+		streetAngle = !streetAngle;
+		draw();
 	}
 
 	const toggle = (id: EncoderLayerIdV1) =>
@@ -269,6 +292,12 @@
 			<strong>{blockoutMeta.modelId}</strong> · {activeBlockout.items.length} primitives
 			({activeBlockout.items.filter((item) => item.illustrative).length} illustrative) · {(blockoutMeta.elapsedMs / 1000).toFixed(1)}s —
 			{activeBlockout.summary}
+			{#if activeEnvironment}
+				· <span>env: <strong>{activeEnvironment.id}</strong> ({activeEnvironment.conceptId})</span>
+			{/if}
+			{#if activeCarPrefab}
+				· <span>vehicle: <strong>{activeCarPrefab.partCounts.wheels}W/{activeCarPrefab.partCounts.doors}D/{activeCarPrefab.partCounts.windows}Win</strong> ({activeCarPrefab.partCounts.totalComponents} parts · {activeCarPrefab.texture.shaderTarget})</span>
+			{/if}
 		</p>
 	{/if}
 
@@ -293,6 +322,9 @@
 					<button type="button" class="se-play" onclick={togglePlay}>{playing ? 'Pause' : 'Preview Sequence'}</button>
 					<button type="button" aria-label="Previous keyframe" onclick={() => seek(stepKeyframeFrameV1(frame, -1))}>Prev</button>
 					<button type="button" aria-label="Next keyframe" onclick={() => seek(stepKeyframeFrameV1(frame, 1))}>Next</button>
+					<button type="button" aria-pressed={streetAngle} onclick={toggleStreetAngle}>
+						{streetAngle ? 'Keyframe Camera' : 'Street Angle'}
+					</button>
 					<span class="se-meta">{ENCODER_FPS_V1} FPS · cubic in-out · frame {frame} / {ENCODER_LAST_FRAME_V1}</span>
 				</div>
 				<input
