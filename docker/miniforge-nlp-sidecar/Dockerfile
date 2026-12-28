@@ -39,6 +39,7 @@ RUN python -m pip install --upgrade \
     pydantic==2.13.5 \
     psutil==7.2.2 \
     beautifulsoup4==4.15.0 \
+    lxml==6.1.3 \
     spacy==3.8.16 \
     langextract[openai]==1.6.0 \
     oaklib==0.7.4 \
