@@ -80,6 +80,14 @@ describe('admitGroundedOntologyLinkedTupleV1', () => {
 		})).toThrow('GROUNDED_TUPLE_SOURCE_BYTES_MISMATCH');
 	});
 
+	it('rejects a tuple whose participants collapse to one entity (unresolved participant set)', () => {
+		const validTuple = tuple();
+		const collapsed = { ...validTuple, participants: [validTuple.participants[0]!, { ...validTuple.participants[0]! }] };
+		expect(() => admitGroundedOntologyLinkedTupleV1({
+			tuple: collapsed, sourceBytes, expectedSourceRevision: sourceRevision,
+		})).toThrow('GROUNDED_TUPLE_DISTINCT_PARTICIPANTS_REQUIRED');
+	});
+
 	it('rejects span, text, and evidence checksum mismatch', () => {
 		const validTuple = tuple();
 		expect(() => admitGroundedOntologyLinkedTupleV1({
