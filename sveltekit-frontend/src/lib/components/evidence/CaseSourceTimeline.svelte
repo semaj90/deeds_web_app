@@ -65,54 +65,277 @@
   onMount(() => void load());
 </script>
 
-<section class="grid gap-4" aria-labelledby="source-timeline-title" data-testid="case-source-timeline">
-  <h2 id="source-timeline-title">Source timelines</h2>
-  <p>Each source keeps its own clock. Times in different lists cannot be compared until a reviewer accepts an offset.</p>
-  {#if message}<p role="alert">{message}</p>{/if}
-  {#if busy && !reply}<p role="status">Loading sources…</p>{/if}
+<section class="source-timeline" aria-labelledby="source-timeline-title" data-testid="case-source-timeline">
+  <header class="st-header">
+    <div class="st-header-row">
+      <span class="st-badge">Source Clocks</span>
+      <h2 id="source-timeline-title">Source timelines</h2>
+    </div>
+    <p class="st-intro">Each source keeps its own clock. Times in different lists cannot be compared until a reviewer accepts an offset.</p>
+  </header>
 
-  {#each lanes as lane (lane.laneId)}
-    <article data-lane={lane.laneId}>
-      <h3>{title(lane.laneId)}</h3>
-      <small>
-        {lane.sourceKind} · {lane.timeBasis === 'MEDIA_ELAPSED' ? 'time from start of file' : lane.timeBasis.toLowerCase().replaceAll('_', ' ')}
-        · uncertainty {lane.uncertaintyMs === null ? 'unknown' : `±${lane.uncertaintyMs} ms`}
-      </small>
-      <ol>
-        {#each lane.events as event (event.eventId)}
-          <li><time>{clock(event.startMs)}–{clock(event.endMs)}</time> {event.label}</li>
-        {/each}
-      </ol>
-    </article>
-  {:else}
-    {#if reply}<p>No approved video events in this case yet.</p>{/if}
-  {/each}
-  {#if reply?.excludedEvidenceIds.length}
-    <p>{reply.excludedEvidenceIds.length} video(s) left out: their events do not match the current file.</p>
-  {/if}
-  {#if reply?.truncated}<p>Only the first 32 videos are shown.</p>{/if}
+  <div class="st-body">
+    {#if message}<p class="st-alert" role="alert">{message}</p>{/if}
+    {#if busy && !reply}<p class="st-status" role="status">Loading sources…</p>{/if}
 
-  {#if lanes.length > 1}
-    <form class="grid gap-2" onsubmit={(event) => { event.preventDefault(); preview(); }}>
-      <h3>Try a clock offset</h3>
-      <p>Pick one event from each of two sources that you think start at the same instant.</p>
-      <label>First source event
-        <select bind:value={from}><option value="">Choose</option>{#each options as option (option.key)}<option value={option.key}>{option.text}</option>{/each}</select>
-      </label>
-      <label>Second source event
-        <select bind:value={to}><option value="">Choose</option>{#each options as option (option.key)}<option value={option.key}>{option.text}</option>{/each}</select>
-      </label>
-      <label>Offset in seconds (blank: work it out from the two events) <input type="number" step="0.001" bind:value={statedSeconds} /></label>
-      <label>How far off could the match be, in seconds (blank: unknown) <input type="number" min="0" step="0.001" bind:value={matchSeconds} /></label>
-      <label>Why these are the same instant <input bind:value={rationale} maxlength="1000" /></label>
-      <button type="submit" disabled={!ready || busy}>Preview offset</button>
-    </form>
-  {/if}
-  {#each offsets as offset (offset.proposalId)}
-    <p role="status" data-testid="offset-preview">
-      Preview, not saved or accepted: {title(offset.toLaneId)} time = {title(offset.fromLaneId)} time
-      {offset.offsetMs < 0 ? '−' : '+'} {Math.abs(offset.offsetMs) / 1000} s,
-      uncertainty {offset.uncertaintyMs === null ? 'unknown' : `±${offset.uncertaintyMs / 1000} s`}. The lists stay separate.
-    </p>
-  {/each}
+    <div class="st-lanes">
+      {#each lanes as lane (lane.laneId)}
+        <article class="st-lane" data-lane={lane.laneId}>
+          <div class="st-lane-head">
+            <h3>{title(lane.laneId)}</h3>
+            <small>
+              {lane.sourceKind} · {lane.timeBasis === 'MEDIA_ELAPSED' ? 'time from start of file' : lane.timeBasis.toLowerCase().replaceAll('_', ' ')}
+              · uncertainty {lane.uncertaintyMs === null ? 'unknown' : `±${lane.uncertaintyMs} ms`}
+            </small>
+          </div>
+          <ol class="st-events">
+            {#each lane.events as event (event.eventId)}
+              <li class="st-event">
+                <time>{clock(event.startMs)}–{clock(event.endMs)}</time>
+                <span class="st-event-label">{event.label}</span>
+              </li>
+            {/each}
+          </ol>
+        </article>
+      {:else}
+        {#if reply}<p class="st-empty">No approved video events in this case yet.</p>{/if}
+      {/each}
+    </div>
+
+    {#if reply?.excludedEvidenceIds.length}
+      <p class="st-note">{reply.excludedEvidenceIds.length} video(s) left out: their events do not match the current file.</p>
+    {/if}
+    {#if reply?.truncated}<p class="st-note">Only the first 32 videos are shown.</p>{/if}
+
+    {#if lanes.length > 1}
+      <form class="st-form" onsubmit={(event) => { event.preventDefault(); preview(); }}>
+        <div class="st-form-head">
+          <h3>Try a clock offset</h3>
+          <p>Pick one event from each of two sources that you think start at the same instant.</p>
+        </div>
+        <div class="st-form-grid">
+          <label><span>First source event</span>
+            <select bind:value={from}><option value="">Choose</option>{#each options as option (option.key)}<option value={option.key}>{option.text}</option>{/each}</select>
+          </label>
+          <label><span>Second source event</span>
+            <select bind:value={to}><option value="">Choose</option>{#each options as option (option.key)}<option value={option.key}>{option.text}</option>{/each}</select>
+          </label>
+          <label><span>Offset in seconds (blank: work it out from the two events)</span><input type="number" step="0.001" bind:value={statedSeconds} /></label>
+          <label><span>How far off could the match be, in seconds (blank: unknown)</span><input type="number" min="0" step="0.001" bind:value={matchSeconds} /></label>
+        </div>
+        <label><span>Why these are the same instant</span><input bind:value={rationale} maxlength="1000" /></label>
+        <div>
+          <button type="submit" class="st-submit" disabled={!ready || busy}>Preview offset</button>
+        </div>
+      </form>
+    {/if}
+
+    {#each offsets as offset (offset.proposalId)}
+      <p class="st-preview" role="status" data-testid="offset-preview">
+        Preview, not saved or accepted: {title(offset.toLaneId)} time = {title(offset.fromLaneId)} time
+        {offset.offsetMs < 0 ? '−' : '+'} {Math.abs(offset.offsetMs) / 1000} s,
+        uncertainty {offset.uncertaintyMs === null ? 'unknown' : `±${offset.uncertaintyMs / 1000} s`}. The lists stay separate.
+      </p>
+    {/each}
+  </div>
 </section>
+
+<style>
+  .source-timeline {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    background: #FAF8F3;
+    color: #141312;
+    font-family: Calibri, Cambria, 'Segoe UI', system-ui, sans-serif;
+  }
+  .st-header {
+    padding: 0.9rem 1rem;
+    background: #F4F1EA;
+    border-bottom: 1px solid #1A1917;
+  }
+  .st-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  .st-badge {
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    background: #1A1917;
+    color: #FAF8F3;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.15rem 0.45rem;
+  }
+  .st-header h2 {
+    margin: 0;
+    font-family: 'Century Schoolbook', Georgia, Cambria, serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #141312;
+  }
+  .st-intro {
+    margin: 0.35rem 0 0;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: #342D26;
+  }
+  .st-body {
+    display: grid;
+    gap: 0.9rem;
+    padding: 1rem;
+    min-width: 0;
+  }
+  .st-lanes {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  .st-lane {
+    min-width: 0;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    background: #FAF8F3;
+    overflow: hidden;
+  }
+  .st-lane-head {
+    padding: 0.6rem 0.85rem;
+    background: #F4F1EA;
+    border-bottom: 1px solid rgba(26, 25, 23, 0.25);
+  }
+  .st-lane-head h3 {
+    margin: 0;
+    font-family: 'Century Schoolbook', Georgia, Cambria, serif;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #141312;
+    overflow-wrap: anywhere;
+  }
+  .st-lane-head small {
+    display: block;
+    margin-top: 0.15rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.68rem;
+    color: #483D36;
+    overflow-wrap: anywhere;
+  }
+  .st-events {
+    list-style: none;
+    margin: 0;
+    padding: 0.5rem 0.85rem;
+    display: grid;
+    gap: 0.45rem;
+  }
+  .st-event {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid rgba(26, 25, 23, 0.12);
+    min-width: 0;
+  }
+  .st-event:last-child { border-bottom: 0; }
+  .st-event time {
+    flex: 0 0 auto;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    background: #F4F1EA;
+    padding: 0.1rem 0.35rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #141312;
+  }
+  .st-event-label {
+    flex: 1 1 12rem;
+    min-width: 0;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: #141312;
+    overflow-wrap: anywhere;
+  }
+  .st-form {
+    display: grid;
+    gap: 0.65rem;
+    padding: 0.85rem;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    background: #F4F1EA;
+    min-width: 0;
+  }
+  .st-form-head h3 {
+    margin: 0;
+    font-family: 'Century Schoolbook', Georgia, Cambria, serif;
+    font-size: 0.95rem;
+    color: #141312;
+  }
+  .st-form-head p {
+    margin: 0.2rem 0 0;
+    font-size: 0.82rem;
+    color: #342D26;
+  }
+  .st-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.6rem;
+  }
+  .st-form label {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #141312;
+    min-width: 0;
+  }
+  .st-form select,
+  .st-form input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0.4rem 0.55rem;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    background: #FAF8F3;
+    color: #141312;
+    font: inherit;
+    font-weight: 400;
+  }
+  .st-submit {
+    cursor: pointer;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    background: #1A1917;
+    color: #FAF8F3;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .st-submit:hover:not(:disabled) { background: #67140F; border-color: #67140F; }
+  .st-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+  .st-alert { margin: 0; color: #67140F; font-size: 0.85rem; font-weight: 600; }
+  .st-status, .st-empty, .st-note { margin: 0; font-size: 0.85rem; color: #483D36; }
+  .st-preview {
+    margin: 0;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid #8A5A00;
+    border-radius: 2px;
+    background: #FCF5E6;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: #141312;
+  }
+</style>

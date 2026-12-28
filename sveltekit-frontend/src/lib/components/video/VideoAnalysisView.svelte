@@ -471,6 +471,11 @@
 		flex-direction: column;
 		gap: 1rem;
 		height: 100%;
+		min-width: 0;
+		max-width: 100%;
+		overflow-x: hidden;
+		box-sizing: border-box;
+		font-family: Calibri, Cambria, 'Segoe UI', system-ui, sans-serif;
 	}
 
 	.loading-state,
@@ -508,6 +513,8 @@
 		display: flex;
 		align-items: center;
 		gap: 0.375rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.status-complete {
@@ -556,7 +563,11 @@
 
 	.tab-content {
 		flex: 1;
+		min-width: 0;
+		max-width: 100%;
 		overflow-y: auto;
+		overflow-x: hidden;
+		box-sizing: border-box;
 		background: var(--t-panel);
 		border: 1px solid var(--t-border);
 		border-radius: 0.5rem;
@@ -700,6 +711,7 @@
 		font-size: 0.875rem;
 		color: var(--t-text);
 		line-height: 1.4;
+		overflow-wrap: anywhere;
 	}
 
 	.frame-objects {
@@ -748,9 +760,11 @@
 
 	.scene-header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 0.5rem 0.75rem;
 		font-size: 0.875rem;
+		min-width: 0;
 	}
 
 	.scene-number {
@@ -767,26 +781,36 @@
 	.scene-description {
 		color: var(--t-text-secondary);
 		line-height: 1.6;
+		overflow-wrap: anywhere;
 	}
 
 	.transcription-panel {
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.transcription-text {
-		line-height: 1.8;
+		font-family: Georgia, 'Century Schoolbook', Cambria, Garamond, serif;
+		font-size: 0.98rem;
+		line-height: 1.75;
+		max-width: 72ch;
 		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		word-break: break-word;
 		color: var(--t-text);
-		padding: 1rem;
+		padding: 1.25rem;
 		background: var(--t-bg);
 		border-radius: 0.375rem;
+		box-sizing: border-box;
 	}
 
 	.transcription-stats {
 		display: flex;
-		gap: 1rem;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
 		font-size: 0.875rem;
 		color: var(--t-text-secondary);
 		padding-top: 0.5rem;

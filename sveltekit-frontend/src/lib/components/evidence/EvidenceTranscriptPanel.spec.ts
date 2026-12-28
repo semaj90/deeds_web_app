@@ -243,4 +243,24 @@ describe('EvidenceTranscriptPanel — YouTube-Style Interactive Video Transcript
 
 		windowOpenSpy.mockRestore();
 	});
+
+	it('lets reviewers switch legal-reading font and enlarges Garamond slightly for legibility', async () => {
+		render(EvidenceTranscriptPanel, {
+			props: {
+				evidenceId: 'f0f0f0f0-1111-4111-8111-111111111111',
+				initialOpen: true,
+			},
+		});
+
+		const cueList = await screen.findByRole('region', { name: 'Transcript Cues' });
+		expect(cueList.getAttribute('style')).toContain('Georgia');
+
+		const fontSelect = screen.getByLabelText(/Reading font/i);
+		await fireEvent.change(fontSelect, { target: { value: 'garamond' } });
+		expect(cueList.getAttribute('style')).toContain('Garamond');
+		expect(cueList.getAttribute('style')).toContain('1.05rem');
+
+		await fireEvent.change(fontSelect, { target: { value: 'century-schoolbook' } });
+		expect(cueList.getAttribute('style')).toContain('Century Schoolbook');
+	});
 });

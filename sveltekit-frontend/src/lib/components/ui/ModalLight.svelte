@@ -87,17 +87,8 @@
       interactOutsideBehavior={outsideClickAllowed ? 'close' : 'ignore'}
       escapeKeydownBehavior={closeOnEscape ? 'close' : 'ignore'}
     >
-      <!-- Tactical Corner Notches (Burnished Attorney Gold) with Celestial Crosshairs -->
-      <div class="hud-notch-tl" aria-hidden="true"></div>
-      <div class="hud-notch-tr" aria-hidden="true"></div>
-      <div class="hud-notch-bl" aria-hidden="true"></div>
-      <div class="hud-notch-br" aria-hidden="true"></div>
-
-      <!-- Top Burnished Gold Highlight Rule with Centered Celestial Star -->
-      <div class="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-transparent via-[#c59e2b] to-transparent opacity-90 z-10" aria-hidden="true"></div>
-      <div class="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-20 flex items-center justify-center text-[#c59e2b] text-[11px] drop-shadow-[0_0_6px_rgba(197,158,43,0.6)]" aria-hidden="true">
-        ✦
-      </div>
+      <!-- Flat 1px top accent rule (sharp editorial style, no glowing star/notches) -->
+      <div class="pointer-events-none absolute inset-x-0 top-0 h-px bg-[#1a1917]/15 z-10" aria-hidden="true"></div>
 
       <!-- Header Section -->
       {#if header}
@@ -208,70 +199,53 @@
     left: 50%;
     transform: translate(-50%, -50%);
     z-index: 9991;
-    background: #fcfbf9;
-    border-radius: 16px;
-    border: 1px solid #d8cdb8;
-    box-shadow:
-      0 0 0 1px rgba(197, 158, 43, 0.15),
-      0 28px 65px -15px rgba(25, 20, 15, 0.35),
-      0 0 35px rgba(197, 158, 43, 0.08);
+    background: #faf8f3;
+    border-radius: 2px;
+    border: 1px solid #1a1917;
+    box-shadow: 0 18px 44px -12px rgba(20, 19, 18, 0.34);
     max-height: 90vh;
     min-height: 0;
     min-width: 0;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    color: #1e293b;
+    color: #141312;
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    animation: lightScaleIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: lightScaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     outline: none;
   }
-
-  /* Tactical corner notches in burnished attorney gold with celestial crosshairs */
-  .hud-notch-tl, .hud-notch-tr, .hud-notch-bl, .hud-notch-br {
-    position: absolute;
-    width: 11px;
-    height: 11px;
-    pointer-events: none;
-    z-index: 10;
-  }
-  .hud-notch-tl { top: -1px; left: -1px; border-top: 2.5px solid #c59e2b; border-left: 2.5px solid #c59e2b; }
-  .hud-notch-tr { top: -1px; right: -1px; border-top: 2.5px solid #c59e2b; border-right: 2.5px solid #c59e2b; }
-  .hud-notch-bl { bottom: -1px; left: -1px; border-bottom: 2.5px solid #c59e2b; border-left: 2.5px solid #c59e2b; }
-  .hud-notch-br { bottom: -1px; right: -1px; border-bottom: 2.5px solid #c59e2b; border-right: 2.5px solid #c59e2b; }
 
   /* Header */
   .modal-light-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 1.125rem 1.5rem;
-    border-bottom: 1px solid #e5dccf;
-    background: #f7f2ea;
+    padding: 0.9rem 1.25rem;
+    border-bottom: 1px solid #1a1917;
+    background: #f4f1ea;
     position: relative;
     flex-shrink: 0;
   }
 
   .modal-light-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: radial-gradient(circle at 35% 35%, #fffbf0 0%, #ecdcb8 100%);
-    border: 1px solid #cbb68d;
+    width: 30px;
+    height: 30px;
+    border-radius: 2px;
+    background: #faf8f3;
+    border: 1px solid #1a1917;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    box-shadow: 0 1px 4px rgba(197, 158, 43, 0.2), inset 0 0 6px rgba(255, 255, 255, 0.6);
   }
 
   :global(.modal-light-title) {
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     font-weight: 700;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #0f172a;
-    line-height: 1.25;
+    color: #141312;
+    line-height: 1.2;
     margin: 0;
   }
 
@@ -279,60 +253,61 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.15rem 0.45rem;
-    border-radius: 4px;
-    background: rgba(197, 158, 43, 0.14);
-    border: 1px solid rgba(197, 158, 43, 0.35);
-    color: #8c6a23;
+    padding: 0.1rem 0.4rem;
+    border-radius: 2px;
+    background: #faf8f3;
+    border: 1px solid #1a1917;
+    color: #141312;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.62rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-size: 0.6rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
   :global(.modal-light-subtitle) {
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #8c6a23;
+    color: #483d36;
     margin: 0.2rem 0 0 0;
   }
 
   :global(.modal-light-close) {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 28px;
+    height: 28px;
+    border-radius: 2px;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #64748b;
-    background: #ede4d6;
-    border: 1px solid #dbccb8;
-    transition: all 0.15s ease;
+    color: #141312;
+    background: #faf8f3;
+    border: 1px solid #1a1917;
+    transition: background 0.12s ease;
     cursor: pointer;
     flex-shrink: 0;
     outline: none;
   }
 
   :global(.modal-light-close:hover) {
-    color: #0f172a;
-    background: #e2d4c0;
-    border-color: #c59e2b;
+    color: #141312;
+    background: #ebe6da;
+    border-color: #141312;
   }
 
   /* Body */
   .modal-light-body {
-    padding: 1.5rem;
+    padding: 1.25rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     flex: 1;
     min-height: 0;
     min-width: 0;
-    color: #334155;
-    font-size: 0.875rem;
-    line-height: 1.6;
+    color: #141312;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.92rem;
+    line-height: 1.65;
   }
 
   .modal-light-body::-webkit-scrollbar {
@@ -351,9 +326,9 @@
 
   /* Footer */
   .modal-light-footer {
-    padding: 1rem 1.5rem;
-    border-top: 1px solid #e5dccf;
-    background: #f7f2ea;
+    padding: 0.85rem 1.25rem;
+    border-top: 1px solid #1a1917;
+    background: #f4f1ea;
     display: flex;
     align-items: center;
     justify-content: flex-end;

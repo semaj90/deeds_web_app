@@ -123,7 +123,7 @@
 	function highlightCitations(text: string): string {
 		// Rendered with {@html}: escape first (uploaded documents are untrusted), then wrap § references
 		const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-		return escaped.replace(/(§{1,2}\s*[\d.]+[a-z]?)/g, '<mark class="bg-accent/15 text-accent px-0.5 rounded text-[0.85em]">$1</mark>');
+		return escaped.replace(/(§{1,2}\s*[\d.]+[a-z]?)/g, '<mark class="rounded-[2px] border border-[#67140F]/40 bg-[#faeceb] px-1 py-0 text-[0.9em] font-semibold text-[#67140F]">$1</mark>');
 	}
 
 	function stripLeadingCitation(content: string, nodeCitation?: string | null, nodeHeading?: string | null): string {
@@ -141,35 +141,36 @@
 	}
 </script>
 
-<div class="flex flex-col gap-3">
+<div class="flex flex-col gap-3 min-w-0 max-w-full">
 	{#if chunks.length === 0 && !loading}
-		<p class="text-sand/30 text-sm py-8 text-center">No content found.</p>
+		<p class="py-8 text-center font-serif text-sm text-[#483D36]">No content found.</p>
 	{/if}
 
 	{#each chunks as chunk}
-		<div class="group relative bg-sand/3 border border-sand/8 rounded-lg p-5 hover:border-sand/15 transition-colors">
+		<article class="group relative min-w-0 max-w-full rounded-[2px] border border-solid border-[#1A1917] bg-[#FAF8F3] p-5 text-[#141312]">
 			<!-- Section heading -->
 			{#if chunk.nodeHeading}
-				<div class="flex items-center gap-2 mb-3 pb-2 border-b border-sand/8">
-					<span class="text-xs font-medium text-sand/50">{chunk.nodeHeading}</span>
+				<div class="mb-3 flex flex-wrap items-center gap-2 border-0 border-b border-solid border-[#1A1917]/25 pb-2">
+					<span class="font-mono text-xs font-bold uppercase tracking-[0.04em] text-[#141312]">{chunk.nodeHeading}</span>
 					{#if chunk.nodeCitation}
 						<button
 							type="button"
 							onclick={() => chunk.nodeCitation && onCitationClick?.(chunk.nodeCitation)}
-							class="text-[10px] font-mono text-accent/70 hover:text-accent transition-colors"
+							class="cursor-pointer rounded-[2px] border border-solid border-[#67140F] bg-[#faeceb] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#67140F] hover:bg-[#67140F] hover:text-[#FAF8F3]"
 						>
 							{chunk.nodeCitation}
 						</button>
 					{/if}
 					{#if chunk.pageStart}
-						<span class="ml-auto text-[10px] text-sand/25">p. {chunk.pageStart}</span>
+						<span class="ml-auto font-mono text-[10px] text-[#6B6150]">p. {chunk.pageStart}</span>
 					{/if}
 				</div>
 			{/if}
 
 			<!-- Content -->
 			<div
-				class="text-sm text-sand/80 leading-relaxed whitespace-pre-wrap font-serif"
+				class="max-w-[74ch] whitespace-pre-wrap break-words text-[0.95rem] leading-[1.7] text-[#141312]"
+				style="font-family: Georgia, 'Century Schoolbook', Cambria, serif; overflow-wrap: anywhere;"
 			>
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 				{@html highlightCitations(stripLeadingCitation(chunk.content, chunk.nodeCitation, chunk.nodeHeading))}
@@ -177,11 +178,12 @@
 
 			<!-- Citations (only render extra citations distinct from nodeCitation) -->
 			{#if chunk.citations?.filter((c) => c !== chunk.nodeCitation).length}
-				<div class="mt-3 pt-2 border-t border-sand/8 flex flex-wrap gap-1.5">
+				<div class="mt-3 flex flex-wrap gap-1.5 border-0 border-t border-solid border-[#1A1917]/20 pt-2.5">
 					{#each chunk.citations.filter((c) => c !== chunk.nodeCitation) as cite}
 						<button
+							type="button"
 							onclick={() => onCitationClick?.(cite)}
-							class="text-[10px] px-2 py-0.5 rounded-full bg-accent/10 text-accent/70 hover:bg-accent/20 hover:text-accent transition-colors"
+							class="cursor-pointer rounded-[2px] border border-solid border-[#1A1917] bg-[#F4F1EA] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#141312] hover:bg-[#1A1917] hover:text-[#FAF8F3]"
 						>
 							{cite}
 						</button>
@@ -190,25 +192,26 @@
 			{/if}
 
 			<!-- Metadata -->
-			<div class="absolute top-2 right-2 text-[9px] text-sand/20"># {chunk.chunkIndex}</div>
-		</div>
+			<div class="absolute right-2.5 top-2 font-mono text-[9px] text-[#6B6150]">#{chunk.chunkIndex}</div>
+		</article>
 	{/each}
 
 	{#if loading}
-		<div class="flex items-center justify-center py-6 gap-2 text-sand/30">
+		<div class="flex items-center justify-center gap-2 py-6 text-[#483D36]">
 			<span class="animate-spin text-sm">⟳</span>
-			<span class="text-xs">Loading…</span>
+			<span class="font-mono text-xs uppercase tracking-wider">Loading…</span>
 		</div>
 	{/if}
 
 	{#if error}
-		<p class="text-red-400 text-xs text-center py-4">{error}</p>
+		<p class="py-4 text-center font-mono text-xs font-semibold text-[#67140F]">{error}</p>
 	{/if}
 
 	{#if hasMore && !loading}
 		<button
+			type="button"
 			onclick={() => loadChunks(page + 1)}
-			class="w-full py-2 text-xs text-sand/40 hover:text-sand/70 border border-sand/10 rounded hover:border-sand/20 transition-colors"
+			class="w-full cursor-pointer rounded-[2px] border border-solid border-[#1A1917] bg-[#FAF8F3] py-2 font-mono text-xs font-semibold uppercase tracking-[0.05em] text-[#141312] hover:bg-[#F4F1EA]"
 		>
 			Load more
 		</button>

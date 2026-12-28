@@ -62,6 +62,16 @@
 	let reviewError = $state<string | null>(null);
 	let searchQuery = $state('');
 	let selectedSpeaker = $state<string>('all');
+	type ReadingFontKey = 'georgia' | 'century-schoolbook' | 'garamond' | 'cambria' | 'calibri';
+	const READING_FONTS: Record<ReadingFontKey, { label: string; family: string; size: string; lineHeight: string }> = {
+		georgia: { label: 'Georgia', family: "Georgia, 'Century Schoolbook', Cambria, serif", size: '0.96rem', lineHeight: '1.65' },
+		'century-schoolbook': { label: 'Century Schoolbook', family: "'Century Schoolbook', Georgia, Cambria, serif", size: '0.95rem', lineHeight: '1.68' },
+		garamond: { label: 'Garamond', family: "Garamond, 'EB Garamond', Georgia, serif", size: '1.05rem', lineHeight: '1.7' },
+		cambria: { label: 'Cambria', family: "Cambria, Georgia, serif", size: '0.95rem', lineHeight: '1.62' },
+		calibri: { label: 'Calibri', family: "Calibri, 'Segoe UI', system-ui, sans-serif", size: '0.93rem', lineHeight: '1.58' },
+	};
+	let readingFont = $state<ReadingFontKey>('georgia');
+	const activeReadingFont = $derived(READING_FONTS[readingFont]);
 	let autoScrollEnabled = $state(true);
 	let isUserScrolling = $state(false);
 	let userScrollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -405,6 +415,14 @@
 							</select>
 						</div>
 					{/if}
+					<div class="speaker-filter-box">
+						<label for="transcript-font-select" class="filter-lbl">Font:</label>
+						<select id="transcript-font-select" bind:value={readingFont} aria-label="Reading font">
+							{#each Object.entries(READING_FONTS) as [key, font]}
+								<option value={key}>{font.label}</option>
+							{/each}
+						</select>
+					</div>
 				</div>
 				{#if reviewError}
 					<p class="review-error" role="alert">{reviewError}</p>
@@ -416,6 +434,7 @@
 					bind:this={scrollContainer}
 					onscroll={handleScroll}
 					class="transcript-cue-list"
+					style="--transcript-reading-font: {activeReadingFont.family}; --transcript-reading-size: {activeReadingFont.size}; --transcript-reading-lh: {activeReadingFont.lineHeight};"
 					tabindex="0"
 					role="region"
 					aria-label="Transcript Cues"
@@ -527,27 +546,51 @@
 <style>
 	.evidence-transcript-wrapper {
 		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
 		border: 1px solid var(--t-border);
 		border-radius: 6px;
 		background: var(--t-panel);
 		overflow: hidden;
 		margin-top: 0.75rem;
-		font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+		font-family: Calibri, Cambria, 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
 	}
 
 	.transcript-header-bar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
+		gap: 0.45rem 0.75rem;
+		min-width: 0;
+		box-sizing: border-box;
 		padding: 0.6rem 0.85rem;
 		background: var(--t-panel);
 		border-bottom: 1px solid var(--t-border);
 	}
 
+	.transcript-provenance {
+		margin: 0;
+		flex: 1 1 100%;
+		min-width: 0;
+		max-width: 100%;
+		font-size: 0.7rem;
+		line-height: 1.4;
+		color: #94a3b8;
+		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+	}
+
 	.btn-transcript-toggle {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem;
+		min-width: 0;
+		max-width: 100%;
+		text-align: left;
 		background: transparent;
 		border: none;
 		color: var(--t-fg);
@@ -590,8 +633,11 @@
 
 	.header-export-actions {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.85rem;
+		gap: 0.5rem 0.85rem;
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.autoscroll-toggle {
@@ -601,12 +647,15 @@
 		font-size: 0.75rem;
 		color: #94a3b8;
 		cursor: pointer;
+		white-space: nowrap;
 	}
 
 	.export-dropdown-group {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.3rem;
+		min-width: 0;
 	}
 
 	.export-label {
@@ -633,18 +682,25 @@
 	.transcript-panel-body {
 		display: flex;
 		flex-direction: column;
-		height: 320px;
+		min-height: 220px;
+		max-height: min(65vh, 460px);
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
 		background: var(--t-panel);
 	}
 
 	.transcript-filter-bar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
+		min-width: 0;
+		box-sizing: border-box;
 		padding: 0.5rem 0.85rem;
 		background: var(--t-panel);
 		border-bottom: 1px solid var(--t-border);
-		gap: 0.75rem;
+		gap: 0.5rem 0.75rem;
 	}
 
 	.search-box {
@@ -654,8 +710,10 @@
 		border: 1px solid var(--t-border);
 		border-radius: 4px;
 		padding: 0.25rem 0.5rem;
-		flex: 1;
+		flex: 1 1 180px;
+		min-width: 0;
 		max-width: 380px;
+		box-sizing: border-box;
 		gap: 0.4rem;
 	}
 
@@ -664,6 +722,7 @@
 		border: none;
 		color: var(--t-fg);
 		font-size: 0.78rem;
+		min-width: 0;
 		width: 100%;
 		outline: none;
 	}
@@ -680,11 +739,14 @@
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.filter-lbl {
 		font-size: 0.75rem;
 		color: #9ca3af;
+		white-space: nowrap;
 	}
 
 	.speaker-filter-box select {
@@ -694,22 +756,33 @@
 		border-radius: 4px;
 		font-size: 0.75rem;
 		padding: 0.2rem 0.4rem;
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.transcript-cue-list {
-		flex: 1;
+		flex: 1 1 auto;
+		min-height: 0;
+		min-width: 0;
+		max-width: 100%;
 		overflow-y: auto;
-		padding: 0.5rem;
+		overflow-x: hidden;
+		box-sizing: border-box;
+		padding: 0.6rem;
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
+		gap: 0.45rem;
 	}
 
 	.transcript-cue-card {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: 0.75rem;
-		padding: 0.45rem 0.65rem;
+		gap: 0.6rem 0.75rem;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+		padding: 0.55rem 0.7rem;
 		border-radius: 5px;
 		background: var(--t-panel);
 		border: 1px solid transparent;
@@ -747,17 +820,25 @@
 		border-color: #60a5fa;
 	}
 
+	.cue-left-col {
+		flex: 0 0 auto;
+	}
+
 	.cue-body-col {
-		flex: 1;
+		flex: 1 1 12rem;
+		min-width: 0;
+		max-width: 100%;
 		display: flex;
 		flex-direction: column;
-		gap: 0.2rem;
+		gap: 0.25rem;
 	}
 
 	.cue-meta-line {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.4rem;
+		min-width: 0;
 	}
 
 	.speaker-badge {
@@ -767,6 +848,8 @@
 		color: #c7d2fe;
 		padding: 0.1rem 0.35rem;
 		border-radius: 3px;
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 
 	.unreviewed-pill {
@@ -793,16 +876,21 @@
 	}
 
 	.cue-text-btn {
+		width: 100%;
+		max-width: 68ch;
 		background: transparent;
 		border: none;
 		text-align: left;
 		padding: 0;
-		font-size: 0.83rem;
+		font-size: var(--transcript-reading-size, 0.96rem);
 		color: #e2e8f0;
 		margin: 0;
-		line-height: 1.45;
+		line-height: var(--transcript-reading-lh, 1.65);
 		cursor: pointer;
-		font-family: inherit;
+		font-family: var(--transcript-reading-font, Georgia, 'Century Schoolbook', Cambria, serif);
+		white-space: normal;
+		overflow-wrap: anywhere;
+		word-break: break-word;
 	}
 	.cue-text-btn:hover {
 		color: var(--t-accent);
@@ -812,6 +900,8 @@
 		flex-wrap: wrap;
 		gap: 0.25rem;
 		margin-top: 0.2rem;
+		min-width: 0;
+		max-width: 100%;
 	}
 	.word-timing-btn {
 		border: 1px solid var(--t-border);
@@ -821,6 +911,10 @@
 		padding: 0.12rem 0.3rem;
 		font: inherit;
 		font-size: 0.68rem;
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		text-align: left;
 		cursor: pointer;
 	}
 	.word-timing-btn time {
@@ -835,20 +929,26 @@
 
 	.cue-actions-col {
 		display: flex;
+		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
+		align-self: flex-start;
 		gap: 0.3rem;
 	}
 
 	.cue-body-col textarea {
 		width: 100%;
+		max-width: 100%;
 		min-height: 4.5rem;
 		box-sizing: border-box;
-		padding: 0.45rem;
+		padding: 0.45rem 0.55rem;
 		border: 1px solid #475569;
 		border-radius: 4px;
 		background: var(--t-panel);
 		color: #e2e8f0;
-		font: inherit;
+		font-family: var(--transcript-reading-font, Georgia, 'Century Schoolbook', Cambria, serif);
+		font-size: var(--transcript-reading-size, 0.96rem);
+		line-height: var(--transcript-reading-lh, 1.65);
 		resize: vertical;
 	}
 
@@ -857,12 +957,15 @@
 		margin-top: 0.25rem;
 		color: #94a3b8;
 		font-size: 0.7rem;
+		overflow-wrap: anywhere;
+		word-break: break-word;
 	}
 
 	.review-error {
-		margin: 0.5rem 0;
+		margin: 0.5rem 0.85rem;
 		color: var(--t-danger);
 		font-size: 0.78rem;
+		overflow-wrap: anywhere;
 	}
 
 	.btn-correct-cue,

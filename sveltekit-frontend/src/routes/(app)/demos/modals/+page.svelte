@@ -11,45 +11,45 @@
 	let lightModalOpen = $state(false);
 </script>
 
-<div class="p-6 max-w-3xl mx-auto">
-	<header class="mb-6">
-		<div class="flex items-center gap-2 mb-1">
-			<span class="text-xs uppercase tracking-widest text-[#f3d471] font-mono">Design System / Primitives</span>
+<div class="p-6 max-w-3xl mx-auto dossier-page">
+	<header class="mb-6 pb-4 border-b border-[var(--dossier-hairline)]">
+		<div class="flex items-center gap-2 mb-1.5">
+			<span class="dossier-section-label !mb-0 !text-[var(--dossier-crimson)]">Design System / Primitives</span>
 		</div>
-		<h1 class="text-2xl font-bold tracking-tight text-white mb-2">Bits UI v2 Dialog & HUD Modal Showcase</h1>
-		<p class="text-sm text-sand/70 leading-relaxed">
-			Unified modal architecture powered by <strong>Bits UI v2 Dialog primitives</strong> (<code class="text-xs font-mono bg-black/40 px-1 py-0.5 rounded text-[#f3d471]">Dialog.Root</code>, <code class="text-xs font-mono bg-black/40 px-1 py-0.5 rounded text-[#f3d471]">Dialog.Portal</code>, <code class="text-xs font-mono bg-black/40 px-1 py-0.5 rounded text-[#f3d471]">Dialog.Overlay</code>, <code class="text-xs font-mono bg-black/40 px-1 py-0.5 rounded text-[#f3d471]">Dialog.Content</code>).
-			Fully portaled to <code class="text-xs font-mono bg-black/40 px-1 py-0.5 rounded text-[#7ee7ff]">document.body</code> with <code class="text-xs font-mono bg-black/40 px-1 py-0.5 rounded text-[#7ee7ff]">z-[9990+]</code> to eliminate clipping and sidebar overlap, tactical corner notches, frosted obsidian glass or crisp ivory court parchment, and full keyboard focus trapping.
+		<h1 class="dossier-page-title mb-2">Bits UI v2 Dialog & HUD Modal Showcase</h1>
+		<p class="text-sm text-[var(--dossier-text-secondary,var(--t-text-secondary))] leading-relaxed">
+			Unified modal architecture powered by <strong>Bits UI v2 Dialog primitives</strong> (<code class="text-xs font-mono bg-[#efe5d6] border border-[#d5c6ac] px-1.5 py-0.5 rounded text-[#67140F]">Dialog.Root</code>, <code class="text-xs font-mono bg-[#efe5d6] border border-[#d5c6ac] px-1.5 py-0.5 rounded text-[#67140F]">Dialog.Portal</code>, <code class="text-xs font-mono bg-[#efe5d6] border border-[#d5c6ac] px-1.5 py-0.5 rounded text-[#67140F]">Dialog.Overlay</code>, <code class="text-xs font-mono bg-[#efe5d6] border border-[#d5c6ac] px-1.5 py-0.5 rounded text-[#67140F]">Dialog.Content</code>).
+			Fully portaled to <code class="text-xs font-mono bg-[#efe5d6] border border-[#d5c6ac] px-1.5 py-0.5 rounded text-[#245F9E]">document.body</code> with <code class="text-xs font-mono bg-[#efe5d6] border border-[#d5c6ac] px-1.5 py-0.5 rounded text-[#245F9E]">z-[9990+]</code> to eliminate clipping and sidebar overlap, tactical corner notches, frosted obsidian glass or crisp ivory court parchment, and full keyboard focus trapping.
 		</p>
 	</header>
 
 	<div class="flex gap-3 flex-wrap mb-8">
 		<button
-			class="px-4 py-2.5 rounded bg-black/40 border border-[#f3d471]/40 hover:border-[#f3d471] text-xs font-mono uppercase tracking-wider text-[#f3d471] transition-all hover:shadow-[0_0_12px_rgba(243,212,113,0.2)] cursor-pointer"
+			class="hud-toolbar-btn !h-auto !py-2.5 !px-4 !text-xs font-mono uppercase tracking-wider cursor-pointer"
 			onclick={() => (modal1Open = true)}
 		>
 			⚖️ Canonical Modal (Dark HUD)
 		</button>
 		<button
-			class="px-4 py-2.5 rounded bg-[#fcfbf9] border border-[#c59e2b] hover:border-[#dfb847] text-xs font-mono uppercase tracking-wider text-slate-900 font-bold transition-all shadow-[0_0_14px_rgba(197,158,43,0.3)] hover:scale-102 cursor-pointer"
+			class="hud-toolbar-btn hud-toolbar-btn-gold !h-auto !py-2.5 !px-4 !text-xs font-mono uppercase tracking-wider cursor-pointer"
 			onclick={() => (lightModalOpen = true)}
 		>
 			📜 Custom Modal Light (Parchment)
 		</button>
 		<button
-			class="px-4 py-2.5 rounded bg-black/40 border border-[#7ee7ff]/40 hover:border-[#7ee7ff] text-xs font-mono uppercase tracking-wider text-[#7ee7ff] transition-all hover:shadow-[0_0_12px_rgba(126,231,255,0.2)] cursor-pointer"
+			class="hud-toolbar-btn !h-auto !py-2.5 !px-4 !text-xs font-mono uppercase tracking-wider cursor-pointer"
 			onclick={() => (modal2Open = true)}
 		>
 			🛡️ Modal Alt (Re-Export)
 		</button>
 		<button
-			class="px-4 py-2.5 rounded bg-black/40 border border-sand/30 hover:border-sand/60 text-xs font-mono uppercase tracking-wider text-sand/80 transition-all cursor-pointer"
+			class="hud-toolbar-btn !h-auto !py-2.5 !px-4 !text-xs font-mono uppercase tracking-wider cursor-pointer"
 			onclick={() => (modal3Open = true)}
 		>
 			📐 Large Layout Modal
 		</button>
 		<button
-			class="px-4 py-2.5 rounded bg-black/40 border border-[#ffaa00]/40 hover:border-[#ffaa00] text-xs font-mono uppercase tracking-wider text-[#ffaa00] transition-all hover:shadow-[0_0_12px_rgba(255,170,0,0.2)] cursor-pointer"
+			class="hud-toolbar-btn !h-auto !py-2.5 !px-4 !text-xs font-mono uppercase tracking-wider cursor-pointer"
 			onclick={() => (yorhaModalOpen = true)}
 		>
 			🦊 Phoenix / YoRHa System HUD
@@ -115,19 +115,19 @@
 			</p>
 
 			<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-				<div class="p-3.5 bg-[#f5efe6] border border-[#dfd0bd] rounded-lg text-xs space-y-2">
-					<div class="flex items-center gap-1.5 text-[#966b1a] font-mono font-bold uppercase tracking-wider">
+				<div class="p-3.5 bg-[#f4f1ea] border border-[#1a1917] rounded-[2px] text-xs space-y-2">
+					<div class="flex items-center gap-1.5 text-[#141312] font-mono font-bold uppercase tracking-wider">
 						<span>✦ Court Record Specification</span>
 					</div>
-					<ul class="list-disc pl-4 space-y-1 text-slate-700">
-						<li><strong>Ivory Parchment Base:</strong> Clean legal aesthetic (<code class="bg-[#ebe2d3] px-1 py-0.5 rounded text-slate-900 font-mono">#fcfbf9</code>).</li>
-						<li><strong>Celestial Notches:</strong> Signature attorney gold accents in <code class="bg-[#ebe2d3] px-1 py-0.5 rounded text-amber-900 font-mono">#c59e2b</code> with crosshairs.</li>
-						<li><strong>3D Scrim Contrast:</strong> Portaled over a softened backdrop blur for razor-sharp contrast.</li>
+					<ul class="list-disc pl-4 space-y-1 text-slate-800">
+						<li><strong>Editorial Paper Base:</strong> Crisp warm paper (<code class="bg-[#ebe6da] px-1 py-0.5 rounded-[2px] border border-[#1a1917]/30 text-slate-900 font-mono">#faf8f3</code>).</li>
+						<li><strong>Thin Dark Outline:</strong> Single flat <code class="bg-[#ebe6da] px-1 py-0.5 rounded-[2px] border border-[#1a1917]/30 text-slate-900 font-mono">1px solid #1a1917</code> frame, sharp 2px corners.</li>
+						<li><strong>Legal Serif Body:</strong> Georgia / Century Schoolbook / Cambria for long-form reading.</li>
 						<li><strong>Bits UI v2 Primitives:</strong> Accessible focus trap, body scroll locking, and Escape key dismissal.</li>
 					</ul>
 				</div>
 
-				<div class="p-3.5 bg-[#f5efe6] border border-[#dfd0bd] rounded-lg text-xs space-y-2">
+				<div class="p-3.5 bg-[#f4f1ea] border border-[#1a1917] rounded-[2px] text-xs space-y-2">
 					<div class="flex items-center gap-1.5 text-[#966b1a] font-mono font-bold uppercase tracking-wider">
 						<span>⚖ Legal-AI Verification Envelope</span>
 					</div>

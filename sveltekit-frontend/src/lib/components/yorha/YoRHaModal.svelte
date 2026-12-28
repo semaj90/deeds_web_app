@@ -216,10 +216,10 @@
     pointer-events: none;
     z-index: 4;
   }
-  .hud-notch-tl { top: -1px; left: -1px; border-top: 2px solid #f3d471; border-left: 2px solid #f3d471; }
-  .hud-notch-tr { top: -1px; right: -1px; border-top: 2px solid #f3d471; border-right: 2px solid #f3d471; }
-  .hud-notch-bl { bottom: -1px; left: -1px; border-bottom: 2px solid #f3d471; border-left: 2px solid #f3d471; }
-  .hud-notch-br { bottom: -1px; right: -1px; border-bottom: 2px solid #f3d471; border-right: 2px solid #f3d471; }
+  .hud-notch-tl { top: 0; left: 0; border-top: 2px solid #f3d471; border-left: 2px solid #f3d471; }
+  .hud-notch-tr { top: 0; right: 0; border-top: 2px solid #f3d471; border-right: 2px solid #f3d471; }
+  .hud-notch-bl { bottom: 0; left: 0; border-bottom: 2px solid #f3d471; border-left: 2px solid #f3d471; }
+  .hud-notch-br { bottom: 0; right: 0; border-bottom: 2px solid #f3d471; border-right: 2px solid #f3d471; }
 
   /* Header */
   .yorha-modal-header {

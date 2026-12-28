@@ -82,26 +82,29 @@
 {#if open}
 	<!-- Backdrop -->
 	<button
-		class="fixed inset-0 z-40 bg-black/40"
+		type="button"
+		class="fixed inset-0 z-40 cursor-pointer border-0 bg-[#141312]/45"
 		onclick={() => (open = false)}
 		aria-label="Close citation drawer"
 	></button>
 
 	<!-- Drawer -->
-	<aside class="fixed right-0 top-0 h-full w-[380px] z-50 bg-[#1a1a1e] border-l border-sand/10 flex flex-col shadow-xl">
+	<aside class="fixed right-0 top-0 z-50 flex h-full w-[min(420px,100vw)] min-w-0 flex-col overflow-hidden border-0 border-l border-solid border-[#1A1917] bg-[#FAF8F3] text-[#141312]">
 		<!-- Header -->
-		<div class="flex items-center justify-between px-5 py-4 border-b border-sand/10">
-			<div>
-				<h2 class="text-sm font-semibold text-sand">Citation Source</h2>
+		<div class="flex shrink-0 items-center justify-between gap-2 border-0 border-b border-solid border-[#1A1917] bg-[#F4F1EA] px-5 py-3.5">
+			<div class="min-w-0">
+				<h2 class="m-0 font-serif text-base font-bold text-[#141312]" style="font-family: 'Century Schoolbook', Georgia, Cambria, serif;">Citation Source</h2>
 				{#if citationHref}
-					<a href={citationHref} class="mt-1 inline-flex items-center gap-1 text-[11px] text-accent/70 hover:text-accent">
+					<a href={citationHref} class="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#67140F] underline hover:text-[#141312]">
 						Open citation page
 					</a>
 				{/if}
 			</div>
 			<button
+				type="button"
 				onclick={() => (open = false)}
-				class="text-sand/40 hover:text-sand transition-colors text-lg leading-none"
+				aria-label="Close citation drawer"
+				class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-solid border-[#1A1917] bg-[#FAF8F3] text-base leading-none text-[#141312] hover:bg-[#EBE6DA]"
 			>
 				×
 			</button>
@@ -109,43 +112,42 @@
 
 		<!-- Citation label -->
 		{#if citation}
-			<div class="px-5 py-3 bg-accent/8 border-b border-accent/15">
-				<p class="text-sm font-mono text-accent">{citation}</p>
+			<div class="shrink-0 border-0 border-b border-solid border-[#1A1917]/25 bg-[#faeceb] px-5 py-2.5">
+				<p class="m-0 break-words font-mono text-xs font-bold text-[#67140F]">{citation}</p>
 			</div>
 		{/if}
 
 		<!-- Related chunks -->
-		<div class="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+		<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden p-4">
 			{#if loading}
-				<div class="text-center py-12 text-sand/30">
-					<p class="text-xs">Loading linked source text…</p>
+				<div class="py-12 text-center text-[#483D36]">
+					<p class="m-0 font-mono text-xs uppercase tracking-wider">Loading linked source text…</p>
 				</div>
 			{:else if loadError}
-				<div class="text-center py-12 text-sand/30">
-					<p class="text-xs">{loadError}</p>
+				<div class="rounded-[2px] border border-solid border-[#67140F] bg-[#faeceb] p-4 text-center">
+					<p class="m-0 font-mono text-xs font-semibold text-[#67140F]">{loadError}</p>
 				</div>
 			{:else if displayChunks.length === 0}
-				<div class="text-center py-12 text-sand/30">
-					<p class="text-2xl mb-2">⚖️</p>
-					<p class="text-xs">No linked source text found in library</p>
-					<p class="text-[10px] mt-1 text-sand/20">{citation}</p>
+				<div class="rounded-[2px] border border-dashed border-[#1A1917]/40 bg-[#F4F1EA] py-10 text-center text-[#483D36]">
+					<p class="m-0 font-serif text-sm">No linked source text found in library.</p>
+					<p class="m-0 mt-1 break-words font-mono text-[11px] text-[#6B6150]">{citation}</p>
 				</div>
 			{:else}
 				{#each displayChunks as chunk}
-					<div class="bg-sand/3 border border-sand/8 rounded-lg p-4">
+					<div class="min-w-0 rounded-[2px] border border-solid border-[#1A1917] bg-[#FAF8F3] p-4">
 						{#if chunk.documentId && chunk.nodeId}
-							<a href="/library/{chunk.documentId}/node/{chunk.nodeId}" class="text-[10px] text-accent/60 font-medium mb-1 hover:text-accent block">
+							<a href="/library/{chunk.documentId}/node/{chunk.nodeId}" class="mb-1 block break-words font-mono text-[11px] font-bold text-[#67140F] underline hover:text-[#141312]">
 								{chunk.documentTitle}
 							</a>
 						{:else}
-							<p class="text-[10px] text-accent/60 font-medium mb-1">{chunk.documentTitle}</p>
+							<p class="m-0 mb-1 break-words font-mono text-[11px] font-bold text-[#67140F]">{chunk.documentTitle}</p>
 						{/if}
 						{#if chunk.heading}
-							<p class="text-xs text-sand/50 mb-2">{chunk.heading}</p>
+							<p class="m-0 mb-2 break-words font-mono text-[11px] text-[#483D36]">{chunk.heading}</p>
 						{/if}
-						<p class="text-xs text-sand/70 leading-relaxed line-clamp-6">{chunk.content}</p>
+						<p class="m-0 line-clamp-6 break-words text-[0.88rem] leading-[1.6] text-[#141312]" style="font-family: Georgia, 'Century Schoolbook', Cambria, serif; overflow-wrap: anywhere;">{chunk.content}</p>
 						{#if chunk.pageStart}
-							<p class="text-[9px] text-sand/25 mt-2">p. {chunk.pageStart}</p>
+							<p class="m-0 mt-2 font-mono text-[10px] text-[#6B6150]">p. {chunk.pageStart}</p>
 						{/if}
 					</div>
 				{/each}

@@ -10,7 +10,7 @@
 	--dossier-bg-card-alt: #FAF4EC;
 	--dossier-bg-dark: #161412;
 	--dossier-bg-dark-panel: #1A1612;
-	--dossier-border-sand: #D5C6AC;
+	--dossier-border-sand: #1A1917;
 	--dossier-border-dark: rgba(212, 175, 55, 0.35);
 	--dossier-gold: #C9A86A;
 	--dossier-gold-light: #FFE59A;
@@ -21,22 +21,22 @@
 	--dossier-text-muted-aa: #6B6150; /* text: 4.94:1 on workspace, 5.65:1 on card */
 	--dossier-text-light: #FAF4EC;
 
-	/* Refined thin-border scale: one owner for radius, hairline and shadow.
+	/* Refined thin dark-line editorial scale: one owner for radius, hairline and shadow.
 	   Route-scoped styles must reference these instead of redefining values. */
-	--dossier-hairline: #E2D7C9;
-	--dossier-hairline-strong: #CDBFA9;
-	--dossier-hairline-gold: rgba(201, 168, 106, 0.55);
-	--dossier-radius-card: 10px;
-	--dossier-radius-inner: 6px;
-	--dossier-radius-control: 6px;
-	--dossier-shadow-card: 0 1px 2px rgba(60, 40, 20, 0.04);
-	--dossier-shadow-card-hover: 0 2px 8px rgba(60, 40, 20, 0.07);
+	--dossier-hairline: #1A1917;
+	--dossier-hairline-strong: #1A1917;
+	--dossier-hairline-gold: #67140F;
+	--dossier-radius-card: 2px;
+	--dossier-radius-inner: 2px;
+	--dossier-radius-control: 2px;
+	--dossier-shadow-card: none;
+	--dossier-shadow-card-hover: 0 2px 6px rgba(20, 19, 18, 0.08);
 }
 
 /* ── 2. Card Surfaces & Arcana Filigree ──────────────────────────── */
 .dossier-card {
 	position: relative;
-	background: linear-gradient(180deg, #FFFCF9 0%, #FAF4EC 100%);
+	background: #FAF8F3;
 	border: 1px solid var(--dossier-hairline);
 	border-radius: var(--dossier-radius-card);
 	box-shadow: var(--dossier-shadow-card);
@@ -88,8 +88,8 @@
 	justify-content: space-between;
 	gap: 0.75rem;
 	padding: 0.65rem 1rem;
-	border-bottom: 1px solid rgba(217, 203, 187, 0.55);
-	background: rgba(255, 255, 255, 0.5);
+	border-bottom: 1px solid var(--dossier-hairline);
+	background: #F4F1EA;
 }
 
 .dossier-plaque {
@@ -125,9 +125,9 @@
 	height: 28px;
 	padding: 0 0.65rem;
 	border-radius: var(--dossier-radius-control);
-	background: #FAF6F0;
-	border: 1px solid #D5C6AC;
-	color: #342D26;
+	background: #FAF8F3;
+	border: 1px solid var(--dossier-hairline);
+	color: #141312;
 	font-family: 'Inter', system-ui, sans-serif;
 	font-size: 0.72rem;
 	font-weight: 600;
@@ -166,9 +166,9 @@
 	font-weight: 600;
 	padding: 0.2rem 0.55rem;
 	border-radius: var(--dossier-radius-control);
-	background: #EFEBE5;
-	border: 1px solid #D3C5B5;
-	color: #5C493F;
+	background: #FAF8F3;
+	border: 1px solid var(--dossier-hairline);
+	color: #141312;
 	cursor: pointer;
 	transition: all 0.15s ease;
 }
@@ -214,9 +214,9 @@
 	flex-direction: column;
 	gap: 0.25rem;
 	padding: 0.45rem 0.65rem;
-	border-radius: 8px;
-	background: #FAF6F0;
-	border: 1px solid #E4DEC8;
+	border-radius: var(--dossier-radius-inner);
+	background: #FAF8F3;
+	border: 1px solid var(--dossier-hairline);
 }
 
 .telemetry-track {
@@ -380,7 +380,7 @@ html:root:where(:not([data-theme]), [data-theme="parchment"], [data-theme="resea
 	--t-text-muted: #6B6150;
 	--t-fg-muted: #6B6150;
 	--t-text-dim: #6B6150;
-	--t-border: #E2D7C9;
+	--t-border: #1A1917;
 	--t-accent: #67140F;
 	--t-accent-2: #8A704D;
 	--t-accent-soft: rgba(103, 20, 15, 0.08);
@@ -415,8 +415,18 @@ html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-l
 	color: var(--t-text-secondary);
 }
 
-/* Global panel/card fallback: thin-border cream card instead of dark glass */
-html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) :where(.panel, .card, [class*="panel"]:not([class*="dossier-"]):not([class*="navbar-"])) {
+/* Keep light, high-contrast ink inside dark modal shells when cream theme is active */
+html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) :where(.hud-modal-content:not(.theme-light), .yorha-modal-panel) :where(h1, h2, h3, h4, h5, h6) {
+	color: #f3d471;
+}
+
+html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) :where(.hud-modal-content:not(.theme-light), .yorha-modal-panel) :where(p) {
+	color: rgba(233, 240, 255, 0.88);
+}
+
+/* Global panel/card fallback: thin-border cream card instead of dark glass.
+   Exclude dark/HUD modal dialogs so they preserve their obsidian surface. */
+html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) :where(.panel, .card, [class*="panel"]:not([class*="dossier-"]):not([class*="navbar-"]):not([class*="modal-"]):not([role="dialog"])) {
 	background: var(--dossier-bg-card);
 	border: 1px solid var(--dossier-hairline);
 	border-radius: var(--dossier-radius-card);
@@ -458,7 +468,7 @@ html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-l
 }
 
 /* Fallback buttons (same :not() chain as the root layout so tabs, Bits UI triggers, navbar, hud-*, dossier-* are untouched) */
-html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) :where(button:not([role="tab"]):not([role="menuitem"]):not([role="switch"]):not([role="checkbox"]):not([role="radio"]):not([data-unstyled]):not([data-bits-tooltip-trigger]):not([data-tooltip-trigger]):not([data-dialog-close]):not([class*="dossier-"]):not([class*="navbar-"]):not([class*="hud-"]):not([class*="modal-light-"]):not([class*="legal-icon-"]),
+html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) :where(button:not([role="tab"]):not([role="menuitem"]):not([role="switch"]):not([role="checkbox"]):not([role="radio"]):not([data-unstyled]):not([data-bits-tooltip-trigger]):not([data-tooltip-trigger]):not([data-dialog-close]):not([class*="dossier-"]):not([class*="navbar-"]):not([class*="hud-"]):not([class*="modal-light-"]):not([class*="yorha-modal-"]):not([class*="legal-icon-"]),
 	a[class*="btn"],
 	a.empty-action) {
 	border: 1px solid var(--dossier-hairline-strong);
