@@ -149,7 +149,9 @@ async function main() {
   const alignedPitch = alignWebGpuBytesPerRow(runes.length * 64);
   assertPixelFilingAlignmentV1({
     bytesPerRow: alignedPitch,
-    uniformByteLength: 64,
+    rows: 1,
+    textureBufferByteLength: chr97Buf.byteLength,
+    uniformBufferByteLength: 64,
   });
 
   const report = {
