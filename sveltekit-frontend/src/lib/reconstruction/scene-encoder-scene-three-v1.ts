@@ -7,8 +7,9 @@ import * as THREE from 'three';
 import { buildProceduralTileV1 } from '$lib/courtroom/n64/procedural-tiles-v1.js';
 import { decodeIndexed4BppToRgbaV1 } from '$lib/splat/indexed-palette-texture-v1.js';
 import { createScenePrimitiveMeshV1 } from '$lib/splat/scene-primitive-three-v1.js';
-import type { ScenePrimitiveKindV1 } from '$lib/splat/scene-primitive-registry-v1.js';
+import { resolveSceneMaterialV1, type ScenePrimitiveKindV1 } from '$lib/splat/scene-primitive-registry-v1.js';
 import { mulberry32V1 } from '$lib/spatial/scene-variant-manifest-v1.js';
+import type { PromptBlockoutPlanV1 } from './prompt-blockout-v1.js';
 
 export const ENCODER_LAYERS_V1 = [
 	{ id: 'buildings', label: 'Block buildings', motion: 'STATIC', illustrative: false },
@@ -244,15 +245,117 @@ export function buildEncoderSceneV1() {
 		}
 	};
 
+	const defaultGroundColor = new THREE.Color('#a8c98a');
+	const defaultSkyColor = new THREE.Color(SKY);
+	const blockoutRoot = new THREE.Group();
+	blockoutRoot.name = 'prompt-blockout-root';
+	blockoutRoot.visible = false;
+	const blockoutStructural = new THREE.Group();
+	blockoutStructural.name = 'prompt-blockout-structural';
+	const blockoutScenery = new THREE.Group();
+	blockoutScenery.name = 'prompt-blockout-scenery';
+	blockoutRoot.add(blockoutStructural, blockoutScenery);
+	scene.add(blockoutRoot);
+
+	let blockoutActive = false;
+	let blockoutGeometries: THREE.BufferGeometry[] = [];
+	let blockoutMaterials: THREE.Material[] = [];
+	let latestHidden: readonly EncoderLayerIdV1[] = ['tiles'];
+
+	const disposeBlockout = () => {
+		for (const g of blockoutGeometries) g.dispose();
+		for (const m of blockoutMaterials) m.dispose();
+		blockoutGeometries = [];
+		blockoutMaterials = [];
+		blockoutStructural.clear();
+		blockoutScenery.clear();
+	};
+
+	const syncVisibility = (hidden: readonly EncoderLayerIdV1[]) => {
+		latestHidden = hidden;
+		const isHidden = (id: EncoderLayerIdV1) => hidden.includes(id);
+		scene.fog = isHidden('fog') ? null : fog;
+		if (blockoutActive) {
+			for (const key of Object.keys(groups) as Array<keyof typeof groups>) {
+				groups[key].visible = false;
+			}
+			blockoutRoot.visible = true;
+			const hideAllScenery = (['trees', 'grass', 'hills', 'clouds'] as const).every((id) => isHidden(id));
+			blockoutScenery.visible = !hideAllScenery;
+			ground.material = groundFlat;
+		} else {
+			blockoutRoot.visible = false;
+			for (const key of Object.keys(groups) as Array<keyof typeof groups>) {
+				groups[key].visible = !isHidden(key);
+			}
+			setTiles(!isHidden('tiles'));
+		}
+	};
+
+	const applyBlockoutPlan = (plan: PromptBlockoutPlanV1 | null) => {
+		disposeBlockout();
+		if (!plan) {
+			blockoutActive = false;
+			scene.background = defaultSkyColor.clone();
+			fog.color.copy(defaultSkyColor);
+			groundFlat.color.copy(defaultGroundColor);
+			syncVisibility(latestHidden);
+			return;
+		}
+		blockoutActive = true;
+		const sky = new THREE.Color(plan.skyColor);
+		scene.background = sky;
+		fog.color.copy(sky);
+		groundFlat.color.set(plan.groundColor);
+
+		for (const item of plan.items) {
+			const mesh = createScenePrimitiveMeshV1(item.kind, { detail: 'retro', material: item.material, name: item.id });
+			(mesh.material as THREE.Material).dispose();
+			const geometry = mesh.geometry;
+			geometry.computeBoundingBox();
+			const box3 = geometry.boundingBox!;
+			const center = box3.getCenter(new THREE.Vector3());
+			const size = box3.getSize(new THREE.Vector3());
+			geometry.translate(-center.x, -center.y, -center.z);
+			geometry.scale(
+				size.x > 1e-5 ? 1 / size.x : 1,
+				size.y > 1e-5 ? 1 / size.y : 1,
+				size.z > 1e-5 ? 1 / size.z : 1
+			);
+			const colorHex = item.color ?? resolveSceneMaterialV1(item.material).color;
+			const lambert = new THREE.MeshLambertMaterial({ color: colorHex, flatShading: true, fog: item.layer !== 'scenery' });
+			mesh.material = lambert;
+			mesh.position.set(...item.position);
+			mesh.scale.set(...item.size);
+			mesh.rotation.y = (item.rotationYDeg * Math.PI) / 180;
+			mesh.userData = {
+				...mesh.userData,
+				blockoutId: item.id,
+				label: item.label,
+				layer: item.layer,
+				illustrative: item.illustrative,
+				calibrated: false
+			};
+			blockoutGeometries.push(geometry);
+			blockoutMaterials.push(lambert);
+			(item.illustrative ? blockoutScenery : blockoutStructural).add(mesh);
+		}
+		syncVisibility(latestHidden);
+	};
+
 	return {
 		scene,
 		vehicle,
+		applyBlockoutPlan,
 		setLayer(id: EncoderLayerIdV1, visible: boolean) {
-			if (id === 'fog') scene.fog = visible ? fog : null;
-			else if (id === 'tiles') setTiles(visible);
-			else groups[id].visible = visible;
+			const next = visible ? latestHidden.filter((h) => h !== id) : [...new Set([...latestHidden, id])];
+			syncVisibility(next);
+		},
+		setSceneryVisible(visible: boolean) {
+			blockoutScenery.visible = visible;
 		},
 		dispose() {
+			disposeBlockout();
 			const geometries = new Set<THREE.BufferGeometry>(unit.values());
 			scene.traverse((object) => {
 				if (object instanceof THREE.Mesh) geometries.add(object.geometry);

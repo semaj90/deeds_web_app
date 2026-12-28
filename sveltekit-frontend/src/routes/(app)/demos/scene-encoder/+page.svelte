@@ -3,6 +3,12 @@
 	import * as THREE from 'three';
 	import { applySceneCameraPoseV1 } from '$lib/reconstruction/scene-camera-cue-v1.js';
 	import { buildEncoderSceneV1, ENCODER_LAYERS_V1, type EncoderLayerIdV1 } from '$lib/reconstruction/scene-encoder-scene-three-v1.js';
+	import type { PromptBlockoutPlanV1 } from '$lib/reconstruction/prompt-blockout-v1.js';
+	import {
+		buildBspFromCenteredBoxesV1,
+		inspectBspCacheBudgetV1,
+		walkBspIdsV1
+	} from '$lib/spatial/bsp-tree-v1.js';
 	import {
 		ENCODER_DURATION_MS_V1, ENCODER_FPS_V1, ENCODER_KEYFRAME_NAMES_V1, ENCODER_LAST_FRAME_V1, ENCODER_TRACK_V1,
 		activeKeyframeV1, buildKeyframeDocumentV1, clampFrameV1, encoderPoseAtV1, formatTimecodeV1, frameToMsV1,
@@ -16,15 +22,38 @@
 	let thumbnails = $state<string[]>([]);
 	let encodeStatus = $state('');
 	let renderError = $state('');
+	let blockoutPrompt = $state('');
+	let isGeneratingBlockout = $state(false);
+	let blockoutError = $state('');
+	let blockoutMeta = $state<{ modelId: string; elapsedMs: number } | null>(null);
+	let activeBlockout = $state<PromptBlockoutPlanV1 | null>(null);
 
 	const ms = $derived(frameToMsV1(frame));
 	const pose = $derived(encoderPoseAtV1(ms));
 	const active = $derived(activeKeyframeV1(frame));
+	const bspTree = $derived(
+		activeBlockout
+			? buildBspFromCenteredBoxesV1(
+					activeBlockout.items.map((item) => ({
+						id: item.id,
+						position: item.position,
+						size: item.size,
+						illustrative: item.illustrative
+					}))
+				)
+			: null
+	);
+	const bspReport = $derived(bspTree ? inspectBspCacheBudgetV1(bspTree) : null);
+	const bspFrontToBack = $derived(
+		bspTree ? walkBspIdsV1(bspTree, [pose.position[0], pose.position[2]], 'frontToBack') : []
+	);
 	const vec = (v: readonly number[]) => v.map((n) => n.toFixed(1)).join(', ');
 
 	let draw: () => void = () => {};
 	let drawThumbnails: () => void = () => {};
 	let applyLayer: (id: EncoderLayerIdV1, visible: boolean) => void = () => {};
+	let applyBlockout: (plan: PromptBlockoutPlanV1 | null) => void = () => {};
+	let setSceneryVisible: (visible: boolean) => void = () => {};
 	let raf = 0;
 
 	onMount(() => {
@@ -58,6 +87,8 @@
 			draw();
 		};
 		applyLayer = built.setLayer;
+		applyBlockout = built.applyBlockoutPlan;
+		setSceneryVisible = built.setSceneryVisible;
 		for (const { id } of ENCODER_LAYERS_V1) applyLayer(id, !hidden.includes(id));
 
 		const resize = () => {
@@ -79,6 +110,8 @@
 			observer.disconnect();
 			draw = drawThumbnails = () => {};
 			applyLayer = () => {};
+			applyBlockout = () => {};
+			setSceneryVisible = () => {};
 			built.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
@@ -117,6 +150,53 @@
 	function setHidden(next: EncoderLayerIdV1[]) {
 		hidden = next;
 		for (const { id } of ENCODER_LAYERS_V1) applyLayer(id, !next.includes(id));
+		const hideScenery = (['trees', 'grass', 'hills', 'clouds'] as const).every((id) => next.includes(id));
+		setSceneryVisible(!hideScenery);
+		drawThumbnails();
+	}
+
+	async function generateBlockout(event?: SubmitEvent) {
+		event?.preventDefault();
+		const trimmed = blockoutPrompt.trim();
+		if (trimmed.length < 3) {
+			blockoutError = 'Describe the scene in at least 3 characters.';
+			return;
+		}
+		blockoutError = '';
+		isGeneratingBlockout = true;
+		try {
+			const res = await fetch('/api/reconstruction/blockout', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ prompt: trimmed })
+			});
+			const payload = (await res.json().catch(() => null)) as {
+				ok?: boolean;
+				modelId?: string | null;
+				elapsedMs?: number;
+				plan?: PromptBlockoutPlanV1 | null;
+				error?: string | null;
+			} | null;
+			if (!res.ok || !payload?.ok || !payload.plan) {
+				blockoutError = payload?.error ?? `Blockout generation failed (HTTP ${res.status}).`;
+				return;
+			}
+			activeBlockout = payload.plan;
+			blockoutMeta = { modelId: payload.modelId ?? payload.plan.modelId, elapsedMs: payload.elapsedMs ?? 0 };
+			applyBlockout(payload.plan);
+			drawThumbnails();
+		} catch (err) {
+			blockoutError = err instanceof Error ? err.message : 'Unable to reach /api/reconstruction/blockout.';
+		} finally {
+			isGeneratingBlockout = false;
+		}
+	}
+
+	function resetBlockout() {
+		activeBlockout = null;
+		blockoutMeta = null;
+		blockoutError = '';
+		applyBlockout(null);
 		drawThumbnails();
 	}
 
@@ -131,7 +211,11 @@
 
 	async function encode() {
 		try {
-			const { blob, rawBytes } = await gzipJsonV1(buildKeyframeDocumentV1(hidden));
+			const payload = {
+				...buildKeyframeDocumentV1(hidden),
+				...(activeBlockout ? { blockoutPlan: activeBlockout } : {})
+			};
+			const { blob, rawBytes } = await gzipJsonV1(payload);
 			const url = URL.createObjectURL(blob);
 			const link = document.createElement('a');
 			link.href = url;
@@ -160,6 +244,33 @@
 		<button type="button" class="se-primary" onclick={encode}>Encode Scene Keyframes</button>
 	</header>
 	<p class="se-status" role="status">{encodeStatus}</p>
+
+	<form class="se-blockout-bar" onsubmit={generateBlockout}>
+		<label class="se-blockout-label" for="blockout-prompt">Prompt → Primitive Blockout</label>
+		<input
+			id="blockout-prompt"
+			type="text"
+			bind:value={blockoutPrompt}
+			placeholder="e.g. Night gas station with awning, 2 fuel pumps, parked sedan, 2 block figures, streetlight, hedges"
+			maxlength="800"
+			disabled={isGeneratingBlockout}
+		/>
+		<button type="submit" class="se-play" disabled={isGeneratingBlockout}>
+			{isGeneratingBlockout ? 'Generating…' : 'Generate Blockout'}
+		</button>
+		{#if activeBlockout}
+			<button type="button" onclick={resetBlockout} disabled={isGeneratingBlockout}>Reset Demo</button>
+		{/if}
+	</form>
+	{#if blockoutError}
+		<p class="se-blockout-error" role="alert">{blockoutError}</p>
+	{:else if activeBlockout && blockoutMeta}
+		<p class="se-blockout-meta" data-testid="blockout-summary">
+			<strong>{blockoutMeta.modelId}</strong> · {activeBlockout.items.length} primitives
+			({activeBlockout.items.filter((item) => item.illustrative).length} illustrative) · {(blockoutMeta.elapsedMs / 1000).toFixed(1)}s —
+			{activeBlockout.summary}
+		</p>
+	{/if}
 
 	<div class="se-columns">
 		<div class="se-main">
@@ -239,6 +350,21 @@
 				</dl>
 				<p class="se-small">The download holds camera keyframes, the vehicle move and hidden layers. It is not a video.</p>
 			</section>
+
+			{#if bspReport}
+				<section class="se-card" data-testid="bsp-readout">
+					<h2>BSP Cache &amp; Draw Order <em data-testid="bsp-tier">{bspReport.tier}</em></h2>
+					<dl>
+						<div><dt>Nodes</dt><dd>{bspReport.nodeCount}</dd></div>
+						<div><dt>Stride / Packed</dt><dd>{bspReport.nodeStrideBytes} B · {bspReport.packedBytes} B</dd></div>
+						<div class="se-wide">
+							<dt>Front-to-back from camera XZ ({pose.position[0].toFixed(1)}, {pose.position[2].toFixed(1)})</dt>
+							<dd class="se-bsp-order" data-testid="bsp-order">{bspFrontToBack.slice(0, 8).join(' → ')}{bspFrontToBack.length > 8 ? ` (+${bspFrontToBack.length - 8})` : ''}</dd>
+						</div>
+					</dl>
+					<p class="se-small">64-byte stride per node (JS ArrayBuffer; physical base alignment belongs to native C++ AlignedSlabArena).</p>
+				</section>
+			{/if}
 		</aside>
 	</div>
 </div>
@@ -257,11 +383,16 @@
 	.se-encoder .se-hero .se-notice strong { color: #FFE59A; }
 	h1 { margin: 4px 0 3px; font-family: Georgia, 'Century Schoolbook', Cambria, serif; font-size: 22px; font-weight: 700; letter-spacing: 0.01em; }
 	h2 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; padding: 4px 8px; background: #1A1917; color: #FAF8F3; border-radius: 2px; font-family: Georgia, 'Century Schoolbook', Cambria, serif; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; }
-	.se-encoder h2, .se-encoder h2 span { color: #FAF8F3; }
+	.se-encoder h2 { color: #FAF8F3; }
 	.se-encoder h2 em { font-style: normal; color: #FFE59A; font-family: 'JetBrains Mono', ui-monospace, monospace; }
 	.se-chips { display: flex; gap: 6px; margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
 	.se-encoder .se-hero .se-chips span { padding: 1px 7px; border: 1px solid rgba(201, 168, 106, 0.65); border-radius: 2px; color: #FFE59A; }
 	.se-status { min-height: 16px; margin: 6px 24px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #166534; }
+	.se-blockout-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 24px 10px; padding: 8px 10px; background: #FAF8F3; border: 1px solid #1A1917; border-radius: 2px; }
+	.se-blockout-label { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #141312; padding: 0; border: 0; background: transparent; white-space: nowrap; }
+	.se-blockout-bar input[type='text'] { flex: 1; min-width: 240px; padding: 6px 9px; border: 1px solid #1A1917; border-radius: 2px; background: #FFFFFF; color: #141312; font-size: 12px; }
+	.se-blockout-meta { margin: -4px 24px 10px; padding: 5px 10px; border-left: 3px solid #67140F; background: #F4F1EA; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #141312; }
+	.se-blockout-error { margin: -4px 24px 10px; padding: 6px 10px; border: 1px solid #67140F; border-radius: 2px; background: #FAECEB; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #67140F; }
 	.se-columns { display: grid; grid-template-columns: minmax(0, 1fr) 332px; gap: 14px; align-items: start; padding: 0 24px; }
 	@media (max-width: 1000px) { .se-columns { grid-template-columns: minmax(0, 1fr); } }
 	.se-main, aside { display: flex; flex-direction: column; gap: 12px; }
@@ -309,4 +440,5 @@
 	.se-encoder .se-tag { color: #6B6150; }
 	.se-encoder .se-tag.se-illustrative { color: #67140F; font-weight: 700; }
 	.se-small { margin: 8px 0 0; padding-left: 8px; border-left: 3px solid #67140F; font-size: 11px; color: #483D36; }
+	.se-bsp-order { font-size: 10px; line-height: 1.45; word-break: break-word; font-weight: 600; }
 </style>

@@ -1,7 +1,6 @@
 import Redis from 'ioredis';
 import type { RedisOptions } from 'ioredis';
 import { getValkeyClient } from '$lib/server/cache/valkey-client.js';
-import { assertSemantic768 } from '$lib/server/embedding/embedding-contract-768.js';
 import {
   aceBitfrostCacheIdentityChecksumV1,
   buildAceBitfrostCacheKeyV1,
@@ -9,13 +8,17 @@ import {
 } from '$lib/server/atlas/cache/ace-bitfrost-cache-identity-v1.js';
 
 /**
- * Aggressive Bitfrost Redis cache with L1/L2/L3/L4 tiers.
+ * Aggressive Bitfrost Redis cache (descriptor-only tiers).
+ *
+ * AGENTS.md policy: never persist raw embeddings/vectors, Float32Array buffers,
+ * tensors, hidden states, or GPU pointers to Redis/Valkey. Only approved IDs,
+ * scores, cluster memberships, counts, and revisioned descriptors are cached.
  *
  * Tier structure:
- * - L1: Exact query match (5ms, 1h TTL)
- * - L2: Semantic similarity via Bifrost (2-5s, 1h TTL)
- * - L3: SOM centroids + cluster members (8ms, 24h TTL)
- * - L4: Feature centroids (12ms, 7d TTL)
+ * - L1: Exact query match descriptors (5ms, 1h TTL)
+ * - L2: Semantic similarity match descriptors (1h TTL)
+ * - L3: SOM cluster membership IDs (8ms, 24h TTL)
+ * - L4: Feature packet counts (12ms, 7d TTL)
  */
 
 export interface CacheEntry<T> {
@@ -30,7 +33,6 @@ export interface CacheEntry<T> {
 
 export interface L1QueryCache {
   query_hash: string;
-  embedding: Float32Array;
   results: string[]; // packet_keys
   scores: number[];
   timestamp: number;
@@ -46,17 +48,15 @@ export interface L2SemanticCache {
   ttl_seconds: 3600;
 }
 
-export interface L3SOMCache {
+export interface L3SOMDescriptor {
   cluster_id: string;
-  centroid: Float32Array; // 768-dim
   members: Set<string>; // packet_keys in this SOM cell
   timestamp: number;
   ttl_seconds: 86400;
 }
 
-export interface L4FeatureCentroid {
+export interface L4FeatureDescriptor {
   feature_id: string;
-  centroid: Float32Array; // 768-dim
   packet_count: number;
   timestamp: number;
   ttl_seconds: 604800;
@@ -102,22 +102,17 @@ export class AggressiveRedisCache {
   }
 
   /**
-   * L1: Exact query cache (query_hash → results + scores)
+   * L1: Exact query descriptor cache (query_hash → packet_keys + scores; no vectors)
    */
   async setL1Query(
     queryHash: string,
     results: string[],
-    scores: number[],
-    embedding: Float32Array
+    scores: number[]
   ): Promise<void> {
-    // Fail-closed: L1 keys are representation-tagged so a 384/other-dim vector
-    // can never be cached under the same key namespace as a semantic_768 result.
-    assertSemantic768(embedding);
     const key = `l1:query:semantic_768:${queryHash}`;
     const value = JSON.stringify({
       results,
       scores,
-      embedding: Array.from(embedding),
       timestamp: Date.now(),
     });
 
@@ -134,7 +129,6 @@ export class AggressiveRedisCache {
       const parsed = JSON.parse(cached);
       return {
         query_hash: queryHash,
-        embedding: new Float32Array(parsed.embedding),
         results: parsed.results,
         scores: parsed.scores,
         timestamp: parsed.timestamp,
@@ -189,50 +183,27 @@ export class AggressiveRedisCache {
   }
 
   /**
-   * L3: SOM grid centroids + cluster membership
+   * L3: SOM cluster membership IDs only (raw centroid vectors are forbidden in Redis/Valkey).
    */
-  async setL3SOMCentroid(
-    clusterId: string,
-    centroid: Float32Array
-  ): Promise<void> {
-    // These SOM centroids are averages of semantic_768 vectors, not the
-    // latent_64 autoencoder projection — tag and validate them as such.
-    assertSemantic768(centroid);
-    const key = `l3:som:centroid:semantic_768:${clusterId}`;
-    const value = Buffer.from(centroid.buffer);
-
-    await this.client.setex(key, 86400, value);
-  }
-
-  async getL3SOMCentroid(clusterId: string): Promise<Float32Array | null> {
-    const key = `l3:som:centroid:semantic_768:${clusterId}`;
-    const cached = await this.client.getBuffer(key);
-
-    if (!cached) return null;
-
-    return new Float32Array(cached.buffer, cached.byteOffset, cached.length / 4);
-  }
-
-  async setRevisionedCentroid(
+  async setRevisionedDescriptor(
     identity: AceBitfrostCacheIdentityV1,
-    centroid: Float32Array,
+    descriptor: { memberCount: number; manifestChecksum: string },
     ttlSeconds = 86400,
   ): Promise<void> {
-    assertSemantic768(centroid);
     const key = buildAceBitfrostCacheKeyV1(identity);
     const value = JSON.stringify({
       identity,
       identityChecksum: aceBitfrostCacheIdentityChecksumV1(identity),
-      centroid: Array.from(centroid),
-      dimension: centroid.length,
+      memberCount: descriptor.memberCount,
+      manifestChecksum: descriptor.manifestChecksum,
       canonicalAuthority: false,
     });
     await this.client.set(key, value, 'EX', ttlSeconds);
   }
 
-  async getRevisionedCentroid(
+  async getRevisionedDescriptor(
     identity: AceBitfrostCacheIdentityV1,
-  ): Promise<{ centroid: Float32Array; identityChecksum: string } | null> {
+  ): Promise<{ memberCount: number; manifestChecksum: string; identityChecksum: string } | null> {
     const key = buildAceBitfrostCacheKeyV1(identity);
     const cached = await this.client.get(key);
     if (!cached) return null;
@@ -241,19 +212,23 @@ export class AggressiveRedisCache {
       const parsed = JSON.parse(cached) as {
         identity?: AceBitfrostCacheIdentityV1;
         identityChecksum?: string;
-        centroid?: number[];
+        memberCount?: number;
+        manifestChecksum?: string;
       };
       if (
         !parsed.identity ||
         parsed.identityChecksum !== aceBitfrostCacheIdentityChecksumV1(identity) ||
         parsed.identityChecksum !== aceBitfrostCacheIdentityChecksumV1(parsed.identity) ||
-        !Array.isArray(parsed.centroid)
+        typeof parsed.memberCount !== 'number' ||
+        typeof parsed.manifestChecksum !== 'string'
       ) {
         return null;
       }
-      const vector = new Float32Array(parsed.centroid);
-      assertSemantic768(vector);
-      return { centroid: vector, identityChecksum: parsed.identityChecksum };
+      return {
+        memberCount: parsed.memberCount,
+        manifestChecksum: parsed.manifestChecksum,
+        identityChecksum: parsed.identityChecksum,
+      };
     } catch {
       return null;
     }
@@ -290,17 +265,14 @@ export class AggressiveRedisCache {
   }
 
   /**
-   * L4: Feature centroids (top-100 by packet count)
+   * L4: Feature packet-count descriptors only (no centroid vectors in Redis/Valkey).
    */
-  async setL4FeatureCentroid(
+  async setL4FeatureDescriptor(
     featureId: string,
-    centroid: Float32Array,
     packetCount: number
   ): Promise<void> {
-    assertSemantic768(centroid);
-    const key = `l4:feature:centroid:semantic_768:${featureId}`;
+    const key = `l4:feature:descriptor:${featureId}`;
     const value = JSON.stringify({
-      centroid: Array.from(centroid),
       packet_count: packetCount,
       timestamp: Date.now(),
     });
@@ -308,8 +280,8 @@ export class AggressiveRedisCache {
     await this.client.setex(key, 604800, value); // 7 days
   }
 
-  async getL4FeatureCentroid(featureId: string): Promise<L4FeatureCentroid | null> {
-    const key = `l4:feature:centroid:semantic_768:${featureId}`;
+  async getL4FeatureDescriptor(featureId: string): Promise<L4FeatureDescriptor | null> {
+    const key = `l4:feature:descriptor:${featureId}`;
     const cached = await this.client.get(key);
 
     if (!cached) return null;
@@ -318,7 +290,6 @@ export class AggressiveRedisCache {
       const parsed = JSON.parse(cached);
       return {
         feature_id: featureId,
-        centroid: new Float32Array(parsed.centroid),
         packet_count: parsed.packet_count,
         timestamp: parsed.timestamp,
         ttl_seconds: 604800,
@@ -330,23 +301,16 @@ export class AggressiveRedisCache {
   }
 
   /**
-   * Bulk load L3 SOM grid (all centroids + all cluster members)
+   * Bulk load L3 SOM cluster memberships (IDs only).
    */
   async loadL3SOMGrid(
     cellIds: string[],
-    centroidData: Map<string, Float32Array>,
     memberData: Map<string, Set<string>>
   ): Promise<void> {
-    console.log(`[L3SOMGrid] Prewarming ${cellIds.length} cells...`);
+    console.log(`[L3SOMGrid] Prewarming ${cellIds.length} cluster member sets...`);
 
     for (const cellId of cellIds) {
-      const centroid = centroidData.get(cellId);
       const members = memberData.get(cellId);
-
-      if (centroid) {
-        await this.setL3SOMCentroid(cellId, centroid);
-      }
-
       if (members) {
         await this.setL3ClusterMembers(cellId, members);
       }
@@ -356,21 +320,19 @@ export class AggressiveRedisCache {
   }
 
   /**
-   * Bulk load L4 feature centroids
+   * Bulk load L4 feature packet-count descriptors (no vectors).
    */
-  async loadL4FeatureCentroids(
-    featureCentroids: Array<{
+  async loadL4FeatureDescriptors(
+    featureDescriptors: Array<{
       feature_id: string;
-      centroid: Float32Array;
       packet_count: number;
     }>
   ): Promise<void> {
-    console.log(`[L4Features] Prewarming ${featureCentroids.length} feature centroids...`);
+    console.log(`[L4Features] Prewarming ${featureDescriptors.length} feature descriptors...`);
 
-    for (const feature of featureCentroids) {
-      await this.setL4FeatureCentroid(
+    for (const feature of featureDescriptors) {
+      await this.setL4FeatureDescriptor(
         feature.feature_id,
-        feature.centroid,
         feature.packet_count
       );
     }

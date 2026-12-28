@@ -1,6 +1,6 @@
 {
   "schema": "atlas.quantized-feature-block-cross-language-receipt.v1",
-  "generatedAt": "2026-12-25T21:59:58.731Z",
+  "generatedAt": "2026-12-28T23:34:24.285Z",
   "schemaReference": "atlas.quantized-feature-block.v1",
   "dimensionsTested": [
     64,
@@ -21,7 +21,8 @@
     "compiler": "clang++ (via scripts/dev/clang-vs.bat)",
     "source": "scripts/spatial/quantized_feature_block_cpp_check.cpp",
     "outOfRangeThrows": true,
-    "knownIssue": "atlas::unpack_code reads in_bytes[byte_index + 1] unconditionally: a 1-byte out-of-bounds read at the last code (value masked off). The check pads its buffer; the header is unchanged."
+    "knownIssue": null,
+    "boundsGuardNote": "atlas::unpack_code guards in_bytes[byte_index + 1] behind (shift + bits > 8); unpack_code_checked validates buffer_len and throws std::out_of_range on tight unpadded buffers."
   },
   "results": [
     {

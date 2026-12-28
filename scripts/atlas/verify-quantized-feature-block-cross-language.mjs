@@ -173,7 +173,8 @@ print(json.dumps({
       compiler: cpp.compiler ?? null,
       source: 'scripts/spatial/quantized_feature_block_cpp_check.cpp',
       outOfRangeThrows: cpp.status === 'RAN' ? cpp.outOfRangeThrows : null,
-      knownIssue: 'atlas::unpack_code reads in_bytes[byte_index + 1] unconditionally: a 1-byte out-of-bounds read at the last code (value masked off). The check pads its buffer; the header is unchanged.',
+      knownIssue: null,
+      boundsGuardNote: 'atlas::unpack_code guards in_bytes[byte_index + 1] behind (shift + bits > 8); unpack_code_checked validates buffer_len and throws std::out_of_range on tight unpadded buffers.',
     },
     results: testResults,
   };

@@ -901,6 +901,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     event.url.pathname.startsWith('/api/routes');
   const isAIRoute =
     event.url.pathname === '/api/ace/ask' || // retrieval + local synthesis takes ~30 s; askGroundedV1 has its own 90 s limit
+    event.url.pathname === '/api/reconstruction/blockout' || // local LLM primitive blockout generation (~15-35 s; endpoint has its own 60 s limit)
     event.url.pathname.startsWith('/api/ai/') ||
     event.url.pathname.startsWith('/api/ollama/') ||
     event.url.pathname.startsWith('/api/embed') ||
