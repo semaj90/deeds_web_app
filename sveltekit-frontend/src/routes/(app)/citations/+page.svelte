@@ -951,7 +951,7 @@
 
   .citations-page :global(h1), .citations-page :global(h2), .citations-page :global(h3), .citations-page :global(p) { color: inherit; text-transform: none; letter-spacing: normal; margin: 0; }
   .citations-page :global(a) { color: inherit; border-bottom: none; }
-  .citations-page :global(button) { text-transform: none; letter-spacing: normal; background: none; border: none; box-shadow: none; padding: 0; color: inherit; }
+  :where(.citations-page) :global(button) { text-transform: none; letter-spacing: normal; background: none; border: none; box-shadow: none; padding: 0; color: inherit; }
   .citations-page :global(input), .citations-page :global(select) { background: transparent; border: none; box-shadow: none; color: inherit; }
   .citations-page :global([class*="panel"]), .citations-page :global(.card) { background: transparent; border: none; box-shadow: none; color: inherit; padding: 0; }
 

@@ -289,6 +289,10 @@
 		flex-direction: column;
 		gap: 1.25rem;
 		min-height: 100vh;
+		min-width: 0;
+		max-width: 100%;
+		overflow-x: hidden;
+		box-sizing: border-box;
 		background: var(--rs-bg, #0e0d0b);
 		margin: -2.5rem;
 		padding: 2.5rem;
@@ -296,7 +300,7 @@
 
 	.lib-page :global(h1), .lib-page :global(h2), .lib-page :global(h3), .lib-page :global(p) { color: inherit; text-transform: none; letter-spacing: normal; margin: 0; }
 	.lib-page :global(a) { color: inherit; border-bottom: none; }
-	.lib-page :global(button) { text-transform: none; letter-spacing: normal; background: none; border: none; box-shadow: none; padding: 0; color: inherit; }
+	:where(.lib-page) :global(button) { text-transform: none; letter-spacing: normal; background: none; border: none; box-shadow: none; padding: 0; color: inherit; }
 	.lib-page :global(input), .lib-page :global(select) { background: transparent; border: none; box-shadow: none; color: inherit; }
 	.lib-page :global([class*="panel"]), .lib-page :global(.card) { background: transparent; border: none; box-shadow: none; color: inherit; padding: 0; }
 
@@ -444,14 +448,20 @@
 	/* ── Document Grid ── */
 	.lib-grid {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 0.75rem;
+		min-width: 0;
+		max-width: 100%;
 	}
-	@media (max-width: 1024px) { .lib-grid { grid-template-columns: repeat(2, 1fr); } }
-	@media (max-width: 640px) { .lib-grid { grid-template-columns: 1fr; } }
+	@media (max-width: 1024px) { .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+	@media (max-width: 640px) { .lib-grid { grid-template-columns: minmax(0, 1fr); } }
 
 	.lib-card {
 		display: block;
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
+		box-sizing: border-box;
 		text-decoration: none;
 		background: rgb(var(--rs-shade, 0 0 0) / 0.25);
 		border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.08);
