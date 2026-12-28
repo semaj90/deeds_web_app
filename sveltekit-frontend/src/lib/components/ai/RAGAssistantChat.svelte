@@ -1,6 +1,7 @@
 <!-- RAG Assistant Chat — WHO/WHAT/WHEN/WHERE/WHY/HOW guided case intake workflow -->
 <script lang="ts">
   import Icon from '$lib/components/ui/Icon.svelte';
+  import { CaseSceneIntakeContextV1Schema } from '$lib/reconstruction/case-scene-fetch-contract-v1.js';
   import { cn } from '$lib/utils';
 
   interface Message {
@@ -137,12 +138,27 @@
     isProcessing = true;
 
     try {
+      const intakeParsed = CaseSceneIntakeContextV1Schema.safeParse({
+        schema: 'parent-atlas.case-scene-intake/v1',
+        status: 'USER_INTAKE_UNVERIFIED',
+        who: workflowData.who?.trim() || null,
+        what: workflowData.what?.trim() || null,
+        when: workflowData.when?.trim() || null,
+        where: workflowData.where?.trim() || null,
+        why: workflowData.why?.trim() || null,
+        how: workflowData.how?.trim() || null
+      });
+      if (!intakeParsed.success) {
+        throw new Error(intakeParsed.error.issues[0]?.message ?? 'Invalid intake fields.');
+      }
+
       const caseData = {
         title: `Case: ${(workflowData.what || '').slice(0, 50)}...`,
         description: `WHO: ${workflowData.who}\n\nWHAT: ${workflowData.what}\n\nWHEN: ${workflowData.when}\n\nWHERE: ${workflowData.where}\n\nWHY: ${workflowData.why}\n\nHOW: ${workflowData.how}`,
         category: workflowData.category,
         priority: workflowData.priority,
         status: 'open',
+        caseSceneIntakeV1: intakeParsed.data,
         metadata: { workflow_data: workflowData, rag_context: ragContext, ai_processed: true }
       };
 
@@ -152,16 +168,21 @@
         body: JSON.stringify(caseData)
       });
 
-      if (response.ok) {
-        const result = await response.json();
-        const caseId = result?.data?.id ?? result?.id ?? 'unknown';
-        await typeMessage(`Case successfully created! Case ID: ${caseId}\n\n${ragContext.length} relevant precedents found. Priority: ${workflowData.priority}. Ready to assist with evidence collection and legal strategy.`);
-        onCaseCreated?.(caseId);
-      } else {
-        throw new Error(`Server returned ${response.status}`);
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.error ?? `Server returned ${response.status}`);
       }
+
+      const caseId = result?.data?.case?.id ?? result?.case?.id ?? result?.data?.id ?? result?.id;
+      if (typeof caseId !== 'string' || !caseId.trim()) {
+        throw new Error('Case creation response did not include a case ID.');
+      }
+
+      await typeMessage(`Case successfully created! Case ID: ${caseId}\n\n${ragContext.length} relevant precedents found. Priority: ${workflowData.priority}. Ready to assist with evidence collection and legal strategy.`);
+      onCaseCreated?.(caseId);
     } catch (error) {
-      await typeMessage('Failed to create case. The case data has been captured and can be retried.');
+      const errMessage = error instanceof Error ? error.message : 'Unexpected error';
+      await typeMessage(`Failed to create case: ${errMessage} The case data has been captured and can be retried.`);
       console.error('Case creation error:', error);
     } finally {
       isProcessing = false;

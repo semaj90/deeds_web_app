@@ -82,11 +82,52 @@
   let loading = $state(false);
   let errors = $state<Record<string, string>>({});
 
+  const ALLOWED_PRIORITIES = ['low', 'medium', 'high', 'critical', 'urgent'] as const;
+  const ALLOWED_STATUSES = [
+    'open',
+    'in_progress',
+    'pending_review',
+    'closed',
+    'archived',
+    'active',
+    'pending',
+    'under_review'
+  ] as const;
+
+  type CasePriority = (typeof ALLOWED_PRIORITIES)[number];
+  type CaseStatus = (typeof ALLOWED_STATUSES)[number];
+
+  function resolvePriority(raw: string): CasePriority {
+    return ALLOWED_PRIORITIES.includes(raw as CasePriority)
+      ? (raw as CasePriority)
+      : 'medium';
+  }
+
+  function resolveStatus(raw: string): CaseStatus {
+    return ALLOWED_STATUSES.includes(raw as CaseStatus)
+      ? (raw as CaseStatus)
+      : 'open';
+  }
+
+  function buildFallbackDescription(title: string): string {
+    const parts = [
+      title,
+      formData.caseNumber.trim() ? `Case Number: ${formData.caseNumber.trim()}` : '',
+      formData.category.trim() ? `Category: ${formData.category.trim()}` : '',
+      formData.jurisdiction.trim() ? `Jurisdiction: ${formData.jurisdiction.trim()}` : '',
+      formData.location.trim() ? `Location: ${formData.location.trim()}` : '',
+      formData.incidentDate ? `Incident Date: ${formData.incidentDate}` : ''
+    ].filter(Boolean);
+    return parts.join(' | ').slice(0, 10_000);
+  }
+
   // Form validation
   function validateForm(): boolean {
     errors = {};
     if (!formData.title || !formData.title.trim()) {
       errors.title = 'Title is required';
+    } else if (formData.title.trim().length > 255) {
+      errors.title = 'Title must be 255 characters or fewer';
     }
     if (!formData.caseNumber || !formData.caseNumber.trim()) {
       errors.caseNumber = 'Case number is required';
@@ -111,57 +152,76 @@
 
     loading = true;
     try {
-      // Prepare data for API - match schema exactly
+      const trimmedTitle = formData.title.trim();
+      const trimmedDescription = (formData.description || '').trim();
+      const description = case_
+        ? trimmedDescription.slice(0, 10_000)
+        : (trimmedDescription || buildFallbackDescription(trimmedTitle)).slice(0, 10_000);
+
+      // Prepare data matching POST /api/cases and PATCH /api/cases/[id] Zod schemas
       const apiData = {
-        title: formData.title.trim(),
-        description: (formData.description || '').trim(),
-        caseNumber: formData.caseNumber.trim(),
-        name: (formData.name || formData.title).trim(),
-        incidentDate: formData.incidentDate || null,
-        location: (formData.location || '').trim(),
-        priority: formData.priority,
-        status: formData.status,
-        category: (formData.category || '').trim(),
-        dangerScore: Number(formData.dangerScore),
-        estimatedValue: formData.estimatedValue ? Number(formData.estimatedValue) : null,
-        jurisdiction: (formData.jurisdiction || '').trim(),
-        leadProsecutor: formData.leadProsecutor || (user?.id ?? ''),
-        assignedTeam: formData.assignedTeam,
-        tags: formData.tags,
-        metadata: {
-          ...formData.metadata,
-          formVersion: '2.0',
-          lastModified: new Date().toISOString()
-        }
+        title: trimmedTitle,
+        description,
+        status: resolveStatus(formData.status),
+        priority: resolvePriority(formData.priority)
       };
 
       // Defensive: always check for valid API data before fetch
-      if (!apiData.title || !apiData.caseNumber) {
+      if (!apiData.title || (!case_ && !apiData.description)) {
         throw new Error('Missing required fields');
       }
 
-      const url = case_ ? `/api/cases/${case_.id}` : '/api/cases';
-      const method = case_ ? 'PUT' : 'POST';
+      if (case_ && !case_.id?.trim()) {
+        throw new Error('Cannot update case without a valid case ID.');
+      }
+
+      const url = case_ ? `/api/cases/${encodeURIComponent(case_.id)}` : '/api/cases';
+      const method = case_ ? 'PATCH' : 'POST';
 
       const response = await fetch(url, {
         method,
         headers: {
           'Content-Type': 'application/json'
         },
-	body: JSON.stringify(apiData)
+        body: JSON.stringify(apiData)
       });
 
-      type SavedCaseResponse = Case & { error?: string };
-      const savedCase = (await response.json()) as SavedCaseResponse;
+      const payload = (await response.json().catch(() => null)) as {
+        success?: boolean;
+        data?: { case?: Case } | Case | null;
+        case?: Case;
+        id?: string;
+        error?: string | object;
+        message?: string;
+      } | null;
 
-      if (!response.ok) {
-        throw new Error(savedCase?.error ?? 'Failed to save case');
+      if (!response.ok || payload?.success === false) {
+        const errorMessage =
+          (typeof payload?.error === 'string' && payload.error) ||
+          (typeof payload?.message === 'string' && payload.message) ||
+          `Failed to save case (HTTP ${response.status})`;
+        throw new Error(errorMessage);
       }
+
+      const nestedData =
+        payload?.data && typeof payload.data === 'object' ? payload.data : null;
+      const candidateCase = (
+        (nestedData && 'case' in nestedData ? nestedData.case : undefined) ??
+        payload?.case ??
+        nestedData ??
+        payload
+      ) as Partial<Case> | null;
+
+      if (!candidateCase || typeof candidateCase.id !== 'string' || !candidateCase.id.trim()) {
+        throw new Error('Case save response did not include a valid case ID.');
+      }
+
+      const savedCase = candidateCase as Case;
 
       notifications.addNotification({
         type: 'success',
         title: case_ ? 'Case Updated' : 'Case Created',
-        message: `Case "${savedCase.title}" has been ${case_ ? 'updated' : 'created'} successfully.`
+        message: `Case "${savedCase.title ?? apiData.title}" has been ${case_ ? 'updated' : 'created'} successfully.`
       });
 
       if (case_) {

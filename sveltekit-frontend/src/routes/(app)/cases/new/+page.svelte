@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { deserialize } from '$app/forms';
 	import { zod4Client as zodClient } from 'sveltekit-superforms/adapters';
+	import { createUploadIdempotencyKeys, uploadRetryMessage } from '$lib/client/upload-idempotency-keys-v1.js';
+	import { CaseSceneIntakeContextV1Schema } from '$lib/reconstruction/case-scene-fetch-contract-v1.js';
 	import { intakeCaseSchema } from './schema.js';
 	import type { PageProps } from './$types';
 	import LegalCaseForm from '$lib/components/forms/LegalCaseForm.svelte';
@@ -12,12 +14,27 @@
 
 	let { data, form: actionData }: PageProps = $props();
 
+	// Evidence file upload
+	const uploadKeys = createUploadIdempotencyKeys();
+	let uploadedFiles = $state<File[]>([]);
+	let uploadStatuses = $state<Array<{ file: File; status: 'pending' | 'uploading' | 'uploaded' | 'error'; error?: string }>>([]);
+	let intakeSubmitting = $state(false);
+	let intakeSubmitError = $state<string | null>(null);
+	let createdCaseId = $state<string | null>(null);
+	let formMode = $state<'ai' | 'multistep' | 'enhanced' | 'autofill'>('ai');
+
 	// Superforms v2 — case creation form with Zod validation
 	// svelte-ignore state_referenced_locally
 	const { form, errors, message, enhance, submitting, delayed } = superForm(actionData?.form ?? data.form, {
 		validators: zodClient(intakeCaseSchema as any),
 		resetForm: false,
 		invalidateAll: false,
+		onSubmit({ cancel }) {
+			if (uploadedFiles.length > 0 || createdCaseId) {
+				cancel();
+				void submitIntakeWithUploads();
+			}
+		},
 		onResult({ result }) {
 			if (result.type === 'redirect') {
 				toast.success('Case created successfully');
@@ -30,6 +47,12 @@
 	let analysisError = $state<string | null>(null);
 	let extraction = $state<{
 		suggestedTitle: string | null;
+		who?: string | null;
+		what?: string | null;
+		when?: string | null;
+		where?: string | null;
+		why?: string | null;
+		how?: string | null;
 		primaryStatute?: string | null;
 		severityLevel?: number | null;
 		persons: Array<{
@@ -39,10 +62,6 @@
 			notes?: string;
 		}>;
 	} | null>(null);
-
-	// Evidence file upload
-	let uploadedFiles = $state<File[]>([]);
-	let formMode = $state<'ai' | 'multistep' | 'enhanced' | 'autofill'>('ai');
 
 	// Map severity level to priority
 	function severityToPriority(level: number | null | undefined): string {
@@ -101,13 +120,21 @@
 			if (actionResult?.extraction) {
 				extraction = actionResult.extraction;
 
-				// Auto-populate title from AI suggestion
-				if (extraction?.suggestedTitle && !$form.title) {
-					$form.title = extraction.suggestedTitle;
+				// Auto-populate title from AI suggestion without clobbering user input
+				if (extraction.suggestedTitle?.trim() && !$form.title?.trim()) {
+					$form.title = extraction.suggestedTitle.trim();
+				}
+
+				// Auto-populate guided W-fields only when currently blank
+				for (const key of ['who', 'what', 'when', 'where', 'why', 'how'] as const) {
+					const value = extraction[key];
+					if (typeof value === 'string' && value.trim() && !$form[key]?.trim()) {
+						$form[key] = value.trim();
+					}
 				}
 
 				// Auto-populate priority from severity level
-				if (extraction?.severityLevel) {
+				if (extraction.severityLevel) {
 					$form.priority = severityToPriority(extraction.severityLevel) as any;
 				}
 			} else {
@@ -126,6 +153,165 @@
 		}
 	}
 
+	function getFileUploadState(file: File) {
+		return uploadStatuses.find((entry) => entry.file === file);
+	}
+
+	function setFileUploadState(file: File, status: 'pending' | 'uploading' | 'uploaded' | 'error', error?: string) {
+		const idx = uploadStatuses.findIndex((entry) => entry.file === file);
+		const next = { file, status, error };
+		if (idx === -1) {
+			uploadStatuses = [...uploadStatuses, next];
+		} else {
+			uploadStatuses = uploadStatuses.map((entry, i) => (i === idx ? next : entry));
+		}
+	}
+
+	async function submitIntakeWithUploads() {
+		if (intakeSubmitting) return;
+		intakeSubmitting = true;
+		intakeSubmitError = null;
+
+		try {
+			let caseId = createdCaseId;
+			if (!caseId) {
+				const title = ($form.title ?? '').trim();
+				if (!title) {
+					intakeSubmitError = 'Case title is required.';
+					return;
+				}
+				if (title.length > 255) {
+					intakeSubmitError = 'Case title must be 255 characters or fewer.';
+					return;
+				}
+
+				const narrative = ($form.narrative ?? '').trim();
+				const who = ($form.who ?? '').trim();
+				const what = ($form.what ?? '').trim();
+				const when = ($form.when ?? '').trim();
+				const where = ($form.where ?? '').trim();
+				const why = ($form.why ?? '').trim();
+				const how = ($form.how ?? '').trim();
+
+				const wFields = [
+					who && `WHO: ${who}`,
+					what && `WHAT: ${what}`,
+					when && `WHEN: ${when}`,
+					where && `WHERE: ${where}`,
+					why && `WHY: ${why}`,
+					how && `HOW: ${how}`
+				]
+					.filter(Boolean)
+					.join('\n');
+				const description = [narrative, wFields].filter(Boolean).join('\n\n');
+
+				if (!description) {
+					intakeSubmitError = 'Provide a narrative or at least one guided answer before creating a case with attached files.';
+					return;
+				}
+				if (description.length > 10000) {
+					intakeSubmitError = 'Combined narrative and guided answers exceed the 10,000-character limit.';
+					return;
+				}
+
+				const intakeParsed = CaseSceneIntakeContextV1Schema.safeParse({
+					schema: 'parent-atlas.case-scene-intake/v1',
+					status: 'USER_INTAKE_UNVERIFIED',
+					who: who || null,
+					what: what || null,
+					when: when || null,
+					where: where || null,
+					why: why || null,
+					how: how || null
+				});
+				if (!intakeParsed.success) {
+					intakeSubmitError = intakeParsed.error.issues[0]?.message ?? 'Check the guided intake field lengths before creating this case.';
+					return;
+				}
+
+				const res = await fetch('/api/cases', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						title,
+						description,
+						status: 'open',
+						priority: $form.priority || 'medium',
+						caseSceneIntakeV1: intakeParsed.data
+					}),
+					credentials: 'same-origin',
+					signal: AbortSignal.timeout(30_000)
+				});
+				const body = await res.json().catch(() => null);
+				const createdId = body?.data?.case?.id ?? body?.case?.id;
+				if (!res.ok || typeof createdId !== 'string' || !createdId.trim()) {
+					const errText =
+						typeof body?.error === 'string'
+							? body.error
+							: `Failed to create case (${res.status}).`;
+					intakeSubmitError = res.ok
+						? 'Case creation response did not include a case ID.'
+						: errText;
+					return;
+				}
+
+				caseId = createdId;
+				createdCaseId = createdId;
+			}
+
+			const filesToUpload = [...uploadedFiles];
+			for (const file of filesToUpload) {
+				if (getFileUploadState(file)?.status === 'uploaded') continue;
+				setFileUploadState(file, 'uploading');
+				try {
+					const uploadData = new FormData();
+					uploadData.append('file', file);
+					uploadData.append('caseId', caseId);
+					uploadData.append('case_id', caseId);
+					uploadData.append('enableAiAnalysis', 'true');
+					uploadData.append('enableOcr', 'true');
+					uploadData.append('enableEmbeddings', 'true');
+					uploadData.append('enableSummarization', 'true');
+
+					const uploadRes = await fetch('/api/evidence/upload', {
+						method: 'POST',
+						headers: { 'Idempotency-Key': uploadKeys.keyFor(caseId, file) },
+						body: uploadData,
+						credentials: 'same-origin',
+						signal: AbortSignal.timeout(120_000)
+					});
+					const uploadBody = await uploadRes.json().catch(() => null);
+					if (!uploadRes.ok || uploadBody?.success === false) {
+						uploadKeys.settle(caseId, file, false, uploadBody?.error);
+						const reason =
+							uploadRetryMessage(uploadBody?.error) ??
+							(typeof uploadBody?.error === 'string' ? uploadBody.error : null) ??
+							`Upload failed (${uploadRes.status})`;
+						setFileUploadState(file, 'error', reason);
+					} else {
+						uploadKeys.settle(caseId, file, true);
+						setFileUploadState(file, 'uploaded');
+					}
+				} catch (err) {
+					setFileUploadState(file, 'error', err instanceof Error ? err.message : 'Upload failed');
+				}
+			}
+
+			const failedCount = filesToUpload.filter((file) => getFileUploadState(file)?.status === 'error').length;
+			if (failedCount > 0) {
+				intakeSubmitError = `Case created, but ${failedCount} of ${filesToUpload.length} file upload(s) failed. Retry failed uploads or open the case anyway.`;
+				return;
+			}
+
+			toast.success('Case created successfully');
+			await goto(`/cases/${caseId}/overview`);
+		} catch (err) {
+			intakeSubmitError = err instanceof Error ? err.message : 'Failed to create case.';
+		} finally {
+			intakeSubmitting = false;
+		}
+	}
+
 	// File handling
 	function handleFileDrop(e: DragEvent) {
 		e.preventDefault();
@@ -136,7 +322,11 @@
 	}
 
 	function removeFile(index: number) {
+		const removed = uploadedFiles[index];
 		uploadedFiles = uploadedFiles.filter((_, i) => i !== index);
+		if (removed) {
+			uploadStatuses = uploadStatuses.filter((entry) => entry.file !== removed);
+		}
 	}
 
 	const roleColors: Record<string, string> = {
@@ -176,9 +366,10 @@
 							}),
 							signal: AbortSignal.timeout(30_000)
 						});
-						const data = await res.json();
-						if (res.ok && data.case?.id) goto('/cases/' + data.case.id);
-						else toast.error(data.error ?? 'Failed to create case');
+						const body = await res.json().catch(() => null);
+						const createdId = body?.data?.case?.id ?? body?.case?.id;
+						if (res.ok && createdId) goto('/cases/' + createdId);
+						else toast.error(body?.error ?? 'Failed to create case');
 					} catch {
 						toast.error('Failed to create case');
 					}
@@ -203,7 +394,9 @@
 				<input type="hidden" name="returnTo" value="analysis-center" />
 				<p class="analysis-return-note">Create a case to open it in Analysis Center. Case details stay in your authorized workspace.</p>
 			{/if}
-			{#if actionData?.error || $message}
+			{#if intakeSubmitError}
+				<p class="field-error" role="alert">{intakeSubmitError}</p>
+			{:else if actionData?.error || $message}
 				<p class="field-error" role="alert">{actionData?.error ?? $message}</p>
 			{:else if Object.keys($errors).length}
 				<p class="field-error" role="alert">Please correct the highlighted case fields.</p>
@@ -281,9 +474,19 @@
 						<h3>Attached Files ({uploadedFiles.length})</h3>
 						<ul>
 							{#each uploadedFiles as file, i}
+								{@const fileState = getFileUploadState(file)}
 								<li>
-									{file.name}
-									<button type="button" onclick={() => removeFile(i)}>x</button>
+									<span class="uploaded-file-info">
+										<span>{file.name}</span>
+										{#if fileState?.status === 'uploading'}
+											<small class="upload-state">Uploading...</small>
+										{:else if fileState?.status === 'uploaded'}
+											<small class="upload-state upload-ok">Uploaded</small>
+										{:else if fileState?.status === 'error'}
+											<small class="field-error">{fileState.error ?? 'Upload failed'}</small>
+										{/if}
+									</span>
+									<button type="button" disabled={intakeSubmitting || fileState?.status === 'uploaded'} onclick={() => removeFile(i)}>x</button>
 								</li>
 							{/each}
 						</ul>
@@ -377,9 +580,22 @@
 
 			<!-- Submit -->
 			<div class="form-actions">
-				<button type="submit" disabled={$submitting} class="btn-submit">
-					{$submitting ? 'Creating case...' : 'Create Case'}
+				<button type="submit" disabled={$submitting || intakeSubmitting} class="btn-submit">
+					{#if intakeSubmitting}
+						{createdCaseId ? 'Uploading evidence...' : 'Creating case & uploading...'}
+					{:else if $submitting}
+						Creating case...
+					{:else if createdCaseId}
+						Retry failed uploads
+					{:else}
+						Create Case
+					{/if}
 				</button>
+				{#if createdCaseId && !intakeSubmitting}
+					<button type="button" class="btn-open-case" onclick={() => goto(`/cases/${createdCaseId}/overview`)}>
+						Open case anyway
+					</button>
+				{/if}
 				{#if $delayed}
 					<p class="loading-hint">Processing your request...</p>
 				{/if}
@@ -630,6 +846,21 @@
 		font-size: 0.85rem;
 	}
 
+	.uploaded-file-info {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+	}
+
+	.upload-state {
+		font-size: 0.75rem;
+		color: var(--yorha-text-muted, #888);
+	}
+
+	.upload-ok {
+		color: #4ade80;
+	}
+
 	.uploaded-files button {
 		background: none;
 		border: none;
@@ -695,7 +926,23 @@
 		margin: 0.25rem 0 0;
 	}
 
-	.form-actions { text-align: center; }
+	.form-actions {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.75rem;
+		text-align: center;
+	}
+
+	.btn-open-case {
+		padding: 0.6rem 1.5rem;
+		border: 1px solid var(--yorha-accent, #c8a84b);
+		border-radius: 3px;
+		color: var(--yorha-accent, #c8a84b);
+		font-size: 0.9rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
 
 	.btn-submit {
 		padding: 1rem 2.5rem;

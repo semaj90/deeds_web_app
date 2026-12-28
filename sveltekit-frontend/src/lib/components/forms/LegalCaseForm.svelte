@@ -24,6 +24,43 @@
   let formErrors = $state<Record<string, string>>({});
   let isSubmitting = $state<boolean>(false);
   let activeTab = $state<string>('basic');
+  let submitError = $state<string | null>(null);
+  let createdCaseId = $state<string | null>(null);
+
+  const ALLOWED_PRIORITIES = ['low', 'medium', 'high', 'critical', 'urgent'] as const;
+  type CasePriority = (typeof ALLOWED_PRIORITIES)[number];
+
+  function resolvePriority(raw: string): CasePriority {
+    return ALLOWED_PRIORITIES.includes(raw as CasePriority)
+      ? (raw as CasePriority)
+      : 'medium';
+  }
+
+  function buildDescription(): string {
+    const explicitDescription = formData.description.trim();
+    if (explicitDescription) {
+      return explicitDescription.slice(0, 10_000);
+    }
+
+    const estimatedHours = String(formData.estimatedHours ?? '').trim();
+    const budget = String(formData.budget ?? '').trim();
+    const parts = [
+      `Case: ${formData.caseTitle.trim()}`,
+      formData.caseNumber.trim() ? `Case Number: ${formData.caseNumber.trim()}` : '',
+      formData.clientName.trim() ? `Client: ${formData.clientName.trim()}` : '',
+      formData.practiceArea.trim() ? `Practice Area: ${formData.practiceArea.trim()}` : '',
+      formData.jurisdiction.trim() ? `Jurisdiction: ${formData.jurisdiction.trim()}` : '',
+      formData.courtLevel.trim() ? `Court Level: ${formData.courtLevel.trim()}` : '',
+      formData.assignedAttorney.trim()
+        ? `Assigned Attorney: ${formData.assignedAttorney.trim()}`
+        : '',
+      estimatedHours ? `Estimated Hours: ${estimatedHours}` : '',
+      budget ? `Budget: ${budget}` : '',
+      formData.deadline.trim() ? `Deadline: ${formData.deadline.trim()}` : ''
+    ].filter(Boolean);
+
+    return parts.join('\n').slice(0, 10_000);
+  }
 
   // Form validation
   function validateForm(): boolean {
@@ -31,6 +68,8 @@
 
     if (!formData.caseTitle.trim()) {
       errors.caseTitle = 'Case title is required';
+    } else if (formData.caseTitle.trim().length > 255) {
+      errors.caseTitle = 'Case title must be 255 characters or fewer';
     }
     if (!formData.clientName.trim()) {
       errors.clientName = 'Client name is required';
@@ -51,32 +90,61 @@
 
   // Form submission
   async function handleSubmit(): Promise<void> {
+    submitError = null;
+    createdCaseId = null;
+
     if (!validateForm()) {
-      console.warn('Validation failed');
+      submitError = 'Please complete all required fields before submitting.';
       return;
     }
 
     isSubmitting = true;
 
     try {
+      const payload = {
+        title: formData.caseTitle.trim(),
+        description: buildDescription(),
+        status: 'open' as const,
+        priority: resolvePriority(formData.priority)
+      };
+
+      if (!payload.title || !payload.description) {
+        throw new Error('Case title and description are required.');
+      }
+
       const response = await fetch('/api/cases', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-	body: JSON.stringify(formData)
+        body: JSON.stringify(payload)
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to create case');
+      const data = (await response.json().catch(() => null)) as {
+        success?: boolean;
+        error?: string | object;
+        message?: string;
+        data?: { case?: { id?: string } };
+        case?: { id?: string };
+      } | null;
+
+      if (!response.ok || data?.success === false) {
+        const errorMessage =
+          (typeof data?.error === 'string' && data.error) ||
+          (typeof data?.message === 'string' && data.message) ||
+          `Failed to create case (HTTP ${response.status})`;
+        throw new Error(errorMessage);
       }
 
-      const result = await response.json();
-      console.log('Case created:', result);
+      const createdId = data?.data?.case?.id ?? data?.case?.id;
+      if (typeof createdId !== 'string' || !createdId.trim()) {
+        throw new Error('Case creation response did not include a valid case ID.');
+      }
 
-      // Reset form
+      // Reset form and surface created ID
       resetForm();
-
+      createdCaseId = createdId;
     } catch (error) {
+      submitError =
+        error instanceof Error ? error.message : 'Failed to create case. Please try again.';
       console.error('Form submission error:', error);
     } finally {
       isSubmitting = false;
@@ -99,6 +167,8 @@
       deadline: ''
     };
     formErrors = {};
+    submitError = null;
+    createdCaseId = null;
     activeTab = 'basic';
   }
 
@@ -383,6 +453,15 @@
       </div>
     {/if}
 
+    {#if submitError}
+      <div class="submit-feedback error" role="alert">{submitError}</div>
+    {/if}
+    {#if createdCaseId}
+      <div class="submit-feedback success" role="status">
+        Case created successfully (ID: <code>{createdCaseId}</code>).
+      </div>
+    {/if}
+
     <!-- Form Actions -->
     <div class="form-actions">
       <button type="button" class="btn-secondary" onclick={resetForm}>
@@ -587,6 +666,26 @@
     margin-top: 2rem;
     padding-top: 1.5rem;
     border-top: 1px solid #475569;
+  }
+
+  .submit-feedback {
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .submit-feedback.error {
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+  }
+
+  .submit-feedback.success {
+    background: rgba(34, 197, 94, 0.12);
+    color: #86efac;
+    border: 1px solid rgba(34, 197, 94, 0.35);
   }
 
   .btn-primary,

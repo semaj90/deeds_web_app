@@ -5,8 +5,13 @@ import { evidence, personsOfInterest } from '$lib/server/db/schema-postgres.js';
 import { arrayContains, eq } from 'drizzle-orm';
 import { clientKey, TTL } from '$lib/server/cache-keys.js';
 import { setCache, getFromMemoryCache } from '$lib/server/cache.js';
+import { CaseSceneIntakeContextV1Schema } from '$lib/reconstruction/case-scene-fetch-contract-v1.js';
 
 const safe = <T>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fallback);
+const nonEmpty = (value: string | null | undefined): string | null => {
+	const trimmed = value?.trim();
+	return trimmed ? trimmed : null;
+};
 
 /**
  * Overview sub-route load. Previously re-fetched the case row; now reads the
@@ -55,7 +60,14 @@ export const load: PageServerLoad = async ({ locals, params, parent }) => {
     ),
   ]);
 
-  // Build WHO from client + opposing party + linked persons
+  const rawMetadata =
+    caseRow.metadata && typeof caseRow.metadata === 'object' && !Array.isArray(caseRow.metadata)
+      ? (caseRow.metadata as Record<string, unknown>)
+      : null;
+  const intakeParsed = CaseSceneIntakeContextV1Schema.safeParse(rawMetadata?.caseSceneIntakeV1);
+  const intake = intakeParsed.success ? intakeParsed.data : null;
+
+  // Build WHO from client + opposing party + linked persons (fallback when saved intake is absent/empty)
   const whoParts: string[] = [];
   if (caseRow.clientName) whoParts.push(caseRow.clientName);
   if (caseRow.opposingParty) whoParts.push(`vs. ${caseRow.opposingParty}`);
@@ -70,14 +82,18 @@ export const load: PageServerLoad = async ({ locals, params, parent }) => {
       status: caseRow.status,
       description: caseRow.description,
       narrative: caseRow.description,
-      who: whoParts.length ? whoParts.join(' ') : null,
-      what: caseRow.description ?? null,
-      when: caseRow.filingDate ?? null,
-      where: caseRow.jurisdiction
-        ? `${caseRow.jurisdiction}${caseRow.court ? ` — ${caseRow.court}` : ''}`
-        : null,
-      why: caseRow.practiceArea ? `Practice area: ${caseRow.practiceArea}` : null,
-      how: evidenceRows.length ? `${evidenceRows.length} evidence items attached` : null,
+      who: nonEmpty(intake?.who) ?? (whoParts.length ? whoParts.join(' ') : null),
+      what: nonEmpty(intake?.what) ?? caseRow.description ?? null,
+      when: nonEmpty(intake?.when) ?? caseRow.filingDate ?? null,
+      where:
+        nonEmpty(intake?.where) ??
+        (caseRow.jurisdiction
+          ? `${caseRow.jurisdiction}${caseRow.court ? ` — ${caseRow.court}` : ''}`
+          : null),
+      why: nonEmpty(intake?.why) ?? (caseRow.practiceArea ? `Practice area: ${caseRow.practiceArea}` : null),
+      how:
+        nonEmpty(intake?.how) ??
+        (evidenceRows.length ? `${evidenceRows.length} evidence items attached` : null),
     },
     evidence: evidenceRows.map((e) => ({
       id: e.id,

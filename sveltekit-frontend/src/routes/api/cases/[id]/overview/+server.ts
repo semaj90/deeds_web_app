@@ -5,6 +5,12 @@ import { and, arrayContains, eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { isUuid } from '$lib/server/validation.js';
 import { cacheControl, checkETag, notModified } from '$lib/server/middleware/cache-headers.js';
+import { CaseSceneIntakeContextV1Schema } from '$lib/reconstruction/case-scene-fetch-contract-v1.js';
+
+const nonEmpty = (value: string | null | undefined): string | null => {
+	const trimmed = value?.trim();
+	return trimmed ? trimmed : null;
+};
 
 export const GET: RequestHandler = async ({ params, locals, request }) => {
 	if (!locals.user) {
@@ -50,6 +56,13 @@ export const GET: RequestHandler = async ({ params, locals, request }) => {
     ),
   ]);
 
+	const rawMetadata =
+		caseRow.metadata && typeof caseRow.metadata === 'object' && !Array.isArray(caseRow.metadata)
+			? (caseRow.metadata as Record<string, unknown>)
+			: null;
+	const intakeParsed = CaseSceneIntakeContextV1Schema.safeParse(rawMetadata?.caseSceneIntakeV1);
+	const intake = intakeParsed.success ? intakeParsed.data : null;
+
 	const whoParts: string[] = [];
 	if (caseRow.clientName) whoParts.push(caseRow.clientName);
 	if (caseRow.opposingParty) whoParts.push(`vs. ${caseRow.opposingParty}`);
@@ -63,12 +76,14 @@ export const GET: RequestHandler = async ({ params, locals, request }) => {
 			status: caseRow.status,
 			description: caseRow.description,
 			narrative: caseRow.description,
-			who: whoParts.length ? whoParts.join(' ') : null,
-			what: caseRow.description ?? null,
-			when: caseRow.filingDate ?? null,
-			where: caseRow.jurisdiction ? `${caseRow.jurisdiction}${caseRow.court ? ` — ${caseRow.court}` : ''}` : null,
-			why: caseRow.practiceArea ? `Practice area: ${caseRow.practiceArea}` : null,
-			how: evidenceRows.length ? `${evidenceRows.length} evidence items attached` : null
+			who: nonEmpty(intake?.who) ?? (whoParts.length ? whoParts.join(' ') : null),
+			what: nonEmpty(intake?.what) ?? caseRow.description ?? null,
+			when: nonEmpty(intake?.when) ?? caseRow.filingDate ?? null,
+			where:
+				nonEmpty(intake?.where) ??
+				(caseRow.jurisdiction ? `${caseRow.jurisdiction}${caseRow.court ? ` — ${caseRow.court}` : ''}` : null),
+			why: nonEmpty(intake?.why) ?? (caseRow.practiceArea ? `Practice area: ${caseRow.practiceArea}` : null),
+			how: nonEmpty(intake?.how) ?? (evidenceRows.length ? `${evidenceRows.length} evidence items attached` : null)
 		},
 		evidence: evidenceRows.map((e) => ({
 			id: e.id,

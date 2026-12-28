@@ -9,6 +9,7 @@ import { cacheControl, checkETag, notModified } from '$lib/server/middleware/cac
 import { z } from 'zod';
 import { syncCaseToGraph } from '$lib/server/graph/pg-neo4j-sync.js';
 import { insertCaseSchema } from '$lib/server/db/zod-schemas.js';
+import { CaseSceneIntakeContextV1Schema } from '$lib/reconstruction/case-scene-fetch-contract-v1.js';
 import { logError, categorizeError, categorizeSeverity } from '$lib/server/error-logging.js';
 
 const CASE_STATUS = ['open', 'in_progress', 'pending_review', 'closed', 'archived'] as const;
@@ -18,7 +19,8 @@ const caseCreateSchema = z.object({
 	title: insertCaseSchema.shape.title,
 	description: z.string().min(1, 'Description is required').max(10000),
 	status: insertCaseSchema.shape.status,
-	priority: insertCaseSchema.shape.priority
+	priority: insertCaseSchema.shape.priority,
+	caseSceneIntakeV1: CaseSceneIntakeContextV1Schema.optional()
 });
 
 const caseBulkSchema = z.object({
@@ -138,12 +140,27 @@ export const POST: RequestHandler = async (event) => {
 			return apiResponses.badRequest(parsed.error.issues[0]?.message ?? 'Invalid input');
 		}
 		const body = parsed.data;
+		const metadata = body.caseSceneIntakeV1
+			? {
+					caseSceneIntakeV1: {
+						schema: 'parent-atlas.case-scene-intake/v1' as const,
+						status: 'USER_INTAKE_UNVERIFIED' as const,
+						who: body.caseSceneIntakeV1.who?.trim() || null,
+						what: body.caseSceneIntakeV1.what?.trim() || null,
+						when: body.caseSceneIntakeV1.when?.trim() || null,
+						where: body.caseSceneIntakeV1.where?.trim() || null,
+						why: body.caseSceneIntakeV1.why?.trim() || null,
+						how: body.caseSceneIntakeV1.how?.trim() || null,
+					},
+				}
+			: undefined;
 
 		const newCase = await db
 			.insert(cases)
 			.values({
 				title: body.title,
 				description: body.description,
+				...(metadata ? { metadata } : {}),
 				userId: Number(auth.user.id), // cases.user_id is integer (DB migrated 2026-05-10)
 				status: (body.status ?? 'open') as typeof cases.status.enumValues[number],
 				priority: (body.priority ?? 'medium') as typeof cases.priority.enumValues[number],

@@ -286,7 +286,7 @@ const sessionSeed =
  throw new Error(data?.error ?? `Case creation failed (${response.status})`);
  }
  caseFormStatus = { state: 'success', message: 'Case created successfully.' };
- const created = data?.case ?? data?.data ?? null;
+ const created = data?.data?.case ?? data?.case ?? data?.data ?? null;
  if (created?.id) {
  caseOptions = [{ id: created.id, title: created.title ?? created.caseNumber ?? caseForm.title },
 	...caseOptions];

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { goto, pushState } from '$app/navigation';
+  import { deserialize } from '$app/forms';
+  import { CaseSceneIntakeContextV1Schema } from '$lib/reconstruction/case-scene-fetch-contract-v1.js';
 
   function openCaseModal(e: MouseEvent, id: string) {
     if (e.metaKey || e.ctrlKey) return;
@@ -35,9 +37,18 @@
   let wwwhHow = $state('');
   let wwwhTitle = $state('');
   let wwwhStatus = $state('open');
+  let wwwhPriority = $state<'low' | 'medium' | 'high' | 'critical' | 'urgent'>('medium');
   let wwwhLocation = $state('');
   let wwwhDate = $state('');
   let wwwhCollapsed = $state(true);
+
+  function severityToPriority(level: number | null | undefined): 'low' | 'medium' | 'high' | 'critical' | 'urgent' {
+    if (!level) return 'medium';
+    if (level >= 5) return 'critical';
+    if (level >= 4) return 'high';
+    if (level >= 3) return 'medium';
+    return 'low';
+  }
 
   let wwwhSummary = $derived.by(() => {
     const parts: string[] = [];
@@ -117,6 +128,21 @@
       const description = [wwwhNotes.trim(), wFields].filter(Boolean).join('\n\n');
       const title = wwwhTitle.trim() || wwwhWhat.split(/[.!?\n]/)[0].trim().slice(0, 80) || 'New Case';
 
+      const intakeParsed = CaseSceneIntakeContextV1Schema.safeParse({
+        schema: 'parent-atlas.case-scene-intake/v1',
+        status: 'USER_INTAKE_UNVERIFIED',
+        who: wwwhWho.trim() || null,
+        what: wwwhWhat.trim() || null,
+        when: wwwhDate.trim() || null,
+        where: wwwhLocation.trim() || null,
+        why: wwwhWhy.trim() || null,
+        how: wwwhHow.trim() || null,
+      });
+      if (!intakeParsed.success) {
+        wwwhError = intakeParsed.error.issues[0]?.message ?? 'Check the guided intake field lengths.';
+        return;
+      }
+
       const res = await fetch('/api/cases', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -124,7 +150,8 @@
           title,
           description,
           status: wwwhStatus || 'open',
-          priority: 'medium',
+          priority: wwwhPriority,
+          caseSceneIntakeV1: intakeParsed.data,
         }),
       });
 
@@ -172,35 +199,65 @@
 
       const res = await fetch('/cases/new?/analyze', {
         method: 'POST',
+        headers: {
+          'x-sveltekit-action': 'true',
+          accept: 'application/json',
+        },
         body: formData,
       });
 
-      if (!res.ok) {
-        throw new Error('AI analysis unavailable — Ollama may be offline.');
+      const rawText = await res.text();
+      let result: ReturnType<typeof deserialize>;
+      try {
+        result = deserialize(rawText);
+      } catch {
+        throw new Error('AI analysis unavailable — llama-server (:8090) may be offline.');
       }
 
-      const result = await res.json();
-      // Superforms returns data in a specific structure
-      const extraction = result?.data?.extraction ?? result?.extraction;
+      if (result.type === 'redirect') {
+        await goto(result.location);
+        return;
+      }
+      if (result.type === 'failure') {
+        const failureMsg = (result.data as { analysisError?: string } | undefined)?.analysisError;
+        throw new Error(failureMsg ?? 'AI analysis failed — llama-server (:8090) may be offline.');
+      }
+      if (result.type !== 'success') {
+        throw new Error('AI analysis unavailable — llama-server (:8090) may be offline.');
+      }
+
+      const extraction = (result.data as {
+        extraction?: {
+          suggestedTitle?: string | null;
+          title?: string | null;
+          who?: string | null;
+          what?: string | null;
+          when?: string | null;
+          where?: string | null;
+          why?: string | null;
+          how?: string | null;
+          primaryStatute?: string | null;
+          severityLevel?: number | null;
+          persons?: Array<{ fullName: string; role: string }>;
+        };
+      } | undefined)?.extraction;
       if (extraction) {
-        // Map IntakeExtractionResult → WWWH fields
-        if (extraction.suggestedTitle && !wwwhTitle.trim()) wwwhTitle = extraction.suggestedTitle;
-        if (extraction.title && !wwwhTitle.trim()) wwwhTitle = extraction.title;
-        // Derive WHO from extracted persons list
+        if (extraction.suggestedTitle?.trim() && !wwwhTitle.trim()) wwwhTitle = extraction.suggestedTitle.trim();
+        if (extraction.title?.trim() && !wwwhTitle.trim()) wwwhTitle = extraction.title.trim();
+        if (extraction.severityLevel) wwwhPriority = severityToPriority(extraction.severityLevel);
+        if (extraction.who?.trim() && !wwwhWho.trim()) wwwhWho = extraction.who.trim();
         if (extraction.persons?.length && !wwwhWho.trim()) {
           wwwhWho = extraction.persons
             .map((p: { fullName: string; role: string }) => `${p.fullName} (${p.role})`)
             .join(', ');
         }
-        if (extraction.who) wwwhWho = extraction.who;
-        if (extraction.what) wwwhWhat = extraction.what;
-        if (extraction.why) wwwhWhy = extraction.why;
-        if (extraction.how) wwwhHow = extraction.how;
-        if (extraction.when) wwwhDate = extraction.when;
-        if (extraction.where) wwwhLocation = extraction.where;
-        // Populate statute if available
-        if (extraction.primaryStatute && !wwwhWhat.trim()) {
-          wwwhWhat = `Potential violation: ${extraction.primaryStatute}`;
+        if (extraction.what?.trim() && !wwwhWhat.trim()) wwwhWhat = extraction.what.trim();
+        if (extraction.why?.trim() && !wwwhWhy.trim()) wwwhWhy = extraction.why.trim();
+        if (extraction.how?.trim() && !wwwhHow.trim()) wwwhHow = extraction.how.trim();
+        if (extraction.when?.trim() && !wwwhDate.trim()) wwwhDate = extraction.when.trim();
+        if (extraction.where?.trim() && !wwwhLocation.trim()) wwwhLocation = extraction.where.trim();
+        if (extraction.primaryStatute?.trim() && !wwwhWhat.trim()) {
+          wwwhWhat = `Potential violation: ${extraction.primaryStatute.trim()}`;
         }
         wwwhSuccess = 'AI analysis complete — fields updated.';
       } else {
@@ -216,7 +273,7 @@
   function clearWWWH() {
     wwwhNotes = '';
     wwwhWho = ''; wwwhWhat = ''; wwwhWhy = ''; wwwhHow = '';
-    wwwhTitle = ''; wwwhStatus = 'open'; wwwhLocation = ''; wwwhDate = '';
+    wwwhTitle = ''; wwwhStatus = 'open'; wwwhPriority = 'medium'; wwwhLocation = ''; wwwhDate = '';
     wwwhError = ''; wwwhSuccess = '';
   }
 
@@ -554,6 +611,16 @@
               <option value="in_progress">In Progress</option>
               <option value="pending_review">Pending Review</option>
               <option value="closed">Closed</option>
+            </select>
+          </div>
+          <div class="wwwh-field">
+            <label class="wwwh-label" for="wwwh-priority"><Icon name="alert-triangle" size={14} /> Priority</label>
+            <select id="wwwh-priority" class="wwwh-input" bind:value={wwwhPriority}>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="critical">Critical</option>
+              <option value="urgent">Urgent</option>
             </select>
           </div>
           <div class="wwwh-field">

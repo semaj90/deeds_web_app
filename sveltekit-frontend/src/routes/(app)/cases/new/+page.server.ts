@@ -5,6 +5,8 @@ import { cases } from '$lib/server/db/schema-postgres.js';
 import { redirect, fail } from '@sveltejs/kit';
 import { desc, eq } from 'drizzle-orm';
 import { extractCaseStructureWithGemma } from '$lib/server/llm/gemmaIntake.js';
+import { invalidateCaseCache } from '$lib/server/cache/invalidation.js';
+import { syncCaseToGraph } from '$lib/server/graph/pg-neo4j-sync.js';
 import type { Actions, PageServerLoad } from './$types';
 import { intakeAnalysisSchema, intakeCaseSchema } from './schema.js';
 
@@ -88,12 +90,26 @@ export const actions = {
       return message(form, 'Failed to create case. Please try again.', { status: 500 });
     }
 
+    // Invalidate case caches & sync to Neo4j graph (non-blocking, matching api/cases/+server.ts)
+    try {
+      Promise.resolve(invalidateCaseCache(newCase.id, 'case_update', String(locals.user.id)))
+        .catch((err) => console.warn('[Cases] Cache invalidation failed:', err));
+    } catch (err) {
+      console.warn('[Cases] Cache invalidation failed:', err);
+    }
+    try {
+      Promise.resolve(syncCaseToGraph(newCase.id))
+        .catch((err) => console.warn('[neo4j-sync] case create:', err));
+    } catch (err) {
+      console.warn('[neo4j-sync] case create:', err);
+    }
+
     redirect(303, returnToAnalysis
       ? `/analysis-center?caseId=${encodeURIComponent(String(newCase.id))}&caseCreated=1`
       : `/cases/${newCase.id}/overview`);
   },
 
-  // AI analysis — calls Gemma4-Legal to extract persons, title, statute from narrative
+  // AI analysis — calls currently loaded llama-server (:8090) model via /v1/models to extract persons, title, W-fields, statute from narrative
   analyze: async ({ request, locals }) => {
     if (!locals.user) return fail(401, { analysisError: 'Sign in to analyze this case.' });
 
