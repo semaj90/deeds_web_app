@@ -156,34 +156,34 @@ caseId: form.caseId || undefined,
 </script>
 
 <section class="case-theory-wrapper">
- <header class="panel nes-container is-dark">
+ <header class="theory-header">
  <div>
  <p class="title">Case Theory Constructor</p>
- <p class="muted">Phoenix-Pro strategy builder powered by Gemma4-Legal</p>
+ <p class="muted">Phoenix-Pro strategy builder powered by Ornith 1.5</p>
  </div>
- <button class="nes-btn is-primary" onclick={buildTheory} disabled={isSubmitting}>
+ <button type="button" class="theory-btn-primary" onclick={buildTheory} disabled={isSubmitting}>
  {isSubmitting ? 'Synthesizing…' : 'Generate Theory'}
  </button>
  </header>
 
  <div class="grid">
  <div class="stack">
- <article class="nes-container is-dark card">
+ <article class="theory-card">
  <h3>Case Frame</h3>
  <div class="grid-2">
  <label>
  <span>Case Name</span>
- <input class="nes-input" bind:value={form.caseName} placeholder="State v. Doe" />
+ <input class="theory-input" bind:value={form.caseName} placeholder="State v. Doe" />
  </label>
  <label>
  <span>Case ID</span>
- <input class="nes-input" bind:value={form.caseId} placeholder="2025-CR-4221" />
+ <input class="theory-input" bind:value={form.caseId} placeholder="2025-CR-4221" />
  </label>
  </div>
  <label>
  <span>Summary</span>
  <textarea
- class="nes-textarea"
+ class="theory-textarea"
  rows={4} bind:value={form.summary}
  placeholder="Concise narrative of what happened. Include timeline anchor, harm, defendant role."
  ></textarea>
@@ -191,7 +191,7 @@ caseId: form.caseId || undefined,
  <label>
  <span>Objectives</span>
  <textarea
- class="nes-textarea"
+ class="theory-textarea"
  rows={3} bind:value={form.objectives}
  placeholder="What must the prosecution prove or protect?"
  ></textarea>
@@ -199,68 +199,68 @@ caseId: form.caseId || undefined,
  <div class="grid-2">
  <label>
  <span>Tone</span>
- <input class="nes-input" bind:value={form.tone} />
+ <input class="theory-input" bind:value={form.tone} />
  </label>
  <label>
  <span>Audience</span>
- <input class="nes-input" bind:value={form.audience} />
+ <input class="theory-input" bind:value={form.audience} />
  </label>
  </div>
  </article>
 
- <article class="nes-container is-dark card">
+ <article class="theory-card">
  <h3>Fact Matrix</h3>
  <div class="grid-2">
  <label>
  <span>Charges</span>
  <textarea
- class="nes-textarea"
+ class="theory-textarea"
  rows={3} bind:value={form.charges}
  placeholder="One per line"
  ></textarea>
  </label>
  <label>
  <span>Key Facts (favorable)</span>
- <textarea class="nes-textarea" rows={3} bind:value={form.keyFacts}></textarea>
+ <textarea class="theory-textarea" rows={3} bind:value={form.keyFacts}></textarea>
  </label>
  </div>
 
  <div class="grid-2">
  <label>
  <span>Contested / Unknown Facts</span>
- <textarea class="nes-textarea" rows={3} bind:value={form.contestedFacts}></textarea>
+ <textarea class="theory-textarea" rows={3} bind:value={form.contestedFacts}></textarea>
  </label>
  <label>
  <span>Expected Defense Angles</span>
- <textarea class="nes-textarea" rows={3} bind:value={form.defenseAngles}></textarea>
+ <textarea class="theory-textarea" rows={3} bind:value={form.defenseAngles}></textarea>
  </label>
  </div>
 
  <label>
  <span>Narrative Beats Jury Must Feel</span>
- <textarea class="nes-textarea" rows={3} bind:value={form.narrativeBeats}></textarea>
+ <textarea class="theory-textarea" rows={3} bind:value={form.narrativeBeats}></textarea>
  </label>
  </article>
 
- <article class="nes-container is-dark card">
+ <article class="theory-card">
  <h3>Evidence & Witness Anchors</h3>
  <div class="grid-2">
  <label>
  <span>Key Evidence (Label - Usage)</span>
- <textarea class="nes-textarea" rows={4} bind:value={form.keyEvidence}></textarea>
+ <textarea class="theory-textarea" rows={4} bind:value={form.keyEvidence}></textarea>
  </label>
  <label>
  <span>Witness Profiles (Name - Angle)</span>
- <textarea class="nes-textarea" rows={4} bind:value={form.witnessNotes}></textarea>
+ <textarea class="theory-textarea" rows={4} bind:value={form.witnessNotes}></textarea>
  </label>
  </div>
  <label>
  <span>Legal Constraints / Issues</span>
- <textarea class="nes-textarea" rows={3} bind:value={form.legalIssues}></textarea>
+ <textarea class="theory-textarea" rows={3} bind:value={form.legalIssues}></textarea>
  </label>
  </article>
 
- <article class="nes-container is-dark card">
+ <article class="theory-card">
  <h3>Deliverables</h3>
  <div class="deliverables">
  {#each deliverableOptions as option}
@@ -280,7 +280,7 @@ caseId: form.caseId || undefined,
  </article>
  </div>
 
- <aside class="nes-container is-dark results">
+ <aside class="theory-results">
  {#if plan}
  <div class="results-stack">
  <section>
@@ -433,7 +433,7 @@ caseId: form.caseId || undefined,
  {/if}
 
  <div class="results-actions">
- <button class="nes-btn is-success" onclick={exportPlan}>Export JSON</button>
+ <button type="button" class="theory-btn-export" onclick={exportPlan}>Export JSON</button>
  {#if rawOutput}
  <details>
  <summary>Raw Output</summary>
@@ -469,7 +469,7 @@ caseId: form.caseId || undefined,
 	font-family: Calibri, Cambria, 'Segoe UI', system-ui, sans-serif;
  }
 
- .panel {
+ .theory-header {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-between;
@@ -477,15 +477,17 @@ caseId: form.caseId || undefined,
 	gap: 0.75rem;
 	padding: 0.9rem 1.15rem;
 	border: 1px solid #1A1917;
+	border-bottom: 2px solid #C9A86A;
 	border-radius: 2px;
+	box-shadow: none;
 	background: #1A1917;
 	color: #FAF8F3;
  }
 
  .title {
 	margin: 0;
-	font-family: 'Century Schoolbook', Georgia, Cambria, serif;
-	font-size: 1.25rem;
+	font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+	font-size: 1.2rem;
 	font-weight: 700;
 	color: #FAF8F3;
  }
@@ -498,8 +500,55 @@ caseId: form.caseId || undefined,
 	line-height: 1.5;
  }
 
- .panel .muted {
-	color: rgba(250, 248, 243, 0.78);
+ .theory-header .muted {
+	color: rgba(250, 248, 243, 0.82);
+ }
+
+ .theory-btn-primary {
+	background: #1A1917;
+	color: #FAF8F3;
+	border: 1px solid #C9A86A;
+	border-radius: 2px;
+	padding: 0.5rem 1rem;
+	font-size: 0.74rem;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	cursor: pointer;
+	box-shadow: none;
+	transition: background-color 0.14s ease, border-color 0.14s ease;
+ }
+
+ .theory-btn-primary:hover:not(:disabled) {
+	background: #67140F;
+	border-color: #FAF8F3;
+	color: #FAF8F3;
+ }
+
+ .theory-btn-primary:disabled {
+	background: #2C2925;
+	border-color: #8A8276;
+	color: #D8D1C5;
+	cursor: not-allowed;
+ }
+
+ .theory-btn-export {
+	background: #1A1917;
+	color: #FAF8F3;
+	border: 1px solid #1A1917;
+	border-radius: 2px;
+	padding: 0.45rem 0.9rem;
+	font-size: 0.74rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	cursor: pointer;
+	box-shadow: none;
+ }
+
+ .theory-btn-export:hover {
+	background: #67140F;
+	border-color: #67140F;
  }
 
  .grid {
@@ -516,11 +565,13 @@ caseId: form.caseId || undefined,
 	min-width: 0;
  }
 
- .card {
+ .theory-card {
 	border-radius: 2px;
 	padding: 1.15rem;
 	border: 1px solid #1A1917;
 	background: #FAF8F3;
+	color: #141312;
+	box-shadow: none;
 	display: flex;
 	flex-direction: column;
 	gap: 0.85rem;
@@ -528,14 +579,14 @@ caseId: form.caseId || undefined,
 	box-sizing: border-box;
  }
 
- .card h3 {
+ .theory-card h3 {
 	margin: 0;
-	font-family: 'Century Schoolbook', Georgia, Cambria, serif;
+	font-family: Georgia, 'Century Schoolbook', Cambria, serif;
 	font-size: 1rem;
 	font-weight: 700;
 	color: #141312;
 	padding-bottom: 0.45rem;
-	border-bottom: 1px solid rgba(26, 25, 23, 0.22);
+	border-bottom: 1px solid rgba(26, 25, 23, 0.25);
  }
 
  label {
@@ -544,10 +595,12 @@ caseId: form.caseId || undefined,
 	gap: 0.3rem;
 	font-size: 0.78rem;
 	font-weight: 600;
-	color: #342D26;
+	color: #141312;
 	min-width: 0;
  }
 
+ .theory-textarea,
+ .theory-input,
  textarea,
  input {
 	width: 100%;
@@ -556,6 +609,7 @@ caseId: form.caseId || undefined,
 	background: #FFFFFF;
 	border: 1px solid #1A1917;
 	border-radius: 2px;
+	box-shadow: none;
 	padding: 0.45rem 0.6rem;
 	color: #141312;
 	font-family: Georgia, 'Century Schoolbook', Cambria, serif;
@@ -595,11 +649,13 @@ caseId: form.caseId || undefined,
 	font-size: 0.74rem;
  }
 
- .results {
+ .theory-results {
 	border-radius: 2px;
 	padding: 1.15rem;
 	border: 1px solid #1A1917;
 	background: #FAF8F3;
+	color: #141312;
+	box-shadow: none;
 	min-width: 0;
 	box-sizing: border-box;
  }
@@ -611,10 +667,10 @@ caseId: form.caseId || undefined,
 	min-width: 0;
  }
 
- .results h3,
- .results h4 {
+ .theory-results h3,
+ .theory-results h4 {
 	margin: 0 0 0.4rem;
-	font-family: 'Century Schoolbook', Georgia, Cambria, serif;
+	font-family: Georgia, 'Century Schoolbook', Cambria, serif;
 	font-weight: 700;
 	color: #141312;
  }
@@ -800,7 +856,7 @@ caseId: form.caseId || undefined,
 	align-items: center;
  }
 
- .results pre {
+ .theory-results pre {
 	max-height: 220px;
 	overflow-y: auto;
 	overflow-x: auto;

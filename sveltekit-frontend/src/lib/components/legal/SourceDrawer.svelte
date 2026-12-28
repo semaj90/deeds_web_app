@@ -78,8 +78,8 @@
 {#if browser}
 	<Dialog.Root open={open} onOpenChange={(nextOpen) => (open = nextOpen)}>
 		<Dialog.Portal>
-			<Dialog.Overlay class="fixed inset-0 z-40 bg-[#141312]/50 backdrop-blur-[2px]" />
-			<Dialog.Content class="fixed right-4 top-4 z-50 flex h-[calc(100vh-2rem)] w-[min(640px,calc(100vw-2rem))] min-w-0 flex-col overflow-hidden rounded-[2px] border border-solid border-[#1A1917] bg-[#FAF8F3] text-[#141312] shadow-[0_18px_44px_-12px_rgba(20,19,18,0.34)] outline-none">
+			<Dialog.Overlay class="fixed inset-0 z-40 bg-[#141312]/50" />
+			<Dialog.Content class="fixed right-4 top-4 z-50 flex h-[calc(100vh-2rem)] w-[min(640px,calc(100vw-2rem))] min-w-0 flex-col overflow-hidden rounded-[2px] border border-solid border-[#1A1917] bg-[#FAF8F3] text-[#141312] outline-none">
 				<div class="flex shrink-0 items-start justify-between gap-3 border-0 border-b border-solid border-[#1A1917] bg-[#F4F1EA] px-5 py-3.5">
 					<div class="min-w-0">
 						<Dialog.Title class="m-0 text-base font-bold text-[#141312]" style="font-family: 'Century Schoolbook', Georgia, Cambria, serif;">{title}</Dialog.Title>

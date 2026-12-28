@@ -109,8 +109,12 @@
 	font-size: 0.82rem;
 	font-weight: 700;
 	letter-spacing: 0.05em;
-	color: #FAF4EC;
+	color: var(--dossier-text-main);
 	margin: 0;
+}
+
+.dossier-plaque .dossier-card-title {
+	color: #FAF8F3;
 }
 
 .dossier-card-body {
@@ -602,9 +606,20 @@ html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-l
 	}
 }
 
-/* Dark bands inside the cream theme (case-page command bar) keep light heading/body text */
-html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) .hud-command-bar :where(h1, h2, h3, h4, h5, h6, p) {
+/* Dark bands and dark selected cards inside the cream theme keep light heading/body text */
+html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) :is(.hud-command-bar, .cases-header, .lib-hero, .gl-hero, .co-hero, .cit-header, .theory-header, .se-hero, .lib-card.selected) :where(h1, h2, h3, h4, h5, h6, p) {
 	color: var(--dossier-text-light);
+}
+
+html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) .se-card h2 {
+	color: var(--dossier-text-light);
+}
+
+/* Keep light/transparent button triggers inside dark-selected library cards instead of cream fallback */
+html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-light"]):where(:not(:has(.legal-corpus-navy, .keep-dark-shell))) .lib-card.selected button.lib-card-select {
+	background: transparent;
+	border: 0;
+	color: #FAF8F3;
 }
 
 /* Add-form field rules, moved from cases/[id]/persons (dead there: the form lives in AddPoiModal). */

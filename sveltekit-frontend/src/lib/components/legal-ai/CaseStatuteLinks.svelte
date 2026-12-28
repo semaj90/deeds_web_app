@@ -207,69 +207,91 @@ let links: CaseStatuteLink[] = $state([]);
  .case-statute-links {
  display: flex;
  flex-direction: column;
-	gap: 1rem;
+ gap: 0.9rem;
+ padding: 1rem;
+ background: #FAF8F3;
+ border: 1px solid #1A1917;
+ border-radius: 2px;
+ box-shadow: none;
+ color: #141312;
  }
 
  .list-header {
  display: flex;
  justify-content: space-between;
  align-items: center;
- padding-bottom: 1rem;
- border-bottom: 2px solid #d4a574;
+ gap: 0.75rem;
+ padding-bottom: 0.65rem;
+ border-bottom: 1px solid #1A1917;
  }
 
  .list-header h3 {
  margin: 0;
- font-family: 'Crimson Text', Georgia, serif;
- font-size: 1.3rem;
-	color: #2c2c2c;
+ font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+ font-size: 1.05rem;
+ font-weight: 700;
+ color: #141312;
  }
 
  .refresh-btn {
- padding: 0.5rem 1rem;
- background-color: #e0d5c7;
-	border: 1px solid #d4a574;
- border-radius: 4px;
-	cursor: pointer;
- transition:all 0.2s;
+ padding: 0.35rem 0.75rem;
+ background-color: #FAF8F3;
+ border: 1px solid #1A1917;
+ border-radius: 2px;
+ color: #141312;
+ font-size: 0.75rem;
+ font-weight: 600;
+ box-shadow: none;
+ cursor: pointer;
+ transition: background-color 0.14s ease, border-color 0.14s ease;
  }
 
- .refresh-btn:hover:not(disabled) {
- background-color: #d4a574;
+ .refresh-btn:hover:not(:disabled) {
+ background-color: #1A1917;
+ color: #FAF8F3;
  }
 
- .refresh-btn:disabled { opacity: 0.6;
-		cursor:not-allowed;
+ .refresh-btn:disabled {
+ opacity: 0.55;
+ cursor: not-allowed;
  }
 
- .filters { display: flex;
-		gap: 1rem;
+ .filters {
+ display: flex;
+ gap: 1rem;
  flex-wrap: wrap;
-	padding: 1rem;
- background-color: #f0ebe0;
- border-radius: 6px;
+ padding: 0.75rem 0.9rem;
+ background-color: #F4F1EA;
+ border: 1px solid #1A1917;
+ border-radius: 2px;
  }
 
  .filter-group {
  display: flex;
  flex-direction: column;
-	gap: 0.25rem;
+ gap: 0.25rem;
  }
 
  .filter-group label {
- font-size: 0.8rem;
- font-weight: 600;
-	color: #666;
+ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+ font-size: 0.72rem;
+ font-weight: 700;
+ text-transform: uppercase;
+ letter-spacing: 0.05em;
+ color: #483D36;
  }
 
- .filter-group select { padding: 0.5rem;
-		border: 1px solid #d4a574;
- border-radius: 4px;
- font-size: 0.85rem;
+ .filter-group select {
+ padding: 0.4rem 0.55rem;
+ background: #FFFFFF;
+ color: #141312;
+ border: 1px solid #1A1917;
+ border-radius: 2px;
+ font-size: 0.82rem;
  }
 
  .list-content {
- min-height: 200px;
+ min-height: 160px;
  }
 
  .loading,
@@ -279,17 +301,18 @@ let links: CaseStatuteLink[] = $state([]);
  flex-direction: column;
  align-items: center;
  justify-content: center;
- min-height: 200px;
-	gap: 1rem;
- color: #666;
+ min-height: 160px;
+ gap: 0.75rem;
+ color: #483D36;
  }
 
- .spinner { width: 40px;
-		height: 40px;
- border: 4px solid #e0e0e0;
- border-top-color: #8b4513;
- border-radius: 50%;
-	animation: spin 1s linear infinite;
+ .spinner {
+ width: 32px;
+ height: 32px;
+ border: 3px solid #EBE6DA;
+ border-top-color: #67140F;
+ border-radius: 2px;
+ animation: spin 1s linear infinite;
  }
 
  @keyframes spin {
@@ -300,108 +323,131 @@ let links: CaseStatuteLink[] = $state([]);
 
  .error button,
  .empty-state button {
- padding: 0.5rem 1rem;
- background-color: #8b4513;
-	color: #f5f1e8;
- border: none;
- border-radius: 4px;
-	cursor: pointer;
+ padding: 0.45rem 0.9rem;
+ background-color: #1A1917;
+ color: #FAF8F3;
+ border: 1px solid #1A1917;
+ border-radius: 2px;
+ font-size: 0.75rem;
+ font-weight: 600;
+ text-transform: uppercase;
+ letter-spacing: 0.05em;
+ cursor: pointer;
+ }
+
+ .error button:hover,
+ .empty-state button:hover {
+ background-color: #67140F;
+ border-color: #67140F;
  }
 
  .links-grid {
  display: grid;
- grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
- gap: 1rem;
+ grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+ gap: 0.75rem;
  }
 
  .link-card {
- background-color: white;
-	border: 2px solid #e0d5c7;
- border-radius: 6px;
-	overflow: hidden;
- transition:all 0.2s;
+ background-color: #FAF8F3;
+ border: 1px solid #1A1917;
+ border-radius: 2px;
+ box-shadow: none;
+ overflow: hidden;
+ transition: border-color 0.14s ease;
  }
 
  .link-card:hover {
- border-color: #d4a574;
- box-shadow: 0 2px 8px rgba(139, 69, 19, 0.1);
+ border-color: #67140F;
+ box-shadow: none;
  }
 
  .card-header {
  display: flex;
  justify-content: space-between;
  align-items: center;
-	padding: 1rem;
- background-color: #f5f1e8;
- border-bottom: 1px solid #e0d5c7;
+ gap: 0.5rem;
+ padding: 0.65rem 0.85rem;
+ background-color: #F4F1EA;
+ border-bottom: 1px solid #1A1917;
  }
 
  .statute-code {
  display: flex;
  align-items: center;
-	gap: 0.5rem;
+ gap: 0.45rem;
+ flex-wrap: wrap;
  }
 
  .code {
- font-family: 'Monaco', 'Courier New', monospace;
- font-size: 0.9rem;
- font-weight: 600;
-	color: #8b4513;
+ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+ font-size: 0.85rem;
+ font-weight: 700;
+ color: #67140F;
  }
 
  .link-type {
- font-size: 0.75rem;
- background-color: #d4a574;
-	color: white;
- padding: 0.25rem 0.5rem;
- border-radius: 3px;
- font-weight: 600;
- }
-
- .card-actions { display: flex;
-		gap: 0.25rem;
- }
-
- .action-btn { background: none;
-		border: none;
- font-size: 0.9rem;
-	cursor: pointer;
- padding: 0.25rem;
+ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+ font-size: 0.68rem;
+ background-color: #1A1917;
+ color: #FAF8F3;
+ padding: 0.15rem 0.45rem;
  border-radius: 2px;
-	transition:all 0.2s;
+ font-weight: 600;
+ text-transform: uppercase;
+ }
+
+ .card-actions {
+ display: flex;
+ gap: 0.25rem;
+ }
+
+ .action-btn {
+ background: #FAF8F3;
+ border: 1px solid #1A1917;
+ font-size: 0.82rem;
+ cursor: pointer;
+ padding: 0.2rem 0.35rem;
+ border-radius: 2px;
+ color: #141312;
+ transition: background-color 0.14s ease, border-color 0.14s ease;
  }
 
  .action-btn:hover {
- background-color: #e0d5c7;
+ background-color: #EBE6DA;
+ border-color: #67140F;
  }
 
  .action-btn.delete:hover {
- background-color: #ff6b6b;
+ background-color: #FAECEB;
+ border-color: #67140F;
+ color: #67140F;
  }
 
- .card-content { padding: 1rem;
-		display: flex;
+ .card-content {
+ padding: 0.8rem 0.85rem;
+ display: flex;
  flex-direction: column;
-	gap: 0.75rem;
+ gap: 0.6rem;
  }
 
  .link-notes {
  margin: 0;
- font-size: 0.85rem;
-	color: #666;
+ font-size: 0.82rem;
+ color: #483D36;
  font-style: italic;
  }
 
  .link-footer {
  display: flex;
  justify-content: flex-end;
- padding-top: 0.5rem;
- border-top: 1px solid #f0ebe0;
+ padding-top: 0.45rem;
+ border-top: 1px solid rgba(26, 25, 23, 0.2);
  }
 
  .created-date {
- font-size: 0.75rem;
-	color: #999;
+ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+ font-size: 0.72rem;
+ color: #6B6150;
  }
 </style>
 

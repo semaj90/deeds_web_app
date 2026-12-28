@@ -152,7 +152,7 @@
 		border: 1px solid transparent;
 		color: inherit;
 		cursor: pointer;
-		border-radius: 4px;
+		border-radius: 2px;
 		transition: all 0.15s ease;
 		opacity: 0.6;
 	}
@@ -169,12 +169,12 @@
 		flex-direction: column;
 		gap: 0.25rem;
 		padding: 0.5rem;
-		border-radius: 0.5rem;
+		border-radius: 2px;
 	}
 
 	.bridge-actions.research-context {
-		background: rgba(212, 199, 163, 0.06);
-		border: 1px solid rgba(212, 199, 163, 0.1);
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
 	}
 
 	.bridge-actions.inv-context {
@@ -194,7 +194,7 @@
 	}
 
 	.research-context .bridge-label {
-		color: var(--t-text-muted, rgba(212, 199, 163, 0.6));
+		color: #6B6150;
 	}
 
 	.inv-context .bridge-label {
@@ -209,18 +209,18 @@
 		background: none;
 		border: none;
 		cursor: pointer;
-		border-radius: 0.375rem;
+		border-radius: 2px;
 		text-align: left;
 		transition: background 0.15s ease;
 	}
 
 	.research-context .bridge-btn {
-		color: rgba(212, 199, 163, 0.55);
+		color: #141312;
 	}
 
 	.research-context .bridge-btn:hover {
-		background: rgba(212, 199, 163, 0.1);
-		color: rgba(212, 199, 163, 0.9);
+		background: #F4F1EA;
+		color: #67140F;
 	}
 
 	.inv-context .bridge-btn {

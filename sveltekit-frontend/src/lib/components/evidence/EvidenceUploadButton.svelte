@@ -39,36 +39,33 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 34px;
-    padding: 0 5px 0 13px;
-    background: #1F1B18;
-    color: #FFFDF9;
-    border: 1px solid #3D342E;
-    border-radius: 9999px;
+    height: 32px;
+    padding: 0 4px 0 11px;
+    background: #1A1917;
+    color: #FAF8F3;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
     font-family: 'Inter', 'InterLocal', system-ui, -apple-system, sans-serif;
-    font-size: 0.72rem;
+    font-size: 0.71rem;
     font-weight: 600;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     cursor: pointer;
-    box-shadow: 0 6px 16px -6px rgba(31, 27, 24, 0.28);
-    transition: all 0.16s ease;
+    box-shadow: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
 
   .dossier-upload-btn:hover {
-    background: #332A25;
-    transform: translateY(-1px);
-  }
-
-  .dossier-upload-btn:active {
-    transform: translateY(0);
+    background: #67140F;
+    border-color: #67140F;
   }
 
   .dossier-upload-arrow {
-    width: 24px;
-    height: 24px;
-    border-radius: 9999px;
+    width: 22px;
+    height: 22px;
+    border-radius: 2px;
     background: #FFE59A;
-    color: #1F1B18;
+    color: #141312;
     display: inline-flex;
     align-items: center;
     justify-content: center;

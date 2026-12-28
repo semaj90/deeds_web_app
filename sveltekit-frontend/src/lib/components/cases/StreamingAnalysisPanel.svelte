@@ -141,14 +141,14 @@
 		</button>
 
 		{#if error}
-			<div class="mt-3 px-3.5 py-2.5 bg-[#FFF1F3] border border-[#E8A7B1] rounded-2xl text-xs text-[#7A2832]">
+			<div class="mt-3 px-3.5 py-2.5 bg-[#FAECEB] border border-[#67140F] rounded-[2px] text-xs text-[#67140F]">
 				{error}
 			</div>
 		{/if}
 
 		{#if analysis}
-			<div class="mt-3 p-3.5 bg-[#FFFFFF] rounded-2xl border border-[#E4D9CB] max-h-[340px] overflow-y-auto shadow-sm">
-				<div class="text-[13px] leading-relaxed text-[#2C2520] whitespace-pre-wrap">{analysis}</div>
+			<div class="mt-3 p-3.5 bg-[#FFFFFF] rounded-[2px] border border-[#1A1917] max-h-[340px] overflow-y-auto">
+				<div class="text-[13px] leading-relaxed text-[#141312] whitespace-pre-wrap">{analysis}</div>
 			</div>
 		{:else if !isStreaming && !error}
 			<div class="bento-lens-hint">
@@ -159,13 +159,13 @@
 		{/if}
 
 		{#if isStreaming}
-			<div class="flex items-center justify-center gap-2 mt-3 py-2 bg-[#FAF4EC] border border-[#E4D9CB] rounded-full">
+			<div class="flex items-center justify-center gap-2 mt-3 py-2 bg-[#F4F1EA] border border-[#1A1917] rounded-[2px]">
 				<div class="flex gap-1">
-					<span class="w-1.5 h-1.5 bg-[#B97F62] rounded-full animate-bounce"></span>
-					<span class="w-1.5 h-1.5 bg-[#D47A85] rounded-full animate-bounce" style="animation-delay: 0.1s"></span>
-					<span class="w-1.5 h-1.5 bg-[#E5B95C] rounded-full animate-bounce" style="animation-delay: 0.2s"></span>
+					<span class="w-1.5 h-1.5 bg-[#67140F] rounded-[2px] animate-bounce"></span>
+					<span class="w-1.5 h-1.5 bg-[#1A1917] rounded-[2px] animate-bounce" style="animation-delay: 0.1s"></span>
+					<span class="w-1.5 h-1.5 bg-[#C9A86A] rounded-[2px] animate-bounce" style="animation-delay: 0.2s"></span>
 				</div>
-				<span class="text-[11px] font-medium tracking-wider uppercase text-[#7A5A4A]">Streaming counsel brief…</span>
+				<span class="text-[11px] font-medium tracking-wider uppercase text-[#483D36]">Streaming counsel brief…</span>
 			</div>
 		{/if}
 	</div>
@@ -174,39 +174,19 @@
 <style>
 	.bento-botanical-card {
 		position: relative;
-		background: linear-gradient(180deg, #FFFCF9 0%, #FAF4EC 100%);
-		border: 1px solid #E2D7C9;
-		border-radius: 22px;
-		box-shadow:
-			0 1px 0 rgba(255, 255, 255, 0.9) inset,
-			0 12px 32px -12px rgba(72, 61, 54, 0.09);
-		color: #2B241F;
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		box-shadow: none;
+		color: #141312;
 		font-family: 'Inter', 'InterLocal', system-ui, -apple-system, sans-serif;
 		overflow: hidden;
 	}
 
-	.bento-inner-filigree {
-		position: absolute;
-		inset: 6px;
-		border: 1px solid rgba(185, 127, 98, 0.22);
-		border-radius: 17px;
-		pointer-events: none;
-		z-index: 1;
-	}
-
+	.bento-inner-filigree,
 	.bento-flourish {
-		position: absolute;
-		font-size: 9px;
-		line-height: 1;
-		color: #B97F62;
-		opacity: 0.65;
-		pointer-events: none;
-		z-index: 2;
+		display: none;
 	}
-	.bento-tl { top: 9px; left: 11px; }
-	.bento-tr { top: 9px; right: 11px; }
-	.bento-bl { bottom: 9px; left: 11px; }
-	.bento-br { bottom: 9px; right: 11px; }
 
 	.bento-card-header {
 		position: relative;
@@ -215,46 +195,49 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		padding: 0.95rem 1.1rem 0.45rem;
+		padding: 0.65rem 0.9rem;
+		background: #F4F1EA;
+		border-bottom: 1px solid #1A1917;
 	}
 
-	/* RYUOpresents Roasted-Mocha Ribbon Plaque */
+	/* Dark Editorial Dossier Plaque */
 	.ryuo-plaque {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.42rem;
-		padding: 0.28rem 0.82rem;
-		border-radius: 9999px;
-		background: linear-gradient(180deg, #5C493F 0%, #483D36 100%);
-		border: 1px solid #C9BCAB;
-		box-shadow: 0 3px 10px -3px rgba(72, 61, 54, 0.28);
+		padding: 0.24rem 0.65rem;
+		border-radius: 2px;
+		background: #1A1917;
+		border: 1px solid #1A1917;
+		box-shadow: none;
 	}
 
 	.ryuo-plaque-text {
-		font-family: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
 		font-size: 0.72rem;
-		font-weight: 600;
-		letter-spacing: 0.09em;
+		font-weight: 700;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: #FFF7EE;
+		color: #FAF8F3;
 	}
 
 	.bento-soft-tag {
-		padding: 0.2rem 0.6rem;
-		border-radius: 9999px;
-		background: #F4ECE1;
-		border: 1px solid #E2D5C5;
+		padding: 0.18rem 0.5rem;
+		border-radius: 2px;
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 		font-size: 0.62rem;
 		font-weight: 600;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: #7A5A4A;
+		color: #483D36;
 	}
 
 	.bento-card-body {
 		position: relative;
 		z-index: 2;
-		padding: 0.55rem 1.1rem 1.05rem;
+		padding: 0.85rem 0.9rem 0.95rem;
 	}
 
 	.miyama-lens-pill {
@@ -262,87 +245,95 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.35rem;
-		height: 36px;
-		padding: 0 0.75rem;
-		border-radius: 9999px;
+		height: 34px;
+		padding: 0 0.65rem;
+		border-radius: 2px;
 		font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
 		font-size: 0.73rem;
 		font-weight: 600;
 		letter-spacing: 0.02em;
 		cursor: pointer;
-		transition: all 0.16s ease;
+		box-shadow: none;
+		transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 	}
 
 	.miyama-lens-idle {
 		background: #FFFFFF;
-		border: 1px solid #E2D7C9;
-		color: #3B322C;
-		box-shadow: 0 2px 6px rgba(72, 61, 54, 0.04);
+		border: 1px solid #1A1917;
+		color: #141312;
+		box-shadow: none;
 	}
 	.miyama-lens-idle:hover:not(:disabled) {
-		background: #FFF9F2;
-		border-color: #C9A882;
-		transform: translateY(-1px);
+		background: #F4F1EA;
+		border-color: #67140F;
+		color: #67140F;
 	}
 
 	.miyama-lens-active {
-		background: #231E1B;
-		border: 1px solid #483D36;
-		color: #FFF9F2;
-		box-shadow: 0 6px 14px -4px rgba(35, 30, 27, 0.28);
+		background: #1A1917;
+		border: 1px solid #1A1917;
+		color: #FAF8F3;
+		box-shadow: none;
 	}
 
 	.miyama-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 9999px;
+		width: 7px;
+		height: 7px;
+		border-radius: 2px;
+		border: 1px solid rgba(26, 25, 23, 0.35);
 		flex-shrink: 0;
 	}
 
 	.miyama-mini-arrow {
 		font-size: 0.85rem;
-		opacity: 0.65;
+		opacity: 0.75;
 	}
 
-	/* Miyama Signature Pill Button with Butter-Gold Arrow Circle */
+	/* Flat Primary Action Button */
 	.miyama-primary-pill {
 		width: 100%;
-		height: 40px;
-		padding: 0 0.45rem 0 1.15rem;
-		border-radius: 9999px;
-		background: #1F1B18;
-		border: 1px solid #3D342E;
-		color: #FFFDF9;
+		height: 38px;
+		padding: 0 0.45rem 0 0.9rem;
+		border-radius: 2px;
+		background: #1A1917;
+		border: 1px solid #1A1917;
+		color: #FAF8F3;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
-		font-size: 0.76rem;
+		font-size: 0.74rem;
 		font-weight: 600;
 		letter-spacing: 0.05em;
+		text-transform: uppercase;
 		cursor: pointer;
-		box-shadow: 0 8px 18px -6px rgba(31, 27, 24, 0.26);
-		transition: all 0.18s ease;
+		box-shadow: none;
+		transition: background-color 0.14s ease, border-color 0.14s ease;
 	}
 	.miyama-primary-pill:hover {
-		background: #332A25;
-		transform: translateY(-1px);
+		background: #67140F;
+		border-color: #67140F;
 	}
 	.miyama-primary-stop {
-		background: #8B3A42;
-		border-color: #D47A85;
+		background: #67140F;
+		border-color: #67140F;
+	}
+	.miyama-primary-stop:hover {
+		background: #52100C;
+		border-color: #52100C;
 	}
 
 	.miyama-arrow-circle {
-		width: 28px;
-		height: 28px;
-		border-radius: 9999px;
-		background: #FFE59A;
-		color: #1F1B18;
+		width: 24px;
+		height: 24px;
+		border-radius: 2px;
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		color: #141312;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.82rem;
+		font-size: 0.8rem;
 		font-weight: 700;
 		flex-shrink: 0;
 	}
@@ -350,17 +341,17 @@
 	.bento-lens-hint {
 		margin-top: 0.7rem;
 		padding-top: 0.6rem;
-		border-top: 1px dashed #E5DACB;
+		border-top: 1px dashed rgba(26, 25, 23, 0.35);
 		text-align: center;
 	}
 	.bento-lens-hint p {
 		margin: 0;
 		font-size: 0.74rem;
 		line-height: 1.5;
-		color: #7A6B5E;
+		color: #483D36;
 	}
 	.bento-lens-hint strong {
-		color: #483D36;
+		color: #141312;
 		font-weight: 600;
 	}
 </style>

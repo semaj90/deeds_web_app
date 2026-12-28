@@ -192,13 +192,13 @@
 
   // Corpus / jurisdiction navigation
   const CORPUS_TABS = [
-    { id: 'all',             label: 'All Sources',   icon: 'layers' },
-    { id: 'statute',         label: 'Statutes',      icon: 'scroll-text' },
-    { id: 'case_law',        label: 'Case Law',      icon: 'gavel' },
-    { id: 'regulation',      label: 'Regulations',   icon: 'shield-check' },
-    { id: 'executive_order', label: 'Exec. Orders',  icon: 'stamp' },
-    { id: 'treaty',          label: 'Treaties',      icon: 'globe' },
-    { id: 'glossary',        label: 'Glossary', special: true, icon: 'book-open' },
+    { id: 'all',             label: 'All Sources',   icon: 'yorha-evidence' },
+    { id: 'statute',         label: 'Statutes',      icon: 'yorha-law-book' },
+    { id: 'case_law',        label: 'Case Law',      icon: 'yorha-precedent' },
+    { id: 'regulation',      label: 'Regulations',   icon: 'yorha-regulation' },
+    { id: 'executive_order', label: 'Exec. Orders',  icon: 'yorha-integrity' },
+    { id: 'treaty',          label: 'Treaties',      icon: 'yorha-network' },
+    { id: 'glossary',        label: 'Glossary', special: true, icon: 'yorha-glossary' },
   ] as const;
 
   function setCorpusFilter(id: string) {
@@ -322,37 +322,39 @@
 <div class="citations-page">
   <header class="cit-header">
     <div class="cit-header-left">
-      <div class="cit-header-icon">
-        <Icon name="scale" />
+      <div class="cit-header-icon" aria-hidden="true">
+        <Icon name="yorha-citation" size={22} />
       </div>
       <div>
+        <p class="cit-hero-kicker">LEGAL CORPUS · CITATION REGISTRY</p>
         <h1 class="cit-title">Legal Corpus</h1>
         <p class="cit-subtitle">Statutes · Case Law · Regulations · Treaties · Glossary</p>
       </div>
     </div>
     <div class="cit-header-right">
       <span class="cit-meta-line">Sources: GovInfo · Cornell LII · Open States</span>
-      <span class="cit-meta-line">Search: PG18 BM25 · Legal vectors: EG1 768-dim (EG2 backfill pending)</span>
+      <span class="cit-meta-line">Search: PG18 BM25 · 768-dim semantic corpus</span>
     </div>
   </header>
 
+  <div class="cit-workspace">
   <!-- Stats Row -->
   <div class="cit-stats-row">
     <span class="cit-stat">
-      <Icon name="archive" />
+      <span class="cit-stat-tag">RES</span>
       <strong>{filteredCitations.length}</strong>
       <span>Results</span>
     </span>
     <span class="cit-stat-divider"></span>
     <span class="cit-stat">
-      <Icon name="layers" />
+      <span class="cit-stat-tag">TOT</span>
       <strong>{citations.length}</strong>
       <span>Total</span>
     </span>
     {#if cachedSearchActive}
       <span class="cit-stat-divider"></span>
       <span class="cit-stat cached">
-        <Icon name="zap" />
+        <span class="cit-stat-tag">HIT</span>
         <strong>{cachedSearchResults.length}</strong>
         <span>Cache hits</span>
       </span>
@@ -362,23 +364,19 @@
   <!-- Action Bar -->
   <div class="cit-action-bar">
     <div class="cit-actions-left">
-      <button class="cit-btn" class:active={viewMode === 'list'} onclick={() => viewMode = 'list'}>
-        <Icon name="list" />
+      <button type="button" class="cit-btn" class:active={viewMode === 'list'} onclick={() => viewMode = 'list'}>
         List
       </button>
-      <button class="cit-btn" class:active={viewMode === 'manager'} onclick={() => viewMode = 'manager'}>
-        <Icon name="columns" />
+      <button type="button" class="cit-btn" class:active={viewMode === 'manager'} onclick={() => viewMode = 'manager'}>
         Manager
       </button>
       <a href="/citations/law" class="cit-btn">
-        <Icon name="book-open" />
-        Law Pages
+        Law Pages ↗
       </a>
     </div>
     <div class="cit-actions-right">
-      <button class="cit-btn primary" onclick={() => (showSaveForm = !showSaveForm)}>
-        <Icon name="plus" />
-        {showSaveForm ? 'Hide Form' : 'Save Citation'}
+      <button type="button" class="cit-btn primary" onclick={() => (showSaveForm = !showSaveForm)}>
+        {showSaveForm ? '− Hide Form' : '+ Save Citation'}
       </button>
       <DropdownMenu
         trigger="More Tools"
@@ -619,11 +617,12 @@
   <div class="cit-corpus-tabs">
     {#each CORPUS_TABS as tab}
       <button
+        type="button"
         class="cit-corpus-tab"
         class:active={(tab.id === 'glossary' ? showKnowledgeBase : citationType === tab.id)}
         onclick={() => setCorpusFilter(tab.id)}
       >
-        <Icon name={tab.icon} />
+        <Icon name={tab.icon} size={14} />
         {tab.label}
       </button>
     {/each}
@@ -691,6 +690,7 @@
       {#each filteredCitations as citation (citation.id)}
         <div
           class="cit-card"
+          class:selected={selectedCitation?.id === citation.id}
           onclick={() => (selectedCitation = selectedCitation?.id === citation.id ? null : { id: citation.id, statute_code: citation.formattedCitation, statute_title: citation.legalPrinciple, jurisdiction: citation.documentTitle, severity: citation.citationType, source_type: 'auto_extracted' as const, highlighted_text: citation.quotedText, notes: '', created_at: new Date().toISOString(), updated_at: new Date().toISOString() })}
           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { selectedCitation = selectedCitation?.id === citation.id ? null : { id: citation.id, statute_code: citation.formattedCitation, statute_title: citation.legalPrinciple, jurisdiction: citation.documentTitle, severity: citation.citationType, source_type: 'auto_extracted' as const, highlighted_text: citation.quotedText, notes: '', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }; } }}
           role="button"
@@ -700,11 +700,12 @@
             <span class="cit-card-code">{citation.formattedCitation}</span>
             <div class="cit-card-actions">
               <button
+                type="button"
                 class="cit-mini-btn"
                 onclick={(e) => { e.stopPropagation(); quickViewCitation = citation; showQuickView = true; }}
                 title="Quick view"
               >
-                <Icon name="eye" />
+                View
               </button>
               <CitationsSaveButton
                 citation={{ statute_code: citation.formattedCitation, statute_title: citation.legalPrinciple, jurisdiction: citation.documentTitle, severity: citation.citationType, highlighted_text: citation.quotedText, source_type: 'auto_extracted' }}
@@ -897,6 +898,7 @@
   {/if}
   {/if}
   </div><!-- /cit-body -->
+  </div><!-- /cit-workspace -->
 </div><!-- /citations-page -->
 
 <!-- Quick View Modal -->
@@ -941,104 +943,142 @@
 {/if}
 
 <style>
-  /* ── Citations page layout ── */
+  /* ── Citations page layout (Image 6 hybrid) ── */
   .citations-page {
     min-height: 100vh;
-    background: var(--rs-bg, #0e0d0b);
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+    box-sizing: border-box;
+    background: #ECE7DC;
+    color: #141312;
     margin: -2.5rem;
-    padding: 2rem max(1.5rem, calc(50% - 36rem));
+    padding: 0 0 2.5rem;
+    font-family: Calibri, Cambria, 'Segoe UI', system-ui, sans-serif;
   }
 
-  .citations-page :global(h1), .citations-page :global(h2), .citations-page :global(h3), .citations-page :global(p) { color: inherit; text-transform: none; letter-spacing: normal; margin: 0; }
-  .citations-page :global(a) { color: inherit; border-bottom: none; }
-  :where(.citations-page) :global(button) { text-transform: none; letter-spacing: normal; background: none; border: none; box-shadow: none; padding: 0; color: inherit; }
-  .citations-page :global(input), .citations-page :global(select) { background: transparent; border: none; box-shadow: none; color: inherit; }
-  .citations-page :global([class*="panel"]), .citations-page :global(.card) { background: transparent; border: none; box-shadow: none; color: inherit; padding: 0; }
-
-  /* ── Page header ── */
+  /* ── Slim dark YoRHa hero ── */
   .cit-header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 1.5rem;
-    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+    padding: 0.95rem 2rem;
+    background: #1A1917;
+    border-bottom: 1px solid #1A1917;
+    box-shadow: inset 0 -2px 0 #C9A86A;
+    color: #FAF8F3;
   }
   .cit-header-left {
     display: flex;
-    align-items: flex-start;
-    gap: 0.875rem;
+    align-items: center;
+    gap: 0.8rem;
+    min-width: 0;
   }
   .cit-header-icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: 0.625rem;
-    background: linear-gradient(135deg, rgb(var(--rs-accent, 96 165 250) / 0.15), rgba(167, 139, 250, 0.15));
-    border: 1px solid rgb(var(--rs-accent, 96 165 250) / 0.25);
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.9, var(--rs-min-a, 0)));
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 2px;
+    background: #25221F;
+    border: 1px solid rgba(201, 168, 106, 0.55);
+    color: #C9A86A;
     flex-shrink: 0;
-    margin-top: 0.125rem;
   }
-  .cit-title {
-    font-size: 1.375rem;
-    font-weight: 700;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.95, var(--rs-min-a, 0)));
-    letter-spacing: -0.01em;
+  .cit-hero-kicker {
     margin: 0;
-    line-height: 1.3;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: #C9A86A;
   }
-  .cit-subtitle {
-    font-size: 0.75rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.4, var(--rs-min-a, 0)));
-    margin-top: 0.125rem;
+  .citations-page .cit-header .cit-title {
+    margin: 0.1rem 0 0;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #FAF8F3;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+  }
+  .citations-page .cit-header .cit-subtitle {
+    margin: 0.15rem 0 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.68rem;
+    color: #D6CFC0;
     letter-spacing: 0.04em;
   }
   .cit-header-right {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 0.125rem;
-    padding-top: 0.25rem;
+    gap: 0.2rem;
   }
   .cit-meta-line {
     font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.22, var(--rs-min-a, 0)));
+    color: #C9A86A;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
+  }
+
+  .cit-workspace {
+    max-width: 82rem;
+    margin: 0 auto;
+    padding: 1.25rem 1.75rem 0;
+    min-width: 0;
+    box-sizing: border-box;
   }
 
   /* ── Stats row ── */
   .cit-stats-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.625rem 0.875rem;
-    background: rgb(var(--rs-shade, 0 0 0) / 0.25);
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.08);
-    border-radius: 0.5rem;
-    margin-bottom: 1rem;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.6rem 0.9rem;
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    box-shadow: none;
+    margin-bottom: 0.9rem;
   }
   .cit-stat {
     display: inline-flex;
     align-items: center;
-    gap: 0.375rem;
-    font-size: 0.6875rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.5, var(--rs-min-a, 0)));
+    gap: 0.4rem;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.68rem;
+    color: #483D36;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .cit-stat-tag {
+    padding: 0.08rem 0.3rem;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    background: #F4F1EA;
+    color: #141312;
+    font-size: 0.56rem;
+    font-weight: 700;
   }
   .cit-stat strong {
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.85, var(--rs-min-a, 0)));
-    font-weight: 600;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.95rem;
+    color: #141312;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
   .cit-stat.cached strong {
-    color: rgba(250, 204, 21, 0.85);
+    color: #8A5A00;
   }
   .cit-stat-divider {
     width: 1px;
     height: 1rem;
-    background: rgb(var(--rs-fg, 212 199 163) / 0.12);
+    background: rgba(26, 25, 23, 0.25);
   }
 
   /* ── Action bar ── */
@@ -1047,143 +1087,158 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid #1A1917;
     flex-wrap: wrap;
   }
   .cit-actions-left,
   .cit-actions-right {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     flex-wrap: wrap;
   }
   .cit-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.375rem;
-    padding: 0.4375rem 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.6, var(--rs-min-a, 0)));
-    background: rgb(var(--rs-shade, 0 0 0) / 0.2);
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.12);
-    border-radius: 0.375rem;
+    gap: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #141312;
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    box-shadow: none;
     text-decoration: none;
   }
   .cit-btn:hover {
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.85, var(--rs-min-a, 0)));
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.35);
-    background: rgb(var(--rs-accent, 96 165 250) / 0.08);
+    background: #F4F1EA;
+    border-color: #67140F;
+    color: #67140F;
   }
   .cit-btn.active {
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.95, var(--rs-min-a, 0)));
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.4);
-    background: rgb(var(--rs-accent, 96 165 250) / 0.12);
+    color: #FAF8F3;
+    border-color: #1A1917;
+    background: #1A1917;
   }
   .cit-btn.primary {
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.9, var(--rs-min-a, 0)));
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.3);
-    background: rgb(var(--rs-accent, 96 165 250) / 0.1);
+    color: #FAF8F3;
+    border-color: #67140F;
+    background: #67140F;
   }
   .cit-btn.primary:hover {
-    background: rgb(var(--rs-accent, 96 165 250) / 0.18);
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.45);
+    background: #1A1917;
+    border-color: #1A1917;
+    color: #FAF8F3;
   }
 
   /* ── Corpus tab strip ── */
   .cit-corpus-tabs {
     display: flex;
     align-items: center;
-    gap: 0.375rem;
-    margin-bottom: 1rem;
+    gap: 0.35rem;
+    margin-bottom: 0.9rem;
     flex-wrap: wrap;
   }
   .cit-corpus-tab {
     display: inline-flex;
     align-items: center;
-    gap: 0.375rem;
-    padding: 0.375rem 0.75rem;
-    font-size: 0.6875rem;
-    font-weight: 500;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.5, var(--rs-min-a, 0)));
-    background: rgb(var(--rs-shade, 0 0 0) / 0.25);
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.1);
-    border-radius: 9999px;
+    gap: 0.35rem;
+    padding: 0.36rem 0.68rem;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #141312;
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    box-shadow: none;
   }
   .cit-corpus-tab:hover {
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.85, var(--rs-min-a, 0)));
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.3);
-    background: rgb(var(--rs-accent, 96 165 250) / 0.06);
+    background: #F4F1EA;
+    border-color: #67140F;
+    color: #67140F;
   }
   .cit-corpus-tab.active {
-    color: #000;
-    background: rgb(var(--rs-accent, 96 165 250) / 0.9);
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.9);
-    font-weight: 600;
+    color: #FAF8F3;
+    background: #1A1917;
+    border-color: #1A1917;
   }
   .cit-corpus-count {
     margin-left: auto;
-    font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.25, var(--rs-min-a, 0)));
-    padding-right: 0.25rem;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.66rem;
+    color: #6B6150;
+    padding-right: 0.15rem;
     font-variant-numeric: tabular-nums;
   }
 
   /* ── Body + Section Spacing ── */
-  .cit-section { margin-bottom: 1.5rem; }
+  .cit-section { margin-bottom: 1.25rem; }
 
   /* ── Search / Filter Panel ── */
   .cit-search-panel {
-    border-radius: 0.5rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.08);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.25);
-    padding: 1rem;
-    margin-bottom: 1.5rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FAF8F3;
+    padding: 0.85rem;
+    margin-bottom: 1.25rem;
+    box-shadow: none;
   }
   .cit-search-row {
     display: flex;
-    gap: 0.75rem;
+    gap: 0.65rem;
     align-items: center;
     flex-wrap: wrap;
   }
   .cit-search-input {
     flex: 1;
     min-width: 12rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.375rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.12);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.3);
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.9, var(--rs-min-a, 0)));
-    font-size: 0.875rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FFFFFF;
+    color: #141312;
+    font-size: 0.86rem;
     outline: none;
-    transition: border-color 0.15s;
+    box-shadow: none;
   }
-  .cit-search-input::placeholder { color: rgb(var(--rs-fg, 212 199 163) / 0.3); }
-  .cit-search-input:focus { border-color: rgb(var(--rs-accent, 96 165 250) / 0.5); }
+  .cit-search-input::placeholder { color: #6B6150; }
+  .cit-search-input:focus { border-color: #67140F; }
   .cit-search-select {
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.375rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.12);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.3);
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.9, var(--rs-min-a, 0)));
-    font-size: 0.875rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FFFFFF;
+    color: #141312;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    box-shadow: none;
   }
 
   /* ── Skeleton Cards ── */
   .cit-list {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.85rem;
   }
   .cit-skel-card {
-    border-radius: 0.5rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.06);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.2);
-    padding: 1rem 1.25rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FAF8F3;
+    padding: 1rem 1.15rem;
+    box-shadow: none;
   }
   .cit-skel-top {
     display: flex;
@@ -1211,44 +1266,61 @@
 
   /* ── Error / Empty ── */
   .cit-error-panel {
-    border-radius: 0.5rem;
-    border: 1px solid rgba(248, 113, 113, 0.2);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.25);
-    padding: 1.5rem;
+    border-radius: 2px;
+    border: 1px solid #991B1B;
+    border-left: 3px solid #991B1B;
+    background: #FAECEB;
+    padding: 1.35rem;
     text-align: center;
+    box-shadow: none;
   }
   .cit-error-text {
-    color: rgba(248, 113, 113, 0.9);
-    margin-bottom: 1rem;
+    color: #991B1B;
+    font-weight: 600;
+    margin: 0 0 0.85rem;
   }
   .cit-empty-panel {
-    border-radius: 0.5rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.1);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.2);
+    border-radius: 2px;
+    border: 1px dashed #1A1917;
+    background: #FAF8F3;
     padding: 3rem 1.5rem;
     text-align: center;
+    box-shadow: none;
   }
   .cit-empty-title {
-    font-size: 1.125rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.5, var(--rs-min-a, 0)));
-    margin-bottom: 0.5rem;
+    margin: 0 0 0.35rem;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #141312;
   }
   .cit-empty-desc {
-    font-size: 0.875rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.3, var(--rs-min-a, 0)));
+    margin: 0;
+    font-size: 0.84rem;
+    color: #6B6150;
   }
 
-  /* ── Citation Card ── */
+  /* ── Citation Card (flat cream matching LegalPrecedentCard) ── */
   .cit-card {
-    border-radius: 0.5rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.08);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.2);
-    padding: 1rem 1.25rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FAF8F3;
+    color: #141312;
+    padding: 1rem 1.15rem;
     cursor: pointer;
-    transition: border-color 0.2s;
+    box-shadow: none;
+    overflow: hidden;
+    min-width: 0;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
   .cit-card:hover {
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.3);
+    background: #F4F1EA;
+    border-color: #67140F;
+  }
+  .cit-card.selected {
+    background: #F4F1EA;
+    border-color: #1A1917;
+    border-left: 4px solid #67140F;
   }
   .cit-card-top {
     display: flex;
@@ -1256,68 +1328,83 @@
     justify-content: space-between;
     gap: 1rem;
     margin-bottom: 0.5rem;
+    flex-wrap: wrap;
   }
   .cit-card-code {
-    font-size: 0.875rem;
+    font-size: 0.9rem;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-weight: 500;
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.9, var(--rs-min-a, 0)));
+    font-weight: 700;
+    color: #67140F;
+    overflow-wrap: anywhere;
   }
   .cit-card-actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
     flex-shrink: 0;
     flex-wrap: wrap;
   }
   .cit-mini-btn {
-    padding: 0.125rem 0.375rem;
-    border-radius: 0.25rem;
-    font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.45, var(--rs-min-a, 0)));
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.1);
-    background: transparent;
+    padding: 0.18rem 0.45rem;
+    border-radius: 2px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #141312;
+    border: 1px solid #1A1917;
+    background: #FAF8F3;
     cursor: pointer;
-    transition: all 0.15s;
+    box-shadow: none;
   }
   .cit-mini-btn:hover {
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.4);
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.9, var(--rs-min-a, 0)));
+    border-color: #67140F;
+    color: #67140F;
+    background: #F4F1EA;
   }
   .cit-type-badge {
-    padding: 0.125rem 0.5rem;
-    border-radius: 0.25rem;
-    font-size: 0.625rem;
+    padding: 0.14rem 0.45rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    font-size: 0.58rem;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    background: rgb(var(--rs-fg, 212 199 163) / 0.06);
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.6, var(--rs-min-a, 0)));
+    background: #F4F1EA;
+    color: #342D26;
   }
   .cit-key-badge {
-    padding: 0.125rem 0.5rem;
-    border-radius: 0.25rem;
-    font-size: 0.625rem;
+    padding: 0.14rem 0.45rem;
+    border-radius: 2px;
+    border: 1px solid #67140F;
+    font-size: 0.58rem;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    background: rgb(var(--rs-accent, 96 165 250) / 0.12);
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.9, var(--rs-min-a, 0)));
+    background: #67140F;
+    color: #FAF8F3;
   }
 
   /* ── Card Body ── */
   .cit-card-principle {
-    font-size: 0.875rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.75, var(--rs-min-a, 0)));
-    margin-bottom: 0.5rem;
+    margin: 0 0 0.5rem;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.94rem;
+    line-height: 1.5;
+    color: #141312;
   }
   .cit-card-quote {
-    border-left: 2px solid rgb(var(--rs-accent, 96 165 250) / 0.25);
-    padding-left: 0.75rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.5, var(--rs-min-a, 0)));
-    font-size: 0.75rem;
+    border-left: 3px solid #67140F;
+    background: #F4F1EA;
+    padding: 0.5rem 0.75rem;
+    color: #342D26;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.82rem;
     font-style: italic;
-    margin: 0 0 0.75rem;
+    line-height: 1.55;
+    margin: 0 0 0.7rem;
   }
 
   /* ── Card Metadata Row ── */
@@ -1326,92 +1413,107 @@
     align-items: center;
     gap: 0.5rem;
     flex-wrap: wrap;
-    margin-top: 0.75rem;
+    margin-top: 0.65rem;
   }
   .cit-juris-badge {
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: 0.25rem;
-    font-size: 0.625rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 2px;
+    font-size: 0.6rem;
+    font-weight: 700;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    background: rgb(var(--rs-accent, 96 165 250) / 0.08);
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.7, var(--rs-min-a, 0)));
-    border: 1px solid rgb(var(--rs-accent, 96 165 250) / 0.15);
+    background: #EEF4FB;
+    color: #245F9E;
+    border: 1px solid #245F9E;
   }
   .cit-date-text {
-    font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.3, var(--rs-min-a, 0)));
-    border-left: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.1);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.64rem;
+    color: #6B6150;
+    border-left: 1px solid rgba(26, 25, 23, 0.25);
     padding-left: 0.5rem;
   }
   .cit-meta-text {
-    font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.35, var(--rs-min-a, 0)));
+    font-size: 0.7rem;
+    color: #483D36;
   }
   .cit-meta-right {
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 0.375rem;
+    gap: 0.45rem;
   }
   .cit-verified-badge {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.125rem 0.375rem;
-    border-radius: 0.25rem;
-    font-size: 0.625rem;
-    background: rgba(52, 211, 153, 0.08);
-    color: rgba(52, 211, 153, 0.8);
-    border: 1px solid rgba(52, 211, 153, 0.15);
+    padding: 0.12rem 0.4rem;
+    border-radius: 2px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.58rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: #EBF5EE;
+    color: #166534;
+    border: 1px solid #166534;
   }
   .cit-unverified-badge {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.125rem 0.375rem;
-    border-radius: 0.25rem;
-    font-size: 0.625rem;
-    background: rgb(var(--rs-fg, 212 199 163) / 0.04);
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.25, var(--rs-min-a, 0)));
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.08);
+    padding: 0.12rem 0.4rem;
+    border-radius: 2px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.58rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: #F4F1EA;
+    color: #6B6150;
+    border: 1px solid rgba(26, 25, 23, 0.35);
   }
   .cit-relevance {
-    font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.25, var(--rs-min-a, 0)));
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.62rem;
+    color: #483D36;
+    font-variant-numeric: tabular-nums;
   }
 
   /* ── Workflow Buttons ── */
   .cit-card-workflow {
     display: flex;
     align-items: center;
-    gap: 0.375rem;
+    gap: 0.35rem;
     flex-wrap: wrap;
-    margin-top: 0.5rem;
+    margin-top: 0.6rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid rgba(26, 25, 23, 0.18);
   }
   .cit-workflow-btn {
-    padding: 0.25rem 0.5rem;
-    border-radius: 0.25rem;
-    font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.5, var(--rs-min-a, 0)));
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.1);
-    background: transparent;
+    padding: 0.24rem 0.52rem;
+    border-radius: 2px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #141312;
+    border: 1px solid #1A1917;
+    background: #FAF8F3;
     cursor: pointer;
-    transition: all 0.15s;
     text-decoration: none;
+    box-shadow: none;
   }
   .cit-workflow-btn:hover {
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.4);
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.9, var(--rs-min-a, 0)));
+    border-color: #67140F;
+    color: #67140F;
+    background: #F4F1EA;
   }
 
   /* ── Tags ── */
   .cit-card-tags {
     display: flex;
     align-items: center;
-    gap: 0.375rem;
+    gap: 0.35rem;
     flex-wrap: wrap;
     margin-top: 0.5rem;
   }
@@ -1419,39 +1521,42 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: 9999px;
-    font-size: 0.625rem;
-    font-weight: 500;
-    color: #000;
+    padding: 0.14rem 0.45rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.6rem;
+    font-weight: 700;
+    color: #141312;
     cursor: pointer;
   }
   .cit-tag-adder {
     display: flex;
     align-items: center;
     gap: 0.25rem;
+    flex-wrap: wrap;
   }
   .cit-tag-preset {
-    padding: 0.125rem 0.375rem;
-    border-radius: 0.25rem;
-    font-size: 0.5625rem;
-    color: #000;
-    border: none;
+    padding: 0.14rem 0.38rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    font-size: 0.58rem;
+    font-weight: 700;
+    color: #141312;
     cursor: pointer;
-    transition: opacity 0.15s;
   }
-  .cit-tag-preset:hover { opacity: 0.8; }
+  .cit-tag-preset:hover { opacity: 0.85; }
   .cit-tag-input {
-    width: 4rem;
-    padding: 0.125rem 0.25rem;
-    font-size: 0.625rem;
-    border-radius: 0.25rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.12);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.3);
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.9, var(--rs-min-a, 0)));
+    width: 5rem;
+    padding: 0.14rem 0.3rem;
+    font-size: 0.64rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FFFFFF;
+    color: #141312;
   }
 
-  /* ── Collection Dropdown ── */
+  /* ── Collection Dropdown (flat, no shadow) ── */
   .cit-collection-wrap {
     position: relative;
   }
@@ -1461,95 +1566,116 @@
     top: 100%;
     margin-top: 0.25rem;
     z-index: 20;
-    background: rgba(19, 21, 25, 0.98);
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.12);
-    border-radius: 0.375rem;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-    min-width: 10rem;
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    box-shadow: none;
+    min-width: 11rem;
     padding: 0.25rem 0;
   }
   .cit-collection-item {
     width: 100%;
     text-align: left;
-    padding: 0.375rem 0.75rem;
-    font-size: 0.75rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.8, var(--rs-min-a, 0)));
+    padding: 0.38rem 0.7rem;
+    font-size: 0.76rem;
+    color: #141312;
     background: transparent;
-    border: none;
+    border: 0;
     cursor: pointer;
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    transition: background 0.15s;
   }
-  .cit-collection-item:hover { background: rgb(var(--rs-accent, 96 165 250) / 0.08); }
+  .cit-collection-item:hover { background: #F4F1EA; color: #67140F; }
   .cit-collection-dot {
     width: 0.5rem;
     height: 0.5rem;
-    border-radius: 50%;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
     flex-shrink: 0;
   }
   .cit-collection-empty {
-    padding: 0.75rem;
-    font-size: 0.75rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.4, var(--rs-min-a, 0)));
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.74rem;
+    color: #6B6150;
   }
 
   /* ── Selected Citation Section ── */
   .cit-selected-section {
     margin-top: 1.5rem;
+    padding: 1rem 1.15rem;
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    box-shadow: none;
   }
   .cit-selected-header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 0.75rem;
-    margin-bottom: 1rem;
+    margin-bottom: 0.9rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid #1A1917;
   }
   .cit-selected-title {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.85, var(--rs-min-a, 0)));
     margin: 0;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #141312;
   }
   .cit-link-toggle {
-    margin-top: 1rem;
+    margin-top: 0.9rem;
   }
   .cit-link-btn {
-    font-size: 0.875rem;
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.8, var(--rs-min-a, 0)));
-    background: none;
-    border: none;
+    padding: 0.3rem 0.65rem;
+    border-radius: 2px;
+    border: 1px solid #67140F;
+    background: #FAF8F3;
+    color: #67140F;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.66rem;
+    font-weight: 700;
+    text-transform: uppercase;
     cursor: pointer;
-    text-decoration: none;
-    transition: color 0.15s;
   }
-  .cit-link-btn:hover { color: rgb(var(--rs-accent, 96 165 250) / 1); text-decoration: underline; }
+  .cit-link-btn:hover {
+    background: #67140F;
+    color: #FAF8F3;
+  }
   .cit-link-editor {
-    margin-top: 0.5rem;
+    margin-top: 0.6rem;
   }
 
   /* ── Knowledge Base Panel ── */
   .kb-panel {
-    border-radius: 0.5rem;
-    border: 1px solid rgb(var(--rs-accent, 96 165 250) / 0.2);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.25);
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FAF8F3;
+    box-shadow: none;
     overflow: hidden;
   }
   .kb-header {
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.08);
+    padding: 0.65rem 0.95rem;
+    background: #F4F1EA;
+    border-bottom: 1px solid #1A1917;
   }
   .kb-title {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.9, var(--rs-min-a, 0)));
     margin: 0;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #141312;
   }
   .kb-content {
-    padding: 1rem;
+    padding: 0.95rem;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.95rem;
   }
   .kb-search-row {
     display: flex;
@@ -1558,31 +1684,34 @@
   }
   .kb-input {
     flex: 1;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.375rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.12);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.3);
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.9, var(--rs-min-a, 0)));
-    font-size: 0.875rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FFFFFF;
+    color: #141312;
+    font-size: 0.86rem;
     outline: none;
-    transition: border-color 0.15s;
+    box-shadow: none;
   }
-  .kb-input::placeholder { color: rgb(var(--rs-fg, 212 199 163) / 0.3); }
-  .kb-input:focus { border-color: rgb(var(--rs-accent, 96 165 250) / 0.5); }
+  .kb-input::placeholder { color: #6B6150; }
+  .kb-input:focus { border-color: #67140F; }
   .kb-status {
-    font-size: 0.75rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.3, var(--rs-min-a, 0)));
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.7rem;
+    color: #6B6150;
     white-space: nowrap;
   }
   .kb-status.searching {
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.8, var(--rs-min-a, 0)));
+    color: #67140F;
+    font-weight: 700;
   }
   .kb-section-label {
-    font-size: 0.75rem;
-    font-weight: 600;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.66rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.45, var(--rs-min-a, 0)));
+    letter-spacing: 0.1em;
+    color: #6B6150;
     margin: 0 0 0.5rem;
   }
   .kb-results-list {
@@ -1595,56 +1724,66 @@
   }
   .kb-result-card {
     padding: 0.75rem;
-    border-radius: 0.375rem;
-    border: 1px solid rgb(var(--rs-fg, 212 199 163) / 0.06);
-    background: rgb(var(--rs-shade, 0 0 0) / 0.15);
-  }
-  .kb-hoverable {
-    transition: border-color 0.15s;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #F4F1EA;
+    box-shadow: none;
   }
   .kb-hoverable:hover {
-    border-color: rgb(var(--rs-accent, 96 165 250) / 0.25);
+    border-color: #67140F;
   }
   .kb-result-head {
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
+    flex-wrap: wrap;
   }
   .kb-term-name {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.9, var(--rs-min-a, 0)));
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: #67140F;
   }
   .kb-statute-name {
-    font-weight: 500;
-    font-size: 0.875rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.85, var(--rs-min-a, 0)));
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: #141312;
   }
   .kb-tag {
-    font-size: 0.625rem;
-    padding: 0.125rem 0.375rem;
-    border-radius: 0.25rem;
-    background: rgb(var(--rs-fg, 212 199 163) / 0.06);
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.45, var(--rs-min-a, 0)));
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.58rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 0.1rem 0.35rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    background: #FAF8F3;
+    color: #483D36;
   }
   .kb-mono-tag {
-    font-size: 0.625rem;
+    font-size: 0.64rem;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    color: rgb(var(--rs-accent, 96 165 250) / max(0.6, var(--rs-min-a, 0)));
+    font-weight: 700;
+    color: #67140F;
   }
   .kb-score {
-    font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.25, var(--rs-min-a, 0)));
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.64rem;
+    color: #6B6150;
     margin-left: auto;
+    font-variant-numeric: tabular-nums;
   }
   .kb-jurisdiction {
-    font-size: 0.625rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.3, var(--rs-min-a, 0)));
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.62rem;
+    color: #245F9E;
   }
   .kb-result-text {
-    font-size: 0.75rem;
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.55, var(--rs-min-a, 0)));
-    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    color: #342D26;
+    margin: 0.3rem 0 0;
+    line-height: 1.5;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -1657,9 +1796,21 @@
     justify-content: flex-end;
   }
   .kb-empty {
-    color: rgb(var(--rs-fg, 212 199 163) / max(0.35, var(--rs-min-a, 0)));
-    font-size: 0.875rem;
+    color: #6B6150;
+    font-size: 0.84rem;
     text-align: center;
     padding: 1rem 0;
+  }
+
+  @media (max-width: 760px) {
+    .cit-header {
+      padding: 0.85rem 1.1rem;
+    }
+    .cit-header-right {
+      align-items: flex-start;
+    }
+    .cit-workspace {
+      padding: 1rem 1.1rem 0;
+    }
   }
 </style>

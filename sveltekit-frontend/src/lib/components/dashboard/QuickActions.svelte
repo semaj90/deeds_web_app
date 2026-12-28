@@ -49,10 +49,12 @@
 	}
 </script>
 
-<div class="quick-actions-panel">
+<div class="quick-actions-box">
 	<div class="actions-header">
 		<div class="actions-title-wrapper">
-			<Icon name="zap" class="title-icon" />
+			<span class="title-icon-wrap" aria-hidden="true">
+				<Icon name="yorha-ai-assistant" size={16} />
+			</span>
 			<h3 class="actions-title">{title}</h3>
 		</div>
 	</div>
@@ -60,12 +62,13 @@
 	<div class="actions-content {layout === 'grid' ? 'actions-grid' : 'actions-list'} {compact ? 'actions-compact' : ''}">
 		{#each actions as action (action.id)}
 			<button
+				type="button"
 				class="action-button {getVariantClass(action.variant)}"
 				onclick={action.onClick}
 				disabled={action.disabled}
 			>
-				<div class="action-icon-wrapper action-icon">
-					<Icon name={action.icon} />
+				<div class="action-icon-wrapper" aria-hidden="true">
+					<Icon name={action.icon} size={18} />
 				</div>
 				<div class="action-content">
 					<div class="action-label">{action.label}</div>
@@ -73,15 +76,17 @@
 						<div class="action-description">{action.description}</div>
 					{/if}
 				</div>
-				<span class="action-arrow">
-					<Icon name="chevron-right" />
+				<span class="action-arrow" aria-hidden="true" style="font-size: 0.95rem; line-height: 1;">
+					›
 				</span>
 			</button>
 		{/each}
 
 		{#if actions.length === 0}
 			<div class="no-actions">
-				<Icon name="zap-off" class="no-actions-icon" />
+				<span class="no-actions-icon" aria-hidden="true">
+					<Icon name="yorha-warning" size={28} />
+				</span>
 				<p class="no-actions-text">No quick actions available</p>
 			</div>
 		{/if}
@@ -89,22 +94,24 @@
 </div>
 
 <style>
-	.quick-actions-panel {
+	.quick-actions-box {
 		display: flex;
 		flex-direction: column;
-		background: var(--panel-soft);
-		border: 1px solid var(--sand-6);
-		border-radius: 0.5rem;
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		box-shadow: none;
 		overflow: hidden;
+		color: #141312;
 	}
 
 	.actions-header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 1rem;
-		border-bottom: 1px solid var(--sand-6);
-		background: var(--sand-2);
+		padding: 0.65rem 1rem;
+		border-bottom: 1px solid #1A1917;
+		background: #F4F1EA;
 	}
 
 	.actions-title-wrapper {
@@ -113,18 +120,21 @@
 		gap: 0.5rem;
 	}
 
-	.title-icon {
-		width: 1.25rem;
-		height: 1.25rem;
-		color: var(--accent);
+	.title-icon-wrap {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		color: #67140F;
+		flex-shrink: 0;
 	}
 
 	.actions-title {
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: var(--sand-12);
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+		font-size: 0.85rem;
+		font-weight: 700;
+		color: #141312;
 		text-transform: uppercase;
-		letter-spacing: 0.025em;
+		letter-spacing: 0.05em;
 		margin: 0;
 	}
 
@@ -135,7 +145,7 @@
 	.actions-grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-		gap: 0.75rem;
+		gap: 0.6rem;
 	}
 
 	.actions-list {
@@ -145,33 +155,29 @@
 	}
 
 	.actions-compact .action-button {
-		padding: 0.75rem;
+		padding: 0.65rem 0.75rem;
 	}
 
 	.action-button {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		padding: 1rem;
-		background: var(--sand-2);
-		border: 1px solid var(--sand-6);
-		border-radius: 0.375rem;
+		gap: 0.7rem;
+		padding: 0.85rem;
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		box-shadow: none;
 		cursor: pointer;
-		transition: all 0.2s;
+		transition: background-color 0.14s ease, border-color 0.14s ease;
 		text-align: left;
 		width: 100%;
 		font-family: inherit;
+		color: #141312;
 	}
 
 	.action-button:hover:not(:disabled) {
-		background: var(--sand-3);
-		border-color: var(--accent);
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-	}
-
-	.action-button:active:not(:disabled) {
-		transform: translateY(0);
+		background: #F4F1EA;
+		border-color: #67140F;
 	}
 
 	.action-button:disabled {
@@ -183,17 +189,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 2.5rem;
-		height: 2.5rem;
-		background: var(--accent-soft);
-		border-radius: 0.375rem;
+		width: 2.15rem;
+		height: 2.15rem;
+		background: #F4F1EA;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		color: #141312;
 		flex-shrink: 0;
-	}
-
-	.action-icon {
-		width: 1.25rem;
-		height: 1.25rem;
-		color: var(--accent);
 	}
 
 	.action-content {
@@ -202,77 +204,53 @@
 	}
 
 	.action-label {
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: var(--sand-12);
-		margin-bottom: 0.125rem;
+		font-size: 0.82rem;
+		font-weight: 700;
+		color: #141312;
+		margin-bottom: 0.1rem;
 	}
 
 	.action-description {
-		font-size: 0.75rem;
-		color: var(--sand-10);
+		font-size: 0.73rem;
+		color: #483D36;
 		line-height: 1.3;
 	}
 
 	.action-arrow {
-		width: 1rem;
-		height: 1rem;
-		color: var(--sand-9);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		color: #483D36;
 		flex-shrink: 0;
-		transition: transform 0.2s;
 	}
 
 	.action-button:hover:not(:disabled) .action-arrow {
-		transform: translateX(4px);
+		color: #67140F;
 	}
 
 	/* Variant styles */
 	.action-primary .action-icon-wrapper {
-		background: rgba(59, 130, 246, 0.1);
-	}
-
-	.action-primary .action-icon {
-		color: #3b82f6;
-	}
-
-	.action-primary:hover:not(:disabled) {
-		border-color: #3b82f6;
+		background: #1A1917;
+		border-color: #1A1917;
+		color: #FAF8F3;
 	}
 
 	.action-success .action-icon-wrapper {
-		background: rgba(34, 197, 94, 0.1);
-	}
-
-	.action-success .action-icon {
-		color: #22c55e;
-	}
-
-	.action-success:hover:not(:disabled) {
-		border-color: #22c55e;
+		background: #E1F5EC;
+		border-color: #166534;
+		color: #166534;
 	}
 
 	.action-warning .action-icon-wrapper {
-		background: rgba(245, 158, 11, 0.1);
-	}
-
-	.action-warning .action-icon {
-		color: #f59e0b;
-	}
-
-	.action-warning:hover:not(:disabled) {
-		border-color: #f59e0b;
+		background: #FFF3CC;
+		border-color: #8A5A00;
+		color: #8A5A00;
 	}
 
 	.action-danger .action-icon-wrapper {
-		background: rgba(239, 68, 68, 0.1);
-	}
-
-	.action-danger .action-icon {
-		color: #ef4444;
-	}
-
-	.action-danger:hover:not(:disabled) {
-		border-color: #ef4444;
+		background: #FAECEB;
+		border-color: #67140F;
+		color: #67140F;
 	}
 
 	.no-actions {
@@ -280,20 +258,19 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		padding: 3rem 1rem;
+		padding: 2rem 1rem;
 		text-align: center;
 	}
 
 	.no-actions-icon {
-		width: 3rem;
-		height: 3rem;
-		color: var(--sand-8);
-		margin-bottom: 1rem;
+		display: inline-flex;
+		color: #6B6150;
+		margin-bottom: 0.65rem;
 	}
 
 	.no-actions-text {
-		font-size: 0.875rem;
-		color: var(--sand-10);
+		font-size: 0.85rem;
+		color: #483D36;
 		margin: 0;
 	}
 </style>

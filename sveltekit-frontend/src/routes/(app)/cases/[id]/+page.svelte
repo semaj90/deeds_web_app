@@ -41,6 +41,7 @@ import EnhancedInlineEditor from '$lib/components/ai/EnhancedInlineEditor.svelte
 import CollaborationPanel from '$lib/components/legal/CollaborationPanel.svelte';
 import CaseEvidenceOrganizer from '$lib/components/evidence/CaseEvidenceOrganizer.svelte';
 import EvidenceUploadButton from '$lib/components/evidence/EvidenceUploadButton.svelte';
+import PDFViewer from '$lib/components/legal/PDFViewer.svelte';
 import type { SimilarCase, CaseSummary } from '$lib/types/case-summary';
 import type { BoardSnapshotSchema } from '$lib/schemas/board';
 import type { PageData } from './$types.js';
@@ -57,6 +58,8 @@ import type { PageData } from './$types.js';
  status: 'pending' | 'approved' | 'rejected';
  createdAt: string;
  metadata?: Record<string, unknown> | null;
+ mimeType?: string | null;
+ fileType?: string | null;
  }
 
  let { data } = $props<{
@@ -111,7 +114,36 @@ import type { PageData } from './$types.js';
  let error = $state('');
  let isUploading = $state(false);
  let selectedEvidence = $state<Evidence | null>(null);
+ let pdfMarginTab = $state<'pdf' | 'inspector' | 'notes'>('pdf');
  let showEvidenceViewer = $state(false);
+
+ function isEvidencePdf(item: Evidence | null): boolean {
+   if (!item) return false;
+   const meta = item.metadata;
+   const mimeCandidates = [
+     item.mimeType,
+     item.fileType,
+     item.documentType,
+     meta?.mimeType,
+     meta?.contentType,
+     meta?.fileType,
+     meta?.mime_type,
+   ];
+   if (mimeCandidates.some((v) => typeof v === 'string' && v.toLowerCase().includes('pdf'))) {
+     return true;
+   }
+   const nameCandidates = [item.fileName, meta?.fileName, meta?.filename, meta?.originalFilename];
+   return nameCandidates.some((v) => typeof v === 'string' && v.trim().toLowerCase().endsWith('.pdf'));
+ }
+
+ function selectEvidenceItem(item: Evidence) {
+   selectedEvidence = item;
+   if (isEvidencePdf(item)) {
+     pdfMarginTab = 'pdf';
+   }
+ }
+
+ const isSelectedPdf = $derived(isEvidencePdf(selectedEvidence));
  let suggestedSummary = $state<any>(null);
  let isGeneratingSummary = $state(false);
  let showNotesPanel = $state(false);
@@ -387,12 +419,18 @@ function formatInferenceConfidence(value: number | null): string {
  }
 
  let caseId = $derived(resolveCaseId());
+ const selectedPdfSrc = $derived(
+   isSelectedPdf && selectedEvidence
+     ? `/api/evidence/${encodeURIComponent(selectedEvidence.id)}/download?caseId=${encodeURIComponent(caseId)}&inline=1`
+     : ''
+ );
+ const showPdfWorkstation = $derived(activeTab === 'evidence' && isSelectedPdf && Boolean(selectedPdfSrc));
  let initializedCaseId = $state('');
 
  let theoryQuickActions = $derived<QuickAction[]>([
    {
      id: 'timeline-analysis',
-     icon: 'bar-chart-2',
+     icon: 'yorha-timeline',
      label: 'Timeline Analysis',
      description: 'Jump to the live case timeline tab.',
      variant: 'primary',
@@ -402,7 +440,7 @@ function formatInferenceConfidence(value: number | null): string {
    },
    {
      id: 'evidence-summary',
-     icon: 'file-text',
+     icon: 'yorha-evidence',
      label: 'Evidence Summary',
      description: 'Open the current summary editor for this case.',
      variant: 'success',
@@ -412,7 +450,7 @@ function formatInferenceConfidence(value: number | null): string {
    },
    {
      id: 'suspect-connections',
-     icon: 'search',
+     icon: 'yorha-network',
      label: 'Suspect Connections',
      description: 'Open the evidence board for relationship mapping.',
      variant: 'default',
@@ -422,7 +460,7 @@ function formatInferenceConfidence(value: number | null): string {
    },
    {
      id: 'draft-document',
-     icon: 'gavel',
+     icon: 'yorha-law-book',
      label: 'Draft Document',
      description: 'Open the legal document drafting tab.',
      variant: 'warning',
@@ -1268,8 +1306,8 @@ function formatInferenceConfidence(value: number | null): string {
 
  <!-- Export Error Message -->
  {#if exportPacketError}
- <div class="fixed top-4 right-4 bg-red-600 text-black px-4 py-3 rounded-lg shadow-lg z-50">
- <p>{exportPacketError}</p>
+ <div class="fixed top-4 right-4 bg-[#FAECEB] border border-solid border-[#67140F] text-[#67140F] px-4 py-3 rounded-[2px] text-xs font-mono font-semibold z-50">
+ <p class="m-0">{exportPacketError}</p>
  </div>
  {/if}
 
@@ -1292,7 +1330,7 @@ function formatInferenceConfidence(value: number | null): string {
  />
 
   <!-- Main Dossier Workspace -->
-  <main class="max-w-7xl mx-auto px-5 pt-3 pb-8">
+  <main class={[showPdfWorkstation ? 'max-w-[1520px]' : 'max-w-7xl', 'mx-auto px-5 pt-3 pb-8']}>
     {#if error && error.trim().length > 0 && !error.includes('Uncommitted')}
       <div class="dossier-archival-notice mb-4">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -1334,11 +1372,8 @@ function formatInferenceConfidence(value: number | null): string {
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <!-- Left Column (8/12): Active Dossier Section -->
-      <div class="lg:col-span-8 space-y-4">
-        {#if activeTab === 'evidence'}
-          <!-- Celestial Arcana + Editorial Luxury Card: Evidence Ingestion -->
+    {#snippet evidencePanels()}
+          <!-- Flat Cream Dossier Card: Evidence Ingestion -->
           <section class="dossier-card">
             <div class="dossier-arcana-inner" aria-hidden="true"></div>
             <div class="dossier-star dossier-star-tl" aria-hidden="true">✦</div>
@@ -1353,14 +1388,16 @@ function formatInferenceConfidence(value: number | null): string {
                   <Icon name="yorha-evidence" size={13} class="text-[#FFE59A]" />
                   <h2 class="dossier-card-title">Evidence Ingestion</h2>
                 </div>
-                <span class="dossier-card-sub">PG18 OUTBOX · SHA-256 · 768-D SEMANTIC</span>
+                {#if !showPdfWorkstation}
+                  <span class="dossier-card-sub">PG18 OUTBOX · SHA-256 · 768-D SEMANTIC</span>
+                {/if}
               </div>
               <EvidenceUploadButton {caseId} onSuccess={async () => { await cache.delete(`evidence-list-${caseId}`); await loadEvidence(); }} />
             </div>
 
             <div class="dossier-card-body">
               <label
-                class={['dossier-dropzone', isDragOver && 'dossier-dropzone-dragover']}
+                class={['dossier-dropzone', isDragOver && 'dossier-dropzone-dragover', showPdfWorkstation && 'py-3.5 px-3']}
                 ondragover={handleDropzoneDragOver}
                 ondragleave={handleDropzoneDragLeave}
                 ondrop={handleDropzoneDrop}
@@ -1372,10 +1409,10 @@ function formatInferenceConfidence(value: number | null): string {
 
                 <div class="dossier-dropzone-medallion" aria-hidden="true">
                   <span class="dossier-medallion-ring"></span>
-                  <Icon name="yorha-evidence" size={22} />
+                  <Icon name="yorha-evidence" size={showPdfWorkstation ? 18 : 22} />
                 </div>
                 <p class="dossier-dropzone-title">
-                  {isDragOver ? 'Release to Ingest Legal Artifact' : 'Drop Legal Artifact Here or Click to Browse'}
+                  {isDragOver ? 'Release to Ingest Legal Artifact' : showPdfWorkstation ? 'Drop Exhibit or Browse' : 'Drop Legal Artifact Here or Click to Browse'}
                 </p>
                 <p class="dossier-dropzone-meta">PDF · DOCX · JPG · PNG · MP4 · GLB &bull; MIME Magic-Byte Gate Active</p>
                 <input
@@ -1388,14 +1425,14 @@ function formatInferenceConfidence(value: number | null): string {
               </label>
 
               {#if isUploading}
-                <div class="mt-2.5 px-3.5 py-2 bg-[#FFF6E5] border border-[#E8CF96] rounded-full text-xs font-medium text-[#5C493F]">
+                <div class="mt-2.5 px-3.5 py-2 bg-[#F4F1EA] border border-[#1A1917] rounded-[2px] text-xs font-medium text-[#141312]">
                   ▸ Ingesting &amp; hashing artifact…
                 </div>
               {/if}
             </div>
           </section>
 
-          <!-- Soft Bento × RYUO Botanical Silk-Cream Card: Evidence Ledger -->
+          <!-- Flat Cream Dossier Card: Evidence Ledger -->
           <section class="dossier-card">
             <div class="dossier-arcana-inner" aria-hidden="true"></div>
             <div class="dossier-star dossier-star-tl" aria-hidden="true">❖</div>
@@ -1413,19 +1450,19 @@ function formatInferenceConfidence(value: number | null): string {
 
             <div class="dossier-card-body">
               {#if isLoading}
-                <p class="text-xs font-mono text-[#7F7565] py-3">Querying evidence catalog…</p>
+                <p class="text-xs font-mono text-[#483D36] py-3">Querying evidence catalog…</p>
               {:else if evidence.length === 0}
                 <div class="dossier-empty-ledger">
                   <span class="dossier-empty-star" aria-hidden="true">✦</span>
-                  <p class="text-[11.5px] font-mono uppercase tracking-[0.14em] text-[#6B6256]">No exhibits logged in this dossier yet</p>
-                  <p class="text-[11px] text-[#7F7565] mt-1">Ingested files automatically register canonical SHA-256 lineage and 768-D semantic vectors.</p>
+                  <p class="text-[11.5px] font-mono uppercase tracking-[0.14em] text-[#483D36]">No exhibits logged in this dossier yet</p>
+                  <p class="text-[11px] text-[#6B6150] mt-1">Ingested files automatically register canonical SHA-256 lineage and 768-D semantic vectors.</p>
                 </div>
               {:else}
                 <div class="space-y-2">
                   {#each evidence as item (item.id)}
                     <button
                       type="button"
-                      onclick={() => (selectedEvidence = item)}
+                      onclick={() => selectEvidenceItem(item)}
                       class={[
                         'dossier-ledger-row',
                         selectedEvidence?.id === item.id && 'dossier-ledger-row-active'
@@ -1437,7 +1474,7 @@ function formatInferenceConfidence(value: number | null): string {
                         </span>
                         <div class="min-w-0">
                           <p class="text-[13px] font-semibold text-[#141312] truncate">{item.fileName}</p>
-                          <p class="text-[11px] font-mono text-[#7F7565] mt-0.5 uppercase tracking-wide">
+                          <p class="text-[11px] font-mono text-[#483D36] mt-0.5 uppercase tracking-wide">
                             {item.documentType} &bull; {formatInferenceConfidence(item.inferenceConfidence)}
                           </p>
                         </div>
@@ -1460,6 +1497,260 @@ function formatInferenceConfidence(value: number | null): string {
               {/if}
             </div>
           </section>
+    {/snippet}
+
+    {#snippet synthesisPanel()}
+      <StreamingAnalysisPanel {caseId} />
+    {/snippet}
+
+    {#snippet inspectorPanel()}
+    {#if selectedEvidence}
+			<button
+				type="button"
+				onclick={() => (showEvidenceViewer = true)}
+				class="w-full cursor-pointer px-4 py-2 border border-solid border-[#1A1917] text-[#141312] rounded-[2px] bg-[#F4F1EA] hover:bg-[#EBE6DA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#67140F] text-xs font-mono uppercase tracking-wider font-semibold transition-colors"
+			>
+				Open original evidence
+			</button>
+      {#if !suggestedSummary}
+        <EvidenceUploadPreview
+          evidenceId={selectedEvidence.id}
+          fileName={selectedEvidence.fileName}
+          documentType={selectedEvidence.documentType}
+          confidence={selectedEvidence.inferenceConfidence}
+          metadata={selectedEvidence.metadata}
+          onGenerateSummary={handleGenerateSummary}
+          onReject={handleRejectEvidence}
+          isGenerating={isGeneratingSummary}
+        />
+      {:else}
+        <SummaryReviewPanel
+          summaryId={suggestedSummary.summaryId}
+          holding={suggestedSummary.holding}
+          reasoning={suggestedSummary.reasoning}
+          citations={suggestedSummary.citations}
+          keywords={suggestedSummary.keywords}
+          confidence={suggestedSummary.confidence}
+          onApprove={handleApproveSummary}
+          onReject={handleRejectEvidence}
+        />
+      {/if}
+    {:else}
+      <section class="dossier-card">
+        <div class="dossier-arcana-inner" aria-hidden="true"></div>
+        <div class="dossier-star dossier-star-tl" aria-hidden="true">❖</div>
+        <div class="dossier-star dossier-star-tr" aria-hidden="true">❖</div>
+        <div class="dossier-star dossier-star-bl" aria-hidden="true">❖</div>
+        <div class="dossier-star dossier-star-br" aria-hidden="true">❖</div>
+        <div class="dossier-card-header">
+          <div class="dossier-plaque">
+            <Icon name="yorha-glossary" size={13} class="text-[#FFE59A]" />
+            <h3 class="dossier-card-title">Exhibit Inspector</h3>
+          </div>
+          <span class="dossier-mono-chip">STANDBY</span>
+        </div>
+        <div class="dossier-card-body pt-2 pb-4 text-center">
+          <div class="bento-soft-well">
+            <p class="text-[12px] leading-relaxed text-[#483D36]">Select an exhibit from the ledger to inspect metadata, chain-of-custody, and holding summaries.</p>
+          </div>
+        </div>
+      </section>
+    {/if}
+    {/snippet}
+
+    {#snippet telemetryPanel()}
+    <!-- Flat Cream Dossier Case Telemetry Card -->
+    <section class="dossier-card">
+      <div class="dossier-arcana-inner" aria-hidden="true"></div>
+      <div class="dossier-star dossier-star-tl" aria-hidden="true">❖</div>
+      <div class="dossier-star dossier-star-tr" aria-hidden="true">❖</div>
+      <div class="dossier-star dossier-star-bl" aria-hidden="true">❖</div>
+      <div class="dossier-star dossier-star-br" aria-hidden="true">❖</div>
+
+      <div class="dossier-card-header">
+        <div class="dossier-plaque">
+          <Icon name="yorha-network" size={13} class="text-[#FFE59A]" />
+          <h3 class="dossier-card-title">Case Telemetry</h3>
+        </div>
+        <span class="dossier-mono-chip">PG18 · LIVE</span>
+      </div>
+
+      <div class="telemetry-bento-list">
+        <div class="telemetry-pill-plate">
+          <div class="telemetry-row-head">
+            <span class="telemetry-label">
+              <span class="telemetry-dot" style="background: #FFE59A; border: 1px solid #8A5A00;"></span>
+              Total Exhibits
+            </span>
+            <span class="telemetry-val">{evidence.length}</span>
+          </div>
+          <div class="telemetry-track">
+            <div class="telemetry-fill telemetry-fill-butter" style={`width: ${Math.min(100, Math.max(16, evidence.length * 16))}%`}></div>
+          </div>
+        </div>
+
+        <div class="telemetry-pill-plate">
+          <div class="telemetry-row-head">
+            <span class="telemetry-label">
+              <span class="telemetry-dot" style="background: #F6C1C8; border: 1px solid #67140F;"></span>
+              Pending Review
+            </span>
+            <span class="telemetry-val">{getPendingCount()}</span>
+          </div>
+          <div class="telemetry-track">
+            <div class="telemetry-fill telemetry-fill-sakura" style={`width: ${evidence.length ? Math.max(16, (getPendingCount() / evidence.length) * 100) : 18}%`}></div>
+          </div>
+        </div>
+
+        <div class="telemetry-pill-plate">
+          <div class="telemetry-row-head">
+            <span class="telemetry-label">
+              <span class="telemetry-dot" style="background: #B7E1D1; border: 1px solid #166534;"></span>
+              Approved
+            </span>
+            <span class="telemetry-val">{getApprovedCount()}</span>
+          </div>
+          <div class="telemetry-track">
+            <div class="telemetry-fill telemetry-fill-sage" style={`width: ${evidence.length ? Math.max(16, (getApprovedCount() / evidence.length) * 100) : 20}%`}></div>
+          </div>
+        </div>
+
+        <div class="telemetry-pill-plate">
+          <div class="telemetry-row-head">
+            <span class="telemetry-label">
+              <span class="telemetry-dot" style="background: #A9D3FF; border: 1px solid #245F9E;"></span>
+              Linked Citations
+            </span>
+            <span class="telemetry-val">{citations.length}</span>
+          </div>
+          <div class="telemetry-track">
+            <div class="telemetry-fill telemetry-fill-sky" style={`width: ${Math.min(100, Math.max(16, citations.length * 18))}%`}></div>
+          </div>
+        </div>
+
+        <div class="telemetry-pill-plate">
+          <div class="telemetry-row-head">
+            <span class="telemetry-label">
+              <span class="telemetry-dot" style="background: #E4B396; border: 1px solid #483D36;"></span>
+              Applicable Statutes
+            </span>
+            <span class="telemetry-val">{statutes.length}</span>
+          </div>
+          <div class="telemetry-track">
+            <div class="telemetry-fill telemetry-fill-mocha" style={`width: ${Math.min(100, Math.max(16, statutes.length * 18))}%`}></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    {/snippet}
+
+    {#snippet precedentsPanel()}
+    <!-- Similar Cases Precedent Widget -->
+    {#if isLoadingSimilar}
+      <section class="dossier-card">
+        <div class="dossier-arcana-inner" aria-hidden="true"></div>
+        <div class="dossier-star dossier-star-tl" aria-hidden="true">❖</div>
+        <div class="dossier-star dossier-star-tr" aria-hidden="true">❖</div>
+        <div class="dossier-star dossier-star-bl" aria-hidden="true">❖</div>
+        <div class="dossier-star dossier-star-br" aria-hidden="true">❖</div>
+        <div class="dossier-card-header">
+          <div class="dossier-plaque">
+            <Icon name="yorha-precedent" size={13} class="text-[#FFE59A]" />
+            <h3 class="dossier-card-title">Similar Precedents</h3>
+          </div>
+          <span class="dossier-mono-chip">ANN · SCAN</span>
+        </div>
+        <div class="dossier-card-body py-3 text-center">
+          <p class="text-xs font-medium text-[#483D36]">Scanning 768-D vector corpus…</p>
+        </div>
+      </section>
+    {:else if similarCases.length > 0}
+      <SimilarCasesPanel cases={similarCases} />
+    {/if}
+    {/snippet}
+
+    {#if showPdfWorkstation && selectedEvidence}
+      <!-- Image 4: 3-Column Split PDF Legal Workstation (Ledger 3 / Synthesis+Telemetry 4 / PDF+Margin Tabs 5) -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start" data-testid="pdf-legal-workstation">
+        <div class="xl:col-span-3 space-y-4 min-w-0">
+          {@render evidencePanels()}
+        </div>
+
+        <div class="xl:col-span-4 space-y-4 min-w-0">
+          {@render synthesisPanel()}
+          {@render telemetryPanel()}
+          {#if isLoadingSimilar || similarCases.length > 0}
+            {@render precedentsPanel()}
+          {/if}
+        </div>
+
+        <aside class="xl:col-span-5 xl:sticky xl:top-4 xl:self-start min-w-0" aria-label="PDF legal workstation pane">
+          <section class="dossier-card">
+            <div class="dossier-card-header">
+              <div class="flex items-center gap-1.5 min-w-0" role="tablist" aria-label="Workstation pane view">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pdfMarginTab === 'pdf'}
+                  onclick={() => (pdfMarginTab = 'pdf')}
+                  class={['dossier-mini-pill', pdfMarginTab === 'pdf' && 'dossier-mini-pill-active']}
+                >
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pdfMarginTab === 'inspector'}
+                  onclick={() => (pdfMarginTab = 'inspector')}
+                  class={['dossier-mini-pill', pdfMarginTab === 'inspector' && 'dossier-mini-pill-active']}
+                >
+                  Inspector
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pdfMarginTab === 'notes'}
+                  onclick={() => (pdfMarginTab = 'notes')}
+                  class={['dossier-mini-pill', pdfMarginTab === 'notes' && 'dossier-mini-pill-active']}
+                >
+                  Notes
+                </button>
+              </div>
+              <button
+                type="button"
+                onclick={() => (selectedEvidence = null)}
+                class="dossier-mini-pill shrink-0"
+                title="Close split workstation"
+                aria-label="Close split workstation"
+              >
+                × Close
+              </button>
+            </div>
+
+            <div class="dossier-card-body p-3">
+              {#if pdfMarginTab === 'pdf'}
+                <div class="h-[calc(100vh-14rem)] min-h-[520px] min-w-0">
+                  <PDFViewer src={selectedPdfSrc} title={selectedEvidence.fileName} />
+                </div>
+              {:else if pdfMarginTab === 'inspector'}
+                <div class="space-y-3 min-w-0">
+                  {@render inspectorPanel()}
+                </div>
+              {:else}
+                <div class="max-h-[calc(100vh-14rem)] min-h-[420px] overflow-y-auto min-w-0">
+                  <CaseNotesEditor {caseId} onClose={() => (pdfMarginTab = 'pdf')} />
+                </div>
+              {/if}
+            </div>
+          </section>
+        </aside>
+      </div>
+    {:else}
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Left Column (8/12): Active Dossier Section -->
+      <div class="lg:col-span-8 space-y-4">
+        {#if activeTab === 'evidence'}
+          {@render evidencePanels()}
 
         {:else if activeTab === 'organize'}
           <section class="dossier-card">
@@ -1487,10 +1778,8 @@ function formatInferenceConfidence(value: number | null): string {
             <div class="dossier-sheen" aria-hidden="true"></div>
 
             <div class="dossier-card-header">
-              <div class="flex items-center gap-2.5">
-                <span class="dossier-emblem" aria-hidden="true">
-                  <Icon name="yorha-citation" size={13} />
-                </span>
+              <div class="dossier-plaque">
+                <Icon name="yorha-citation" size={13} />
                 <h2 class="dossier-card-title">Case Citations</h2>
               </div>
               <button
@@ -1504,13 +1793,13 @@ function formatInferenceConfidence(value: number | null): string {
 
             <div class="dossier-card-body">
               {#if isLoadingCitations}
-                <p class="text-xs font-mono text-[#7F7565]">Loading citations…</p>
+                <p class="text-xs font-mono text-[#483D36]">Loading citations…</p>
               {:else if citations.length === 0}
-                <p class="text-xs font-mono text-[#7F7565]">No citations linked to this dossier yet.</p>
+                <p class="text-xs font-mono text-[#483D36]">No citations linked to this dossier yet.</p>
               {:else}
                 <div class="space-y-2.5">
                   {#each citations as cite (cite.id)}
-                    <div class="p-3 rounded-md border border-[#B9A699] bg-[#EFEBE5] hover:border-[#C8A24A] transition">
+                    <div class="p-3 rounded-[2px] border border-solid border-[#1A1917] bg-[#F4F1EA] hover:border-[#67140F] transition-colors">
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex-1 min-w-0">
                           <p class="text-[13px] font-semibold text-[#141312]">{cite.citationText || 'Untitled citation'}</p>
@@ -1523,7 +1812,7 @@ function formatInferenceConfidence(value: number | null): string {
                         <span class="dossier-mono-chip shrink-0">{cite.linkType}</span>
                       </div>
                       {#if cite.notes}
-                        <p class="text-xs text-[#5A5248] mt-1.5">{cite.notes}</p>
+                        <p class="text-xs text-[#483D36] mt-1.5">{cite.notes}</p>
                       {/if}
                     </div>
                   {/each}
@@ -1539,24 +1828,22 @@ function formatInferenceConfidence(value: number | null): string {
             <div class="dossier-star dossier-star-bl" aria-hidden="true">✦</div>
             <div class="dossier-star dossier-star-br" aria-hidden="true">✦</div>
             <div class="dossier-card-header">
-              <div class="flex items-center gap-2.5">
-                <span class="dossier-emblem" aria-hidden="true">
-                  <Icon name="yorha-law-book" size={13} />
-                </span>
+              <div class="dossier-plaque">
+                <Icon name="yorha-law-book" size={13} />
                 <h2 class="dossier-card-title">Applicable Statutes</h2>
               </div>
               <span class="dossier-mono-chip">[{statutes.length}]</span>
             </div>
             <div class="dossier-card-body">
               {#if isLoadingStatutes}
-                <p class="text-xs font-mono text-[#7F7565]">Loading statutes…</p>
+                <p class="text-xs font-mono text-[#483D36]">Loading statutes…</p>
               {:else if statutes.length === 0}
-                <p class="text-xs font-mono text-[#7F7565]">No statutes linked to this dossier yet.</p>
+                <p class="text-xs font-mono text-[#483D36]">No statutes linked to this dossier yet.</p>
               {:else}
                 <div class="space-y-2.5">
                   {#each statutes as statute (statute.id)}
                     <div
-                      class="p-3 rounded-md border border-[#B9A699] bg-[#EFEBE5] hover:border-[#C8A24A] transition cursor-pointer"
+                      class="p-3 rounded-[2px] border border-solid border-[#1A1917] bg-[#F4F1EA] hover:border-[#67140F] transition-colors cursor-pointer"
                       onclick={() => { selectedStatute = { id: statute.statuteId, title: statute.statuteTitle, section: statute.statuteSection, jurisdiction: statute.statuteJurisdiction }; showStatuteModal = true; }}
                       role="button"
                       tabindex="0"
@@ -1566,7 +1853,7 @@ function formatInferenceConfidence(value: number | null): string {
                         <div class="flex-1 min-w-0">
                           <p class="text-[13px] font-semibold text-[#141312]">{statute.statuteTitle || 'Untitled statute'}</p>
                           {#if statute.statuteSection}
-                            <p class="text-xs font-mono text-[#5A5248] mt-0.5">{statute.statuteSection}</p>
+                            <p class="text-xs font-mono text-[#483D36] mt-0.5">{statute.statuteSection}</p>
                           {/if}
                           {#if statute.statuteJurisdiction}
                             <p class="text-[11px] font-mono text-[#67140F] mt-0.5">{statute.statuteJurisdiction}</p>
@@ -1575,7 +1862,7 @@ function formatInferenceConfidence(value: number | null): string {
                         <span class="dossier-mono-chip shrink-0">{statute.linkType}</span>
                       </div>
                       {#if statute.notes}
-                        <p class="text-xs text-[#5A5248] mt-1.5">{statute.notes}</p>
+                        <p class="text-xs text-[#483D36] mt-1.5">{statute.notes}</p>
                       {/if}
                     </div>
                   {/each}
@@ -1645,7 +1932,7 @@ function formatInferenceConfidence(value: number | null): string {
             <div class="dossier-star dossier-star-br" aria-hidden="true">✦</div>
             <div class="dossier-card-body">
               {#if canvasError}
-                <div class="mb-3 rounded border border-[#67140F]/35 bg-[#67140F]/8 px-3 py-2 text-xs text-[#67140F]">
+                <div class="mb-3 rounded-[2px] border border-[#67140F] bg-[#FAECEB] px-3 py-2 text-xs text-[#67140F]">
                   {canvasError}
                 </div>
               {/if}
@@ -1699,176 +1986,6 @@ function formatInferenceConfidence(value: number | null): string {
 
       <!-- Right Column (4/12): Celestial Synthesis, Exhibit Inspector & Crystarium Telemetry -->
       <aside class="lg:col-span-4 lg:sticky lg:top-4 lg:self-start" aria-label="Case sidebar panels">
-        {#snippet synthesisPanel()}
-          <StreamingAnalysisPanel {caseId} />
-        {/snippet}
-
-        {#snippet inspectorPanel()}
-        {#if selectedEvidence}
-			<button
-				type="button"
-				onclick={() => (showEvidenceViewer = true)}
-				class="w-full px-4 py-2 border border-[#c9b794] text-[#46382e] rounded-lg bg-[#faf7f1] hover:bg-[#f1e9dc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8d6821] font-medium transition"
-			>
-				Open original evidence
-			</button>
-          {#if !suggestedSummary}
-            <EvidenceUploadPreview
-              evidenceId={selectedEvidence.id}
-              fileName={selectedEvidence.fileName}
-              documentType={selectedEvidence.documentType}
-              confidence={selectedEvidence.inferenceConfidence}
-              metadata={selectedEvidence.metadata}
-              onGenerateSummary={handleGenerateSummary}
-              onReject={handleRejectEvidence}
-              isGenerating={isGeneratingSummary}
-            />
-          {:else}
-            <SummaryReviewPanel
-              summaryId={suggestedSummary.summaryId}
-              holding={suggestedSummary.holding}
-              reasoning={suggestedSummary.reasoning}
-              citations={suggestedSummary.citations}
-              keywords={suggestedSummary.keywords}
-              confidence={suggestedSummary.confidence}
-              onApprove={handleApproveSummary}
-              onReject={handleRejectEvidence}
-            />
-          {/if}
-        {:else}
-          <section class="dossier-card">
-            <div class="dossier-arcana-inner" aria-hidden="true"></div>
-            <div class="dossier-star dossier-star-tl" aria-hidden="true">❖</div>
-            <div class="dossier-star dossier-star-tr" aria-hidden="true">❖</div>
-            <div class="dossier-star dossier-star-bl" aria-hidden="true">❖</div>
-            <div class="dossier-star dossier-star-br" aria-hidden="true">❖</div>
-            <div class="dossier-card-header">
-              <div class="dossier-plaque">
-                <Icon name="yorha-glossary" size={13} class="text-[#FFE59A]" />
-                <h3 class="dossier-card-title">Exhibit Inspector</h3>
-              </div>
-              <span class="dossier-mono-chip">STANDBY</span>
-            </div>
-            <div class="dossier-card-body pt-2 pb-4 text-center">
-              <div class="bento-soft-well">
-                <p class="text-[12px] leading-relaxed text-[#6E5A4F]">Select an exhibit from the ledger to inspect metadata, chain-of-custody, and holding summaries.</p>
-              </div>
-            </div>
-          </section>
-        {/if}
-        {/snippet}
-
-        {#snippet telemetryPanel()}
-        <!-- Light Silk-Cream Bento × RYUO Botanical Case Telemetry Card -->
-        <section class="dossier-card">
-          <div class="dossier-arcana-inner" aria-hidden="true"></div>
-          <div class="dossier-star dossier-star-tl" aria-hidden="true">❖</div>
-          <div class="dossier-star dossier-star-tr" aria-hidden="true">❖</div>
-          <div class="dossier-star dossier-star-bl" aria-hidden="true">❖</div>
-          <div class="dossier-star dossier-star-br" aria-hidden="true">❖</div>
-
-          <div class="dossier-card-header">
-            <div class="dossier-plaque">
-              <Icon name="yorha-network" size={13} class="text-[#FFE59A]" />
-              <h3 class="dossier-card-title">Case Telemetry</h3>
-            </div>
-            <span class="dossier-mono-chip">PG18 · LIVE</span>
-          </div>
-
-          <div class="telemetry-bento-list">
-            <div class="telemetry-pill-plate">
-              <div class="telemetry-row-head">
-                <span class="telemetry-label">
-                  <span class="telemetry-dot" style="background: #FFE59A; border: 1px solid #DFBE64;"></span>
-                  Total Exhibits
-                </span>
-                <span class="telemetry-val">{evidence.length}</span>
-              </div>
-              <div class="telemetry-track">
-                <div class="telemetry-fill telemetry-fill-butter" style={`width: ${Math.min(100, Math.max(16, evidence.length * 16))}%`}></div>
-              </div>
-            </div>
-
-            <div class="telemetry-pill-plate">
-              <div class="telemetry-row-head">
-                <span class="telemetry-label">
-                  <span class="telemetry-dot" style="background: #F6C1C8; border: 1px solid #DF95A0;"></span>
-                  Pending Review
-                </span>
-                <span class="telemetry-val">{getPendingCount()}</span>
-              </div>
-              <div class="telemetry-track">
-                <div class="telemetry-fill telemetry-fill-sakura" style={`width: ${evidence.length ? Math.max(16, (getPendingCount() / evidence.length) * 100) : 18}%`}></div>
-              </div>
-            </div>
-
-            <div class="telemetry-pill-plate">
-              <div class="telemetry-row-head">
-                <span class="telemetry-label">
-                  <span class="telemetry-dot" style="background: #B7E1D1; border: 1px solid #7FC2A9;"></span>
-                  Approved
-                </span>
-                <span class="telemetry-val">{getApprovedCount()}</span>
-              </div>
-              <div class="telemetry-track">
-                <div class="telemetry-fill telemetry-fill-sage" style={`width: ${evidence.length ? Math.max(16, (getApprovedCount() / evidence.length) * 100) : 20}%`}></div>
-              </div>
-            </div>
-
-            <div class="telemetry-pill-plate">
-              <div class="telemetry-row-head">
-                <span class="telemetry-label">
-                  <span class="telemetry-dot" style="background: #A9D3FF; border: 1px solid #79B4F2;"></span>
-                  Linked Citations
-                </span>
-                <span class="telemetry-val">{citations.length}</span>
-              </div>
-              <div class="telemetry-track">
-                <div class="telemetry-fill telemetry-fill-sky" style={`width: ${Math.min(100, Math.max(16, citations.length * 18))}%`}></div>
-              </div>
-            </div>
-
-            <div class="telemetry-pill-plate">
-              <div class="telemetry-row-head">
-                <span class="telemetry-label">
-                  <span class="telemetry-dot" style="background: #E4B396; border: 1px solid #B97F62;"></span>
-                  Applicable Statutes
-                </span>
-                <span class="telemetry-val">{statutes.length}</span>
-              </div>
-              <div class="telemetry-track">
-                <div class="telemetry-fill telemetry-fill-mocha" style={`width: ${Math.min(100, Math.max(16, statutes.length * 18))}%`}></div>
-              </div>
-            </div>
-          </div>
-        </section>
-        {/snippet}
-
-        {#snippet precedentsPanel()}
-        <!-- Similar Cases Precedent Widget -->
-        {#if isLoadingSimilar}
-          <section class="dossier-card">
-            <div class="dossier-arcana-inner" aria-hidden="true"></div>
-            <div class="dossier-star dossier-star-tl" aria-hidden="true">❖</div>
-            <div class="dossier-star dossier-star-tr" aria-hidden="true">❖</div>
-            <div class="dossier-star dossier-star-bl" aria-hidden="true">❖</div>
-            <div class="dossier-star dossier-star-br" aria-hidden="true">❖</div>
-            <div class="dossier-card-header">
-              <div class="dossier-plaque">
-                <Icon name="yorha-precedent" size={13} class="text-[#FFE59A]" />
-                <h3 class="dossier-card-title">Similar Precedents</h3>
-              </div>
-              <span class="dossier-mono-chip">ANN · SCAN</span>
-            </div>
-            <div class="dossier-card-body py-3 text-center">
-              <p class="text-xs font-medium text-[#7A5A4A]">Scanning 768-D vector corpus…</p>
-            </div>
-          </section>
-        {:else if similarCases.length > 0}
-          <SimilarCasesPanel cases={similarCases} />
-        {/if}
-        {/snippet}
-
         <ScrollArea.Root type="hover" class="dossier-scroll-root">
           <ScrollArea.Viewport class="dossier-scroll-viewport">
             <div
@@ -1935,6 +2052,7 @@ function formatInferenceConfidence(value: number | null): string {
         </ScrollArea.Root>
       </aside>
     </div>
+    {/if}
   </main>
 
 	<EvidenceViewModal
@@ -2110,25 +2228,20 @@ function formatInferenceConfidence(value: number | null): string {
 </div>
 
 <style>
-  /* ── Royal Legal Dossier × NieR: Automata Architectural Surface ────── */
+  /* ── Image 6–8 Hybrid: Slim Dark YoRHa Hero + Flat Cream Dossier ───── */
   .dossier-workspace {
-    background:
-      radial-gradient(circle at 18% 0%, rgba(201, 168, 106, 0.08), transparent 44%),
-      linear-gradient(180deg, #ECE7DC 0%, #E6E0D3 280px, #E2DBD0 100%);
-    color: #1E1A17;
+    background: #ECE7DC;
+    color: #141312;
     font-family: 'Inter', 'InterLocal', system-ui, -apple-system, 'Segoe UI', sans-serif;
   }
 
-  /* ── Deep Prussian Slate Hero Banner + Astrolabe + NieR Hairline ───── */
+  /* ── Slim Dark Obsidian/Slate Hero Banner ──────────────────────────── */
   .hud-command-bar {
     position: relative;
     overflow: hidden;
-    background:
-      radial-gradient(circle at 78% 32%, rgba(201, 168, 106, 0.13), transparent 42%),
-      radial-gradient(circle at 14% 60%, rgba(46, 76, 109, 0.24), transparent 48%),
-      linear-gradient(180deg, #161C25 0%, #1D2531 65%, #161C24 100%);
+    background: linear-gradient(180deg, #161C25 0%, #1D2531 65%, #161C24 100%);
     border-bottom: 1px solid #C9A86A;
-    box-shadow: 0 10px 28px -10px rgba(10, 13, 19, 0.55);
+    box-shadow: none;
   }
 
   .hud-astrolabe-watermark {
@@ -2138,7 +2251,7 @@ function formatInferenceConfidence(value: number | null): string {
     width: 248px;
     height: 248px;
     color: #E5C77B;
-    opacity: 0.14;
+    opacity: 0.1;
     pointer-events: none;
     z-index: 1;
   }
@@ -2146,9 +2259,9 @@ function formatInferenceConfidence(value: number | null): string {
   .hud-command-gold-rule {
     position: absolute;
     inset: 0 0 auto 0;
-    height: 1.5px;
-    background: linear-gradient(90deg, transparent 4%, #C9A86A 30%, #F0D78C 50%, #C9A86A 70%, transparent 96%);
-    opacity: 0.85;
+    height: 1px;
+    background: #C9A86A;
+    opacity: 0.7;
     pointer-events: none;
     z-index: 3;
   }
@@ -2174,79 +2287,79 @@ function formatInferenceConfidence(value: number | null): string {
     display: inline-flex;
     align-items: center;
     height: 24px;
-    padding: 0 0.72rem;
-    border-radius: 9999px;
-    background: #FFFFFF;
-    border: 1px solid #E2D5C5;
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
+    padding: 0 0.65rem;
+    border-radius: 2px;
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.63rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #483D36;
-    box-shadow: 0 2px 6px rgba(72, 61, 54, 0.04);
+    color: #141312;
+    box-shadow: none;
   }
 
   .hud-meta-pill-gold {
     background: #FFF3CC;
-    border-color: #EDD282;
-    color: #483D36;
+    border-color: #C9A86A;
+    color: #141312;
   }
 
-  /* Jewel-Toned Soft Pill Badges */
+  /* Flat Status Badges */
   .hud-jewel-badge {
     display: inline-flex;
     align-items: center;
     height: 24px;
-    padding: 0 0.75rem;
-    border-radius: 9999px;
-    border: 1px solid #E2D5C5;
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
+    padding: 0 0.65rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.63rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #231E1B;
-    background: #FFFFFF;
-    box-shadow: 0 2px 6px rgba(72, 61, 54, 0.04);
+    color: #141312;
+    background: #FAF8F3;
+    box-shadow: none;
   }
-  .hud-badge-slate { background: #EAE6DF; border-color: #D5C7B7; color: #483D36; }
-  .hud-badge-sage  { background: #E1F5EC; border-color: #A3DEC8; color: #1B5846; }
+  .hud-badge-slate { background: #F4F1EA; border-color: #C9A86A; color: #141312; }
+  .hud-badge-sage  { background: #E1F5EC; border-color: #166534; color: #166534; }
 
   .hud-case-title {
-    font-family: 'Cinzel', 'Cormorant Garamond', Georgia, 'Palatino Linotype', serif !important;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif !important;
     font-style: normal;
-    font-size: 1.56rem;
-    font-weight: 600;
-    letter-spacing: 0.045em;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
     text-transform: none !important;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.42) !important;
+    text-shadow: none !important;
     border-bottom: none !important;
     padding-bottom: 0 !important;
-    color: #F6F2EA;
+    color: #FAF8F3;
     margin: 0;
     line-height: 1.2;
   }
 
-  /* NieR: Automata Signature Diamond-Pip Hairline Rule */
   .hud-nier-rule {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    margin-top: 0.42rem;
+    margin-top: 0.38rem;
     max-width: 460px;
   }
   .hud-nier-dot {
     width: 4px;
     height: 4px;
-    border-radius: 9999px;
+    border-radius: 2px;
     background: #C9A86A;
     flex-shrink: 0;
   }
   .hud-nier-line {
     flex: 1;
     height: 1px;
-    background: linear-gradient(90deg, rgba(201, 168, 106, 0.78), rgba(201, 168, 106, 0.35));
+    background: #C9A86A;
+    opacity: 0.55;
   }
   .hud-nier-line-short {
     max-width: 68px;
@@ -2259,8 +2372,8 @@ function formatInferenceConfidence(value: number | null): string {
 
   .hud-case-subtitle {
     margin: 0.32rem 0 0 0;
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 0.96rem;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.94rem;
     font-weight: 500;
     letter-spacing: 0.02em;
     color: #D2C9BA;
@@ -2271,34 +2384,35 @@ function formatInferenceConfidence(value: number | null): string {
     align-items: center;
     gap: 0.35rem;
     height: 26px;
-    padding: 0 0.75rem;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.09);
-    border: 1px solid rgba(201, 168, 106, 0.55);
+    padding: 0 0.65rem;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid #C9A86A;
     color: #FFE59A;
     font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0.05em;
+    box-shadow: none;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: background-color 0.14s ease, color 0.14s ease;
   }
   .hud-rename-pill:hover {
-    background: #5C493F;
-    border-color: #FFE59A;
-    color: #FFFFFF;
+    background: #67140F;
+    border-color: #FAF8F3;
+    color: #FAF8F3;
   }
 
   .hud-title-input {
     min-width: min(400px, 70vw);
     height: 34px;
-    padding: 0 0.85rem;
-    border-radius: 9999px;
-    background: #FAF8F4;
+    padding: 0 0.75rem;
+    border-radius: 2px;
+    background: #FAF8F3;
     border: 1px solid #C9A86A;
-    color: #1E1A17;
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    font-size: 1.05rem;
+    color: #141312;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 1rem;
     font-weight: 600;
     outline: none;
   }
@@ -2309,8 +2423,8 @@ function formatInferenceConfidence(value: number | null): string {
     z-index: 5;
     min-height: 28px;
     padding: 0.24rem 0;
-    background: rgba(12, 16, 22, 0.76);
-    border-top: 1px solid rgba(201, 168, 106, 0.28);
+    background: #12171F;
+    border-top: 1px solid rgba(201, 168, 106, 0.35);
   }
 
   .hud-ribbon-item {
@@ -2321,73 +2435,71 @@ function formatInferenceConfidence(value: number | null): string {
   }
 
   .hud-ribbon-key {
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.62rem;
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: #9A9082;
+    color: #B4AA9B;
   }
 
   .hud-ribbon-val {
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.66rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #EFEAE0;
+    color: #FAF8F3;
   }
 
   .hud-ribbon-sep {
     font-size: 0.5rem;
-    color: rgba(201, 168, 106, 0.65);
+    color: #C9A86A;
   }
 
-  /* ── Soft Full-Pill Toolbar Buttons ────────────────────────────────── */
+  /* ── Flat 2px Toolbar Buttons ──────────────────────────────────────── */
   .hud-toolbar-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    height: 31px;
-    padding: 0 0.85rem;
-    border-radius: 9999px;
+    gap: 0.4rem;
+    height: 30px;
+    padding: 0 0.72rem;
+    border-radius: 2px;
     background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(201, 168, 106, 0.45);
-    color: #FFFDF9;
+    border: 1px solid rgba(201, 168, 106, 0.6);
+    color: #FAF8F3;
     font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
-    font-size: 0.68rem;
+    font-size: 0.67rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     white-space: nowrap;
     cursor: pointer;
-    box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.2);
-    transition: all 0.15s ease;
+    box-shadow: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
   }
   .hud-toolbar-btn:hover:not(:disabled) {
-    background: rgba(201, 168, 106, 0.22);
-    border-color: #FFE59A;
-    color: #FFFFFF;
-    transform: translateY(-1px);
+    background: rgba(201, 168, 106, 0.24);
+    border-color: #FAF8F3;
+    color: #FAF8F3;
   }
   .hud-toolbar-btn-active {
-    background: rgba(201, 168, 106, 0.32);
-    border-color: #FFE59A;
-    color: #FFFDF9;
+    background: #67140F;
+    border-color: #FAF8F3;
+    color: #FAF8F3;
   }
 
-  /* Miyama Signature Primary Pill (Export Packet) */
   .hud-toolbar-btn-gold {
-    background: #1F1B18;
-    border-color: #483D36;
-    color: #FFFDF9;
-    box-shadow: 0 4px 12px -3px rgba(31, 27, 24, 0.32);
+    background: #67140F;
+    border-color: #C9A86A;
+    color: #FAF8F3;
+    box-shadow: none;
   }
   .hud-toolbar-btn-gold:hover:not(:disabled) {
-    background: #332A25;
-    border-color: #B97F62;
+    background: #52100C;
+    border-color: #FFE59A;
     color: #FFE59A;
   }
   .hud-toolbar-btn:disabled {
@@ -2397,14 +2509,14 @@ function formatInferenceConfidence(value: number | null): string {
 
   :global(.hud-tooltip-pop) {
     z-index: 9995;
-    padding: 0.35rem 0.65rem;
-    border-radius: 9999px;
-    background: #231E1B;
-    border: 1px solid #483D36;
-    color: #FFFDF9;
+    padding: 0.32rem 0.6rem;
+    border-radius: 2px;
+    background: #1A1917;
+    border: 1px solid #C9A86A;
+    color: #FAF8F3;
     font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
     font-size: 0.68rem;
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+    box-shadow: none;
   }
 
   .dossier-archival-notice {
@@ -2412,61 +2524,39 @@ function formatInferenceConfidence(value: number | null): string {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.65rem 1.1rem;
-    border-radius: 16px;
-    background: #FAF3E8;
-    border: 1px solid #E6DACB;
-    box-shadow: 0 2px 6px rgba(72, 61, 54, 0.04);
+    padding: 0.6rem 0.95rem;
+    border-radius: 2px;
+    background: #FAECEB;
+    border: 1px solid #67140F;
+    box-shadow: none;
   }
 
   .dossier-notice-seal {
-    width: 24px;
-    height: 24px;
-    border-radius: 9999px;
-    background: #5C493F;
-    color: #FFE59A;
+    width: 22px;
     height: 22px;
-    border-radius: 3px;
-    background: #7A1B18;
-    color: #F6F3EF;
+    border-radius: 2px;
+    background: #67140F;
+    color: #FAF8F3;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
 
-  /* ── Double-Filigree Frame & Botanical Corner Ornaments ────────────── */
-  .dossier-arcana-inner {
-    position: absolute;
-    inset: 4px;
-    border: 1px solid rgba(185, 127, 98, 0.14);
-    border-radius: var(--dossier-radius-inner);
-    pointer-events: none;
-    z-index: 2;
-  }
-
+  /* ── Suppress inner filigree/star chrome for flat Image 6–8 cards ──── */
+  .dossier-arcana-inner,
   .dossier-star {
-    position: absolute;
-    font-size: 9px;
-    line-height: 1;
-    color: #B97F62;
-    opacity: 0.65;
-    pointer-events: none;
-    z-index: 4;
+    display: none;
   }
-  .dossier-star-tl { top: 9px; left: 11px; }
-  .dossier-star-tr { top: 9px; right: 11px; }
-  .dossier-star-bl { bottom: 9px; left: 11px; }
-  .dossier-star-br { bottom: 9px; right: 11px; }
 
-  /* ── Soft Floating Bento Pill Dock (replaces rigid grid) ──────────── */
+  /* ── Flat 13-Tab Dossier Strip ─────────────────────────────────────── */
   .dossier-tab-shell {
     position: relative;
-    background: #FAF4EB;
-    border: 1px solid var(--dossier-hairline);
-    border-radius: var(--dossier-radius-card);
+    background: #F4F1EA;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
     padding: 4px;
-    box-shadow: var(--dossier-shadow-card);
+    box-shadow: none;
     overflow: hidden;
   }
 
@@ -2475,9 +2565,9 @@ function formatInferenceConfidence(value: number | null): string {
     z-index: 3;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     border: none;
-    border-radius: var(--dossier-radius-control);
+    border-radius: 2px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -2488,52 +2578,58 @@ function formatInferenceConfidence(value: number | null): string {
   .dossier-tab-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.42rem;
-    height: 33px;
-    padding: 0 0.95rem;
-    border-radius: var(--dossier-radius-control);
+    gap: 0.4rem;
+    height: 32px;
+    padding: 0 0.78rem;
+    border-radius: 2px;
     border: 1px solid transparent;
     background: transparent;
-    color: #5C493F;
+    color: #141312;
     font-family: 'Inter', 'InterLocal', system-ui, -apple-system, sans-serif;
-    font-size: 0.71rem;
+    font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     white-space: nowrap;
     flex-shrink: 0;
     cursor: pointer;
-    transition: all 0.16s ease;
+    box-shadow: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
   }
   .dossier-tab-btn-idle:hover {
-    background: #FFFFFF;
-    border-color: #E2D7C9;
-    color: #231E1B;
-    transform: translateY(-1px);
+    background: #FAF8F3;
+    border-color: #1A1917;
+    color: #67140F;
   }
   .dossier-tab-btn-active {
-    background: #231E1B;
-    border-color: #3D342E;
-    color: #FFFDF9;
-    box-shadow: 0 4px 12px -3px rgba(35, 30, 27, 0.28);
+    background: #1A1917;
+    border-color: #1A1917;
+    color: #FAF8F3;
+    box-shadow: none;
   }
 
   .dossier-tab-count {
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.64rem;
     font-variant-numeric: tabular-nums;
-    opacity: 0.9;
+    color: #483D36;
+  }
+  .dossier-tab-btn-active .dossier-tab-count {
     color: #FFE59A;
   }
 
-  /* ── Soft Bento × RYUO Botanical Silk-Cream Cards ──────────────────── */
+  /* ── Flat Cream Dossier Cards ──────────────────────────────────────── */
   .dossier-card {
     position: relative;
-    background: linear-gradient(180deg, #FFFCF9 0%, #FAF4EC 100%);
-    border: 1px solid var(--dossier-hairline);
-    border-radius: var(--dossier-radius-card);
-    box-shadow: var(--dossier-shadow-card);
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    box-shadow: none;
     overflow: hidden;
+  }
+  .dossier-card:hover {
+    box-shadow: none;
+    border-color: #1A1917;
   }
 
   .dossier-sheen {
@@ -2547,20 +2643,20 @@ function formatInferenceConfidence(value: number | null): string {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.95rem 1.15rem 0.6rem;
-    background: transparent;
-    border-bottom: 1px solid rgba(226, 215, 201, 0.65);
+    padding: 0.65rem 1rem;
+    background: #F4F1EA;
+    border-bottom: 1px solid #1A1917;
   }
 
-  /* RYUOpresents Roasted-Mocha Header Plaque */
   .dossier-plaque {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.28rem 0.85rem;
-    border-radius: var(--dossier-radius-control);
-    background: linear-gradient(180deg, #5C493F 0%, #483D36 100%);
-    border: 1px solid var(--dossier-hairline-strong);
+    gap: 0.42rem;
+    padding: 0.24rem 0.65rem;
+    border-radius: 2px;
+    background: #1A1917;
+    border: 1px solid #1A1917;
+    color: #FAF8F3;
     box-shadow: none;
     flex-shrink: 0;
   }
@@ -2568,9 +2664,9 @@ function formatInferenceConfidence(value: number | null): string {
   .dossier-emblem {
     width: 24px;
     height: 24px;
-    border-radius: 9999px;
-    background: #5C493F;
-    border: 1px solid #C9BCAB;
+    border-radius: 2px;
+    background: #1A1917;
+    border: 1px solid #1A1917;
     color: #FFE59A;
     display: inline-flex;
     align-items: center;
@@ -2579,191 +2675,180 @@ function formatInferenceConfidence(value: number | null): string {
   }
 
   .dossier-card-title {
-    font-family: 'Cinzel', 'Cormorant Garamond', Georgia, serif !important;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif !important;
     font-style: normal;
-    font-size: 0.76rem;
-    font-weight: 600;
-    letter-spacing: 0.09em;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     text-shadow: none !important;
     border: none !important;
-    color: #FFFDF9;
+    color: #141312;
     margin: 0;
     line-height: 1.2;
   }
+  .dossier-plaque .dossier-card-title {
+    color: #FAF8F3;
+  }
 
   .dossier-card-sub {
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.62rem;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    color: #7A5A4A;
+    letter-spacing: 0.06em;
+    color: #483D36;
     margin: 0;
   }
 
   .dossier-card-body {
     position: relative;
     z-index: 3;
-    padding: 0.95rem 1.15rem;
+    padding: 0.9rem 1rem;
   }
 
   .dossier-mono-chip {
-    padding: 0.2rem 0.65rem;
-    border-radius: 9999px;
-    background: #F4ECE1;
-    border: 1px solid #E2D5C5;
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
+    padding: 0.16rem 0.5rem;
+    border-radius: 2px;
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.62rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #7A5A4A;
+    color: #483D36;
   }
 
   .dossier-action-btn {
-    height: 33px;
-    padding: 0 0.95rem;
-    border-radius: 9999px;
-    background: #1F1B18;
-    border: 1px solid #3D342E;
-    color: #FFFDF9;
+    height: 30px;
+    padding: 0 0.75rem;
+    border-radius: 2px;
+    background: #1A1917;
+    border: 1px solid #1A1917;
+    color: #FAF8F3;
     font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
-    font-size: 0.71rem;
+    font-size: 0.69rem;
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     cursor: pointer;
-    box-shadow: 0 4px 12px -3px rgba(31, 27, 24, 0.24);
-    transition: all 0.16s ease;
+    box-shadow: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
   .dossier-action-btn:hover {
-    background: #332A25;
-    border-color: #B97F62;
-    color: #FFE59A;
+    background: #67140F;
+    border-color: #67140F;
+    color: #FAF8F3;
   }
 
   .dossier-mini-pill {
-    height: 27px;
-    padding: 0 0.72rem;
-    border-radius: 9999px;
-    background: #FFFFFF;
-    border: 1px solid #E2D7C9;
-    color: #483D36;
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
-    font-size: 0.67rem;
+    height: 26px;
+    padding: 0 0.62rem;
+    border-radius: 2px;
+    background: #FAF8F3;
+    border: 1px solid #1A1917;
+    color: #141312;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(72, 61, 54, 0.04);
-    transition: all 0.14s ease;
+    box-shadow: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
   }
   .dossier-mini-pill:hover {
-    border-color: #B97F62;
-    color: #1F1B18;
+    background: #EBE6DA;
+    border-color: #67140F;
+    color: #67140F;
   }
   .dossier-mini-pill-active {
-    background: #231E1B;
-    border-color: #3D342E;
-    color: #FFE59A;
+    background: #1A1917;
+    border-color: #1A1917;
+    color: #FAF8F3;
   }
 
-  /* ── Soft Botanical Evidentiary Dropzone ────────────────────────────── */
+  /* ── Flat Evidentiary Dropzone ─────────────────────────────────────── */
   .dossier-dropzone {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 1.6rem 1.2rem;
-    border-radius: 18px;
-    border: 1.5px dashed #D5C7B7;
-    background: linear-gradient(180deg, #FFFDFB 0%, #F9F3EA 100%);
+    padding: 1.4rem 1.1rem;
+    border-radius: 2px;
+    border: 1px dashed #1A1917;
+    background: #F4F1EA;
     text-align: center;
     cursor: pointer;
-    box-shadow: 0 4px 16px -6px rgba(72, 61, 54, 0.05);
-    transition: all 0.18s ease;
+    box-shadow: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
   .dossier-dropzone:hover {
-    background: #FFFDF9;
-    border-color: #B97F62;
-    box-shadow: 0 8px 24px -8px rgba(185, 127, 98, 0.18);
+    background: #EBE6DA;
+    border-color: #67140F;
+    box-shadow: none;
   }
   .dossier-dropzone-dragover {
-    background: #FFF8EE !important;
-    border-color: #B97F62 !important;
+    background: #FAECEB !important;
+    border-color: #67140F !important;
     border-style: solid !important;
-    transform: scale(1.01);
-    box-shadow: 0 12px 32px -6px rgba(185, 127, 98, 0.28) !important;
+    box-shadow: none !important;
   }
 
   .dz-corner {
-    position: absolute;
-    width: 12px;
-    height: 12px;
-    pointer-events: none;
+    display: none;
   }
-  .dz-tl { top: 8px; left: 8px; border-top: 2px solid #C9BCAB; border-left: 2px solid #C9BCAB; border-top-left-radius: 4px; }
-  .dz-tr { top: 8px; right: 8px; border-top: 2px solid #C9BCAB; border-right: 2px solid #C9BCAB; border-top-right-radius: 4px; }
-  .dz-bl { bottom: 8px; left: 8px; border-bottom: 2px solid #C9BCAB; border-left: 2px solid #C9BCAB; border-bottom-left-radius: 4px; }
-  .dz-br { bottom: 8px; right: 8px; border-bottom: 2px solid #C9BCAB; border-right: 2px solid #C9BCAB; border-bottom-right-radius: 4px; }
 
   .dossier-dropzone-medallion {
     position: relative;
-    width: 48px;
-    height: 48px;
-    border-radius: 9999px;
-    background: linear-gradient(180deg, #5C493F 0%, #483D36 100%);
-    border: 1px solid #C9BCAB;
+    width: 40px;
+    height: 40px;
+    border-radius: 2px;
+    background: #1A1917;
+    border: 1px solid #1A1917;
     color: #FFE59A;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 0.75rem;
-    box-shadow:
-      0 0 0 4px rgba(255, 229, 154, 0.35),
-      0 8px 18px -4px rgba(72, 61, 54, 0.22);
+    margin-bottom: 0.65rem;
+    box-shadow: none;
   }
 
   .dossier-medallion-ring {
-    position: absolute;
-    inset: -6px;
-    border-radius: 9999px;
-    border: 1px dashed rgba(185, 127, 98, 0.45);
-    pointer-events: none;
+    display: none;
   }
 
   .dossier-dropzone-title {
-    font-family: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
-    font-size: 0.86rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    color: #2B241F;
+    font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #141312;
     margin: 0;
   }
 
   .dossier-dropzone-meta {
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
-    font-size: 0.71rem;
-    font-weight: 400;
-    letter-spacing: 0.02em;
-    color: #7A5A4A;
-    margin: 0.35rem 0 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.66rem;
+    font-weight: 500;
+    color: #483D36;
+    margin: 0.3rem 0 0 0;
   }
 
   .dossier-empty-ledger {
-    padding: 1.4rem 1rem;
+    padding: 1.35rem 1rem;
     text-align: center;
-    border: 1px dashed #DFCFC0;
-    border-radius: 16px;
-    background: #FAF4EB;
+    border: 1px dashed #1A1917;
+    border-radius: 2px;
+    background: #F4F1EA;
   }
 
   .dossier-empty-star {
     display: inline-block;
     font-size: 0.85rem;
-    color: #B97F62;
+    color: #67140F;
     margin-bottom: 0.25rem;
   }
 
@@ -2772,33 +2857,33 @@ function formatInferenceConfidence(value: number | null): string {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.65rem 0.95rem;
-    border-radius: 14px;
-    border: 1px solid #E6DBCF;
+    gap: 0.65rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: 2px;
+    border: 1px solid #1A1917;
     background: #FFFFFF;
     text-align: left;
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(72, 61, 54, 0.04);
-    transition: all 0.15s ease;
+    box-shadow: none;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
   .dossier-ledger-row:hover {
-    background: #FFF9F2;
-    border-color: #B97F62;
-    transform: translateY(-1px);
+    background: #F4F1EA;
+    border-color: #67140F;
   }
   .dossier-ledger-row-active {
-    background: #FAF2E8;
-    border-color: #B97F62;
-    box-shadow: inset 3px 0 0 #B97F62, 0 4px 12px -4px rgba(185, 127, 98, 0.16);
+    background: #F4F1EA;
+    border-color: #1A1917;
+    border-left: 3px solid #67140F;
+    box-shadow: none;
   }
 
   .dossier-row-icon {
-    width: 30px;
-    height: 30px;
-    border-radius: 10px;
-    background: linear-gradient(180deg, #5C493F 0%, #483D36 100%);
-    border: 1px solid #C9BCAB;
+    width: 28px;
+    height: 28px;
+    border-radius: 2px;
+    background: #1A1917;
+    border: 1px solid #1A1917;
     color: #FFE59A;
     display: inline-flex;
     align-items: center;
@@ -2807,42 +2892,42 @@ function formatInferenceConfidence(value: number | null): string {
   }
 
   .dossier-status-pill {
-    padding: 0.22rem 0.65rem;
-    border-radius: 9999px;
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
-    font-size: 0.63rem;
-    font-weight: 600;
+    padding: 0.18rem 0.5rem;
+    border-radius: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.62rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     flex-shrink: 0;
   }
-  .dossier-status-pending { background: #FFF3CC; color: #73510A; border: 1px solid #EDD282; }
-  .dossier-status-approved { background: #E1F5EC; color: #1B5846; border: 1px solid #A3DEC8; }
-  .dossier-status-rejected { background: #FDE8EA; color: #9E3544; border: 1px solid #F5B0BA; }
+  .dossier-status-pending { background: #FFF3CC; color: #73510A; border: 1px solid #8A5A00; }
+  .dossier-status-approved { background: #E1F5EC; color: #166534; border: 1px solid #166534; }
+  .dossier-status-rejected { background: #FAECEB; color: #67140F; border: 1px solid #67140F; }
 
-  /* ── Soft Bento Case Telemetry List & Pill Plates ───────────────────── */
+  /* ── Flat Case Telemetry List & Plates ─────────────────────────────── */
   .telemetry-bento-list {
     position: relative;
     z-index: 3;
-    padding: 0.75rem 1.15rem 1.15rem;
+    padding: 0.75rem 1rem 1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    gap: 0.5rem;
   }
 
   .telemetry-pill-plate {
-    padding: 0.55rem 0.85rem;
+    padding: 0.5rem 0.7rem;
     background: #FFFFFF;
-    border: 1px solid #E6DCD0;
-    border-radius: 14px;
-    box-shadow: 0 2px 6px rgba(72, 61, 54, 0.04);
+    border: 1px solid #1A1917;
+    border-radius: 2px;
+    box-shadow: none;
   }
 
   .telemetry-row-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.3rem;
   }
 
   .telemetry-label {
@@ -2852,47 +2937,47 @@ function formatInferenceConfidence(value: number | null): string {
     font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
     font-size: 0.72rem;
     font-weight: 600;
-    color: #483D36;
+    color: #141312;
   }
 
   .telemetry-dot {
     width: 8px;
     height: 8px;
-    border-radius: 9999px;
+    border-radius: 2px;
     flex-shrink: 0;
   }
 
   .telemetry-val {
-    font-family: 'Inter', 'InterLocal', system-ui, sans-serif;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.76rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    color: #231E1B;
+    color: #141312;
   }
 
   .telemetry-track {
     width: 100%;
     height: 6px;
-    border-radius: 9999px;
-    background: #F4EBE0;
+    border-radius: 2px;
+    background: #EBE6DA;
     overflow: hidden;
   }
 
   .telemetry-fill {
     height: 100%;
-    border-radius: 9999px;
+    border-radius: 2px;
     transition: width 0.3s ease;
   }
-  .telemetry-fill-butter { background: linear-gradient(90deg, #FFE59A, #F5D375); }
-  .telemetry-fill-sakura { background: linear-gradient(90deg, #F6C1C8, #E8A7B1); }
-  .telemetry-fill-sage   { background: linear-gradient(90deg, #B7E1D1, #8FD4BC); }
-  .telemetry-fill-sky    { background: linear-gradient(90deg, #A9D3FF, #7BB7F7); }
-  .telemetry-fill-mocha  { background: linear-gradient(90deg, #B97F62, #9E6549); }
+  .telemetry-fill-butter { background: #C9A86A; }
+  .telemetry-fill-sakura { background: #67140F; }
+  .telemetry-fill-sage   { background: #166534; }
+  .telemetry-fill-sky    { background: #245F9E; }
+  .telemetry-fill-mocha  { background: #483D36; }
 
   .bento-soft-well {
-    padding: 1.1rem 0.85rem;
-    border-radius: 16px;
-    background: #FAF4EB;
-    border: 1px dashed #E2D7C9;
+    padding: 0.95rem 0.85rem;
+    border-radius: 2px;
+    background: #F4F1EA;
+    border: 1px dashed #1A1917;
   }
 </style>

@@ -110,9 +110,9 @@
 	});
 
 	const heroStats = $derived.by(() => [
-		{ label: 'Glossary Terms', value: terms.length, icon: 'book-open' },
-		{ label: 'Corpus Excerpts', value: data.corpusDefinitions.length, icon: 'file-text' },
-		{ label: 'Source Titles', value: uniqueSourceCount, icon: 'library-big' },
+		{ label: 'Terms', value: terms.length },
+		{ label: 'Excerpts', value: data.corpusDefinitions.length },
+		{ label: 'Titles', value: uniqueSourceCount },
 	]);
 
 	const researchTabs = $derived.by(() => [
@@ -231,468 +231,1294 @@
 	}
 </script>
 
-<div class="min-h-full bg-[#f5f7fb] text-slate-900">
-	<div class="mx-auto flex max-w-[1580px] flex-col gap-4 p-4 md:p-6">
-		<section class="overflow-hidden rounded-[28px] border border-slate-200/80 bg-white/90 shadow-[0_24px_80px_-48px_rgba(15,23,42,0.38)] backdrop-blur">
-			<div class="border-b border-slate-200/80 bg-[linear-gradient(135deg,#ffffff_0%,#f7f9fc_52%,#eef4ff_100%)] px-5 py-4 md:px-6">
-				<div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-					<div class="flex min-w-0 items-center gap-3">
-						<div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm">
-							<Icon name="scale" class="h-5 w-5" />
-						</div>
-						<div class="min-w-0">
-							<p class="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">Legal Corpus AI</p>
-							<h1 class="truncate text-xl font-semibold text-slate-900 md:text-2xl">
-								{selectedTerm?.term ?? 'Legal Glossary'}
-							</h1>
-						</div>
-					</div>
+<svelte:head><title>Legal Glossary — Legal Corpus AI</title></svelte:head>
 
-					<div class="flex w-full max-w-[700px] flex-col gap-3 md:flex-row md:items-center md:justify-end">
-						<div class="relative flex-1">
-							<Icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-							<input
-								type="text"
-								placeholder="Search laws, cases, or terms"
-								bind:value={searchQ}
-								oninput={onSearchInput}
-								class="h-11 w-full rounded-2xl border border-slate-200 bg-white pl-10 pr-10 text-sm text-slate-700 shadow-sm outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-100"
-							/>
-							{#if searching}
-								<span class="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border-2 border-blue-500/50 border-t-transparent animate-spin"></span>
-							{:else if searchQ}
-								<button
-									onclick={clearSearch}
-									class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700"
-								>
-									<Icon name="x" class="h-4 w-4" />
-								</button>
-							{/if}
-						</div>
-
-						<button
-							onclick={() => {
-								activeTab = 'related';
-							}}
-							class="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
-						>
-							<Icon name="git-compare-arrows" class="h-4 w-4" />
-							Compare
-						</button>
-
-						<button
-							onclick={() => {
-								activeTab = 'corpus';
-							}}
-							class="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
-						>
-							<Icon name="search-code" class="h-4 w-4" />
-							Search Corpus
-						</button>
-					</div>
+<div class="gl-page">
+	<!-- Slim dark YoRHa hero band -->
+	<header class="gl-hero">
+		<div class="gl-hero-top">
+			<div class="gl-hero-brand">
+				<div class="gl-hero-emblem" aria-hidden="true">
+					<Icon name="yorha-glossary" size={22} />
 				</div>
-
-				<div class="mt-4 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-					<div class="min-w-0">
-						<div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-							<span class="font-medium text-slate-500">Federal / State</span>
-							<span>›</span>
-							<span>{CATEGORY_LABELS[selectedTerm?.category ?? 'general'] ?? 'Glossary'}</span>
-							<span>›</span>
-							<span class="font-medium text-slate-700">{selectedTerm?.term ?? 'Browse all terms'}</span>
-						</div>
-						<p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-							Browse the glossary as a research workspace: summary first, source text second, and corpus evidence next to the term instead of buried underneath it.
-						</p>
-					</div>
-
-					<div class="grid grid-cols-1 gap-2 md:grid-cols-3 xl:min-w-[530px]">
-						{#each heroStats as stat}
-							<div class="rounded-2xl border border-slate-200 bg-white/85 px-4 py-3 shadow-sm">
-								<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-									<Icon name={stat.icon} class="h-3.5 w-3.5" />
-									{stat.label}
-								</div>
-								<p class="mt-2 text-2xl font-semibold text-slate-900">{stat.value}</p>
-							</div>
-						{/each}
-					</div>
+				<div class="gl-hero-titles">
+					<p class="gl-hero-kicker">LEGAL CORPUS AI · GLOSSARY INDEX</p>
+					<h1 class="gl-hero-title">{selectedTerm?.term ?? 'Legal Glossary'}</h1>
 				</div>
 			</div>
-		</section>
 
-		<div class="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-			<aside class="overflow-hidden rounded-[26px] border border-slate-200 bg-white shadow-[0_18px_50px_-40px_rgba(15,23,42,0.42)]">
-				<div class="border-b border-slate-200 px-4 py-4">
-					<div class="flex items-center gap-2">
-						<Icon name="book-open-text" class="h-4 w-4 text-blue-600" />
-						<h2 class="text-sm font-semibold text-slate-900">Glossary Explorer</h2>
-						<span class="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
-							{filteredTerms.length}
-						</span>
-					</div>
-					<p class="mt-1 text-xs leading-5 text-slate-500">
-						Filter the glossary, then pivot into corpus excerpts and cited source material.
-					</p>
+			<div class="gl-hero-controls">
+				<div class="gl-search-wrap">
+					<input
+						type="text"
+						placeholder="Search laws, cases, or terms…"
+						aria-label="Search glossary terms"
+						bind:value={searchQ}
+						oninput={onSearchInput}
+						class="gl-hero-input"
+					/>
+					{#if searching}
+						<span class="gl-spinner" aria-label="Searching"></span>
+					{:else if searchQ}
+						<button type="button" onclick={clearSearch} class="gl-clear-btn" aria-label="Clear search">
+							×
+						</button>
+					{/if}
 				</div>
 
-				<div class="border-b border-slate-200 px-4 py-3">
-					<div class="flex flex-wrap gap-2">
-						<button
-							onclick={() => {
-								activeCategory = 'all';
-								searchResults = [];
-							}}
-							class="rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors {activeCategory === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
-						>
-							All Terms
-						</button>
-						{#each data.categories as cat}
+				<button
+					type="button"
+					onclick={() => {
+						activeTab = 'related';
+					}}
+					class="gl-hero-btn"
+				>
+					Compare
+				</button>
+
+				<button
+					type="button"
+					onclick={() => {
+						activeTab = 'corpus';
+					}}
+					class="gl-hero-btn primary"
+				>
+					Search Corpus
+				</button>
+			</div>
+		</div>
+
+		<div class="gl-hero-bottom">
+			<div class="gl-breadcrumb">
+				<span>Federal / State</span>
+				<span aria-hidden="true">›</span>
+				<span>{CATEGORY_LABELS[selectedTerm?.category ?? 'general'] ?? 'Glossary'}</span>
+				<span aria-hidden="true">›</span>
+				<span class="gl-crumb-active">{selectedTerm?.term ?? 'Browse all terms'}</span>
+			</div>
+
+			<dl class="gl-hero-stats" aria-label="Glossary metrics">
+				{#each heroStats as stat}
+					<div>
+						<dt>{stat.label}</dt>
+						<dd>{stat.value.toLocaleString()}</dd>
+					</div>
+				{/each}
+			</dl>
+		</div>
+	</header>
+
+	<!-- 3-column editorial workspace -->
+	<div class="gl-workspace">
+		<!-- Left: Glossary Explorer -->
+		<aside class="gl-explorer" aria-label="Glossary Explorer">
+			<div class="gl-head">
+				<div class="gl-head-row">
+					<h2 class="gl-head-title">Glossary Explorer</h2>
+					<span class="gl-count-pill">{filteredTerms.length}</span>
+				</div>
+				<p class="gl-head-sub">Filter terms, then inspect excerpts and cited sources.</p>
+			</div>
+
+			<div class="gl-cat-strip">
+				<button
+					type="button"
+					onclick={() => {
+						activeCategory = 'all';
+						searchResults = [];
+					}}
+					class="gl-cat-btn"
+					class:active={activeCategory === 'all'}
+				>
+					All Terms
+				</button>
+				{#each data.categories as cat}
+					<button
+						type="button"
+						onclick={() => {
+							activeCategory = cat.name;
+							searchResults = [];
+						}}
+						class="gl-cat-btn"
+						class:active={activeCategory === cat.name}
+					>
+						{CATEGORY_LABELS[cat.name] ?? cat.name}
+					</button>
+				{/each}
+			</div>
+
+			<div class="gl-term-scroll">
+				{#if searchError}
+					<p class="gl-error-msg">{searchError}</p>
+				{:else if filteredTerms.length === 0}
+					<p class="gl-empty-msg">No terms found.</p>
+				{:else if searchQ.trim() && searchResults.length > 0}
+					<div class="gl-list-pad">
+						{#each searchResults as result (result.id)}
 							<button
-								onclick={() => {
-									activeCategory = cat.name;
-									searchResults = [];
-								}}
-								class="rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors {activeCategory === cat.name ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+								type="button"
+								onclick={() => selectTerm(result)}
+								class="gl-search-card"
+								class:selected={selectedTerm?.id === result.id}
 							>
-								{CATEGORY_LABELS[cat.name] ?? cat.name}
+								<div class="gl-search-card-top">
+									<div class="gl-search-card-text">
+										<p class="gl-search-card-title">{result.term}</p>
+										<p class="gl-search-card-def">{result.definition}</p>
+									</div>
+									<span class="gl-pill {CATEGORY_COLOR[result.category ?? 'general'] ?? CATEGORY_COLOR.general}">
+										{result.matchType}
+									</span>
+								</div>
+							</button>
+						{/each}
+					</div>
+				{:else}
+					{#each groupedByLetter as [letter, groupTerms]}
+						<section class="gl-letter-group">
+							<div class="gl-letter-head">{letter}</div>
+							<div class="gl-list-pad">
+								{#each groupTerms as term (term.id)}
+									<GlossaryTermCard
+										{term}
+										variant="light"
+										selected={selectedTerm?.id === term.id}
+										onSelect={(id) => {
+											const found = groupTerms.find((t) => t.id === id);
+											if (found) selectTerm(found);
+										}}
+									/>
+								{/each}
+							</div>
+						</section>
+					{/each}
+				{/if}
+			</div>
+		</aside>
+
+		<!-- Center: Term Research Workspace -->
+		<section class="gl-main" aria-label="Research Workspace">
+			{#if !selectedTerm}
+				<div class="gl-main-empty">
+					<Icon name="yorha-glossary" size={32} />
+					<h2>Select a term to inspect</h2>
+					<p>The glossary is loaded, but no active term is selected yet.</p>
+				</div>
+			{:else}
+				<div class="gl-main-head">
+					<div class="gl-main-head-top">
+						<div class="gl-main-title-col">
+							<p class="gl-kicker">Research Workspace</p>
+							<h2 class="gl-main-title">
+								<span class="gl-section-glyph" aria-hidden="true">§</span>
+								{selectedTerm.term}
+							</h2>
+							<div class="gl-main-badges">
+								<span class="gl-pill {CATEGORY_COLOR[selectedTerm.category ?? 'general'] ?? CATEGORY_COLOR.general}">
+									{CATEGORY_LABELS[selectedTerm.category ?? 'general'] ?? 'General'}
+								</span>
+								<span class="gl-meta-badge">
+									{selectedTerm.jurisdiction ?? 'Federal/State'}
+								</span>
+							</div>
+						</div>
+
+						<div class="gl-mini-stats">
+							<div class="gl-mini-stat">
+								<span class="gl-mini-label">Corpus Hits</span>
+								<span class="gl-mini-value">{termDefinitions.length}</span>
+							</div>
+							<div class="gl-mini-stat">
+								<span class="gl-mini-label">Related Terms</span>
+								<span class="gl-mini-value">{selectedTerm.relatedTerms.length}</span>
+							</div>
+							<div class="gl-mini-stat">
+								<span class="gl-mini-label">Cited Sources</span>
+								<span class="gl-mini-value">{selectedTerm.sources.length}</span>
+							</div>
+						</div>
+					</div>
+
+					<div class="gl-tabs" role="tablist" aria-label="Glossary term views">
+						{#each researchTabs as tab}
+							<button
+								type="button"
+								role="tab"
+								aria-selected={activeTab === tab.id}
+								onclick={() => {
+									activeTab = tab.id as typeof activeTab;
+								}}
+								class="gl-tab"
+								class:active={activeTab === tab.id}
+							>
+								{tab.label}
 							</button>
 						{/each}
 					</div>
 				</div>
 
-				<div class="max-h-[calc(100vh-19rem)] overflow-y-auto">
-					{#if searchError}
-						<p class="px-4 py-4 text-sm text-rose-600">{searchError}</p>
-					{:else if filteredTerms.length === 0}
-						<p class="px-4 py-6 text-sm text-slate-500">No terms found.</p>
-					{:else if searchQ.trim() && searchResults.length > 0}
-						<div class="p-2">
-							{#each searchResults as result}
-								<button
-									onclick={() => selectTerm(result)}
-									class="mb-2 w-full rounded-2xl border px-3 py-3 text-left transition {selectedTerm?.id === result.id ? 'border-blue-300 bg-blue-50 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}"
-								>
-									<div class="flex items-start justify-between gap-3">
-										<div class="min-w-0">
-											<p class="text-sm font-semibold text-slate-900">{result.term}</p>
-											<p class="mt-1 text-xs leading-5 text-slate-500">{result.definition}</p>
-										</div>
-										<span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide {CATEGORY_COLOR[result.category ?? 'general'] ?? CATEGORY_COLOR.general}">
-											{result.matchType}
-										</span>
-									</div>
-								</button>
-							{/each}
+				<div class="gl-main-body">
+					{#if activeTab === 'summary'}
+						<div class="gl-callout-card">
+							<p class="gl-section-label">Executive Summary</p>
+							<p class="gl-prose-lg">{executiveSummary}</p>
 						</div>
-					{:else}
-						{#each groupedByLetter as [letter, terms]}
-							<section class="border-b border-slate-100 last:border-b-0">
-								<div class="sticky top-0 z-10 bg-slate-50/95 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500 backdrop-blur">
-									{letter}
-								</div>
-								<div class="p-2 space-y-2">
-									{#each terms as term}
-										<GlossaryTermCard
-											{term}
-											variant="light"
-											selected={selectedTerm?.id === term.id}
-											onSelect={(id) => {
-								const found = terms.find((t) => t.id === id);
-												if (found) selectTerm(found);
-											}}
-										/>
-									{/each}
-								</div>
-							</section>
-						{/each}
-					{/if}
-				</div>
-			</aside>
 
-			<section class="overflow-hidden rounded-[26px] border border-slate-200 bg-white shadow-[0_18px_50px_-40px_rgba(15,23,42,0.42)]">
-				{#if !selectedTerm}
-					<div class="flex min-h-[540px] flex-col items-center justify-center gap-3 px-6 text-center">
-						<Icon name="book-open-text" class="h-12 w-12 text-slate-300" />
-						<h2 class="text-lg font-semibold text-slate-900">Select a term to inspect</h2>
-						<p class="max-w-md text-sm leading-6 text-slate-500">
-							The glossary is loaded, but no active term is selected yet.
-						</p>
-					</div>
-				{:else}
-					<div class="border-b border-slate-200 px-5 py-4 md:px-6">
-						<div class="flex flex-col gap-4">
-							<div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-								<div>
-									<p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">Research Workspace</p>
-									<h2 class="mt-1 text-2xl font-semibold text-slate-900">{selectedTerm.term}</h2>
-									<div class="mt-3 flex flex-wrap items-center gap-2">
-										<span class="rounded-full px-2.5 py-1 text-xs font-medium {CATEGORY_COLOR[selectedTerm.category ?? 'general'] ?? CATEGORY_COLOR.general}">
-											{CATEGORY_LABELS[selectedTerm.category ?? 'general'] ?? 'General'}
-										</span>
-										<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
-											{selectedTerm.jurisdiction ?? 'Federal/State'}
-										</span>
-									</div>
-								</div>
-
-								<div class="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:min-w-[360px]">
-									<div class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-										<p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">Corpus Hits</p>
-										<p class="mt-2 text-xl font-semibold text-slate-900">{termDefinitions.length}</p>
-									</div>
-									<div class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-										<p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">Related Terms</p>
-										<p class="mt-2 text-xl font-semibold text-slate-900">{selectedTerm.relatedTerms.length}</p>
-									</div>
-									<div class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-										<p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">Cited Sources</p>
-										<p class="mt-2 text-xl font-semibold text-slate-900">{selectedTerm.sources.length}</p>
-									</div>
-								</div>
+						<div class="gl-sub-grid">
+							<div class="gl-content-card">
+								<p class="gl-section-label">Official Definition</p>
+								<p class="gl-prose">{selectedTerm.definition}</p>
 							</div>
 
-							<div class="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
-								{#each researchTabs as tab}
-									<button
-										onclick={() => {
-											activeTab = tab.id as typeof activeTab;
-										}}
-										class="rounded-full px-3 py-1.5 text-xs font-semibold transition {activeTab === tab.id ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
-									>
-										{tab.label}
-									</button>
+							<div class="gl-content-card">
+								<p class="gl-section-label">Research Notes</p>
+								<ul class="gl-notes-list">
+									<li>Category coverage spans {uniqueCategoryCount} legal domains across the seeded glossary.</li>
+									<li>{selectedDocuments.length > 0 ? `${selectedDocuments.length} document${selectedDocuments.length === 1 ? '' : 's'} in the indexed corpus reference this concept.` : 'No corpus document has been linked to this concept yet.'}</li>
+									<li>{selectedTerm.sources.length > 0 ? `${selectedTerm.sources.length} cited source${selectedTerm.sources.length === 1 ? '' : 's'} are attached to the term for traceability.` : 'This term currently has no cited source metadata.'}</li>
+								</ul>
+							</div>
+						</div>
+					{:else if activeTab === 'definition'}
+						<div class="gl-content-card">
+							<p class="gl-section-label">Official Text</p>
+							<p class="gl-prose-lg">{selectedTerm.definition}</p>
+						</div>
+					{:else if activeTab === 'corpus'}
+						{#if termDefinitions.length > 0}
+							<div class="gl-stack">
+								{#each termDefinitions as def}
+									<div class="gl-content-card">
+										<div class="gl-excerpt-meta">
+											{#if def.docId}
+												<a href="/library/{def.docId}" class="gl-legal-link">
+													{def.docTitle ?? 'Document'}
+												</a>
+											{:else}
+												<span class="gl-excerpt-title">{def.docTitle ?? 'Document'}</span>
+											{/if}
+											{#if def.nodeHeading}
+												<span aria-hidden="true">›</span>
+												<span>{def.nodeHeading}</span>
+											{/if}
+											{#if def.sourceUrl}
+												<a href={def.sourceUrl} target="_blank" rel="noreferrer" class="gl-legal-link">
+													Official source ↗
+												</a>
+											{/if}
+										</div>
+										<p class="gl-prose">{def.definitionText}</p>
+									</div>
 								{/each}
 							</div>
-						</div>
-					</div>
-
-					<div class="grid gap-4 px-5 py-5 md:px-6 md:py-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-						<div class="space-y-4">
-							{#if activeTab === 'summary'}
-								<div class="rounded-[24px] border border-slate-200 bg-[linear-gradient(180deg,#ffffff_0%,#f8fbff_100%)] p-5 shadow-sm">
-									<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-										<Icon name="sparkles" class="h-3.5 w-3.5" />
-										Executive Summary
-									</div>
-									<p class="mt-4 text-[15px] leading-7 text-slate-700">{executiveSummary}</p>
-								</div>
-
-								<div class="grid gap-4 lg:grid-cols-2">
-									<div class="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-										<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-											<Icon name="scroll-text" class="h-3.5 w-3.5" />
-											Official Definition
-										</div>
-										<p class="mt-4 text-sm leading-7 text-slate-700">{selectedTerm.definition}</p>
-									</div>
-
-									<div class="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-										<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-											<Icon name="shield-check" class="h-3.5 w-3.5" />
-											Research Notes
-										</div>
-										<ul class="mt-4 space-y-3 text-sm leading-6 text-slate-700">
-											<li class="flex gap-3"><span class="mt-1 h-2 w-2 rounded-full bg-blue-500"></span><span>Category coverage spans {uniqueCategoryCount} legal domains across the seeded glossary.</span></li>
-											<li class="flex gap-3"><span class="mt-1 h-2 w-2 rounded-full bg-slate-400"></span><span>{selectedDocuments.length > 0 ? `${selectedDocuments.length} document${selectedDocuments.length === 1 ? '' : 's'} in the indexed corpus reference this concept.` : 'No corpus document has been linked to this concept yet.'}</span></li>
-											<li class="flex gap-3"><span class="mt-1 h-2 w-2 rounded-full bg-emerald-500"></span><span>{selectedTerm.sources.length > 0 ? `${selectedTerm.sources.length} cited source${selectedTerm.sources.length === 1 ? '' : 's'} are attached to the term for traceability.` : 'This term currently has no cited source metadata.'}</span></li>
-										</ul>
-									</div>
-								</div>
-							{:else if activeTab === 'definition'}
-								<div class="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
-									<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-										<Icon name="file-text" class="h-3.5 w-3.5" />
-										Official Text
-									</div>
-									<p class="mt-4 text-base leading-8 text-slate-800">{selectedTerm.definition}</p>
-								</div>
-							{:else if activeTab === 'corpus'}
-								{#if termDefinitions.length > 0}
-									<div class="space-y-3">
-										{#each termDefinitions as def}
-											<div class="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm">
-												<div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-													{#if def.docId}
-														<a href="/library/{def.docId}" class="font-semibold text-blue-700 transition hover:text-blue-900">
-															{def.docTitle ?? 'Document'}
-														</a>
-													{:else}
-														<span class="font-semibold text-slate-700">{def.docTitle ?? 'Document'}</span>
-													{/if}
-													{#if def.nodeHeading}
-														<span>›</span>
-														<span>{def.nodeHeading}</span>
-													{/if}
-														{#if def.sourceUrl}
-															<a href={def.sourceUrl} target="_blank" rel="noreferrer" class="text-blue-700 underline decoration-blue-200 underline-offset-2 hover:text-blue-900">
-																Official source
-															</a>
-														{/if}
-													</div>
-												<p class="mt-3 text-sm leading-7 text-slate-700">{def.definitionText}</p>
-											</div>
-										{/each}
-									</div>
-								{:else}
-									<div class="rounded-[24px] border border-dashed border-slate-300 bg-slate-50 p-6 text-sm leading-7 text-slate-600">
-										No corpus excerpts are linked to this term yet. The glossary entry exists, but no in-corpus definition has been extracted.
-									</div>
-								{/if}
-							{:else if activeTab === 'sources'}
-								<div class="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
-									<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-										<Icon name="link" class="h-3.5 w-3.5" />
-										Cited Sources
-									</div>
-									{#if selectedTerm.sources.length > 0}
-										<ul class="mt-4 space-y-3">
-							{#each selectedTerm.sources as src}
-								<li class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-									{#if selectedTerm.sourceLinks.includes(src)}
-										<a href={src} target="_blank" rel="noreferrer" class="break-all text-blue-700 underline decoration-blue-200 underline-offset-2 hover:text-blue-900">
-											{src}
-										</a>
-									{:else}
-										{src}
-									{/if}
-								</li>
-											{/each}
-										</ul>
-									{:else}
-										<p class="mt-4 text-sm text-slate-500">No source metadata is attached to this term yet.</p>
-									{/if}
-								</div>
-							{:else if activeTab === 'related'}
-								<div class="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
-									<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-										<Icon name="network" class="h-3.5 w-3.5" />
-										Related Terms
-									</div>
-									{#if selectedTerm.relatedTerms.length > 0}
-										<div class="mt-4 flex flex-wrap gap-2">
-											{#each selectedTerm.relatedTerms as related}
-								{@const found = terms.find((t) => t.term.toLowerCase() === related.toLowerCase())}
-												{#if found}
-													<button
-														onclick={() => selectTerm(found)}
-														class="rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-													>
-														{related}
-													</button>
-												{:else}
-													<span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500">{related}</span>
-												{/if}
-											{/each}
-										</div>
-									{:else}
-										<p class="mt-4 text-sm text-slate-500">No related terms are linked to this entry.</p>
-									{/if}
-								</div>
+						{:else}
+							<div class="gl-dashed-empty">
+								No corpus excerpts are linked to this term yet. The glossary entry exists, but no in-corpus definition has been extracted.
+							</div>
+						{/if}
+					{:else if activeTab === 'sources'}
+						<div class="gl-content-card">
+							<p class="gl-section-label">Cited Sources</p>
+							{#if selectedTerm.sources.length > 0}
+								<ul class="gl-source-list">
+									{#each selectedTerm.sources as src}
+										<li class="gl-source-item">
+											{#if selectedTerm.sourceLinks.includes(src)}
+												<a href={src} target="_blank" rel="noreferrer" class="gl-legal-link break-all">
+													{src}
+												</a>
+											{:else}
+												{src}
+											{/if}
+										</li>
+									{/each}
+								</ul>
+							{:else}
+								<p class="gl-empty-inline">No source metadata is attached to this term yet.</p>
 							{/if}
 						</div>
-
-						<aside class="space-y-4">
-							<div class="rounded-[24px] border border-slate-200 bg-slate-50 p-5 shadow-sm">
-								<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-									<Icon name="info" class="h-3.5 w-3.5" />
-									Matter Data
+					{:else if activeTab === 'related'}
+						<div class="gl-content-card">
+							<p class="gl-section-label">Related Terms</p>
+							{#if selectedTerm.relatedTerms.length > 0}
+								<div class="gl-related-wrap">
+									{#each selectedTerm.relatedTerms as related}
+										{@const found = terms.find((t) => t.term.toLowerCase() === related.toLowerCase())}
+										{#if found}
+											<button
+												type="button"
+												onclick={() => selectTerm(found)}
+												class="gl-related-btn"
+											>
+												{related}
+											</button>
+										{:else}
+											<span class="gl-related-static">{related}</span>
+										{/if}
+									{/each}
 								</div>
-								<dl class="mt-4 space-y-3 text-sm">
-									<div class="flex items-start justify-between gap-3">
-										<dt class="text-slate-500">Jurisdiction</dt>
-										<dd class="text-right font-medium text-slate-900">{selectedTerm.jurisdiction ?? 'Federal/State'}</dd>
-									</div>
-									<div class="flex items-start justify-between gap-3">
-										<dt class="text-slate-500">Category</dt>
-										<dd class="text-right font-medium text-slate-900">{CATEGORY_LABELS[selectedTerm.category ?? 'general'] ?? 'General'}</dd>
-									</div>
-									<div class="flex items-start justify-between gap-3">
-										<dt class="text-slate-500">Corpus Docs</dt>
-										<dd class="text-right font-medium text-slate-900">{selectedDocuments.length}</dd>
-									</div>
-									<div class="flex items-start justify-between gap-3">
-										<dt class="text-slate-500">Term ID</dt>
-										<dd class="max-w-[150px] truncate text-right font-mono text-xs text-slate-600" title={selectedTerm.id}>{selectedTerm.id}</dd>
-									</div>
-								</dl>
-							</div>
+							{:else}
+								<p class="gl-empty-inline">No related terms are linked to this entry.</p>
+							{/if}
+						</div>
+					{/if}
+				</div>
+			{/if}
+		</section>
 
-							<div class="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-								<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-									<Icon name="files" class="h-3.5 w-3.5" />
-									Corpus Mentions
-								</div>
-								{#if selectedDocuments.length > 0}
-									<ul class="mt-4 space-y-3">
-										{#each selectedDocuments as doc}
-											<li class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-												{#if doc.docId}
-													<a href="/library/{doc.docId}" class="block text-sm font-medium text-blue-700 transition hover:text-blue-900">
-														{doc.docTitle ?? 'Document'}
-													</a>
-												{:else}
-													<p class="text-sm font-medium text-slate-800">{doc.docTitle ?? 'Document'}</p>
-												{/if}
-												{#if doc.nodeHeading}
-													<p class="mt-1 text-xs text-slate-500">{doc.nodeHeading}</p>
-												{/if}
-											</li>
-										{/each}
-									</ul>
-								{:else}
-									<p class="mt-4 text-sm text-slate-500">No linked corpus mentions yet.</p>
-								{/if}
-							</div>
-
-							<div class="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-								<div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-500">
-									<Icon name="quote" class="h-3.5 w-3.5" />
-									Cited Sources
-								</div>
-								{#if selectedTerm.sources.length > 0}
-									<ul class="mt-4 space-y-2">
-										{#each selectedTerm.sources as src}
-											<li class="text-sm leading-6 text-slate-700">{src}</li>
-										{/each}
-									</ul>
-								{:else}
-									<p class="mt-4 text-sm text-slate-500">No citations recorded.</p>
-								{/if}
-							</div>
-						</aside>
-					</div>
+		<!-- Right Rail: Matter Data / Corpus Mentions / Cited Sources -->
+		<aside class="gl-rail" aria-label="Reference metadata">
+			<section class="gl-rail-card tint">
+				<div class="gl-head compact">
+					<h2 class="gl-head-title">Matter Data</h2>
+				</div>
+				{#if selectedTerm}
+					<dl class="gl-dl">
+						<div>
+							<dt>Jurisdiction</dt>
+							<dd>{selectedTerm.jurisdiction ?? 'Federal/State'}</dd>
+						</div>
+						<div>
+							<dt>Category</dt>
+							<dd>{CATEGORY_LABELS[selectedTerm.category ?? 'general'] ?? 'General'}</dd>
+						</div>
+						<div>
+							<dt>Corpus Docs</dt>
+							<dd>{selectedDocuments.length}</dd>
+						</div>
+						<div>
+							<dt>Term ID</dt>
+							<dd class="gl-mono-truncate" title={selectedTerm.id}>{selectedTerm.id}</dd>
+						</div>
+					</dl>
+				{:else}
+					<p class="gl-rail-empty">No term selected.</p>
 				{/if}
 			</section>
-		</div>
+
+			<section class="gl-rail-card">
+				<div class="gl-head compact">
+					<h2 class="gl-head-title">Corpus Mentions</h2>
+					<span class="gl-count-pill">{selectedDocuments.length}</span>
+				</div>
+				<div class="gl-rail-body">
+					{#if selectedDocuments.length > 0}
+						<ul class="gl-mention-list">
+							{#each selectedDocuments as doc}
+								<li class="gl-mention-item">
+									{#if doc.docId}
+										<a href="/library/{doc.docId}" class="gl-legal-link">
+											{doc.docTitle ?? 'Document'}
+										</a>
+									{:else}
+										<p class="gl-mention-title">{doc.docTitle ?? 'Document'}</p>
+									{/if}
+									{#if doc.nodeHeading}
+										<p class="gl-mention-sub">{doc.nodeHeading}</p>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="gl-rail-empty">No linked corpus mentions yet.</p>
+					{/if}
+				</div>
+			</section>
+
+			<section class="gl-rail-card">
+				<div class="gl-head compact">
+					<h2 class="gl-head-title">Cited Sources</h2>
+					<span class="gl-count-pill">{selectedTerm?.sources.length ?? 0}</span>
+				</div>
+				<div class="gl-rail-body">
+					{#if selectedTerm && selectedTerm.sources.length > 0}
+						<ul class="gl-rail-sources">
+							{#each selectedTerm.sources as src}
+								<li>{src}</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="gl-rail-empty">No citations recorded.</p>
+					{/if}
+				</div>
+			</section>
+		</aside>
 	</div>
 </div>
 
 <style>
-	/* -- Category color badges (scoped, gl-* prefix) -- */
-	/* Original 6 categories */
-	.gl-cat-civil { background: rgba(59, 130, 246, 0.12); color: rgba(59, 130, 246, 0.9); }
-	.gl-cat-constitutional { background: rgba(139, 92, 246, 0.12); color: rgba(139, 92, 246, 0.9); }
-	.gl-cat-criminal { background: rgba(244, 63, 94, 0.12); color: rgba(244, 63, 94, 0.9); }
-	.gl-cat-evidence { background: rgba(245, 158, 11, 0.12); color: rgba(245, 158, 11, 0.9); }
-	.gl-cat-general { background: rgba(100, 116, 139, 0.12); color: rgba(100, 116, 139, 0.9); }
-	.gl-cat-procedure { background: rgba(20, 184, 166, 0.12); color: rgba(20, 184, 166, 0.9); }
-	/* 14 new categories */
-	.gl-cat-cybercrime { background: rgba(239, 68, 68, 0.12); color: rgba(239, 68, 68, 0.9); }
-	.gl-cat-regulatory { background: rgba(234, 179, 8, 0.12); color: rgba(234, 179, 8, 0.9); }
-	.gl-cat-family { background: rgba(236, 72, 153, 0.12); color: rgba(236, 72, 153, 0.9); }
-	.gl-cat-property { background: rgba(168, 85, 247, 0.12); color: rgba(168, 85, 247, 0.9); }
-	.gl-cat-corporate { background: rgba(59, 130, 246, 0.12); color: rgba(59, 130, 246, 0.9); }
-	.gl-cat-employment { background: rgba(249, 115, 22, 0.12); color: rgba(249, 115, 22, 0.9); }
-	.gl-cat-bankruptcy { background: rgba(156, 163, 175, 0.12); color: rgba(156, 163, 175, 0.9); }
-	.gl-cat-ip { background: rgba(14, 165, 233, 0.12); color: rgba(14, 165, 233, 0.9); }
-	.gl-cat-immigration { background: rgba(34, 197, 94, 0.12); color: rgba(34, 197, 94, 0.9); }
-	.gl-cat-estate { background: rgba(217, 119, 6, 0.12); color: rgba(217, 119, 6, 0.9); }
-	.gl-cat-environmental { background: rgba(16, 185, 129, 0.12); color: rgba(16, 185, 129, 0.9); }
-	.gl-cat-administrative { background: rgba(99, 102, 241, 0.12); color: rgba(99, 102, 241, 0.9); }
-	.gl-cat-contract { background: rgba(245, 158, 11, 0.12); color: rgba(245, 158, 11, 0.9); }
-	.gl-cat-tax { background: rgba(107, 114, 128, 0.12); color: rgba(107, 114, 128, 0.9); }
-	.gl-cat-tort { background: rgba(251, 146, 60, 0.12); color: rgba(251, 146, 60, 0.9); }
-	.gl-cat-criminal-defense { background: rgba(220, 38, 38, 0.12); color: rgba(220, 38, 38, 0.9); }
-	.gl-cat-international { background: rgba(6, 182, 212, 0.12); color: rgba(6, 182, 212, 0.9); }
+	/* ── Workspace shell ── */
+	.gl-page {
+		display: flex;
+		flex-direction: column;
+		min-height: 100vh;
+		min-width: 0;
+		max-width: 100%;
+		overflow-x: clip;
+		box-sizing: border-box;
+		background: #ECE7DC;
+		color: #141312;
+		margin: -2.5rem;
+		padding: 0 0 2.5rem;
+		font-family: Calibri, Cambria, 'Segoe UI', system-ui, sans-serif;
+	}
+
+	/* ── Slim dark YoRHa hero ── */
+	.gl-hero {
+		background: #1A1917;
+		border-bottom: 1px solid #1A1917;
+		box-shadow: inset 0 -2px 0 #C9A86A;
+		padding: 0.95rem 1.75rem 0.85rem;
+		color: #FAF8F3;
+		display: flex;
+		flex-direction: column;
+		gap: 0.7rem;
+	}
+	.gl-hero-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+	.gl-hero-brand {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-width: 0;
+		flex: 1 1 18rem;
+	}
+	.gl-hero-emblem {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		flex-shrink: 0;
+		border: 1px solid rgba(201, 168, 106, 0.55);
+		border-radius: 2px;
+		background: #25221F;
+		color: #C9A86A;
+	}
+	.gl-hero-titles {
+		min-width: 0;
+	}
+	.gl-hero-kicker {
+		margin: 0;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.6rem;
+		font-weight: 700;
+		letter-spacing: 0.16em;
+		color: #C9A86A;
+	}
+	.gl-page .gl-hero .gl-hero-title {
+		margin: 0.1rem 0 0;
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+		font-size: 1.35rem;
+		font-weight: 700;
+		line-height: 1.2;
+		color: #FAF8F3;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	.gl-hero-controls {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.gl-search-wrap {
+		position: relative;
+		width: 17rem;
+		max-width: 100%;
+	}
+	.gl-hero-input {
+		width: 100%;
+		box-sizing: border-box;
+		padding: 0.44rem 1.9rem 0.44rem 0.7rem;
+		border-radius: 2px;
+		border: 1px solid rgba(201, 168, 106, 0.5);
+		background: #262320;
+		color: #FAF8F3;
+		font-size: 0.82rem;
+		box-shadow: none;
+	}
+	.gl-hero-input::placeholder {
+		color: #B8AFA0;
+	}
+	.gl-hero-input:focus {
+		outline: none;
+		border-color: #C9A86A;
+		background: #2E2A26;
+	}
+	.gl-spinner {
+		position: absolute;
+		right: 0.55rem;
+		top: 50%;
+		transform: translateY(-50%);
+		width: 0.85rem;
+		height: 0.85rem;
+		border: 2px solid rgba(201, 168, 106, 0.75);
+		border-top-color: transparent;
+		border-radius: 9999px;
+		animation: gl-spin 0.8s linear infinite;
+	}
+	.gl-clear-btn {
+		position: absolute;
+		right: 0.45rem;
+		top: 50%;
+		transform: translateY(-50%);
+		background: none;
+		border: 0;
+		color: #C9A86A;
+		font-size: 1rem;
+		line-height: 1;
+		cursor: pointer;
+		padding: 0 0.15rem;
+	}
+	@keyframes gl-spin {
+		to { transform: translateY(-50%) rotate(360deg); }
+	}
+
+	.gl-hero-btn {
+		padding: 0.44rem 0.75rem;
+		border-radius: 2px;
+		border: 1px solid rgba(250, 248, 243, 0.35);
+		background: transparent;
+		color: #FAF8F3;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.68rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		cursor: pointer;
+		box-shadow: none;
+	}
+	.gl-hero-btn:hover {
+		border-color: #C9A86A;
+		color: #C9A86A;
+	}
+	.gl-hero-btn.primary {
+		background: #C9A86A;
+		border-color: #C9A86A;
+		color: #1A1917;
+	}
+	.gl-hero-btn.primary:hover {
+		background: #D8BB80;
+		color: #1A1917;
+	}
+
+	.gl-hero-bottom {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+		border-top: 1px solid rgba(250, 248, 243, 0.14);
+		padding-top: 0.55rem;
+	}
+	.gl-breadcrumb {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.65rem;
+		color: #C7BEB0;
+	}
+	.gl-crumb-active {
+		color: #FAF8F3;
+		font-weight: 700;
+	}
+	.gl-hero-stats {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+		margin: 0;
+	}
+	.gl-hero-stats > div {
+		display: flex;
+		align-items: baseline;
+		gap: 0.3rem;
+	}
+	.gl-hero-stats dt {
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.58rem;
+		text-transform: uppercase;
+		letter-spacing: 0.1em;
+		color: #C9A86A;
+	}
+	.gl-hero-stats dd {
+		margin: 0;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: #FAF8F3;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* ── 3-column workspace ── */
+	.gl-workspace {
+		display: grid;
+		grid-template-columns: 290px minmax(0, 1fr) 270px;
+		gap: 1rem;
+		align-items: start;
+		padding: 1.25rem 1.75rem 0;
+		min-width: 0;
+	}
+
+	/* ── Shared flat card headers ── */
+	.gl-head {
+		padding: 0.75rem 0.9rem;
+		background: #F4F1EA;
+		border-bottom: 1px solid #1A1917;
+	}
+	.gl-head.compact {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0.6rem 0.85rem;
+	}
+	.gl-head-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.gl-head-title {
+		margin: 0;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.68rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.12em;
+		color: #141312;
+	}
+	.gl-head-sub {
+		margin: 0.25rem 0 0;
+		font-size: 0.72rem;
+		line-height: 1.4;
+		color: #6B6150;
+	}
+	.gl-count-pill {
+		padding: 0.1rem 0.4rem;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		background: #FAF8F3;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.625rem;
+		font-weight: 700;
+		color: #141312;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* ── Left: Explorer ── */
+	.gl-explorer {
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		box-shadow: none;
+		overflow: hidden;
+		min-width: 0;
+	}
+	.gl-cat-strip {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		padding: 0.65rem 0.75rem;
+		border-bottom: 1px solid #1A1917;
+		background: #FAF8F3;
+	}
+	.gl-cat-btn {
+		padding: 0.22rem 0.5rem;
+		border-radius: 2px;
+		border: 1px solid #1A1917;
+		background: #F4F1EA;
+		color: #141312;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.6rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		cursor: pointer;
+		box-shadow: none;
+	}
+	.gl-cat-btn:hover {
+		border-color: #67140F;
+		color: #67140F;
+	}
+	.gl-cat-btn.active {
+		background: #1A1917;
+		border-color: #1A1917;
+		color: #FAF8F3;
+	}
+
+	.gl-term-scroll {
+		max-height: calc(100vh - 15rem);
+		overflow-y: auto;
+	}
+	.gl-letter-group {
+		border-bottom: 1px solid rgba(26, 25, 23, 0.18);
+	}
+	.gl-letter-group:last-child {
+		border-bottom: 0;
+	}
+	.gl-letter-head {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		padding: 0.3rem 0.75rem;
+		background: #F4F1EA;
+		border-bottom: 1px solid rgba(26, 25, 23, 0.2);
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.64rem;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		color: #6B6150;
+	}
+	.gl-list-pad {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		padding: 0.55rem;
+	}
+
+	.gl-search-card {
+		width: 100%;
+		text-align: left;
+		padding: 0.65rem 0.75rem;
+		border-radius: 2px;
+		border: 1px solid #1A1917;
+		background: #FAF8F3;
+		color: #141312;
+		cursor: pointer;
+		box-shadow: none;
+	}
+	.gl-search-card:hover {
+		background: #F4F1EA;
+		border-color: #67140F;
+	}
+	.gl-search-card.selected {
+		background: #1A1917;
+		border-color: #1A1917;
+		color: #FAF8F3;
+	}
+	.gl-search-card-top {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.gl-search-card-text {
+		flex: 1;
+		min-width: 0;
+	}
+	.gl-search-card-title {
+		margin: 0;
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+		font-size: 0.85rem;
+		font-weight: 700;
+		color: inherit;
+	}
+	.gl-search-card-def {
+		margin: 0.2rem 0 0;
+		font-size: 0.72rem;
+		line-height: 1.4;
+		color: #483D36;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.gl-search-card.selected .gl-search-card-def {
+		color: #D8D1C2;
+	}
+
+	.gl-error-msg {
+		margin: 0;
+		padding: 0.9rem;
+		font-size: 0.78rem;
+		color: #991B1B;
+		font-weight: 600;
+	}
+	.gl-empty-msg {
+		margin: 0;
+		padding: 1.25rem 0.9rem;
+		font-size: 0.8rem;
+		color: #6B6150;
+	}
+
+	/* ── Center Workspace ── */
+	.gl-main {
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		box-shadow: none;
+		overflow: hidden;
+		min-width: 0;
+	}
+	.gl-main-empty {
+		padding: 4rem 1.5rem;
+		text-align: center;
+		color: #6B6150;
+	}
+	.gl-main-empty h2 {
+		margin: 0.75rem 0 0.25rem;
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+		font-size: 1.1rem;
+		color: #141312;
+	}
+	.gl-main-empty p {
+		margin: 0;
+		font-size: 0.82rem;
+	}
+
+	.gl-main-head {
+		padding: 1rem 1.15rem 0.85rem;
+		background: #F4F1EA;
+		border-bottom: 1px solid #1A1917;
+	}
+	.gl-main-head-top {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+	.gl-main-title-col {
+		min-width: 0;
+		flex: 1 1 14rem;
+	}
+	.gl-kicker {
+		margin: 0;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.6rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.16em;
+		color: #6B6150;
+	}
+	.gl-main-title {
+		margin: 0.25rem 0 0;
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+		font-size: 1.45rem;
+		font-weight: 700;
+		line-height: 1.25;
+		color: #141312;
+		overflow-wrap: anywhere;
+	}
+	.gl-section-glyph {
+		color: #67140F;
+		margin-right: 0.2rem;
+	}
+	.gl-main-badges {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		margin-top: 0.6rem;
+	}
+	.gl-meta-badge {
+		padding: 0.14rem 0.45rem;
+		border-radius: 2px;
+		border: 1px solid #1A1917;
+		background: #FAF8F3;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.6rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: #342D26;
+	}
+
+	.gl-mini-stats {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.45rem;
+		min-width: 17rem;
+	}
+	.gl-mini-stat {
+		padding: 0.5rem 0.65rem;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		background: #FAF8F3;
+	}
+	.gl-mini-label {
+		display: block;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.56rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: #6B6150;
+	}
+	.gl-mini-value {
+		display: block;
+		margin-top: 0.15rem;
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+		font-size: 1.15rem;
+		font-weight: 700;
+		color: #141312;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.gl-tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-top: 0.9rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid rgba(26, 25, 23, 0.22);
+	}
+	.gl-tab {
+		padding: 0.35rem 0.7rem;
+		border-radius: 2px;
+		border: 1px solid #1A1917;
+		background: #FAF8F3;
+		color: #141312;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.66rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		cursor: pointer;
+		box-shadow: none;
+	}
+	.gl-tab:hover {
+		background: #EBE6DA;
+		border-color: #67140F;
+	}
+	.gl-tab.active {
+		background: #1A1917;
+		border-color: #1A1917;
+		color: #FAF8F3;
+	}
+
+	.gl-main-body {
+		padding: 1.1rem 1.15rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+	}
+	.gl-callout-card {
+		background: #F4F1EA;
+		border: 1px solid #1A1917;
+		border-left: 3px solid #67140F;
+		border-radius: 2px;
+		padding: 1rem 1.1rem;
+		box-shadow: none;
+	}
+	.gl-sub-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.85rem;
+	}
+	.gl-content-card {
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		padding: 0.95rem 1.05rem;
+		box-shadow: none;
+	}
+	.gl-section-label {
+		margin: 0 0 0.5rem;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.625rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.14em;
+		color: #6B6150;
+	}
+	.gl-prose-lg {
+		margin: 0;
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+		font-size: 0.98rem;
+		line-height: 1.68;
+		color: #141312;
+	}
+	.gl-prose {
+		margin: 0;
+		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
+		font-size: 0.88rem;
+		line-height: 1.62;
+		color: #24211D;
+	}
+	.gl-notes-list {
+		margin: 0;
+		padding-left: 1.1rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		font-size: 0.84rem;
+		line-height: 1.5;
+		color: #342D26;
+	}
+	.gl-notes-list li::marker {
+		color: #67140F;
+	}
+
+	.gl-stack {
+		display: flex;
+		flex-direction: column;
+		gap: 0.7rem;
+	}
+	.gl-excerpt-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		margin-bottom: 0.5rem;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.66rem;
+		color: #6B6150;
+	}
+	.gl-excerpt-title {
+		font-weight: 700;
+		color: #141312;
+	}
+	.gl-legal-link {
+		color: #67140F;
+		font-weight: 700;
+		text-decoration: underline;
+		text-decoration-color: rgba(103, 20, 15, 0.35);
+		text-underline-offset: 2px;
+	}
+	.gl-legal-link:hover {
+		color: #141312;
+		text-decoration-color: #141312;
+	}
+	.gl-dashed-empty {
+		border: 1px dashed #1A1917;
+		border-radius: 2px;
+		background: #F4F1EA;
+		padding: 1.25rem;
+		font-size: 0.84rem;
+		line-height: 1.6;
+		color: #483D36;
+	}
+	.gl-source-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.gl-source-item {
+		padding: 0.55rem 0.75rem;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		background: #F4F1EA;
+		font-size: 0.82rem;
+		color: #141312;
+	}
+	.gl-empty-inline {
+		margin: 0;
+		font-size: 0.82rem;
+		color: #6B6150;
+	}
+	.gl-related-wrap {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+	.gl-related-btn {
+		padding: 0.35rem 0.65rem;
+		border-radius: 2px;
+		border: 1px solid #1A1917;
+		background: #F4F1EA;
+		color: #67140F;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.72rem;
+		font-weight: 600;
+		cursor: pointer;
+		box-shadow: none;
+	}
+	.gl-related-btn:hover {
+		background: #1A1917;
+		color: #FAF8F3;
+	}
+	.gl-related-static {
+		padding: 0.35rem 0.65rem;
+		border-radius: 2px;
+		border: 1px solid rgba(26, 25, 23, 0.35);
+		background: #F4F1EA;
+		color: #6B6150;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.72rem;
+	}
+
+	/* ── Right Rail ── */
+	.gl-rail {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+		min-width: 0;
+	}
+	.gl-rail-card {
+		background: #FAF8F3;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		box-shadow: none;
+		overflow: hidden;
+	}
+	.gl-rail-card.tint {
+		background: #F4F1EA;
+	}
+	.gl-rail-body {
+		padding: 0.75rem 0.85rem;
+	}
+	.gl-dl {
+		margin: 0;
+		padding: 0.75rem 0.85rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		font-size: 0.78rem;
+	}
+	.gl-dl > div {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.6rem;
+	}
+	.gl-dl dt {
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.6rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: #6B6150;
+		flex-shrink: 0;
+	}
+	.gl-dl dd {
+		margin: 0;
+		text-align: right;
+		font-weight: 600;
+		color: #141312;
+	}
+	.gl-mono-truncate {
+		max-width: 135px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.66rem;
+		color: #483D36;
+	}
+	.gl-mention-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.gl-mention-item {
+		padding: 0.55rem 0.65rem;
+		border: 1px solid #1A1917;
+		border-radius: 2px;
+		background: #F4F1EA;
+		font-size: 0.78rem;
+	}
+	.gl-mention-title {
+		margin: 0;
+		font-weight: 700;
+		color: #141312;
+	}
+	.gl-mention-sub {
+		margin: 0.2rem 0 0;
+		font-size: 0.68rem;
+		color: #6B6150;
+	}
+	.gl-rail-sources {
+		margin: 0;
+		padding-left: 1rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		font-size: 0.76rem;
+		line-height: 1.45;
+		color: #342D26;
+	}
+	.gl-rail-empty {
+		margin: 0;
+		padding: 0.75rem 0.85rem;
+		font-size: 0.76rem;
+		color: #6B6150;
+	}
+	.gl-rail-body .gl-rail-empty {
+		padding: 0;
+	}
+
+	/* ── Desaturated flat 1px 2px editorial category pills ── */
+	.gl-pill {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+		padding: 0.14rem 0.45rem;
+		border-radius: 2px;
+		border: 1px solid;
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-size: 0.58rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+	.gl-cat-civil,
+	.gl-cat-corporate,
+	.gl-cat-ip { background: #EEF2F6; color: #2B4162; border-color: #2B4162; }
+	.gl-cat-constitutional,
+	.gl-cat-property,
+	.gl-cat-administrative { background: #F1EDF4; color: #543864; border-color: #543864; }
+	.gl-cat-criminal,
+	.gl-cat-criminal-defense,
+	.gl-cat-cybercrime { background: #F7ECEB; color: #67140F; border-color: #67140F; }
+	.gl-cat-evidence,
+	.gl-cat-regulatory,
+	.gl-cat-contract,
+	.gl-cat-estate,
+	.gl-cat-employment,
+	.gl-cat-tort { background: #F8F2E6; color: #7A4F01; border-color: #7A4F01; }
+	.gl-cat-procedure,
+	.gl-cat-international { background: #EAF3F2; color: #135D58; border-color: #135D58; }
+	.gl-cat-immigration,
+	.gl-cat-environmental { background: #EBF4EE; color: #166534; border-color: #166534; }
+	.gl-cat-family { background: #F5ECEF; color: #6B3448; border-color: #6B3448; }
+	.gl-cat-general,
+	.gl-cat-bankruptcy,
+	.gl-cat-tax { background: #F0ECE3; color: #483D36; border-color: #483D36; }
+
+	/* ── Responsive collapse ── */
+	@media (max-width: 1280px) {
+		.gl-workspace {
+			grid-template-columns: 270px minmax(0, 1fr);
+		}
+		.gl-rail {
+			grid-column: 1 / -1;
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 900px) {
+		.gl-hero {
+			padding: 0.85rem 1.1rem;
+		}
+		.gl-workspace {
+			grid-template-columns: minmax(0, 1fr);
+			padding: 1rem 1.1rem 0;
+		}
+		.gl-sub-grid,
+		.gl-rail {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.gl-mini-stats {
+			min-width: 0;
+			width: 100%;
+		}
+		.gl-term-scroll {
+			max-height: 22rem;
+		}
+	}
 </style>

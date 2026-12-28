@@ -53,36 +53,37 @@
  };
 </script>
 
-<div class="border rounded-lg p-6 bg-white shadow-sm text-[#332a25]">
+<div class="rounded-[2px] border border-solid border-[#1A1917] bg-[#FAF8F3] p-5 text-[#141312]">
  <!-- Header -->
- <div class="flex items-start justify-between mb-4">
- <div>
- <h3 class="text-lg font-semibold text-[#332a25]">{fileName}</h3>
- <p class="text-sm text-[#6b5b50] mt-1">
+ <div class="flex items-start justify-between gap-3 border-0 border-b border-solid border-[#1A1917]/25 pb-3 mb-4">
+ <div class="min-w-0">
+ <h3 class="m-0 text-base font-bold text-[#141312] break-words" style="font-family: Georgia, 'Century Schoolbook', Cambria, serif;">{fileName}</h3>
+ <p class="text-xs font-mono uppercase tracking-wider text-[#483D36] mt-1">
  Uploaded • Pending Review
  </p>
  </div>
- <div class="text-right">
- <div class="text-sm font-medium text-[#514239]">Classification</div>
- <div class="text-lg font-semibold text-[#155e75]">{documentType}</div>
- <div class={`text-sm font-medium ${confidenceColor(validConfidence)}`}>
+ <div class="text-right shrink-0">
+ <div class="text-[11px] font-mono uppercase tracking-wider text-[#483D36]">Classification</div>
+ <div class="text-sm font-bold text-[#67140F]">{documentType}</div>
+ <div class={`text-xs font-mono font-medium ${confidenceColor(validConfidence)}`}>
  {validConfidence === null ? 'Not scored' : `${Math.round(validConfidence * 100)}% confidence`}
  </div>
  </div>
  </div>
 
  <!-- Extracted Text Preview -->
- <div class="mb-6">
- <h4 class="text-sm font-semibold text-[#514239] mb-2">Extracted Text Preview</h4>
- <div class="bg-sand/5 rounded p-4 max-h-48 overflow-y-auto border border-sand/20">
- <p class="text-sm text-[#493d35] whitespace-pre-wrap font-mono">
+ <div class="mb-5">
+ <h4 class="text-xs font-mono uppercase tracking-wider font-semibold text-[#141312] mb-2">Extracted Text Preview</h4>
+ <div class="bg-[#F4F1EA] rounded-[2px] p-3.5 max-h-48 overflow-y-auto border border-solid border-[#1A1917]">
+ <p class="m-0 text-xs text-[#141312] whitespace-pre-wrap font-mono leading-relaxed">
  {extractedText ? (showFullText ? extractedText : truncateText(extractedText)) : 'No extracted text is available yet.'}
  </p>
  </div>
  {#if extractedText.length > 300}
  <button
+ type="button"
  onclick={() => (showFullText = !showFullText)}
- class="text-sm text-info hover:text-info mt-2"
+ class="text-xs font-mono font-semibold text-[#67140F] underline hover:text-[#141312] mt-2 cursor-pointer"
  >
  {showFullText ? 'Show less' : 'Show more'}
  </button>
@@ -90,33 +91,35 @@
  </div>
 
  <!-- Metadata -->
- <div class="grid grid-cols-2 gap-4 mb-6 text-sm">
+ <div class="grid grid-cols-2 gap-3 mb-5 text-xs border-0 border-t border-b border-solid border-[#1A1917]/20 py-2.5">
  <div>
- <span class="text-[#6b5b50]">File Size:</span>
- <span class="font-medium text-[#332a25] ml-2">
+ <span class="font-mono uppercase tracking-wider text-[#483D36]">File Size:</span>
+ <span class="font-mono font-semibold text-[#141312] ml-2">
  {fileSizeMb === null ? 'Unknown' : `${fileSizeMb} MB`}
  </span>
  </div>
  <div>
- <span class="text-[#6b5b50]">Pages:</span>
- <span class="font-medium text-[#332a25] ml-2">
+ <span class="font-mono uppercase tracking-wider text-[#483D36]">Pages:</span>
+ <span class="font-mono font-semibold text-[#141312] ml-2">
  {pageCount ?? 'Not available'}
  </span>
  </div>
  </div>
 
  <!-- Actions -->
- <div class="flex gap-3">
+ <div class="flex gap-2.5">
  <button
+ type="button"
  onclick={onGenerateSummary}
  disabled={isGenerating}
- class="flex-1 px-4 py-2 bg-info text-white rounded-lg hover:bg-info/60 disabled bg-sand/20 font-medium transition"
+ class="flex-1 cursor-pointer rounded-[2px] border border-solid border-[#1A1917] bg-[#1A1917] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#FAF8F3] transition-colors hover:bg-[#342D26] disabled:cursor-not-allowed disabled:opacity-50"
  >
  {isGenerating ? 'Generating...' : 'Generate Suggested Summary'}
  </button>
  <button
+ type="button"
  onclick={ onReject }
- class="px-4 py-2 border border-danger/30 text-danger rounded-lg hover:bg-danger/5 font-medium transition"
+ class="cursor-pointer rounded-[2px] border border-solid border-[#67140F] bg-[#FAF8F3] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#67140F] transition-colors hover:bg-[#FAECEB]"
  >
  Reject
  </button>
