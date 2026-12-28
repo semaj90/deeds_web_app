@@ -26,6 +26,7 @@ export interface FeatureLabelAdminView {
   sourceMappings: Array<{ normalizedPath: string; sourceRef: string | null; featureId: string | null }>;
   ontologyCrosswalks: Array<{ resolutionState: string | null; tuples: number }>;
   unresolvedEvidence: Array<{ sourceRef: string | null; packetKey: string | null; language: string | null }>;
+  taskSummaryRevisions: Array<{ summaryRevision: string; summaryKind: string; rows: number; changes: number; authority: 'NON_CANONICAL_SUMMARY' }>;
 }
 
 function emptyView(limit: number, status: FeatureLabelAdminView['status'], error: string | null): FeatureLabelAdminView {
@@ -41,6 +42,7 @@ function emptyView(limit: number, status: FeatureLabelAdminView['status'], error
     sourceMappings: [],
     ontologyCrosswalks: [],
     unresolvedEvidence: [],
+    taskSummaryRevisions: [],
   };
 }
 
@@ -82,6 +84,15 @@ export async function loadFeatureLabelAdminView(limitInput?: number): Promise<Fe
       `SELECT source_ref, packet_key, language FROM atlas_feature_evidence WHERE source_ref IS NOT NULL ORDER BY source_ref LIMIT $1`,
       [limit],
     );
+    const summaryTableCheck = await pool.query(`SELECT to_regclass('public.openspec_task_summary_v1') IS NOT NULL AS present`);
+    const taskSummaries = Boolean(summaryTableCheck.rows[0]?.present)
+      ? await pool.query(
+          `SELECT summary_revision, summary_kind, count(*)::int AS rows, count(DISTINCT change_id)::int AS changes
+           FROM public.openspec_task_summary_v1
+           GROUP BY summary_revision, summary_kind
+           ORDER BY rows DESC, summary_revision ASC`,
+        )
+      : { rows: [] as Array<Record<string, unknown>> };
 
     return {
       schema: FEATURE_LABEL_ADMIN_SCHEMA,
@@ -116,6 +127,13 @@ export async function loadFeatureLabelAdminView(limitInput?: number): Promise<Fe
         sourceRef: (r.source_ref as string | null) ?? null,
         packetKey: (r.packet_key as string | null) ?? null,
         language: (r.language as string | null) ?? null,
+      })),
+      taskSummaryRevisions: taskSummaries.rows.map((r: Record<string, unknown>) => ({
+        summaryRevision: String(r.summary_revision),
+        summaryKind: String(r.summary_kind),
+        rows: Number(r.rows),
+        changes: Number(r.changes),
+        authority: 'NON_CANONICAL_SUMMARY' as const,
       })),
     };
   } catch (err) {

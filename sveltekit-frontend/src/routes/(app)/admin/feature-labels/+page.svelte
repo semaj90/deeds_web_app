@@ -86,6 +86,20 @@
 	</section>
 
 	<section>
+		<h2 class="font-medium">OpenSpec task summary revisions — non-canonical ({view.taskSummaryRevisions.length})</h2>
+		<table class="w-full text-sm">
+			<thead><tr><th class="text-left">summary_revision</th><th class="text-left">kind</th><th class="text-right">rows</th><th class="text-right">changes</th><th class="text-left">authority</th></tr></thead>
+			<tbody>
+				{#each view.taskSummaryRevisions as s (`${s.summaryRevision}|${s.summaryKind}`)}
+					<tr><td>{s.summaryRevision}</td><td>{s.summaryKind}</td><td class="text-right">{s.rows}</td><td class="text-right">{s.changes}</td><td>{s.authority}</td></tr>
+				{:else}
+					<tr><td colspan="5">No rows in openspec_task_summary_v1.</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</section>
+
+	<section>
 		<h2 class="font-medium">Unresolved evidence ({view.unresolvedEvidence.length})</h2>
 		<ul class="text-sm list-disc pl-5">
 			{#each view.unresolvedEvidence as e (`${e.sourceRef}|${e.packetKey}`)}
