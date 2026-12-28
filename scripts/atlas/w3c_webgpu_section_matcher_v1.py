@@ -100,3 +100,83 @@ def match_task_to_webgpu_sections_v1(
 
     scored.sort(key=lambda r: (-r["idfScore"], str(r["anchor"] or "")))
     return scored[: max(1, int(top_k))]
+
+
+def _clamp01(value: float) -> float:
+    if isinstance(value, bool) or not math.isfinite(float(value)):
+        return 0.0
+    return max(0.0, min(1.0, float(value)))
+
+
+def score_task_0_to_100_v1(
+    *,
+    evidence_support: float,
+    code_alignment: float,
+    spec_alignment: float,
+    task_completion_evidence: float,
+    retrieval_confidence: float,
+    temporal_consistency: float,
+    explanation_quality: float,
+    has_cited_source: bool,
+    cited_locator_valid: bool,
+    has_named_file_or_symbol: bool,
+    claimed_complete: bool = False,
+    required_test_failed: bool = False,
+) -> dict[str, Any]:
+    """Deterministic 0-100 verifier score with hard provenance caps.
+
+    Formula:
+      100 * (0.25*E + 0.20*C + 0.15*S + 0.15*T + 0.10*R + 0.10*V + 0.05*Q)
+    Hard gates:
+      - missing cited source -> cap 69
+      - broken cited hash/locator -> cap 59
+      - claimed completion with no named file/symbol -> cap 49
+      - failing required test -> cap 49
+    """
+    e = _clamp01(evidence_support)
+    c = _clamp01(code_alignment)
+    s = _clamp01(spec_alignment)
+    t = _clamp01(task_completion_evidence)
+    r = _clamp01(retrieval_confidence)
+    v = _clamp01(temporal_consistency)
+    q = _clamp01(explanation_quality)
+
+    raw_score = 100.0 * (
+        0.25 * e + 0.20 * c + 0.15 * s + 0.15 * t + 0.10 * r + 0.10 * v + 0.05 * q
+    )
+    caps_applied: list[str] = []
+    final_score = raw_score
+    if not has_cited_source:
+        final_score = min(final_score, 69.0)
+        caps_applied.append("CAP_69_MISSING_CITED_SOURCE")
+    if has_cited_source and not cited_locator_valid:
+        final_score = min(final_score, 59.0)
+        caps_applied.append("CAP_59_INVALID_SOURCE_LOCATOR_OR_HASH")
+    if claimed_complete and not has_named_file_or_symbol:
+        final_score = min(final_score, 49.0)
+        caps_applied.append("CAP_49_NO_FILE_OR_SYMBOL_GROUNDING")
+    if required_test_failed:
+        final_score = min(final_score, 49.0)
+        caps_applied.append("CAP_49_REQUIRED_TEST_FAILED")
+
+    if not has_named_file_or_symbol:
+        state = "UNNAMED"
+    elif not has_cited_source:
+        state = "GROUNDED"
+    elif not cited_locator_valid or required_test_failed:
+        state = "PARTIAL"
+    elif final_score >= 90.0:
+        state = "DONE"
+    else:
+        state = "VERIFIED"
+
+    return {
+        "schema": "atlas.task-score-verifier.v1",
+        "authority": "PROPOSAL_ONLY",
+        "rawScore": round(raw_score, 2),
+        "finalScore": round(final_score, 2),
+        "capsApplied": caps_applied,
+        "recommendedState": state,
+        "components": {"E": e, "C": c, "S": s, "T": t, "R": r, "V": v, "Q": q},
+    }
+

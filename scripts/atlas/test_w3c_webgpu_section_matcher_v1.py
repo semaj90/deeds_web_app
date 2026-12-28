@@ -11,6 +11,7 @@ from scripts.atlas.w3c_webgpu_section_matcher_v1 import (
     build_section_idf_v1,
     load_webgpu_sections_v1,
     match_task_to_webgpu_sections_v1,
+    score_task_0_to_100_v1,
 )
 
 
@@ -44,3 +45,32 @@ def test_idf_match_prefers_specific_section_and_filters_generic_noise(tmp_path: 
     # Generic stopwords alone ('size', 'service', 'model') must not yield noisy matches
     noisy = match_task_to_webgpu_sections_v1("Check service size model", rankable, idf, min_score=1.0)
     assert noisy == []
+
+
+def test_score_task_hard_gates_override_weighted_score() -> None:
+    perfect = dict(
+        evidence_support=1.0,
+        code_alignment=1.0,
+        spec_alignment=1.0,
+        task_completion_evidence=1.0,
+        retrieval_confidence=1.0,
+        temporal_consistency=1.0,
+        explanation_quality=1.0,
+        has_cited_source=True,
+        cited_locator_valid=True,
+        has_named_file_or_symbol=True,
+    )
+    ok = score_task_0_to_100_v1(**perfect)
+    assert ok["finalScore"] == 100.0 and ok["recommendedState"] == "DONE" and ok["capsApplied"] == []
+
+    no_source = score_task_0_to_100_v1(**{**perfect, "has_cited_source": False})
+    assert no_source["finalScore"] == 69.0 and "CAP_69_MISSING_CITED_SOURCE" in no_source["capsApplied"]
+
+    bad_locator = score_task_0_to_100_v1(**{**perfect, "cited_locator_valid": False})
+    assert bad_locator["finalScore"] == 59.0 and "CAP_59_INVALID_SOURCE_LOCATOR_OR_HASH" in bad_locator["capsApplied"]
+
+    ungrounded = score_task_0_to_100_v1(**{**perfect, "has_named_file_or_symbol": False, "claimed_complete": True})
+    assert ungrounded["finalScore"] == 49.0 and ungrounded["recommendedState"] == "UNNAMED"
+
+    failed_test = score_task_0_to_100_v1(**{**perfect, "required_test_failed": True})
+    assert failed_test["finalScore"] == 49.0 and failed_test["recommendedState"] == "PARTIAL"
