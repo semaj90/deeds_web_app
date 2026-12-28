@@ -10,7 +10,14 @@ vi.mock('./ai/vlm-document-analyzer.js', () => ({
 	})
 }));
 
-import { processDocument } from './document-processor.js';
+import { createHash } from 'node:crypto';
+import { DocumentProcessingError, processDocument } from './document-processor.js';
+
+async function rejectionOf(p: Promise<unknown>): Promise<DocumentProcessingError> {
+	const err = await p.then(() => null, (e: unknown) => e);
+	expect(err).toBeInstanceOf(DocumentProcessingError);
+	return err as DocumentProcessingError;
+}
 import { analyzeWithVlm } from './ai/vlm-document-analyzer.js';
 import { parsePdfBuffer } from './pdf/pdf-parser.js';
 
@@ -78,9 +85,13 @@ describe('document text extraction by type', () => {
 		expect(analyzeWithVlm).not.toHaveBeenCalled();
 	});
 
-	it('falls back to the VLM when the PDF text layer is under the 50-character threshold', async () => {
-		await expect(processDocument({ buffer: onePagePdf('Scan only.'), fileName: 'scan.pdf', mimeType: 'application/pdf', skipEmbedding: true })).rejects.toThrow('VLM called');
+	it('falls back to the VLM when the PDF parses but its text layer is under the 50-character threshold (scanned PDF)', async () => {
+		vi.mocked(analyzeWithVlm).mockResolvedValueOnce({ text: 'Scanned lease text from the VLM', method: 'test-vlm', doclingBlocks: undefined } as unknown as Awaited<ReturnType<typeof analyzeWithVlm>>);
+		const result = await processDocument({ buffer: onePagePdf('Scan only.'), fileName: 'scan.pdf', mimeType: 'application/pdf', skipEmbedding: true });
 		expect(analyzeWithVlm).toHaveBeenCalledTimes(1);
+		expect(result.usedVlm).toBe(true);
+		expect(result.extractionMethod).toBe('vlm:test-vlm');
+		expect(result.rawText).toBe('Scanned lease text from the VLM');
 	});
 
 	it('keeps the page-1 span in the pdf-parser adapter (processDocument drops it)', async () => {
@@ -99,10 +110,100 @@ describe('document text extraction by type', () => {
 		}
 	});
 
+	it('rejects an empty DOCX buffer with EMPTY_INPUT', async () => {
+		const err = await rejectionOf(processDocument({ buffer: Buffer.alloc(0), fileName: 'empty.docx', mimeType: DOCX, skipEmbedding: true }));
+		expect(err.code).toBe('EMPTY_INPUT');
+	});
+
+	it.each([['empty.txt', 'text/plain'], ['empty.md', 'text/markdown'], ['empty.html', 'text/html'], ['empty.pdf', 'application/pdf']])('rejects a zero-byte %s with EMPTY_INPUT', async (fileName, mimeType) => {
+		const err = await rejectionOf(processDocument({ buffer: Buffer.alloc(0), fileName, mimeType, skipEmbedding: true }));
+		expect(err.code).toBe('EMPTY_INPUT');
+		expect(analyzeWithVlm).not.toHaveBeenCalled();
+	});
+
+	it.each([['binary.txt', 'text/plain'], ['binary.md', 'text/markdown'], ['binary.html', 'text/html']])('rejects 256 raw binary bytes labelled %s with BINARY_CONTENT', async (fileName, mimeType) => {
+		const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+		const err = await rejectionOf(processDocument({ buffer: bytes, fileName, mimeType, skipEmbedding: true }));
+		expect(err.code).toBe('BINARY_CONTENT');
+	});
+
+	it('rejects a PNG signature labelled as .txt with BINARY_CONTENT', async () => {
+		const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+		const err = await rejectionOf(processDocument({ buffer: png, fileName: 'image.txt', mimeType: 'text/plain', skipEmbedding: true }));
+		expect(err.code).toBe('BINARY_CONTENT');
+	});
+
+	it('keeps a UTF-16LE text file with a BOM as decoded text', async () => {
+		const text = 'Lease signed on May 3.';
+		const buf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+		const result = await processDocument({ buffer: buf, fileName: 'utf16le.txt', mimeType: 'text/plain', skipEmbedding: true });
+		expect(result.extractionMethod).toBe('passthrough');
+		expect(result.rawText).toBe(text);
+	});
+
+	it('keeps a UTF-16BE text file with a BOM as decoded text', async () => {
+		const text = 'Lease signed on May 3.';
+		const le = Buffer.from(text, 'utf16le');
+		const be = Buffer.from(le).swap16();
+		const buf = Buffer.concat([Buffer.from([0xfe, 0xff]), be]);
+		const result = await processDocument({ buffer: buf, fileName: 'utf16be.md', mimeType: 'text/markdown', skipEmbedding: true });
+		expect(result.rawText).toBe(text);
+	});
+
+	it('rejects a UTF-16 BOM file with an odd byte count with BINARY_CONTENT', async () => {
+		const buf = Buffer.from([0xff, 0xfe, 0x41]);
+		const err = await rejectionOf(processDocument({ buffer: buf, fileName: 'odd.txt', mimeType: 'text/plain', skipEmbedding: true }));
+		expect(err.code).toBe('BINARY_CONTENT');
+	});
+
+	it('returns source_revision as sha256 of the exact input bytes', async () => {
+		const buf = Buffer.from(sentence, 'utf-8');
+		const result = await processDocument({ buffer: buf, fileName: 'notes.txt', mimeType: 'text/plain', skipEmbedding: true });
+		const expected = `sha256:${createHash('sha256').update(buf).digest('hex')}`;
+		expect(result.source_revision).toBe(expected);
+		expect(result.source_revision).toMatch(/^sha256:[0-9a-f]{64}$/);
+	});
+
+	it('computes source_revision over the BOM-bearing bytes, not the decoded text', async () => {
+		const text = 'Lease signed on May 3.';
+		const buf = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+		const result = await processDocument({ buffer: buf, fileName: 'utf16le.txt', mimeType: 'text/plain', skipEmbedding: true });
+		expect(result.source_revision).toBe(`sha256:${createHash('sha256').update(buf).digest('hex')}`);
+	});
+
+	it('rejects a zero-byte PDF at the pdf-parser adapter', async () => {
+		await expect(parsePdfBuffer(Buffer.alloc(0))).rejects.toThrow('not a valid PDF');
+	});
+
+	it('rejects a truncated PDF at the pdf-parser adapter', async () => {
+		const full = onePagePdf(PDF_TEXT);
+		await expect(parsePdfBuffer(full.subarray(0, Math.floor(full.length / 2)))).rejects.toThrow('not a valid PDF');
+	});
+
+	it('rejects a truncated PDF with PDF_PARSE_FAILED, keeps the parser code, and never calls the VLM', async () => {
+		const full = onePagePdf(PDF_TEXT);
+		const err = await rejectionOf(processDocument({ buffer: full.subarray(0, Math.floor(full.length / 2)), fileName: 'cut.pdf', mimeType: 'application/pdf', skipEmbedding: true }));
+		expect(err.code).toBe('PDF_PARSE_FAILED');
+		expect(err.parserCode).toBe('INVALID_PDF');
+		expect(err.message).toContain('not a valid PDF');
+		expect(analyzeWithVlm).not.toHaveBeenCalled();
+	});
+
+	it('rejects a garbage (non-PDF) file named .pdf with PDF_PARSE_FAILED and never calls the VLM', async () => {
+		const err = await rejectionOf(processDocument({ buffer: Buffer.from('this is plain text, not a pdf at all'), fileName: 'fake.pdf', mimeType: 'application/pdf', skipEmbedding: true }));
+		expect(err.code).toBe('PDF_PARSE_FAILED');
+		expect(analyzeWithVlm).not.toHaveBeenCalled();
+	});
+
+	it('routes a PDF with only a header through the same typed PDF failure path (never the VLM)', async () => {
+		const err = await rejectionOf(processDocument({ buffer: Buffer.from('%PDF-1.4\n'), fileName: 'header.pdf', mimeType: 'application/pdf', skipEmbedding: true }));
+		expect(err.code).toBe('PDF_PARSE_FAILED');
+		expect(analyzeWithVlm).not.toHaveBeenCalled();
+	});
+
 	it.todo('GAP document-processor.ts:98-106 extractPdf discards per-page text: processDocument returns no page locator for PDFs');
 	it.todo('GAP document-processor.ts:236-243 chunkText drops startOffset/endOffset from legal-chunker: no character locators on ExtractedChunk');
 	it.todo('GAP document-processor.ts:236-243 chunks never carry pageNumber for PDFs (legal-chunker sets no pageNumber)');
-	it.todo('GAP document-processor.ts:336-345 ProcessDocumentResult has no source_revision (SHA-256 of exact source bytes) field');
 	it.todo('GAP document-processor.ts:218-219 HTML is passthrough: tags are kept in rawText (page.html fixture cannot detect this with toContain)');
 	it.todo('GAP document-processor.ts:308-311 legacy .doc (application/msword) falls to passthrough and is decoded as plain UTF-8 text');
 	it.todo('GAP document type classification: classifyDocument (nlp/analyzer.ts:73) calls llama-server via fetch (analyzer.ts:104-107); not run here, no network/model call allowed');

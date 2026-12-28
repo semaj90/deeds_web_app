@@ -26,6 +26,7 @@
 	import { fetchScenePalettePreviewV1, type ScenePalettePreviewV1 } from '$lib/splat/indexed-palette-artifact-v1.js';
 	import { decodeIndexed4BppToRgbaV1 } from '$lib/splat/indexed-palette-texture-v1.js';
 	import { createCameraDepthPointCloudV1, type SceneDepthMapV1 } from '$lib/reconstruction/scene-spatial-visuals-three-v1.js';
+	import { annotationGridY, depthImageRowForGridRow } from './relief-surface-uv.js';
 
 	/**
 	 * Estimated 2.5D relief from ONE image + its depth map (both MUST describe the same frame).
@@ -368,7 +369,7 @@
 					geometries.push(geometry);
 					const positions = geometry.getAttribute('position');
 					const z = new Float32Array(gridW * gridH);
-					const d = (x: number, y: number) => depth[((gridH - 1 - y) * gridW + x) * 4] / 255;
+					const d = (x: number, y: number) => depth[(depthImageRowForGridRow(y, gridH) * gridW + x) * 4] / 255;
 					for (let y = 0; y < gridH; y++) {
 						for (let x = 0; x < gridW; x++) {
 							const base = d(x, y);
@@ -864,7 +865,7 @@
 						const activeGrid = lods[currentLod];
 						for (const annotation of annotations) {
 							const gridX = annotation.x * (activeGrid.gridW - 1);
-							const gridY = (1 - annotation.y) * (activeGrid.gridH - 1);
+							const gridY = annotationGridY(annotation.y, activeGrid.gridH);
 							const x0 = Math.floor(gridX), y0 = Math.floor(gridY);
 							const x1 = Math.min(activeGrid.gridW - 1, x0 + 1), y1 = Math.min(activeGrid.gridH - 1, y0 + 1);
 							const tx = gridX - x0, ty = gridY - y0;

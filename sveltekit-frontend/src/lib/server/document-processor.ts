@@ -15,11 +15,36 @@
  * Depends on: vlm-document-analyzer.ts (Layer 2.2), model-router.ts (Layer 1.2)
  */
 
+import { createHash } from 'node:crypto';
 import { analyzeWithVlm } from './ai/vlm-document-analyzer.js';
 import { analyzeTextHeuristics, planDocumentRoute, type DocumentRoutingPlan } from './document-routing-policy-v1.js';
 import { countEg2DocumentTokens, countEg2Tokens } from './eg2-token-counter.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
+/**
+ * Typed rejection for input that cannot produce trustworthy text.
+ * - EMPTY_INPUT: zero-byte buffer, any file type.
+ * - PDF_PARSE_FAILED: pdf-parse threw (damaged, truncated, not a PDF, password).
+ *   Never sent to the VLM. `parserCode` and `cause` keep the parser reason.
+ * - BINARY_CONTENT: a text-typed file contains NUL bytes (UTF-16 with a BOM is exempt).
+ */
+export type DocumentProcessingErrorCode = 'EMPTY_INPUT' | 'PDF_PARSE_FAILED' | 'BINARY_CONTENT';
+
+export class DocumentProcessingError extends Error {
+  readonly code: DocumentProcessingErrorCode;
+  /** Parser-specific code when available (e.g. pdf-parse `INVALID_PDF`). */
+  readonly parserCode?: string;
+  readonly cause?: unknown;
+
+  constructor(code: DocumentProcessingErrorCode, message: string, options: { parserCode?: string; cause?: unknown } = {}) {
+    super(message);
+    this.name = 'DocumentProcessingError';
+    this.code = code;
+    this.parserCode = options.parserCode;
+    this.cause = options.cause;
+  }
+}
 
 export interface ProcessDocumentInput {
   buffer: Buffer;
@@ -41,6 +66,8 @@ export interface ExtractedChunk {
 }
 
 export interface ProcessDocumentResult {
+  /** SHA-256 of the exact input bytes, `sha256:<64 lowercase hex>` (additive). */
+  source_revision: string;
   /** Full extracted plain text (joined from all chunks) */
   rawText: string;
   chunks: ExtractedChunk[];
@@ -96,16 +123,26 @@ async function extractDocx(buffer: Buffer) {
 }
 
 async function extractPdf(buffer: Buffer, fileName: string, mimeType: string) {
-  // Try pdf-parse first (fast, text-only)
+  // pdf-parse first (fast, text-only). A thrown parser error means the file is
+  // damaged or not a PDF: fail typed and never send it to the VLM.
+  const { parsePdfBuffer, PdfParseError } = await import('$lib/server/pdf/pdf-parser.js');
+  let result: Awaited<ReturnType<typeof parsePdfBuffer>>;
   try {
-    const { parsePdfBuffer } = await import('$lib/server/pdf/pdf-parser.js');
-    const result = await parsePdfBuffer(buffer);
-    if (result.text?.trim().length > 50) {
-      return { text: result.text, method: 'pdf-parse', doclingBlocks: undefined };
-    }
-  } catch { /* fall through to Docling */ }
+    result = await parsePdfBuffer(buffer);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    const parserCode = err instanceof PdfParseError ? err.code : undefined;
+    throw new DocumentProcessingError(
+      'PDF_PARSE_FAILED',
+      `PDF could not be parsed (${parserCode ?? 'UNKNOWN'}): ${reason}`,
+      { parserCode, cause: err }
+    );
+  }
+  if (result.text?.trim().length > 50) {
+    return { text: result.text, method: 'pdf-parse', doclingBlocks: undefined };
+  }
 
-  // Scanned PDF → VLM path
+  // Parsed with little or no text layer → scanned PDF → VLM path
   const vlm = await analyzeWithVlm(buffer, fileName, mimeType);
   return {
     text: vlm.text,
@@ -214,8 +251,30 @@ async function extractVideo(buffer: Buffer, fileName: string): Promise<{ text: s
   }
 }
 
-async function extractText(buffer: Buffer): Promise<{ text: string; method: string }> {
-  return { text: buffer.toString('utf-8'), method: 'passthrough' };
+/**
+ * Decode a text-typed buffer. A UTF-16 BOM (LE or BE) decodes as UTF-16.
+ * Any other NUL byte means binary content (PNG, ZIP, executable, ...) and is rejected.
+ */
+function decodeTextBuffer(buffer: Buffer, fileName: string): string {
+  const name = fileName || 'document';
+  const hasUtf16LeBom = buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe;
+  const hasUtf16BeBom = buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff;
+  if (hasUtf16LeBom || hasUtf16BeBom) {
+    const body = buffer.subarray(2);
+    if (body.length % 2 !== 0) {
+      throw new DocumentProcessingError('BINARY_CONTENT', `${name} has a UTF-16 BOM but an odd byte count; not valid UTF-16 text`);
+    }
+    if (hasUtf16LeBom) return body.toString('utf16le');
+    return Buffer.from(body).swap16().toString('utf16le');
+  }
+  if (buffer.includes(0x00)) {
+    throw new DocumentProcessingError('BINARY_CONTENT', `${name} contains NUL bytes and is binary, not text`);
+  }
+  return buffer.toString('utf-8');
+}
+
+async function extractText(buffer: Buffer, fileName: string): Promise<{ text: string; method: string }> {
+  return { text: decodeTextBuffer(buffer, fileName), method: 'passthrough' };
 }
 
 // ─── Chunking ─────────────────────────────────────────────────────────────────
@@ -273,6 +332,11 @@ async function embedChunks(chunks: ExtractedChunk[]): Promise<number[][]> {
 export async function processDocument(input: ProcessDocumentInput): Promise<ProcessDocumentResult> {
   const { buffer, fileName, mimeType, skipEmbedding = false } = input;
 
+  if (buffer.length === 0) {
+    throw new DocumentProcessingError('EMPTY_INPUT', `${fileName || 'document'} is empty (0 bytes)`);
+  }
+  const source_revision = `sha256:${createHash('sha256').update(buffer).digest('hex')}`;
+
   let rawText = '';
   let extractionMethod = 'unknown';
   let doclingBlocks: Record<string, unknown>[] | undefined;
@@ -306,7 +370,7 @@ export async function processDocument(input: ProcessDocumentInput): Promise<Proc
     rawText = r.text;
     extractionMethod = r.method;
   } else {
-    const r = await extractText(buffer);
+    const r = await extractText(buffer, fileName);
     rawText = r.text;
     extractionMethod = r.method;
   }
@@ -334,6 +398,7 @@ export async function processDocument(input: ProcessDocumentInput): Promise<Proc
   }
 
   return {
+    source_revision,
     rawText,
     chunks,
     doclingBlocks,

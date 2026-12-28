@@ -20,6 +20,7 @@
 
 - [ ] 3.1 Implement normalized UV marker validation, stable IDs, idempotency, actor/audit fields, and optimistic concurrency in the canonical writer.
   - 2026-12-26: UV range, client-supplied stable ID, `commandId` replay, actor, audit event and expected-revision checks are all in `move-marker.ts`. New: a create or move that names a depth map is refused with 422 when that map is no longer the stored one, and the digest is saved in the event. 80 focused tests pass, 21 scratch-database tests skipped. Open: the depth check has not run against a real database write.
+  - 2026-12-27: pure helpers were added to `marker-anchor-v1.ts` (25 tests pass), but nothing calls them and they overlap the stable ID, replay and revision checks already in `move-marker.ts`. Recommended: do not commit them.
 - [ ] 3.2 Generate and review the migration; rehearse it on disposable PostgreSQL 18 and verify catalog, constraints, migration journal, and exact tuple readback.
 - [ ] 3.3 Implement authorized marker read/write routes that reject stale source/depth bindings and preserve stable JSON response shapes.
   - 2026-12-26: `markers/+server.ts` and `[markerId]/+server.ts` enforce case access, current source revision and (when sent) current depth digest; the marker list returns the digest of the latest placement. A read-only call to the running app returned 200 for an owned case and 404 for another user's case. Open: PostgreSQL write and readback with a depth digest (3.4).
@@ -29,6 +30,8 @@
 
 - [ ] 4.1 Use source UV anchors with the active displaced relief geometry for marker placement, picking, dragging, projection, and LOD changes.
   - 2026-12-26: implemented in `DepthReliefViewer.svelte` (raycast on the active relief mesh for placing and dragging; projection from UV on the current LOD grid). Open: browser proof across a LOD change.
+  - 2026-12-27 (code reading, no browser run): the mesh samples depth from image row `gridH-1-y` (`DepthReliefViewer.svelte:371`) while the colour texture is upright, and the overlay depth lookup (about line 867) uses the other row orientation. `relief-surface-uv.ts` (19 tests pass, no importer) copies the mesh behaviour.
+  - 2026-12-27 fix: stored depth images are upright (`atlas_depth_anything_v1.py` saves with no flip), so the mesh sampler and the overlay lookup now both read row 0 as the top, through `depthImageRowForGridRow` and `annotationGridY` in `relief-surface-uv.ts`. Evidence component specs 138/138. Open: browser check with a real photo and its depth map.
 - [ ] 4.2 Load and save annotations through the authorized routes while retaining the current modal, editor controls, clear unavailable-depth fallback, and cleanup behavior.
   - 2026-12-26: implemented in `Evidence3DModal.svelte` through `marker-save-machine.ts`; markers now also carry the depth digest shown on screen. Open: live save, close and reopen run.
 - [x] 4.3 Add stale-revision and concurrent-edit conflict UI without silently overwriting or rebinding annotations.
