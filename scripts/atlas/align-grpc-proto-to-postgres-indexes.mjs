@@ -166,7 +166,7 @@ const PROTO_TABLE_MAP = {
       'idx_atlas_packets_feature_id_composite',
       'atlas_packets_metadata_gin_idx',
       'idx_atlas_packets_payload_path',
-      'idx_packets_source_feature_multi_hop',
+      'idx_atlas_packets_source_feature',
       'idx_packets_centroid_cache',
     ],
     requiredFields: ['feature_id', 'metadata', 'source_ref', 'packet_key'],
@@ -177,7 +177,7 @@ const PROTO_TABLE_MAP = {
     requiredIndexes: [
       'idx_route_runtime_packets_feature_id',
       'idx_rrp_raw_gin',
-      'idx_rrp_feature_cluster',
+      'idx_rrp_cluster_id',
       'idx_rrp_feature_ids_gin',
     ],
     requiredFields: ['feature_id', 'raw', 'route_state'],
@@ -186,7 +186,7 @@ const PROTO_TABLE_MAP = {
     table: 'task_semantic_packets',
     requiredIndexes: [
       'idx_task_semantic_packets_feature_id',
-      'idx_task_semantic_packets_metadata_gin',
+      'idx_task_semantic_packets_metadata',
     ],
     requiredFields: ['feature_id', 'metadata'],
   },
