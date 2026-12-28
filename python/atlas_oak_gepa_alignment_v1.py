@@ -321,3 +321,70 @@ def check_frozen_gepa_splits_v1(records: Sequence[Mapping[str, Any]]) -> dict[st
         "canonicalAuthority": False,
         "writesPerformed": False,
     }
+
+
+_ASI_TAXONOMY_SCHEMA = "atlas.oak-gepa-asi-feedback.v1"
+_ASI_FORBIDDEN_KEYS = frozenset({"hiddenThoughts", "chainOfThought", "kv_cache", "tensor"})
+
+_ASI_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("REVISION_STALE", re.compile(r"STALE|MISMATCH.*REVISION|REVISION.*MISMATCH|MANIFEST_MISMATCH|SOURCE_REVISION", re.I)),
+    ("ONTOLOGY_VIOLATION", re.compile(r"ONTOLOGY|UNADMITTED_FACT|RELATION|CLASS_LUT|UNSATISFIABLE", re.I)),
+    ("SPAN_MISMATCH", re.compile(r"SPAN|BYTE_OFFSET|DECLARATION_SPAN|LINE_RANGE|CHECKSUM", re.I)),
+    ("AUTHORITY_VIOLATION", re.compile(r"AUTHORITY|UNAUTHORIZED|FORBIDDEN|SCOPE|LICENSE|ADMISSION|LEAKAGE", re.I)),
+    ("TOOL_SCHEMA_ERROR", re.compile(r"SCHEMA|VALIDATION|MISSING_FIELDS|UNRECOGNIZED|MALFORMED|TYPEERROR", re.I)),
+)
+
+
+def classify_asi_failure_category_v1(error_code: str, detail: str = "") -> str:
+    """Deterministically bucket an OaK/GEPA failure trace into a taxonomy label."""
+    haystack = f"{error_code} {detail}".strip()
+    for category, pattern in _ASI_RULES:
+        if pattern.search(haystack):
+            return category
+    return "REASONING_DRIFT"
+
+
+def enrich_asi_failure_taxonomy_v1(
+    *,
+    request_id: str,
+    error_code: str,
+    detail: str,
+    evidence_refs: Sequence[str] = (),
+    metadata: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Produce a PROPOSAL_ONLY Actionable Side Information (ASI) feedback packet.
+
+    Strips forbidden private reasoning/KV/tensor keys from metadata and never
+    mutates live prompts, weights, caches, or ontologies.
+    """
+    rid = _nonempty(request_id, "request_id")
+    code = _nonempty(error_code, "error_code")
+    msg = _nonempty(detail, "detail")[:512]
+    category = classify_asi_failure_category_v1(code, msg)
+
+    stripped_keys: list[str] = []
+    clean_meta: dict[str, Any] = {}
+    if metadata is not None:
+        if not isinstance(metadata, Mapping):
+            raise ValueError("metadata: REQUIRE_MAPPING")
+        for key, value in sorted(metadata.items()):
+            if key in _ASI_FORBIDDEN_KEYS:
+                stripped_keys.append(str(key))
+            else:
+                clean_meta[str(key)] = value
+
+    refs = sorted({str(r).strip() for r in evidence_refs if isinstance(r, str) and r.strip()})
+    body = {
+        "schema": _ASI_TAXONOMY_SCHEMA,
+        "authority": "PROPOSAL_ONLY",
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+        "requestId": rid,
+        "category": category,
+        "errorCode": code,
+        "detail": msg,
+        "evidenceRefs": refs,
+        "strippedFields": sorted(stripped_keys),
+        "metadata": clean_meta,
+    }
+    return {**body, "asiChecksum": _digest(body)}

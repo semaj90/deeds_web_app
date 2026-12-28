@@ -334,3 +334,35 @@ def test_proposal_receipt_readback_and_tamper():
     broken["validatorStatus"] = "PASSED"
     with pytest.raises(ValueError, match="UNPROVEN_EXECUTION"):
         bridge.verify_shadow_repair_proposal_v1(broken, handoff=h)
+
+
+def test_asi_failure_taxonomy_enrichment_and_forbidden_field_strip():
+    assert bridge.classify_asi_failure_category_v1("OAK_ONTOLOGY_OR_POLICY_REVISION_MISMATCH") == "REVISION_STALE"
+    assert bridge.classify_asi_failure_category_v1("OAK_UNADMITTED_FACT_OR_CHECKSUM") == "ONTOLOGY_VIOLATION"
+    assert bridge.classify_asi_failure_category_v1("DECLARATION_SPAN_MISMATCH") == "SPAN_MISMATCH"
+    assert bridge.classify_asi_failure_category_v1("OAK_UNAUTHORIZED_EVIDENCE_REF") == "AUTHORITY_VIOLATION"
+    assert bridge.classify_asi_failure_category_v1("SCHEMA_MISSING_FIELDS") == "TOOL_SCHEMA_ERROR"
+    assert bridge.classify_asi_failure_category_v1("HALLUCINATED_ANSWER") == "REASONING_DRIFT"
+
+    pkt = bridge.enrich_asi_failure_taxonomy_v1(
+        request_id="req-asi-1",
+        error_code="OAK_UNADMITTED_FACT_OR_CHECKSUM",
+        detail="fact-99 not in admitted ontology snapshot",
+        evidence_refs=["src/b.ts", "src/a.ts", "src/a.ts"],
+        metadata={
+            "stage": "validate",
+            "hiddenThoughts": "secret",
+            "chainOfThought": "steps",
+            "kv_cache": "blob",
+            "tensor": [1, 2],
+        },
+    )
+    assert pkt["schema"] == "atlas.oak-gepa-asi-feedback.v1"
+    assert pkt["authority"] == "PROPOSAL_ONLY"
+    assert pkt["canonicalAuthority"] is False
+    assert pkt["writesPerformed"] is False
+    assert pkt["category"] == "ONTOLOGY_VIOLATION"
+    assert pkt["evidenceRefs"] == ["src/a.ts", "src/b.ts"]
+    assert pkt["strippedFields"] == ["chainOfThought", "hiddenThoughts", "kv_cache", "tensor"]
+    assert set(pkt["metadata"]) == {"stage"}
+    assert pkt["asiChecksum"].startswith("sha256:")
