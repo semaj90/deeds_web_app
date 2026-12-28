@@ -2,6 +2,7 @@
 // The server counts from the file; the browser picks from GLTFLoader objects. Both must agree.
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SpatialBvhManagerV1 } from '../splat/spatial-bvh-manager-v1.js';
 import { glbTriangleCountsV1, meshIdOfObjectV1 } from './glb-mesh-ids-v1.js';
@@ -142,6 +143,50 @@ describe('GLB mesh ids', () => {
 			}
 		}
 		expect(picked).toBe(19);
+		bvh.dispose();
+	});
+});
+
+// The GLB above is too small for the tree to split, so it cannot show triangles being reordered.
+describe('triangle numbering on a mesh large enough to split the BVH', () => {
+	const COUNT = 400;
+	/** Triangle i sits in a scattered grid cell, so a spatial sort has to move it. */
+	const scattered = (indexed: boolean) => {
+		const positions = new Float32Array(Array.from({ length: COUNT }, (_, i) => {
+			const cell = (i * 229) % COUNT;
+			const x = (cell % 20) * 2;
+			const y = Math.floor(cell / 20) * 2;
+			return [x, y, 0, x + 1, y, 0, x, y + 1, 0];
+		}).flat());
+		const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(positions, 3));
+		if (indexed) geometry.setIndex(Array.from({ length: COUNT * 3 }, (_, i) => i));
+		return geometry;
+	};
+
+	it('would be renumbered by the default tree, which is why the viewer must not use it', () => {
+		const geometry = scattered(true);
+		const before = Array.from(geometry.index!.array);
+		new MeshBVH(geometry);
+		expect(Array.from(geometry.index!.array)).not.toEqual(before);
+	});
+
+	it.each([true, false])('keeps file order through the viewer BVH (indexed: %s)', (indexed) => {
+		const geometry = scattered(indexed);
+		const before = geometry.index ? Array.from(geometry.index.array) : null;
+		const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+		const bvh = new SpatialBvhManagerV1();
+		bvh.build(mesh);
+
+		expect(geometry.index ? Array.from(geometry.index.array) : null).toEqual(before);
+		const position = geometry.getAttribute('position');
+		const wrong: number[] = [];
+		for (let triangle = 0; triangle < COUNT; triangle++) {
+			const x = position.getX(triangle * 3) + 0.25;
+			const y = position.getY(triangle * 3) + 0.25;
+			const ray = new THREE.Raycaster(new THREE.Vector3(x, y, 5), new THREE.Vector3(0, 0, -1));
+			if (bvh.raycast(ray)[0]?.faceIndex !== triangle) wrong.push(triangle);
+		}
+		expect(wrong).toEqual([]);
 		bvh.dispose();
 	});
 });
