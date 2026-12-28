@@ -92,10 +92,10 @@ const PIPELINE_STAGE_MAP = {
 };
 
 /**
- * Gemma4 JSON Output Contract
+ * Synthesis LLM JSON Output Contract (resolved dynamically from :8090/v1/models)
  * Structured summary envelope expected from worker
  */
-const GEMMA4_OUTPUT_CONTRACT = {
+const SYNTHESIS_OUTPUT_CONTRACT = {
   requiredFields: ['id', 'summary'],
   optionalFields: ['feature_id', 'source_ref', 'metadata'],
   metadataShape: {
@@ -106,8 +106,24 @@ const GEMMA4_OUTPUT_CONTRACT = {
     symbols: 'array',
     confidence: 'number',
   },
-  description: 'Gemma4 summary output must include id, summary, and structured metadata.',
+  description: 'Summary output must include id, summary, and structured metadata.',
 };
+
+async function resolveLoadedSynthesisModel() {
+  const baseUrl = (process.env.LLAMA_SERVER_URL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
+  const endpoint = `${baseUrl}/v1/models`;
+  try {
+    const res = await fetch(endpoint, { signal: AbortSignal.timeout(2500) });
+    if (!res.ok) {
+      return { endpoint, status: `HTTP_${res.status}`, modelId: null };
+    }
+    const body = await res.json();
+    const modelId = body?.data?.[0]?.id ?? body?.models?.[0]?.model ?? body?.models?.[0]?.name ?? null;
+    return { endpoint, status: modelId ? 'LIVE' : 'EMPTY_MODEL_LIST', modelId };
+  } catch (err) {
+    return { endpoint, status: 'UNREACHABLE', modelId: null, error: String(err?.message || err) };
+  }
+}
 
 /**
  * Index Capability Requirements (not just names)
@@ -365,9 +381,11 @@ async function checkIndexCoverage(pool, protoName, tableSpec) {
  */
 async function main() {
   const pool = new Pool({ connectionString: DATABASE_URL });
+  const loadedModel = await resolveLoadedSynthesisModel();
+  const modelLabel = loadedModel.modelId || `unverified (${loadedModel.status})`;
 
   console.log('\n╔════════════════════════════════════════════════════════════════╗');
-  console.log('║  ACP Contract Validation: Proto → Queue → Postgres → Gemma4   ║');
+  console.log(`║  ACP Contract Validation: Proto → Queue → Postgres → ${modelLabel.slice(0, 9).padEnd(9)} ║`);
   console.log('╚════════════════════════════════════════════════════════════════╝\n');
 
   try {
@@ -421,12 +439,13 @@ async function main() {
       console.log(`${''.padEnd(30)} Output: ${stage.outputFields.join(', ')}`);
     }
 
-    // 4. Validate Gemma4 Output Contract
-    console.log('\n4️⃣  Gemma4 JSON Output Contract:');
+    // 4. Validate Synthesis LLM Output Contract (live :8090/v1/models readback)
+    console.log(`\n4️⃣  Synthesis LLM JSON Output Contract (${modelLabel}):`);
     console.log('─'.repeat(80));
-    console.log(`Required: ${GEMMA4_OUTPUT_CONTRACT.requiredFields.join(', ')}`);
-    console.log(`Optional: ${GEMMA4_OUTPUT_CONTRACT.optionalFields.join(', ')}`);
-    console.log(`${GEMMA4_OUTPUT_CONTRACT.description}`);
+    console.log(`Loaded model: ${loadedModel.modelId ?? 'null'} [${loadedModel.status}] (${loadedModel.endpoint})`);
+    console.log(`Required: ${SYNTHESIS_OUTPUT_CONTRACT.requiredFields.join(', ')}`);
+    console.log(`Optional: ${SYNTHESIS_OUTPUT_CONTRACT.optionalFields.join(', ')}`);
+    console.log(`${SYNTHESIS_OUTPUT_CONTRACT.description}`);
 
     // Validation gates
     const allPass = results.every(r => r.optional || (r.indexesCoverage === 'PASS' && r.fieldsCoverage === 'PASS' && r.capabilityCoverage === 'PASS'));
@@ -442,14 +461,15 @@ async function main() {
       queueContracts: queueResults,
       protoTableMapping: results,
       pipelineStages: PIPELINE_STAGE_MAP,
-      gemma4Output: GEMMA4_OUTPUT_CONTRACT,
+      synthesisModel: loadedModel,
+      synthesisOutput: SYNTHESIS_OUTPUT_CONTRACT,
       gate: allPass ? 'PASS' : 'FAIL',
       recommendations: allPass ? [
         'All contracts aligned. Phase 7 payload structure verified.',
       ] : [
         'Run: npm run drizzle:migrate (applies manual index migrations)',
         'Check queue contracts: grep -r "chunk_id" scripts/ (should be "id" only)',
-        'Verify Gemma4 output: tail -100 /tmp/phase7-workers.log | grep -i metadata',
+        `Verify ${modelLabel} output: tail -100 /tmp/phase7-workers.log | grep -i metadata`,
       ],
     }, null, 2));
 
