@@ -37,7 +37,7 @@ LDR :5000 (live, auth-gated HTTP 302) / SearXNG :8889
 - **`simdjson` alignment:** Reuse `pysimdjson` (Python) and `tensorrt_bridge.node` (Node) for fast JSON parsing; never write ad-hoc stdlib SIMD wrappers.
 - **LDR staging rule:** Manifests (`atlas.okf.ldr.documentation-capture.v1`) must declare `canonicalAuthority: false`, `datastoreWrites: false`, and SHA-256 `checksum` per capture.
 - **No direct raw-hit injection:** Always pass retrieved hits through `SearchRuntime` → `ACE` `ContextManifest`, never raw to an LLM.
-- **Known pending migration:** `scripts/docs-atlas/prepare-ldr-vector-corpus.py:25` still imports `embed_llama_server_768`; migrate it to fail-closed EG2 `:8094` (`{"texts":[...],"dims":[768],"normalize":true}`) before production upserts.
+- **Fail-closed EG2 embedding:** `scripts/docs-atlas/prepare-ldr-vector-corpus.py` calls `embed_eg2_sidecar_768()` (`{"texts":[...],"dims":[768],"normalize":true}`) and records `model_id`, `manifest_sha256`, and `representation_id`, rejecting non-EG2 or non-768 responses.
 
 ## Verification Commands
 

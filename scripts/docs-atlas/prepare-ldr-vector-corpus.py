@@ -17,12 +17,60 @@ import sys
 from typing import Any
 from uuid import uuid4
 
+import urllib.request
+
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_ROOT = ROOT / "python"
 if str(PYTHON_ROOT) not in sys.path:
     sys.path.insert(0, str(PYTHON_ROOT))
 
-from atlas_external_docs import chunk_document, embed_llama_server_768
+from atlas_external_docs import chunk_document
+
+
+def embed_eg2_sidecar_768(
+    texts: list[str],
+    *,
+    base_url: str,
+    model: str,
+    batch_size: int = 32,
+) -> tuple[list[list[float]], dict[str, Any]]:
+    """Fail-closed EmbeddingGemma 2 (:8094 CPU Q8 or :18094 TRT-RTX) embedder."""
+    if not texts:
+        return [], {}
+    endpoint = base_url.rstrip("/") + "/embed"
+    all_vectors: list[list[float]] = []
+    lineage: dict[str, Any] = {}
+    for start in range(0, len(texts), batch_size):
+        batch = texts[start : start + batch_size]
+        req_body = json.dumps({"texts": batch, "dims": [768], "normalize": True}).encode("utf-8")
+        req = urllib.request.Request(
+            endpoint,
+            data=req_body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        model_id = str(payload.get("model_id") or "")
+        if "embeddinggemma2" not in model_id.lower():
+            raise ValueError(f"EG2_MODEL_ID_REJECTED:{model_id}")
+        if model and model.lower() not in model_id.lower():
+            raise ValueError(f"EG2_MODEL_MISMATCH:requested={model}:got={model_id}")
+        vecs = (payload.get("embeddings") or {}).get("768")
+        if not isinstance(vecs, list) or len(vecs) != len(batch):
+            raise ValueError(f"EG2_BATCH_COUNT_MISMATCH:expected={len(batch)}:got={len(vecs) if isinstance(vecs, list) else 'invalid'}")
+        for vec in vecs:
+            values = [float(v) for v in vec]
+            norm = math.sqrt(sum(v * v for v in values))
+            if len(values) != 768 or not all(math.isfinite(v) for v in values) or norm == 0:
+                raise ValueError("EMBEDDING_VECTOR_INVALID")
+            all_vectors.append(values)
+        lineage = {
+            "model_id": model_id,
+            "manifest_sha256": payload.get("manifest_sha256"),
+            "representation_id": payload.get("representation_id"),
+        }
+    return all_vectors, lineage
 
 
 def _sha(data: bytes) -> str:
@@ -120,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fetcher", choices=("FIRECRAWL_V2", "BEAUTIFULSOUP_HTTP"), default="FIRECRAWL_V2")
     parser.add_argument("--maximum-chars", type=int, default=1600)
     parser.add_argument("--overlap-chars", type=int, default=200)
-    parser.add_argument("--embed", action="store_true", help="Call a configured local llama-server EmbeddingGemma endpoint")
+    parser.add_argument("--embed", action="store_true", help="Call a configured fail-closed EG2 sidecar endpoint (:8094 or :18094)")
     parser.add_argument("--embedding-url")
     parser.add_argument("--embedding-model")
     parser.add_argument("--write-artifacts", action="store_true", help="Write derived JSONL and receipt under docs/.okf/ldr/derived")
@@ -134,28 +182,27 @@ def main(argv: list[str] | None = None) -> int:
     rows = build_chunk_rows(captures, args.maximum_chars, args.overlap_chars)
     embedding_summary = None
     if args.embed:
-        vectors = embed_llama_server_768(
+        vectors, lineage = embed_eg2_sidecar_768(
             [row["chunk"]["text"] for row in rows],
             base_url=args.embedding_url,
             model=args.embedding_model,
-            max_chars_per_request=args.maximum_chars,
         )
         for row, vector in zip(rows, vectors, strict=True):
-            values = [float(value) for value in vector]
-            norm = math.sqrt(sum(value * value for value in values))
-            if len(values) != 768 or not all(math.isfinite(value) for value in values) or norm == 0:
-                raise ValueError("EMBEDDING_VECTOR_INVALID")
+            norm = math.sqrt(sum(value * value for value in vector))
             row["embedding"] = {
-                "representation": "semantic_768",
-                "model": args.embedding_model,
+                "representation": lineage.get("representation_id") or "semantic_768",
+                "model": lineage.get("model_id") or args.embedding_model,
+                "manifestSha256": lineage.get("manifest_sha256"),
                 "dimension": 768,
-                "cosineVector": values,
+                "cosineVector": vector,
                 "l2Norm": norm,
                 "canonicalAuthority": False,
             }
         embedding_summary = {
             "status": "DERIVED_EMBEDDINGS_CREATED",
-            "model": args.embedding_model,
+            "model": lineage.get("model_id") or args.embedding_model,
+            "manifestSha256": lineage.get("manifest_sha256"),
+            "representation": lineage.get("representation_id") or "semantic_768",
             "endpoint": args.embedding_url,
             "dimension": 768,
             "count": len(vectors),
