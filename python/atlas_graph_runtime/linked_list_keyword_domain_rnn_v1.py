@@ -55,6 +55,43 @@ DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
 INPUT_DIM = len(CANONICAL_DOMAINS) + 2  # 9 domain keyword densities + confidence + log_token_count
 
 
+def masked_cosine_similarity_v1(
+    vec_a: Sequence[float],
+    vec_b: Sequence[float],
+    *,
+    eps: float = 1e-8,
+) -> tuple[float | None, bool]:
+    """Compute bounded cosine similarity with explicit validity mask.
+
+    Returns `(clip(dot(a, b) / (||a|| * ||b||), -1, 1), True)` only when both
+    vectors are same-length, finite, and have norm > `eps`. Otherwise returns
+    `(None, False)` so callers never conflate missing/zero-norm/NaN cosine with 0.0.
+    """
+    if len(vec_a) != len(vec_b) or len(vec_a) == 0:
+        return None, False
+    dot = 0.0
+    norm_a_sq = 0.0
+    norm_b_sq = 0.0
+    for a_raw, b_raw in zip(vec_a, vec_b):
+        if isinstance(a_raw, bool) or isinstance(b_raw, bool):
+            return None, False
+        a = float(a_raw)
+        b = float(b_raw)
+        if not (math.isfinite(a) and math.isfinite(b)):
+            return None, False
+        dot += a * b
+        norm_a_sq += a * a
+        norm_b_sq += b * b
+    norm_a = math.sqrt(norm_a_sq)
+    norm_b = math.sqrt(norm_b_sq)
+    if norm_a <= eps or norm_b <= eps or not math.isfinite(norm_a) or not math.isfinite(norm_b):
+        return None, False
+    cos = dot / (norm_a * norm_b)
+    if not math.isfinite(cos):
+        return None, False
+    return max(-1.0, min(1.0, cos)), True
+
+
 def traverse_linked_list_v1(
     head: int,
     next_idx: Sequence[int],

@@ -6,6 +6,7 @@ from python.atlas_graph_runtime.linked_list_keyword_domain_rnn_v1 import (
     INPUT_DIM,
     build_keyword_linked_list_v1,
     encode_keyword_node_features_v1,
+    masked_cosine_similarity_v1,
     rank_linked_lists_with_gru_v1,
     traverse_linked_list_v1,
 )
@@ -106,3 +107,14 @@ def test_token_accountant_does_not_false_positive_as_auth() -> None:
     receipt = rank_linked_lists_with_gru_v1(items, seed=42, top_k=1)
     top = receipt["rankedChains"]["agent"]["rankedItems"][0]
     assert top["keywordDomainHint"] != "auth"
+
+
+def test_masked_cosine_similarity_never_turns_nan_or_zero_into_zero() -> None:
+    val, ok = masked_cosine_similarity_v1([1.0, 0.0], [1.0, 0.0])
+    assert ok is True and val == pytest.approx(1.0)
+
+    # Zero-norm, NaN, Inf, and shape mismatch must fail closed to (None, False)
+    assert masked_cosine_similarity_v1([0.0, 0.0], [1.0, 0.0]) == (None, False)
+    assert masked_cosine_similarity_v1([float("nan"), 1.0], [1.0, 0.0]) == (None, False)
+    assert masked_cosine_similarity_v1([float("inf"), 1.0], [1.0, 0.0]) == (None, False)
+    assert masked_cosine_similarity_v1([1.0], [1.0, 0.0]) == (None, False)
