@@ -1,0 +1,268 @@
+/**
+ * Synthetic street scene for the scene-encoder demo. Nothing here is observed or measured.
+ * Box, cylinder and sphere geometry come from the scene primitive registry. Surfaces use three.js
+ * flat-shaded Lambert materials because the retro shader has no fog or instancing support.
+ */
+import * as THREE from 'three';
+import { buildProceduralTileV1 } from '$lib/courtroom/n64/procedural-tiles-v1.js';
+import { decodeIndexed4BppToRgbaV1 } from '$lib/splat/indexed-palette-texture-v1.js';
+import { createScenePrimitiveMeshV1 } from '$lib/splat/scene-primitive-three-v1.js';
+import type { ScenePrimitiveKindV1 } from '$lib/splat/scene-primitive-registry-v1.js';
+import { mulberry32V1 } from '$lib/spatial/scene-variant-manifest-v1.js';
+
+export const ENCODER_LAYERS_V1 = [
+	{ id: 'buildings', label: 'Block buildings', motion: 'STATIC', illustrative: false },
+	{ id: 'roads', label: 'Roads and crossings', motion: 'STATIC', illustrative: false },
+	{ id: 'roundabout', label: 'Roundabout lawn', motion: 'STATIC', illustrative: false },
+	{ id: 'vehicle', label: 'Yellow vehicle 01', motion: 'MOVING', illustrative: false },
+	{ id: 'figures', label: 'Block figures', motion: 'STATIC', illustrative: false },
+	{ id: 'trees', label: 'Trees', motion: 'STATIC', illustrative: true },
+	{ id: 'grass', label: 'Grass', motion: 'STATIC', illustrative: true },
+	{ id: 'hills', label: 'Hills', motion: 'STATIC', illustrative: true },
+	{ id: 'clouds', label: 'Clouds', motion: 'STATIC', illustrative: true },
+	{ id: 'fog', label: 'Distance haze (fog)', motion: 'EFFECT', illustrative: true },
+	{ id: 'tiles', label: 'Procedural 4bpp tiles', motion: 'TEXTURE', illustrative: true }
+] as const;
+export type EncoderLayerIdV1 = (typeof ENCODER_LAYERS_V1)[number]['id'];
+
+const SKY = '#a9d3ee';
+type Vec3 = [number, number, number];
+
+export function buildEncoderSceneV1() {
+	const scene = new THREE.Scene();
+	scene.background = new THREE.Color(SKY);
+	const fog = new THREE.Fog(SKY, 55, 175);
+	scene.fog = fog;
+	scene.add(new THREE.HemisphereLight('#eaf6ff', '#6f8a5c', 1.7));
+	const sun = new THREE.DirectionalLight('#fff1d6', 1.7);
+	sun.position.set(25, 40, 15);
+	scene.add(sun);
+
+	const groups = {} as Record<Exclude<EncoderLayerIdV1, 'fog' | 'tiles'>, THREE.Group>;
+	for (const { id } of ENCODER_LAYERS_V1) {
+		if (id === 'fog' || id === 'tiles') continue;
+		groups[id] = new THREE.Group();
+		groups[id].name = id;
+		scene.add(groups[id]);
+	}
+
+	const materials = new Map<string, THREE.MeshLambertMaterial>();
+	const mat = (color: string, useFog = true) => {
+		const key = `${color}:${useFog}`;
+		let m = materials.get(key);
+		if (!m) materials.set(key, (m = new THREE.MeshLambertMaterial({ color, flatShading: true, fog: useFog })));
+		return m;
+	};
+
+	// One registry prototype per kind, normalised to a unit cube so callers pass sizes directly.
+	const unit = new Map<ScenePrimitiveKindV1, THREE.BufferGeometry>();
+	const unitGeometry = (kind: 'box' | 'cylinder' | 'sphere') => {
+		let geometry = unit.get(kind);
+		if (!geometry) {
+			const prototype = createScenePrimitiveMeshV1(kind, { detail: 'retro' });
+			(prototype.material as THREE.Material).dispose();
+			geometry = prototype.geometry;
+			geometry.computeBoundingBox();
+			const size = geometry.boundingBox!.getSize(new THREE.Vector3());
+			geometry.scale(1 / size.x, 1 / size.y, 1 / size.z);
+			unit.set(kind, geometry);
+		}
+		return geometry;
+	};
+	const add = (parent: THREE.Object3D, geometry: THREE.BufferGeometry, color: string, size: Vec3, at: Vec3) => {
+		const mesh = new THREE.Mesh(geometry, mat(color));
+		mesh.scale.set(...size);
+		mesh.position.set(...at);
+		parent.add(mesh);
+		return mesh;
+	};
+	const box = (parent: THREE.Object3D, color: string, size: Vec3, at: Vec3) => add(parent, unitGeometry('box'), color, size, at);
+	const disc = (parent: THREE.Object3D, color: string, diameter: number, height: number, y: number) =>
+		add(parent, new THREE.CylinderGeometry(0.5, 0.5, 1, 32), color, [diameter, height, diameter], [0, y, 0]);
+
+	// Ground (always shown)
+	const ground = new THREE.Mesh(new THREE.CircleGeometry(150, 48).rotateX(-Math.PI / 2), mat('#a8c98a'));
+	scene.add(ground);
+
+	// Roads and roundabout
+	box(groups.roads, '#6f777c', [7, 0.08, 96], [0, 0.04, 0]);
+	box(groups.roads, '#6f777c', [96, 0.08, 7], [0, 0.045, 0]);
+	disc(groups.roads, '#6f777c', 18, 0.1, 0.05);
+	for (let d = 14; d <= 46; d += 4) {
+		for (const s of [-1, 1]) {
+			box(groups.roads, '#f1ead2', [0.18, 0.02, 2], [0, 0.1, s * d]);
+			box(groups.roads, '#f1ead2', [2, 0.02, 0.18], [s * d, 0.1, 0]);
+		}
+	}
+	for (let o = -2.8; o <= 2.8; o += 0.93) {
+		for (const s of [-1, 1]) {
+			box(groups.roads, '#f4f4ee', [0.45, 0.02, 1.8], [o, 0.11, s * 10.6]);
+			box(groups.roads, '#f4f4ee', [1.8, 0.02, 0.45], [s * 10.6, 0.11, o]);
+		}
+	}
+	disc(groups.roundabout, '#ded8c4', 8.4, 0.3, 0.2);
+	disc(groups.roundabout, '#7fae5c', 7.4, 0.34, 0.25);
+	disc(groups.roundabout, '#cbb893', 2, 0.6, 0.5);
+
+	// Buildings: body, roof slab and instanced windows
+	const blocks: { at: [number, number]; size: Vec3; color: string }[] = [
+		{ at: [-17, -15], size: [10, 9, 9], color: '#d9a98c' },
+		{ at: [-30, -13], size: [9, 6, 8], color: '#e6d3b1' },
+		{ at: [-14, -30], size: [8, 12, 8], color: '#c9b7a5' },
+		{ at: [16, -16], size: [11, 8, 9], color: '#e2c9a0' },
+		{ at: [30, -15], size: [8, 11, 9], color: '#c58f7a' },
+		{ at: [15, -31], size: [10, 6, 8], color: '#d8d3c6' },
+		{ at: [-18, 15], size: [9, 5, 8], color: '#d8d3c6' },
+		{ at: [19, 16], size: [9, 4.5, 9], color: '#cfa98f' }
+	];
+	const buildingMeshes: { mesh: THREE.Mesh; flat: THREE.MeshLambertMaterial }[] = [];
+	const windows: Vec3[] = [];
+	const sideWindows: Vec3[] = [];
+	for (const { at: [x, z], size: [w, h, d], color } of blocks) {
+		const body = box(groups.buildings, color, [w, h, d], [x, h / 2, z]);
+		buildingMeshes.push({ mesh: body, flat: body.material as THREE.MeshLambertMaterial });
+		box(groups.buildings, '#8d6a5f', [w + 0.5, 0.4, d + 0.5], [x, h + 0.2, z]);
+		for (let y = 1.6; y < h - 0.6; y += 2) {
+			for (let o = -w / 2 + 1.3; o <= w / 2 - 1; o += 1.9) for (const s of [-1, 1]) windows.push([x + o, y, z + (s * d) / 2]);
+			for (let o = -d / 2 + 1.3; o <= d / 2 - 1; o += 1.9) for (const s of [-1, 1]) sideWindows.push([x + (s * w) / 2, y, z + o]);
+		}
+	}
+	const dummy = new THREE.Object3D();
+	const instanced = (
+		parent: THREE.Object3D, geometry: THREE.BufferGeometry, color: string,
+		items: readonly { at: Vec3; size: Vec3; turn?: number; lean?: number }[]
+	) => {
+		const mesh = new THREE.InstancedMesh(geometry, mat(color), items.length);
+		items.forEach((item, i) => {
+			dummy.position.set(...item.at);
+			dummy.scale.set(...item.size);
+			dummy.rotation.set(item.lean ?? 0, item.turn ?? 0, 0);
+			dummy.updateMatrix();
+			mesh.setMatrixAt(i, dummy.matrix);
+		});
+		parent.add(mesh);
+		return mesh;
+	};
+	instanced(groups.buildings, unitGeometry('box'), '#4d6377', windows.map((at) => ({ at, size: [0.9, 1.1, 0.12] as Vec3 })));
+	instanced(groups.buildings, unitGeometry('box'), '#4d6377', sideWindows.map((at) => ({ at, size: [0.12, 1.1, 0.9] as Vec3 })));
+
+	// Yellow vehicle, long axis along z
+	const vehicle = groups.vehicle;
+	box(vehicle, '#f2c230', [2, 0.75, 3.9], [0, 0.85, 0]);
+	box(vehicle, '#f7d75c', [1.8, 0.7, 2], [0, 1.55, 0.2]);
+	box(vehicle, '#34495c', [1.82, 0.45, 1.6], [0, 1.6, 0.2]);
+	for (const x of [-1, 1]) for (const z of [-1.25, 1.25]) {
+		add(vehicle, unitGeometry('cylinder'), '#2b2d31', [0.8, 0.35, 0.8], [x, 0.45, z]).rotation.z = Math.PI / 2;
+	}
+
+	// Block figures
+	const people: [number, number, string][] = [[5, 17, '#a4553f'], [-5.2, 12, '#3f6ea4'], [6, -11, '#7a5a9c'], [-12, 5, '#3f8a70'], [4.8, 22, '#b08a3c']];
+	for (const [x, z, shirt] of people) {
+		for (const leg of [-0.17, 0.17]) box(groups.figures, '#2f4268', [0.24, 0.85, 0.3], [x + leg, 0.43, z]);
+		box(groups.figures, shirt, [0.72, 0.8, 0.42], [x, 1.25, z]);
+		add(groups.figures, unitGeometry('sphere'), '#e3b894', [0.5, 0.5, 0.5], [x, 1.92, z]);
+	}
+
+	// Illustrative scenery: seeded placement kept off roads, buildings and the roundabout
+	const random = mulberry32V1(16742);
+	const clear = (x: number, z: number, margin: number) =>
+		Math.abs(x) > 3.5 + margin && Math.abs(z) > 3.5 + margin && Math.hypot(x, z) > 9 + margin &&
+		!blocks.some(({ at, size }) => Math.abs(x - at[0]) < size[0] / 2 + margin && Math.abs(z - at[1]) < size[2] / 2 + margin);
+	const scatter = (count: number, spread: number, margin: number) => {
+		const points: [number, number][] = [];
+		while (points.length < count) {
+			const x = (random() - 0.5) * spread;
+			const z = (random() - 0.5) * spread;
+			if (clear(x, z, margin)) points.push([x, z]);
+		}
+		return points;
+	};
+	const blob = new THREE.IcosahedronGeometry(0.5, 1);
+	// Trees stay out of the corridors between the street-level keyframe cameras and their targets.
+	const spots = scatter(170, 110, 2).filter(([x, z]) => !(x > 2 && x < 13 && z > 8 && z < 34) && !(x > -19 && x < -2 && z > -9 && z < 22));
+	spots.push([-2, 0], [1.8, 1.4], [0.8, -2]);
+	const trees = spots.map(([x, z]) => ({ x, z, s: Math.abs(x) < 4 && Math.abs(z) < 4 ? 0.55 : 0.8 + random() * 0.7, turn: random() * Math.PI }));
+	instanced(groups.trees, unitGeometry('cylinder'), '#6b4a36', trees.map(({ x, z, s }) => ({ at: [x, s, z] as Vec3, size: [0.4 * s, 2 * s, 0.4 * s] as Vec3 })));
+	instanced(groups.trees, blob, '#4e8b62', trees.map(({ x, z, s, turn }) => ({ at: [x, 2.7 * s, z] as Vec3, size: [2.7 * s, 2.3 * s, 2.7 * s] as Vec3, turn })));
+
+	const tufts = scatter(4800, 76, 0.4).flatMap(([x, z]) => [0, 1].map((i) => {
+		const h = 0.35 + random() * 0.55;
+		return { at: [x + i * 0.22, h / 2, z + i * 0.14] as Vec3, size: [0.26, h, 0.26] as Vec3, turn: random() * 6, lean: (random() - 0.5) * 0.5 };
+	}));
+	instanced(groups.grass, new THREE.ConeGeometry(0.5, 1, 3), '#86b357', tufts);
+
+	const hillGeometry = new THREE.IcosahedronGeometry(1, 1);
+	for (let i = 0; i < 26; i++) {
+		const angle = (i / 26) * Math.PI * 2 + random() * 0.2;
+		const far = i % 2 === 0;
+		const radius = (far ? 112 : 82) + random() * 10;
+		add(groups.hills, hillGeometry, far ? '#6f93ad' : '#7ca67f',
+			[17 + random() * 10, (far ? 17 : 8) + random() * 6, 15 + random() * 8],
+			[Math.cos(angle) * radius, -1, Math.sin(angle) * radius]);
+	}
+
+	for (let i = 0; i < 9; i++) {
+		const angle = (i / 9) * Math.PI * 2 + random() * 0.4;
+		const x = Math.cos(angle) * 105;
+		const z = Math.sin(angle) * 105;
+		const y = 24 + random() * 14;
+		for (let p = -2; p <= 2; p++) {
+			const s = 11 - Math.abs(p) * 2 + random() * 3;
+			const puff = new THREE.Mesh(blob, mat('#ffffff', false));
+			puff.scale.set(s, s * 0.55, s);
+			puff.position.set(x - Math.sin(angle) * p * 5.5, y - Math.abs(p), z + Math.cos(angle) * p * 5.5);
+			groups.clouds.add(puff);
+		}
+	}
+
+	// Optional illustrative 4bpp procedural tile dressing (default off; tightly packed RGBA8 for THREE.DataTexture).
+	const makeTileTexture = (pattern: 'brick' | 'speckle', seed: number, colors: readonly [number, number, number], repeat: number) => {
+		const tile = buildProceduralTileV1({ pattern, seed, width: 32, height: 32, colors });
+		const rgba = decodeIndexed4BppToRgbaV1(tile.indexed);
+		const tex = new THREE.DataTexture(rgba, tile.indexed.width, tile.indexed.height, THREE.RGBAFormat);
+		tex.colorSpace = THREE.SRGBColorSpace;
+		tex.magFilter = THREE.NearestFilter;
+		tex.minFilter = THREE.NearestFilter;
+		tex.wrapS = THREE.RepeatWrapping;
+		tex.wrapT = THREE.RepeatWrapping;
+		tex.repeat.set(repeat, repeat);
+		tex.needsUpdate = true;
+		return tex;
+	};
+	const brickTex = makeTileTexture('brick', 16742, [12, 7, 8], 3);
+	const speckleTex = makeTileTexture('speckle', 16763, [15, 6, 8], 24);
+	const groundFlat = ground.material as THREE.MeshLambertMaterial;
+	const groundTiled = new THREE.MeshLambertMaterial({ map: speckleTex, flatShading: true });
+	const brickTiled = new THREE.MeshLambertMaterial({ map: brickTex, flatShading: true });
+	const textures: THREE.Texture[] = [brickTex, speckleTex];
+	const extraMaterials: THREE.Material[] = [groundTiled, brickTiled];
+
+	const setTiles = (visible: boolean) => {
+		ground.material = visible ? groundTiled : groundFlat;
+		for (const entry of buildingMeshes) {
+			entry.mesh.material = visible ? brickTiled : entry.flat;
+		}
+	};
+
+	return {
+		scene,
+		vehicle,
+		setLayer(id: EncoderLayerIdV1, visible: boolean) {
+			if (id === 'fog') scene.fog = visible ? fog : null;
+			else if (id === 'tiles') setTiles(visible);
+			else groups[id].visible = visible;
+		},
+		dispose() {
+			const geometries = new Set<THREE.BufferGeometry>(unit.values());
+			scene.traverse((object) => {
+				if (object instanceof THREE.Mesh) geometries.add(object.geometry);
+				if (object instanceof THREE.InstancedMesh) object.dispose();
+			});
+			for (const geometry of geometries) geometry.dispose();
+			for (const material of materials.values()) material.dispose();
+			for (const material of extraMaterials) material.dispose();
+			for (const tex of textures) tex.dispose();
+			scene.clear();
+		}
+	};
+}
