@@ -6,7 +6,7 @@ import { z } from 'zod';
 const sha = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const manifestPath = '.tmp/atlas/quick-hit-taskboard-preview-v1.json';
 const source = z.object({
-	sourceRef: z.string().regex(/^openspec\/changes\/[a-z0-9][a-z0-9._-]*\/tasks\.md$/),
+	sourceRef: z.string().regex(/^(?:legal\/)?openspec\/changes\/[a-z0-9][a-z0-9._-]*\/tasks\.md$/),
 	sourceLine: z.number().int().positive(),
 	taskText: z.string().min(1).max(2048),
 	taskHash: sha,
