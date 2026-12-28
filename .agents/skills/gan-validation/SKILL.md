@@ -49,6 +49,9 @@ Accept only live evidence for `PROVEN`:
 3. **Storage/Cast ≠ Original Precision**: Separate model inference precision, output precision, storage precision (`halfvec`/`Turbo8`/`INT4`), and transport (`Arrow`/`PFB1`). Casting `halfvec` to `FP32` does not recover original `FP32` embeddings.
 4. **Collection Counters ≠ Reconciliation**: Qdrant `points_count` alone is not parity proof; require 1:1 reconciliation across `point_id → chunk_id → chunk_checksum → evidence_revision → source_revision → representation_id`.
 5. **Fixture ≠ Live ≠ Authorized Write**: Never count skipped tests (`it.skipIf`), mock/fixture replays, or `cargo test` standalone binaries (for N-API addons) as live integration or `DONE`. Check `nvidia-smi` VRAM occupancy before starting GPU workloads on 8 GB cards.
+6. **Requested Model/Backend ≠ Dispatched Owner**: Require live readback of the actual `model_id`, `artifact_manifest_sha256`, or `effective_backend` (`/props`, `/v1/models`, `/health`, receipt fields) before labeling output — e.g. `:8085` is Ornith-backed (not Granite Docling), and `:8098/v1/graph/structural-pagerank` reported `networkx.structural_pagerank_oracle_parity_mode` instead of `cugraph.pagerank`.
+7. **Coordinate-Space & Window Separation**: Keep raw PDF byte offsets, rendered image bboxes, and extracted UTF-8 text byte offsets distinct; keep embedding input window (`max_tokens=512`) distinct from output dimension (`768`).
+8. **DSPy / GEPA Boundary (`:8122`, `dspy 3.5.0`, `gepa 0.1.4`)**: Online DSPy stays `PROPOSAL_ONLY` over canonical ACE `ContextManifest` packets (never raw retrieval hits). Offline GEPA proposals require a separate human-labeled held-out set and promotion receipt; a live agent never promotes its own prompt, ranker, or reward model.
 
 ## Checking With Agents
 
