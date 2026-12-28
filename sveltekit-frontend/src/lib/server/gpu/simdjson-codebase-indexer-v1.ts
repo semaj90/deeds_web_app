@@ -66,7 +66,7 @@ export function parseAndIndexChunkBatchSimd(
     if (!parsed.success) continue;
 
     const row = parsed.data;
-    const featureLabel = row.feature_label || matchFeatureLabel(row.source_ref) || 'chat';
+    const featureLabel = row.feature_label || matchFeatureLabel(row.source_ref) || 'unresolved';
     // Resolve 4D manifold coordinates:
     // [x, y, z, w]
     // x, y = som_bmu_row, som_bmu_col or manifold4[0, 1]

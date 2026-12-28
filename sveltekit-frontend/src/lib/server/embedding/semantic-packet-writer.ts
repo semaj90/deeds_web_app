@@ -136,7 +136,9 @@ async function persistSemanticPacketEmbedding(
 	const directoryPath = path.dirname(input.sourcePath?.trim() || sourceRef);
 	const now = new Date();
 	const featureId = input.featureId?.trim() || lineage.representationId;
-	const featureLabel = input.featureLabel?.trim() || lineage.representationId;
+	// Never synthesized from representationId: keep unresolved NULL and preserve existing label on conflict.
+	const featureLabel = input.featureLabel?.trim() || null;
+	const conflictFeatureLabel = sql`COALESCE(${featureLabel}, ${atlasPackets.featureLabel})`;
 	const sourceRepresentationId = admittedLineage?.sourceRepresentationId ?? input.sourceRepresentationId ?? lineage.representationId;
 	const sourceDimension = input.sourceDimension ?? lineage.dimension;
 	// Never synthesized: NULL when the caller has no real revision evidence.
@@ -212,7 +214,7 @@ async function persistSemanticPacketEmbedding(
 				contentHash,
 				directoryPath,
 				featureId,
-				featureLabel,
+				featureLabel: conflictFeatureLabel,
 				sourceKind: input.sourceKind ?? 'codebase',
 				sourcePath: input.sourcePath ?? sourceRef,
 				summary: conflictSummary,

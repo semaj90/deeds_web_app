@@ -136,7 +136,7 @@ describe('persistCanonicalSemanticPacketEmbedding', () => {
 		expect(row.packetId).toBe('packet:semantic:1');
 		expect(row.packetKey).toBe('packet:semantic:1');
 		expect(row.featureId).toBe('semantic_768');
-		expect(row.featureLabel).toBe('semantic_768');
+		expect(row.featureLabel).toBeNull();
 		expect(row.representationRevision).toBe(7);
 		expect(row.sourceRepresentationId).toBe('semantic_768');
 		expect(row.sourceDimension).toBe(768);
