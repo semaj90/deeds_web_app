@@ -22,10 +22,10 @@ function routeHasPage(urlPath: string): boolean {
 }
 
 describe('demo registry', () => {
-	it('has one entry per (section, href) and 99 entries (89 demos + 10 showcases)', () => {
+	it('has one entry per (section, href) and 111 entries (101 demos + 10 showcases)', () => {
 		const keys = DEMO_REGISTRY.map((d) => `${d.section}:${d.href}`);
 		expect(new Set(keys).size).toBe(keys.length);
-		expect(DEMO_REGISTRY.filter((d) => d.section === 'demos')).toHaveLength(89);
+		expect(DEMO_REGISTRY.filter((d) => d.section === 'demos')).toHaveLength(101);
 		expect(DEMO_REGISTRY.filter((d) => d.section === 'showcases')).toHaveLength(10);
 	});
 
