@@ -366,3 +366,24 @@ def test_asi_failure_taxonomy_enrichment_and_forbidden_field_strip():
     assert pkt["strippedFields"] == ["chainOfThought", "hiddenThoughts", "kv_cache", "tensor"]
     assert set(pkt["metadata"]) == {"stage"}
     assert pkt["asiChecksum"].startswith("sha256:")
+
+    pkt2 = bridge.enrich_asi_failure_taxonomy_v1(
+        request_id="req-asi-2",
+        error_code="OAK_ONTOLOGY_UNSATISFIABLE",
+        detail="contradictory class constraint",
+        evidence_refs=["src/a.ts"],
+    )
+    summary = bridge.summarize_asi_packets_for_gepa_v1([pkt, pkt2])
+    assert summary["schema"] == "atlas.oak-gepa-asi-summary.v1"
+    assert summary["authority"] == "PROPOSAL_ONLY"
+    assert summary["autoPromote"] is False
+    assert summary["packetCount"] == 2
+    assert summary["categoryCounts"] == {"ONTOLOGY_VIOLATION": 2}
+    assert summary["dominantCategory"] == "ONTOLOGY_VIOLATION"
+    assert summary["evidenceRefs"] == ["src/a.ts", "src/b.ts"]
+    assert summary["summaryChecksum"].startswith("sha256:")
+
+    tampered = deepcopy(pkt)
+    tampered["detail"] = "modified"
+    with pytest.raises(ValueError, match="ASI_PACKET_CHECKSUM_MISMATCH"):
+        bridge.summarize_asi_packets_for_gepa_v1([tampered])

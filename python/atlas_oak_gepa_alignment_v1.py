@@ -388,3 +388,52 @@ def enrich_asi_failure_taxonomy_v1(
         "metadata": clean_meta,
     }
     return {**body, "asiChecksum": _digest(body)}
+
+
+_ASI_SUMMARY_SCHEMA = "atlas.oak-gepa-asi-summary.v1"
+
+
+def summarize_asi_packets_for_gepa_v1(
+    packets: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Deterministically aggregate PROPOSAL_ONLY ASI packets for offline GEPA reflection.
+
+    Rejects tampered checksums, non-PROPOSAL_ONLY authority, or packets claiming writes.
+    Never invokes GEPA, mutates prompts, or promotes training/cuDNN checkpoints.
+    """
+    if isinstance(packets, (str, bytes)) or not isinstance(packets, Sequence) or not packets:
+        raise ValueError("ASI_PACKETS_REQUIRED")
+
+    category_counts: dict[str, int] = {}
+    evidence_refs: set[str] = set()
+    request_ids: list[str] = []
+    for pkt in packets:
+        if not isinstance(pkt, Mapping):
+            raise ValueError("ASI_PACKET_INVALID")
+        if pkt.get("schema") != _ASI_TAXONOMY_SCHEMA:
+            raise ValueError("ASI_PACKET_SCHEMA_INVALID")
+        if pkt.get("authority") != "PROPOSAL_ONLY" or pkt.get("canonicalAuthority") is not False or pkt.get("writesPerformed") is not False:
+            raise ValueError("ASI_PACKET_AUTHORITY_VIOLATION")
+        expected_checksum = _sha(pkt.get("asiChecksum"), "asiChecksum")
+        if _digest({k: v for k, v in pkt.items() if k != "asiChecksum"}) != expected_checksum:
+            raise ValueError("ASI_PACKET_CHECKSUM_MISMATCH")
+        cat = _nonempty(pkt.get("category"), "category")
+        category_counts[cat] = category_counts.get(cat, 0) + 1
+        request_ids.append(_nonempty(pkt.get("requestId"), "requestId"))
+        for ref in pkt.get("evidenceRefs") or ():
+            if isinstance(ref, str) and ref.strip():
+                evidence_refs.add(ref.strip())
+
+    body = {
+        "schema": _ASI_SUMMARY_SCHEMA,
+        "authority": "PROPOSAL_ONLY",
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+        "autoPromote": False,
+        "packetCount": len(request_ids),
+        "categoryCounts": dict(sorted(category_counts.items())),
+        "dominantCategory": max(sorted(category_counts), key=lambda c: category_counts[c]),
+        "evidenceRefs": sorted(evidence_refs),
+        "requestIds": sorted(request_ids),
+    }
+    return {**body, "summaryChecksum": _digest(body)}
