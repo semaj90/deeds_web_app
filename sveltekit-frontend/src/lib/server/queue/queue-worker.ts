@@ -492,6 +492,7 @@ export class EvidenceProcessWorker extends QueueWorker<{
 		let processedText = data.text;
 		let sourceBytes: Buffer | undefined;
 		let extractionMethod: string | undefined;
+		let pageSpans: Array<{ pageNumber: number; start: number; end: number }> | undefined;
 		let imageResult: Awaited<ReturnType<typeof import('$lib/server/evidence/process-evidence-image-canonical-v1.js').processEvidenceImageCanonicalV1>> | null = null;
 		const meta = data.metadata ?? {};
 		// The uploader turned embeddings off: keep the extracted text, write no vectors.
@@ -593,6 +594,7 @@ export class EvidenceProcessWorker extends QueueWorker<{
 				extractionMethod = extracted.extractionMethod;
 				if (extracted.rawText && extracted.rawText.trim().length > 0) {
 					processedText = extracted.rawText;
+					pageSpans = extracted.pageSpans;
 				} else if (isImage) {
 					processedText = '';
 				} else {
@@ -689,6 +691,7 @@ export class EvidenceProcessWorker extends QueueWorker<{
       evidenceId: data.evidenceId,
       text: processedText,
       sourceBytes,
+      ...(pageSpans ? { pageSpans } : {}),
       fileName: typeof meta.fileName === 'string' ? meta.fileName : undefined,
       contentType: mimeType,
       metadata: {

@@ -82,6 +82,9 @@ describe('document text extraction by type', () => {
 		expect(result.extractionMethod).toBe('pdf-parse');
 		expect(result.usedVlm).toBe(false);
 		expect(result.rawText).toContain(PDF_TEXT);
+		const [span] = result.pageSpans ?? [];
+		expect(span?.pageNumber).toBe(1);
+		expect(result.rawText.slice(span!.start, span!.end)).toContain(PDF_TEXT);
 		expect(analyzeWithVlm).not.toHaveBeenCalled();
 	});
 
@@ -94,7 +97,7 @@ describe('document text extraction by type', () => {
 		expect(result.rawText).toBe('Scanned lease text from the VLM');
 	});
 
-	it('keeps the page-1 span in the pdf-parser adapter (processDocument drops it)', async () => {
+	it('keeps the page-1 span in the pdf-parser adapter', async () => {
 		const parsed = await parsePdfBuffer(onePagePdf(PDF_TEXT));
 		expect(parsed.pageCount).toBe(1);
 		expect(parsed.pages).toHaveLength(1);

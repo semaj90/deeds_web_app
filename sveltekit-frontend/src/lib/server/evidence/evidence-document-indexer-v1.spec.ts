@@ -30,6 +30,43 @@ describe('indexEvidenceDocumentCanonicalV1', () => {
     }));
   });
 
+  it('records offsets into the untrimmed stored text and the PDF pages they cover', async () => {
+    const persist = vi.fn(async (_input: any) => undefined);
+    const text = '\n\n  The witness signed the lease on May 3.\nThe clerk stamped the second page.\n';
+    const second = text.indexOf('The clerk');
+
+    await indexEvidenceDocumentCanonicalV1({
+      evidenceId: 'evidence-fixture',
+      sourceRevision: `sha256:${'b'.repeat(64)}`,
+      text,
+      pageSpans: [{ pageNumber: 1, start: 4, end: second - 1 }, { pageNumber: 2, start: second, end: text.length - 1 }],
+      dependencies: {
+        embed: async () => ({ vector: [1], model: 'fixture', outputChecksum: 'c', provenance: {} as any }),
+        persist,
+      },
+    });
+
+    const [{ content, metadata }] = persist.mock.calls[0];
+    expect(text.slice(metadata.startOffset, metadata.endOffset)).toBe(content);
+    expect(metadata).toMatchObject({ pageStart: 1, pageEnd: 2 });
+  });
+
+  it('records no character offsets for Docling chunks that do not match the text', async () => {
+    const persist = vi.fn(async (_input: any) => undefined);
+    await indexEvidenceDocumentCanonicalV1({
+      evidenceId: 'evidence-fixture',
+      sourceRevision: `sha256:${'b'.repeat(64)}`,
+      text: 'Cover sheet that the layout blocks do not include.',
+      doclingBlocks: [{ type: 'paragraph', text: 'The witness signed the lease on May 3 before two notaries.', page: 4 }],
+      dependencies: {
+        embed: async () => ({ vector: [1], model: 'fixture', outputChecksum: 'c', provenance: {} as any }),
+        persist,
+      },
+    });
+
+    expect(persist.mock.calls[0][0].metadata).toMatchObject({ startOffset: null, endOffset: null, pageStart: 4, pageEnd: 4 });
+  });
+
   it('rejects missing source lineage before embedding or persistence', async () => {
     const embed = vi.fn();
     const persist = vi.fn();

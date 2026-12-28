@@ -18,11 +18,14 @@ export async function indexEvidenceDocumentCanonicalV1(input: {
   text: string;
   doclingBlocks?: Array<Record<string, unknown>>;
   metadata?: Record<string, unknown>;
+  /** PDF page positions within `text`, from `processDocument`. */
+  pageSpans?: Array<{ pageNumber: number; start: number; end: number }>;
   dependencies: EvidenceDocumentIndexerDependenciesV1;
 }): Promise<{ chunkCount: number; persistedCount: number }> {
   if (!input.evidenceId.trim()) throw new Error('EVIDENCE_ID_REQUIRED');
   if (!/^sha256:[a-f0-9]{64}$/.test(input.sourceRevision)) throw new Error('EVIDENCE_SOURCE_REVISION_INVALID');
   const text = input.text.trim();
+  const trimmedLead = input.text.length - input.text.trimStart().length;
   if (!text) throw new Error('EVIDENCE_TEXT_EMPTY');
 
   const chunks = chunkLegalDocument(text, {
@@ -35,6 +38,16 @@ export async function indexEvidenceDocumentCanonicalV1(input: {
   let persistedCount = 0;
   for (const chunk of chunks) {
     const content = chunk.text.slice(0, 8000);
+    // Locators point into input.text, which is what the evidence row stores. Docling chunk
+    // offsets are synthetic, so offsets are recorded only when they reproduce the chunk.
+    const exact = text.slice(chunk.startOffset, chunk.endOffset) === chunk.text;
+    const startOffset = exact ? chunk.startOffset + trimmedLead : null;
+    const endOffset = exact ? chunk.endOffset + trimmedLead : null;
+    const covered = startOffset === null || endOffset === null
+      ? []
+      : (input.pageSpans ?? []).filter((page) => page.start < endOffset && page.end > startOffset);
+    const pageStart = covered[0]?.pageNumber ?? chunk.pageStart;
+    const pageEnd = covered.at(-1)?.pageNumber ?? chunk.pageEnd;
     const produced = await input.dependencies.embed(content);
     await input.dependencies.persist({
       evidenceId: input.evidenceId,
@@ -52,8 +65,9 @@ export async function indexEvidenceDocumentCanonicalV1(input: {
         chunkIndex: chunk.chunkIndex,
         sectionPath: chunk.sectionPath,
         heading: chunk.heading,
-        startOffset: chunk.startOffset,
-        endOffset: chunk.endOffset,
+        startOffset,
+        endOffset,
+        ...(pageStart ? { pageStart, pageEnd } : {}),
         tokenCount: chunk.tokenCount,
       },
     });

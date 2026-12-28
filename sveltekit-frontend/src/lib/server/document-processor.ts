@@ -65,7 +65,30 @@ export interface ExtractedChunk {
   pageNumber?: number;
 }
 
+/** Where one PDF page's text sits inside `rawText` (UTF-16 offsets, end exclusive). */
+export interface PageSpan {
+  pageNumber: number;
+  start: number;
+  end: number;
+}
+
+/** Pages appear in order in the extracted text. Returns nothing if any page cannot be found. */
+function locatePageSpans(text: string, pages: Array<{ pageNumber: number; text: string }>): PageSpan[] {
+  const spans: PageSpan[] = [];
+  let from = 0;
+  for (const page of pages) {
+    if (!page.text.trim()) continue;
+    const start = text.indexOf(page.text, from);
+    if (start < 0) return [];
+    from = start + page.text.length;
+    spans.push({ pageNumber: page.pageNumber, start, end: from });
+  }
+  return spans;
+}
+
 export interface ProcessDocumentResult {
+  /** PDF text-layer extraction only; absent for every other method. */
+  pageSpans?: PageSpan[];
   /** SHA-256 of the exact input bytes, `sha256:<64 lowercase hex>` (additive). */
   source_revision: string;
   /** Full extracted plain text (joined from all chunks) */
@@ -139,7 +162,12 @@ async function extractPdf(buffer: Buffer, fileName: string, mimeType: string) {
     );
   }
   if (result.text?.trim().length > 50) {
-    return { text: result.text, method: 'pdf-parse', doclingBlocks: undefined };
+    return {
+      text: result.text,
+      method: 'pdf-parse',
+      doclingBlocks: undefined,
+      pageSpans: locatePageSpans(result.text, result.pages ?? []),
+    };
   }
 
   // Parsed with little or no text layer → scanned PDF → VLM path
@@ -342,6 +370,7 @@ export async function processDocument(input: ProcessDocumentInput): Promise<Proc
   let doclingBlocks: Record<string, unknown>[] | undefined;
   let pngLegalMetadata: Record<string, unknown> | undefined;
   let usedVlm = false;
+  let pageSpans: PageSpan[] | undefined;
 
   // ── Step 1: Extract text ──
   if (isPdf(mimeType, fileName)) {
@@ -350,6 +379,7 @@ export async function processDocument(input: ProcessDocumentInput): Promise<Proc
     extractionMethod = r.method;
     doclingBlocks = r.doclingBlocks;
     usedVlm = r.usedVlm ?? false;
+    pageSpans = r.pageSpans;
   } else if (isImage(mimeType)) {
     const r = await extractImage(buffer, fileName, mimeType);
     rawText = r.text;
@@ -399,6 +429,7 @@ export async function processDocument(input: ProcessDocumentInput): Promise<Proc
 
   return {
     source_revision,
+    ...(pageSpans?.length ? { pageSpans } : {}),
     rawText,
     chunks,
     doclingBlocks,

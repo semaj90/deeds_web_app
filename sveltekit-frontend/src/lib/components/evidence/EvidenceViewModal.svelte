@@ -384,6 +384,7 @@ function parseVideoSkimPreviewClientV1(value: unknown): VideoSkimPreviewClientV1
 					frameIndex: Number.isInteger(frame.frameIndex) ? frame.frameIndex : index,
 					timestampMs: Number.isFinite(frame.timestampMs) ? frame.timestampMs : Math.round(Number(frame.timestamp ?? 0) * 1000),
 					framePath: frame.framePath ?? existingFrames[index]?.framePath ?? null,
+					previewPath: frame.previewPath ?? null,
 				}));
 				doc = { ...doc, frameAnalysis: frames };
 			}
@@ -443,6 +444,7 @@ function parseVideoSkimPreviewClientV1(value: unknown): VideoSkimPreviewClientV1
 		frameIndex?: number;
 		timestampMs?: number;
 		framePath?: string | null;
+		previewPath?: string | null;
 		description?: string;
 		objects?: string[];
 		tags?: string[];
@@ -508,6 +510,7 @@ function parseVideoSkimPreviewClientV1(value: unknown): VideoSkimPreviewClientV1
 		frameIndex?: number;
 		timestampMs?: number;
 		framePath?: string | null;
+		previewPath?: string | null;
 		description?: string;
 		objects?: string[];
 		tags?: string[];
@@ -1736,7 +1739,7 @@ function parseVideoSkimPreviewClientV1(value: unknown): VideoSkimPreviewClientV1
 											>
 												<div class="frame-thumb-box">
 													{#if frame.framePath && (frame.framePath.startsWith('http') || frame.framePath.startsWith('/'))}
-														<img src={frame.framePath} alt={`Frame ${idx + 1}`} class="filmstrip-img" loading="lazy" />
+														<img src={frame.previewPath ?? frame.framePath} alt={`Frame ${idx + 1}`} class="filmstrip-img" loading="lazy" />
 													{:else}
 														<div class="frame-placeholder-thumb">
 															<span class="time-label">{formatVideoTime(frame.timestamp)}</span>

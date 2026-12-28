@@ -80,7 +80,18 @@ describe('admitGroundedOntologyLinkedTupleV1', () => {
 		})).toThrow('GROUNDED_TUPLE_SOURCE_BYTES_MISMATCH');
 	});
 
-	it('rejects a tuple whose participants collapse to one entity (unresolved participant set)', () => {
+	it('rejects a participant that still has an unresolved candidate ID', () => {
+		const validTuple = tuple();
+		const unresolved = {
+			...validTuple,
+			participants: [validTuple.participants[0]!, { ...validTuple.participants[1]!, entityId: 'candidate:langextract:fixture' }],
+		};
+		expect(() => admitGroundedOntologyLinkedTupleV1({
+			tuple: unresolved, sourceBytes, expectedSourceRevision: sourceRevision,
+		})).toThrow('GROUNDED_TUPLE_PARTICIPANT_UNRESOLVED');
+	});
+
+	it('rejects a tuple whose participants collapse to one entity', () => {
 		const validTuple = tuple();
 		const collapsed = { ...validTuple, participants: [validTuple.participants[0]!, { ...validTuple.participants[0]! }] };
 		expect(() => admitGroundedOntologyLinkedTupleV1({

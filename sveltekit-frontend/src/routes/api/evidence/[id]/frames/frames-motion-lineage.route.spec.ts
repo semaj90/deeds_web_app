@@ -55,6 +55,15 @@ describe('frame-list motion lineage', () => {
 		expect(result.motionLut).toMatchObject({ timestampMs: 1000, previousTimestampMs: null, motionScore: 0 });
 	});
 
+	it('offers the 128 px path only for a frame whose current-source preview was stored', async () => {
+		expect((await readFrame()).previewPath).toBeUndefined();
+		const stored = { ...frame(), preview128: { status: 'STORED', artifact: { sourceRevision } } };
+		setFrame(stored);
+		expect((await readFrame()).previewPath).toBe(`/api/evidence/${evidenceId}/video-frame/0?size=128`);
+		setFrame({ ...stored, preview128: { status: 'UNAVAILABLE' } } as never);
+		expect((await readFrame()).previewPath).toBeUndefined();
+	});
+
 	it('returns a separate motion cue only when its source/run sequence is valid', async () => {
 		mocks.rows = [{ id: evidenceId, hash, metadata: {}, aiAnalysis: { videoAnalysis: {
 			schema: 'atlas.video-analysis.v1', sourceRevision, analysisRevision, frames: [], motionSamples: [motionSample()],

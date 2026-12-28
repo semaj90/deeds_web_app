@@ -93,12 +93,16 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 				typeof detection.label === 'string' && Array.isArray(detection.bbox) &&
 				detection.bbox.length === 4 && detection.bbox.every((coordinate) => Number.isFinite(coordinate)),
 			);
+				const preview = parseMetadata(frame.preview128);
+				const hasPreview = preview.status === 'STORED' && parseMetadata(preview.artifact).sourceRevision === currentSourceRevision;
 				return {
 					id: `${String(canonicalVideoAnalysis.analysisRevision ?? 'video')}:${index}`,
 					frameIndex: index,
 					timestamp: Number(frame.timestampMs ?? 0) / 1000,
 					timestampMs: Number(frame.timestampMs ?? 0),
 					framePath: `/api/evidence/${encodeURIComponent(evidenceId)}/video-frame/${index}`,
+					// 128 px copy for thumbnail strips; only offered when the worker stored one.
+					...(hasPreview ? { previewPath: `/api/evidence/${encodeURIComponent(evidenceId)}/video-frame/${index}?size=128` } : {}),
 					description: detections.length
 						? `Model observations: ${detections.map((detection) => String(detection.label)).join(', ')}`
 						: 'Sampled video frame; no reviewed finding is recorded.',

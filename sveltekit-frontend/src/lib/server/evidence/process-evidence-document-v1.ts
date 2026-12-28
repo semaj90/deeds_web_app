@@ -116,11 +116,14 @@ export async function processEvidenceDocumentCanonicalV1(input: {
   contentType?: string;
   metadata?: Record<string, unknown>;
   visualAnalysis?: Awaited<ReturnType<typeof analyzeEvidenceImageV1>>;
+  /** PDF page positions within `text`, when the caller already extracted it. */
+  pageSpans?: Array<{ pageNumber: number; start: number; end: number }>;
 }): Promise<{ chunkCount: number; persistedCount: number; sourceRevision: string; synthesis: EvidenceSynthesisResultV1 }> {
   let sourceBytes: Buffer | undefined = input.sourceBytes;
   let text = input.text;
   let extractionMethod = 'provided-extracted-text';
   let doclingBlocks: Array<Record<string, unknown>> | undefined;
+  let pageSpans = input.pageSpans;
   const metadata = input.metadata ?? {};
   const bucket = metadata.object_bucket;
   const objectName = metadata.object_name;
@@ -140,6 +143,7 @@ export async function processEvidenceDocumentCanonicalV1(input: {
     text = extracted.rawText;
     extractionMethod = extracted.extractionMethod;
     doclingBlocks = extracted.doclingBlocks;
+    pageSpans = extracted.pageSpans;
   }
 
   const computedSourceHash = sourceBytes
@@ -227,6 +231,7 @@ export async function processEvidenceDocumentCanonicalV1(input: {
     sourceRevision,
     text,
     doclingBlocks,
+    pageSpans,
     metadata: {
       ...metadata,
       extractionMethod,

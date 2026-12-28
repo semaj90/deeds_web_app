@@ -57,6 +57,10 @@ export function admitGroundedOntologyLinkedTupleV1(input: unknown): GroundedTupl
 	}
 	if (tuple.evidenceRefs.length === 0) throw new Error('GROUNDED_TUPLE_EVIDENCE_REFS_REQUIRED');
 	if (tuple.participants.length < 2) throw new Error('GROUNDED_TUPLE_PARTICIPANTS_REQUIRED');
+	// `candidate:` IDs are minted by extraction mappers for names nobody has resolved yet.
+	if (tuple.participants.some((participant) => participant.entityId.startsWith('candidate:'))) {
+		throw new Error('GROUNDED_TUPLE_PARTICIPANT_UNRESOLVED');
+	}
 	if (new Set(tuple.participants.map((participant) => participant.entityId)).size < 2) {
 		throw new Error('GROUNDED_TUPLE_DISTINCT_PARTICIPANTS_REQUIRED');
 	}
