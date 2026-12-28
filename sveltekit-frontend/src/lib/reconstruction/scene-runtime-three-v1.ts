@@ -583,6 +583,14 @@ export function createSceneRuntimeThreeV1(input: unknown, options: SceneRuntimeT
 		};
 	}
 
+	/** True while a move cue, not the planned position, decides where the object is drawn. */
+	function isPositionCueDriven(objectId: string): boolean {
+		const data = movableNode(objectId)?.node.userData;
+		const active = (data?.activeEventIds ?? []) as string[];
+		const conflicted = (data?.conflictEventIds ?? []) as string[];
+		return active.some((eventId) => !conflicted.includes(eventId) && eventById.get(eventId)?.event.action?.type === 'move_during_interval');
+	}
+
 	/** Move an illustrative object. The new rest position stays the base for motion cues. */
 	function setObjectTransform(objectId: string, transform: { position: [number, number, number]; rotation: [number, number, number, number]; scale: [number, number, number] }): boolean {
 		const found = movableNode(objectId);
@@ -710,6 +718,7 @@ export function createSceneRuntimeThreeV1(input: unknown, options: SceneRuntimeT
 		loadCharacterActor,
 		findObjectMesh,
 		getObjectTransform,
+		isPositionCueDriven,
 		setObjectTransform,
 		applyObjectMaterialPreview,
 		resetObjectMaterialPreview,

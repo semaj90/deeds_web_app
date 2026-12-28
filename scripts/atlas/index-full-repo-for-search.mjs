@@ -55,7 +55,7 @@ import { filterGitIgnoredFiles } from './lib/git-ignore-file-filter-v1.mjs';
 import { buildTopologyEnvelope, deriveDomainClass, deriveFeatureId, deriveCentroidKeys } from './lib/topology-ontology.mjs';
 import { qualifyChunkSourceSpanV1 } from './lib/chunk-source-span-v1.mjs';
 import { buildChunkExtractionRecipeRevisionV1, buildChunkProvenanceMetadataV1 } from './lib/chunk-provenance-metadata-v1.mjs';
-import { classifyIndexedChunkReuseV1, findEg2ContentConflictIdsV1, planLexicalInsertOnlyV1, qualifyChunksBySourceRevisionV1, WORKSPACE_REVISION_ON_CONFLICT_SQL } from './lib/indexed-chunk-reuse-v1.mjs';
+import { classifyIndexedChunkReuseV1, describeIndexCandidateV1, describeLexicalPlanV1, findEg2ContentConflictIdsV1, planLexicalInsertOnlyV1, qualifyChunksBySourceRevisionV1, WORKSPACE_REVISION_ON_CONFLICT_SQL } from './lib/indexed-chunk-reuse-v1.mjs';
 import { resolveExactIndexFileTargetV1, resolveIndexFileListV1 } from './lib/exact-index-file-target-v1.mjs';
 import {
   exceedsIndexFileSizeLimit,
@@ -609,9 +609,23 @@ const CHANGED_PLAN_STATUS = {
 async function refreshFileLexicalInsertOnly(pool, chunks, stats, relPath) {
   let { status, insert } = await planLexicalFile(pool, chunks);
   if (status === 'CHANGED_ON_DISK' && CHANGED_FILES) {
-    const plan = await planLexicalFile(pool, qualifyChunksBySourceRevisionV1(chunks));
+    chunks = qualifyChunksBySourceRevisionV1(chunks);
+    const plan = await planLexicalFile(pool, chunks);
     status = CHANGED_PLAN_STATUS[plan.status] ?? plan.status;
     insert = plan.insert;
+  }
+  if (DRY_RUN && EMIT_DRY_RUN_CANDIDATES) {
+    console.log(JSON.stringify({
+      event: 'ATLAS_INDEX_DRY_RUN_CANDIDATE_BATCH',
+      mode: 'LEXICAL_INSERT_ONLY',
+      sourceRef: relPath,
+      fileDisposition: status,
+      candidates: describeLexicalPlanV1(chunks, { status, insert }),
+      canonicalAuthority: false,
+      productionAdmission: false,
+      trainingEligible: false,
+      writesPerformed: false,
+    }));
   }
   const bucket = (stats.lexical[status] ??= { files: 0, chunks: 0 });
   bucket.files++;
@@ -881,11 +895,7 @@ async function processFile(
       sourceRef: relPath,
       fileDisposition: conflictIds.size > 0 ? 'FILE_REFUSED_EG2_CONFLICT' : 'DRY_RUN_ELIGIBLE',
       candidates: chunks.map((chunk) => ({
-        chunkId: chunk.chunk_id,
-        qdrantId: chunk.qdrant_id,
-        sourceRef: relPath,
-        sourceRevision: chunk.source_revision,
-        workspaceRevision: chunk.workspace_revision,
+        ...describeIndexCandidateV1(chunk),
         reuseStatus: indexedReuse.get(chunk.qdrant_id)?.status ?? 'STORED_ROW_MISSING',
         reusable: indexedReuse.get(chunk.qdrant_id)?.reusable === true,
         requiresIndex: indexedReuse.get(chunk.qdrant_id)?.reusable !== true,
@@ -897,11 +907,6 @@ async function processFile(
             : conflictIds.size > 0
               ? 'FILE_REFUSED_EG2_CONFLICT'
               : 'DRY_RUN_ELIGIBLE',
-        expectedContentHash: chunk.content_hash,
-        expectedFileHash: chunk.file_hash,
-        sourceSpan: chunk.metadata?.source_span ?? null,
-        extractionRecipeRevision: chunk.metadata?.extraction_recipe_revision ?? null,
-        tokenizerRevision: chunk.metadata?.tokenizer_revision ?? null,
       })),
     }));
   }

@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as graphLib from '@langchain/langgraph';
+import { gpuCandidate } from './webgpu-task-loop-v1.mjs';
+
+test('OAK candidate rejects stale ontology and unrelated terms', async () => {
+	const fixture = (externalId, ontologyRevision) => async () => Response.json({
+		status: 'PROPOSAL_ONLY', canonicalAuthority: false, ontologyRevision,
+		candidates: { concepts: [{ externalId, ontologyRevision, label: 'GPU', candidateId: 'fixture' }] }
+	});
+	await assert.rejects(gpuCandidate('now', fixture('ATLASDOM:gpu', 'old')), /OAK_TERM_UNVERIFIED/);
+	await assert.rejects(gpuCandidate('now', fixture('ATLASDOM:other', 'now')), /OAK_TERM_UNVERIFIED/);
+});
 import { buildIndex, extractAnchors } from './task-existence-score-v1.mjs';
 import { indexRows, searchSections, splitSections, checkDocument, extractLinks } from './webgpu-spec-index-v1.mjs';
 import { checkCitations, dspyRecommend, fileExcerpt, refOf, runTask } from './webgpu-task-loop-v1.mjs';

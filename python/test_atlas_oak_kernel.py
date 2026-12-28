@@ -4,7 +4,23 @@ sys.path.insert(0, "python")
 
 import atlas_oak_kernel as oak
 import pytest
+from pathlib import Path
 from pydantic import ValidationError
+
+
+def test_exact_gpu_proposal_fallback(monkeypatch):
+    pytest.importorskip("oaklib")
+    monkeypatch.setenv("ATLAS_OAKLIB_ONTOLOGY_ROOT", str(Path(__file__).resolve().parents[1]/".okf/ontologies"))
+    monkeypatch.setenv("ATLAS_OAKLIB_ONTOLOGY_FILE", "atlas-domain-and-language-terms-v1.obo")
+    adapter = oak.AtlasPostgresOntologyAdapter("fixture")
+    monkeypatch.setattr(oak, "_adapter", lambda: adapter)
+    monkeypatch.setattr(adapter, "_query", lambda *args: [])
+    lookup = lambda key: oak.oak_lookup(oak.OakLookupRequest(entity_id=key))
+    result = lookup("ATLASDOM:gpu")
+    assert result["label"] == "GPU & CUDA Acceleration" and result["status"] == "PROPOSAL_ONLY"
+    assert not result["canonicalAuthority"] and lookup("ATLASDOM:gpu-fake")["label"] is None
+    monkeypatch.setattr(adapter, "label", lambda key: "PG winner")
+    assert lookup("ATLASDOM:gpu")["label"] == "PG winner"
 
 
 def test_oak_health_does_not_expose_unconfigured_locator(monkeypatch):

@@ -152,7 +152,7 @@ describe('Atlas taskboard SSR loader (read-only)', () => {
 		expect(container.textContent).toContain('Source changed.');
 		expect(container.textContent).toContain('receipt-1');
 		expect(container.textContent).toContain('Validated worker required');
-		expect(container.querySelector('form')).toBeNull();
+		expect(container.querySelector('form:not([action="?/rescore"])')).toBeNull();
 	});
 
 	it('shows an exact ticket with no source revision as review-only, not verified', async () => {

@@ -410,3 +410,22 @@ Traps learned (read before working): Git Bash rewrites `/home/...` arguments, so
 - **Isolated Legal EG2 sidecar DDL applied (commit `4f1b94383b4`):** Rollback-rehearsed then created empty `public.legal_chunks_eg2_embeddings` (`0` rows; 3 indexes) and `public.legal_glossary_eg2_embeddings` (`0` rows; 2 indexes) via `drizzle/manual/20261225_legal_chunks_eg2_embeddings_v1_PROPOSAL.sql`. Existing EG1 vectors (`60,431/60,432` `legal_chunks`, `730/864` `legal_glossary`) untouched because EG2 has mean cosine `-0.03` vs stored EG1 vectors (`STATUTE_EMBEDDING_RECIPE_V1`).
 - **UI badge aligned (commit `4f1b94383b4`):** `sveltekit-frontend/src/routes/(app)/citations/+page.svelte:335` updated to `Search: PG18 BM25 · Legal vectors: EG1 768-dim (EG2 backfill pending)`.
 - **Still blocking EG2 cutover:** `RECIPE-CONFLICT-01` confirmation, `SEARCH-GOLDEN-01 LEGAL` human labels (`0` reviewed), disk compaction before bulk `:18094` TRT-RTX backfill (`60,432` legal chunks + `864` glossary entries), and atomic cutover of `/api/statutes/search`, `/api/precedents/search`, `/api/glossary/search`, and Qdrant `legal_canon_chunks` (currently `0` pts).
+
+## 2026-12-27 snapshot comparison (read-only; nothing applied to the database)
+
+- [ ] LC-DATA-05 Chat's statute search should not return sections whose text is not in force (operator relayed go-ahead 2026-12-27). Code done in `statute-search-v1.ts` (`statuteTextStatus`, filtered at query time; 287 of 49,531 loaded sections excluded on 2026-12-27; 27/27 tests; 0 mismatches against the extractor rule). Open: no live chat request has exercised it; `searchStatuteChunksText` and vector search still return such sections. Original finding covers CIV, EVID, HSC, PEN and WIC (259); "in force" comes from the extractor's history-note rule, not legal review. Fixing the stored text itself is separate (supersede path, fresh zip, write approval). Evidence: `.tmp/legal-ci/snapshot_compare_v1.jsonl` (rows with `cause: later_text_not_in_force`) and `snapshot_compare_v1_summary.json` (gitignored). Also open from the same run: 44 removed sections have no established cause (leginfo answered 403 to two spot checks).
+
+## HANDOFF 2026-12-27 (read first; no open `[ ]` items flipped to `[x]`)
+
+**Checked before commit:** 95 Vitest, 26 Node and 80 pytest tests passed on the changed specs; `svelte-check-native` reports 2 errors in files this work did not touch.
+
+| Open item | State |
+|---|---|
+| Stored text not in force | 287 of 49,531 loaded sections. Chat keyword search hides them; the rows are unchanged. Needs a supersede path in `ingest-ca-codes.mjs` (insert-only today), a fresh pubinfo zip and operator approval |
+| Other search paths | `/api/statutes/search`, MCP `legal.search_statutes` and vector search still return those sections |
+| Live proof | No real chat request has exercised the filter |
+| Snapshot comparison | April 2025 vs October 2026, five codes: 44 removals unexplained. Outputs are local only in `.tmp/legal-ci/` |
+| Human labels | `.tmp/legal-ci/label_sheet_v2.csv` (100 rows, local only). A model must not fill them |
+| Unanswered question | Should the `/chat/[id]` page load read history from Postgres with an ownership check (no writes, no schema change)? |
+
+**Left out of the commit, still on disk:** files over 10 MB, `.archive/`, regenerated `docs/reports/`, captured `docs/.okf/` chunks, `.okf/corpora` workboard, graph fixtures under `sveltekit-frontend/docs/reports/`, `.claude/settings.local.json`, submodule pointers, native build output.

@@ -11,6 +11,17 @@ const evidence = JSON.parse(raw);
 const paths = [...new Set(evidence.observations.map(s => s.path))];
 if (!paths.length || paths.length > 8) throw Error('STRUCTURAL_SOURCE_SCOPE_INVALID');
 const root = realpathSync('.');
+const outIndex = process.argv.indexOf('--out');
+if (outIndex >= 0 && !process.argv[outIndex + 1]) throw Error('OUTPUT_PATH_REQUIRED');
+if (process.argv.filter(arg => arg === '--out').length > 1) throw Error('OUTPUT_PATH_DUPLICATE');
+const outputPath = resolve(outIndex >= 0
+  ? process.argv[outIndex + 1]
+  : '.tmp/review/wave35-triage-source-graph-v2.json');
+const reviewRoot = realpathSync('.tmp/review');
+const outputRelative = relative(reviewRoot, outputPath);
+if (outputRelative.startsWith('..') || isAbsolute(outputRelative)) {
+  throw Error('OUTPUT_PATH_OUTSIDE_REVIEW_DIR');
+}
 const sources = paths.map(p => {
   const absolute = realpathSync(resolve(root,p)), rel = relative(root,absolute);
   if (rel.startsWith('..') || isAbsolute(rel)) throw Error('SOURCE_OUTSIDE_ROOT');
@@ -44,6 +55,6 @@ try {
     truncated: edges.length > 512, graphAdmission: 'UNVERIFIED', taskDependencyProven: false,
     canonicalAuthority: false, productionAdmission: false, writesPerformed: false };
   const bytes = JSON.stringify(report, null, 2) + '\n';
-  writeFileSync('.tmp/review/wave35-triage-source-graph-v2.json', bytes, { flag: 'wx' });
-  console.log(JSON.stringify({ sources: sources.length, currentChunks: current.length, exactSymbols: symbolMatches.length, edges: edges.length, truncated: report.truncated, sha256: sha(bytes) }));
+  writeFileSync(outputPath, bytes, { flag: 'wx' });
+  console.log(JSON.stringify({ outputPath: relative(root, outputPath), sources: sources.length, currentChunks: current.length, exactSymbols: symbolMatches.length, edges: edges.length, truncated: report.truncated, sha256: sha(bytes) }));
 } finally { try { await db.query('ROLLBACK'); } finally { await db.end(); } }

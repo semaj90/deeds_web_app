@@ -91,7 +91,6 @@
 	};
 
 	type AtlasPageData = {
-		docCaptures?: { site: string; capture: string; pages: number; failures: number; complete: boolean; admission: string }[];
 		okfWorkboard?: import('$lib/server/atlas/docs/local-doc-captures-v1.js').OkfWorkboardSummaryV1 | null;
 		health: AtlasHealthStatus | null;
 		runtimeRegistry?: AtlasRuntimeRegistrySnapshot | null;
@@ -1023,7 +1022,7 @@
 				</p>
 			</div>
 
-			<DocCorpusPanel captures={data.docCaptures ?? []} workboard={data.okfWorkboard ?? null} snapshot={data.docsCorpus ?? null} search={data.docsSearch ?? null} query={data.docsQuery ?? ''} product={data.docsProduct ?? ''} version={data.docsVersion ?? ''} localSnapshot={data.localDocsSnapshot ?? null} localQuery={data.localDocsQuery ?? ''} />
+			<DocCorpusPanel workboard={data.okfWorkboard ?? null} snapshot={data.docsCorpus ?? null} search={data.docsSearch ?? null} query={data.docsQuery ?? ''} product={data.docsProduct ?? ''} version={data.docsVersion ?? ''} localSnapshot={data.localDocsSnapshot ?? null} localQuery={data.localDocsQuery ?? ''} />
 
 			<!-- Document Governance -->
 			<div class="p-4 border-b border-[#3f3e37] bg-[#1c1b18]/40 space-y-3">

@@ -205,6 +205,20 @@ class CodeTokenFidelityTests(unittest.TestCase):
         self.assertIn("SET hnsw.iterative_scan = strict_order;", block_code)
 
 
+class UnclosedOptionalEndTagTests(unittest.TestCase):
+    """Minified specs omit </li>, </tr> and </td>; a parser that nests them repeats every later cell."""
+
+    def test_omitted_end_tags_do_not_repeat_text(self) -> None:
+        html = (
+            "<html><body><main><ul><li>alpha<li>beta</ul>"
+            "<table><tr><td>one<td>two<tr><td>three<td>four</table></main></body></html>"
+        )
+        _t, text, _u = extract_structured_text(html, base_url="https://example.test/")
+        for word in ("alpha", "beta", "one", "two", "three", "four"):
+            self.assertEqual(text.count(word), 1, f"{word!r} repeated in {text!r}")
+        self.assertIn("one | two", text)
+
+
 class ChunkTextIndentationFidelityTests(unittest.TestCase):
     """EXTERNAL_DOC_CHUNK_TEXT_INDENTATION_FIDELITY: the stored page text is the text chunk spans and content hash address."""
 

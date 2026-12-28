@@ -96,6 +96,31 @@ describe('SceneRuntimeThreeV1', () => {
 		} finally { runtime.dispose(); }
 	});
 
+	it('reports when a move cue, not the planned position, places an object', () => {
+		const runtime = makeRuntime();
+		try {
+			const clock = `camera:${evidenceA}`;
+			expect(runtime.isPositionCueDriven('ACTOR-01')).toBe(false);
+			// The cue starts at the planned position, so comparing positions would miss it.
+			runtime.setSourceTime(clock, 1_000);
+			expect(runtime.isPositionCueDriven('ACTOR-01')).toBe(true);
+			expect(runtime.isPositionCueDriven('OBJECT-01')).toBe(false);
+			runtime.setSourceTime(clock, 3_000);
+			expect(runtime.isPositionCueDriven('ACTOR-01')).toBe(false);
+			// A rotation cue keeps the planned position.
+			runtime.setSourceTime(`camera:${evidenceB}`, 6_000);
+			expect(runtime.isPositionCueDriven('OBJECT-01')).toBe(false);
+		} finally { runtime.dispose(); }
+	});
+
+	it('keeps the planned position in charge when move cues conflict', () => {
+		const runtime = makeRuntime('beach', false, true);
+		try {
+			runtime.setSourceTime(`camera:${evidenceA}`, 2_000);
+			expect(runtime.isPositionCueDriven('ACTOR-01')).toBe(false);
+		} finally { runtime.dispose(); }
+	});
+
 	it('keeps base rotation when incompatible proposals overlap', () => {
 		const runtime = makeRuntime('beach', false, false, true);
 		try {

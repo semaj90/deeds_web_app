@@ -56,6 +56,22 @@ describe('DocCorpusPanel SSR (no client hydration)', () => {
 		expect(body).toContain('manifestChecksum=sha256%3Apinnedmanifest');
 	});
 
+	it('escapes verified local previews and distinguishes blocked reads from empty coverage', () => {
+		const localExtract = {
+			status: 'LOCAL_UNADMITTED' as const, url: 'https://dspy.ai/3.5.0/', snapshotId: 'snapshot',
+			manifestSha256: 'manifest', markdownSha256: 'md', htmlSha256: 'html', canonicalAuthority: false as const,
+			verifiedPreview: '<script>unsafe</script>', previewSourceByteStart: 0, previewSourceByteEnd: 23, highlightRanges: []
+		};
+		const { body } = render(DocCorpusPanel, { props: { snapshot: { ...snapshot, localExtract } } });
+		expect(body).toContain('LOCAL_UNADMITTED');
+		expect(body).toContain('&lt;script');
+		expect(body).not.toContain('<script>unsafe');
+		expect(body).toContain('Stored coverage unavailable');
+		const blocked = render(DocCorpusPanel, { props: { snapshot: { ...snapshot, localExtract: { status: 'BLOCKED' } } } });
+		expect(blocked.body).toContain('Preview blocked');
+		expect(blocked.body).not.toContain('unsafe');
+	});
+
 	it('renders every server-loaded section as HTML', () => {
 		const { body } = render(DocCorpusPanel, { props: { snapshot, search: null, query: '' } });
 		for (const marker of ['data-testid="docs-corpus-panel"', 'Documentation Intelligence', 'docs-overview', 'docs-versions', 'docs-database', 'docs-analysis']) expect(body).toContain(marker);
@@ -91,6 +107,15 @@ describe('DocCorpusPanel SSR (no client hydration)', () => {
 			revision: 'sha256:pagerevision0000000000', excerpt: 'SET «hnsw.iterative_scan» = strict_order;', badge: 'CANONICAL_POSTGRES', sourceClass: 'CANONICAL', pageId: 'aaaaaaaa-1111-2222-3333-444444444444',
 			chunkId: 'doc:pgvector:f9a6c0eb36814b08:12', chunkEvidenceRevision: 'sha256:chunkevidence1234567890abcdef', headingPath: ['Iterative Index Scans', 'HNSW'], domainClass: 'retrieval', domainTags: ['vector-search', 'indexing'] }]
 	};
+
+	it('groups by page and revision while retaining each ranked excerpt', () => {
+		const hit = canonicalSearch.hits[0]!;
+		const hits = [hit, { ...hit, chunkId: 'second' }, { ...hit, revision: 'new-revision', chunkId: 'third' }];
+		const { body } = render(DocCorpusPanel, { props: { snapshot, search: { ...canonicalSearch, hits } } });
+		expect(body).toContain('2 results · 3 matching excerpts');
+		expect(body).toContain('chunk second');
+		expect(body).toContain('chunk third');
+	});
 
 	it('renders canonical Postgres hits with provenance and keeps FTS excerpts as plain previews', () => {
 		const { body } = render(DocCorpusPanel, { props: { snapshot, search: canonicalSearch, query: 'hnsw.iterative_scan', product: 'pgvector', version: 'CURRENT_UPSTREAM@2026-09-23' } });

@@ -30,6 +30,21 @@ def test_classification_is_revision_bound_and_noncanonical():
     assert first["linkedTupleProposal"]["evidenceRefs"] == first["signal"]["evidenceRefs"]
 
 
+def test_webgpu_type_names_qualify_but_generic_timestamps_do_not():
+    for text, expected in [
+        ("Timestamp Query GPUQuerySet GPUBuffer GPUCommandEncoder device failure", "gpu"),
+        ("WebGPU WGSL", "gpu"),
+        ("timestamp query failure", "error_fixing"),
+        ("timestamp GPUDeviceSuffix prefixWebGPU", "documentation"),
+        ("Postgres SQL timestamp query", "database"),
+    ]:
+        observed = classify_request(request().model_copy(update={"text": text}))
+        assert observed["domain"] == expected
+        assert observed["signal"]["classifierRevision"] == "atlas-external-doc-domain-rules-v2"
+        assert observed["linkedTupleProposal"]["status"] == "PROPOSAL_ONLY"
+        assert observed["canonicalAuthority"] is False
+
+
 def test_workspace_revision_is_metadata_not_label_authority():
     first = classify_request(request())
     changed = request().model_copy(update={"workspace_revision": "sha256:" + "3" * 64})

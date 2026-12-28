@@ -1,7 +1,9 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import { enhance } from '$app/forms';
+	import type { ActionData, PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form?: ActionData } = $props();
+	let rescoring = $state(false);
 
 	const lanes = $derived([
 		{ key: 'todo', title: 'To do', tasks: data.todo },
@@ -34,6 +36,86 @@
 			<p class="error" role="alert">Board unavailable: {data.error}</p>
 		{/if}
 	</header>
+
+	<section class="events dossier-card panel-block" aria-labelledby="existence-heading">
+		<h2 id="existence-heading">Does it exist? (0-100)</h2>
+		<p class="note">Share of the files, routes, code names and tests an open task mentions that exist now. It does not prove the task is done. Nothing is run or ticked for you.</p>
+		<form method="POST" action="?/rescore" use:enhance={() => {
+			rescoring = true;
+			return async ({ update }) => {
+				await update();
+				rescoring = false;
+			};
+		}}>
+			<button class="back-link" type="submit" disabled={rescoring}>{rescoring ? 'Scoring (about a minute)…' : 'Rescore'}</button>
+		</form>
+		{#if form?.rescore && form.rescore !== 'DONE'}<p class="error" role="alert">Rescore {form.rescore === 'ALREADY_RUNNING' ? 'is already running.' : 'failed.'}</p>{/if}
+		{#if data.existence.status === 'MISSING'}
+			<p class="empty">No scores yet. Press Rescore.</p>
+		{:else}
+			<p class="counts">
+				{data.existence.counts.open} open: {data.existence.counts.VERIFY} check if done, {data.existence.counts.FINISH} finish,
+				{data.existence.counts.BUILD} build, {data.existence.counts.WAITING} waiting, {data.existence.counts.NAME_ANCHORS} name no file or symbol.
+				Scored {data.existence.generatedAt}.
+			</p>
+			<ul>
+				{#each data.existence.items as item (`${item.source}:${item.line}`)}
+					<li>
+						<span class="badge">{item.score}</span> {item.band} · {item.change}:{item.line} · {item.text}
+						{#if item.spec.length}
+							<div class="note">WebGPU spec: {#each item.spec as link (link.url)}<a href={link.url} target="_blank" rel="noreferrer">{link.heading}</a>{' '}{/each}</div>
+						{/if}
+						<details>
+							<summary>Next prompt</summary>
+							<pre style="white-space: pre-wrap; overflow-wrap: anywhere;">{item.prompt}</pre>
+						</details>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+
+	<section class="events dossier-card panel-block" aria-labelledby="spec-heading">
+		<h2 id="spec-heading">WebGPU spec alignment</h2>
+		{#if data.loopReview}
+			{@const review = data.loopReview}
+			<article class="dossier-card">
+				<h3>{review.task} · {review.rehearsal ? 'Scripted CPU rehearsal' : 'DSPy proposal for review'}</h3>
+				<p>{review.advice}</p>
+				{#if review.oakLabel}
+					<p class="note">OAK proposal · {review.oakLabel} · <code>ATLASDOM:gpu</code></p>
+				{/if}
+				<p><strong>Suggested check</strong> {review.validation}</p>
+				<p class="note">Named code found {review.exists}/100 · Citation membership 100/100 · {review.rounds} of 3 rounds</p>
+				<p><code>{review.owner}</code> · <a href={review.url}>WebGPU section</a></p>
+				<small>{review.generatedAt} · Requires independent review</small>
+			</article>
+		{:else}
+			<p class="note">No current recommendation with verified source and specification references.</p>
+		{/if}
+		<p class="note">Code members the TypeScript checker resolves to a WebGPU type, linked to the spec section that defines them. It shows use, not correctness or conformance.</p>
+		{#if data.spec.status === 'MISSING'}
+			<p class="empty">No report yet. From the repo root: node scripts/atlas/webgpu-code-spec-tuples-v1.mjs</p>
+		{:else}
+			<p class="counts">
+				{data.spec.coverage.usedMembers} of {data.spec.coverage.specMembers} spec members used, in {data.spec.coverage.sectionsTouched} of {data.spec.coverage.sections} sections.
+				{data.spec.coverage.tuples} uses in {data.spec.coverage.filesWithTuples} files ({data.spec.coverage.spansVerified} byte spans read back).
+				{data.spec.coverage.untypedNameHits} untyped name matches not counted. Spec dated {data.spec.documentDate}; scanned {data.spec.generatedAt}.
+			</p>
+			<ul>
+				{#each data.spec.sections as section (section.url)}
+					<li>
+						<span class="badge">{section.uses}</span> <a href={section.url} target="_blank" rel="noreferrer">{section.heading}</a>
+						<details>
+							<summary>Members and files</summary>
+							<p class="note">{section.members.join(', ')}</p>
+							<p class="note">{section.files.join(', ')}</p>
+						</details>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
 
 	<section class="events dossier-card panel-block" aria-labelledby="quick-hit-heading">
 		<h2 id="quick-hit-heading">Quick-Hit recommendations</h2>

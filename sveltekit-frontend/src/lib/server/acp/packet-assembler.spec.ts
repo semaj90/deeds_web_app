@@ -42,4 +42,20 @@ describe('ACP packet title identity', () => {
 		expect(withoutSemantics.title_id).toBe(withSemantics.title_id);
 		expect(withoutSemantics.title_id).toMatch(/^title:[a-f0-9]{8}$/);
 	});
+
+	it('leaves missing feature labels unresolved instead of synthesizing a stored label', () => {
+		const assembled = assemblePacketFromGrpcResponse({
+			packet_key: `sha256:${'b'.repeat(64)}`,
+			source_ref: 'src/lib/server/retrieval/example.ts',
+			feature_id: 'retrieval.example',
+		}, {
+			serviceId: 'retrieval',
+			methodName: 'Search',
+			durationMs: 1,
+			timestamp: new Date('2026-10-15T00:00:00.000Z'),
+		});
+
+		expect(assembled.feature_label).toBeNull();
+		expect(assembled.title_id).toMatch(/^title:[a-f0-9]{8}$/);
+	});
 });

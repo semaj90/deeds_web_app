@@ -122,6 +122,7 @@ def score_task_0_to_100_v1(
     has_named_file_or_symbol: bool,
     claimed_complete: bool = False,
     required_test_failed: bool = False,
+    required_tests_passed: bool = False,
 ) -> dict[str, Any]:
     """Deterministic 0-100 verifier score with hard provenance caps.
 
@@ -132,6 +133,7 @@ def score_task_0_to_100_v1(
       - broken cited hash/locator -> cap 59
       - claimed completion with no named file/symbol -> cap 49
       - failing required test -> cap 49
+    DONE also needs `required_tests_passed`: a test that never ran is not a pass.
     """
     e = _clamp01(evidence_support)
     c = _clamp01(code_alignment)
@@ -165,7 +167,7 @@ def score_task_0_to_100_v1(
         state = "GROUNDED"
     elif not cited_locator_valid or required_test_failed:
         state = "PARTIAL"
-    elif final_score >= 90.0:
+    elif final_score >= 90.0 and required_tests_passed:
         state = "DONE"
     else:
         state = "VERIFIED"
@@ -216,9 +218,11 @@ def build_webgpu_spec_tuples_and_hmm_rec_v1(
     sections: Sequence[Mapping[str, Any]],
     score_result: Mapping[str, Any],
     ast_spans: Sequence[Mapping[str, Any]] = (),
+    link_destinations: Sequence[Mapping[str, Any]] = (),
     idf: Mapping[str, float] | None = None,
     top_k: int = 3,
     min_score: float = 2.0,
+    max_links_per_section: int = 8,
 ) -> dict[str, Any]:
     """Emit PROPOSAL_ONLY AST/CST-to-WebGPU-spec tuples plus a deterministic HMM next-action recommendation."""
     matches = match_task_to_webgpu_sections_v1(task_text, sections, idf, top_k=top_k, min_score=min_score)
@@ -227,7 +231,9 @@ def build_webgpu_spec_tuples_and_hmm_rec_v1(
 
     tuples: list[dict[str, Any]] = []
     for match in matches:
-        predicate = "aligns_to_spec_section" if ast_spans else "needs_grounding_for_spec_section"
+        # Only a span resolved to this section counts (see webgpu-code-spec-tuples-v1.mjs).
+        grounded = any(match["anchor"] in (span.get("sectionAnchor"), span.get("specAnchor")) for span in ast_spans)
+        predicate = "aligns_to_spec_section" if grounded else "needs_grounding_for_spec_section"
         tuples.append({
             "subject": task_id,
             "predicate": predicate,
@@ -239,6 +245,33 @@ def build_webgpu_spec_tuples_and_hmm_rec_v1(
             "idfScore": match["idfScore"],
             "authority": "PROPOSAL_ONLY",
         })
+        linked = [
+            destination for destination in link_destinations
+            if match["anchor"] in destination.get("linkedFromAnchors", [])
+        ]
+        linked.sort(key=lambda row: (-int(row.get("occurrenceCount", 0)), str(row.get("resolvedUrl", ""))))
+        match["linkedDestinationCount"] = len(linked)
+        match["linkedDestinations"] = [
+            {
+                "resolvedUrl": row.get("resolvedUrl"),
+                "kind": row.get("kind"),
+                "occurrenceCount": row.get("occurrenceCount", 0),
+                "documentDate": row.get("documentDate"),
+                "sourceSha256": row.get("sourceSha256"),
+            }
+            for row in linked[: max(0, int(max_links_per_section))]
+        ]
+        for destination in linked[: max(0, int(max_links_per_section))]:
+            tuples.append({
+                "subject": match["titleId"],
+                "predicate": "references_url",
+                "object": destination.get("resolvedUrl"),
+                "anchor": match["anchor"],
+                "sourceUrl": match.get("sourceUrl"),
+                "sourceSha256": destination.get("sourceSha256"),
+                "documentDate": destination.get("documentDate"),
+                "authority": "PROPOSAL_ONLY",
+            })
     for span in ast_spans:
         tuples.append({
             "subject": task_id,

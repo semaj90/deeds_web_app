@@ -130,7 +130,8 @@
 
 <style>
     .chat-window {
-        border: 1px solid #ccc;
+        border: 1px solid var(--t-border, #ccc);
+        color: var(--t-text, inherit);
         padding: 1rem;
         height: 300px;
         overflow-y: auto;
@@ -142,35 +143,35 @@
         border-radius: 4px;
     }
     .msg.user {
-        background-color: #e0f7fa;
+        background-color: var(--t-accent-soft, #e0f7fa);
         text-align: right;
     }
     .msg.assistant {
-        background-color: #f1f8e9;
+        background-color: var(--t-panel, #f1f8e9);
         text-align: left;
     }
     .loading {
         font-style: italic;
-        color: #666;
+        color: var(--t-text-muted, #666);
     }
     .confidence {
         display: block;
         font-size: 0.8em;
-        color: #666;
+        color: var(--t-text-muted, #666);
         margin-top: 5px;
     }
     .citations {
         font-size: 0.85em;
         margin-top: 8px;
         padding: 5px;
-        background: #f5f5f5;
+        background: var(--t-panel-soft, #f5f5f5);
         border-radius: 4px;
     }
     .citation {
         display: inline-block;
         margin: 2px 5px;
         padding: 2px 6px;
-        background: #e0e0e0;
+        background: var(--t-accent-muted, #e0e0e0);
         border-radius: 3px;
     }
     .warning {

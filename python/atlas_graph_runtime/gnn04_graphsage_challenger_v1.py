@@ -20,6 +20,71 @@ def _sha256_json(value: Any) -> str:
     ).hexdigest()
 
 
+def _qualified_edge_records(
+    edge_pairs: Sequence[tuple[int, int]], records: Sequence[dict[str, Any]]
+) -> tuple[list[str], list[str], list[str]]:
+    """Recompute record checksums from self-consistent, source-bound edge evidence.
+
+    This validates the supplied fixture record and byte span; it does not authenticate
+    the source or promote an edge into the canonical graph.
+    """
+    if len(edge_pairs) != len(records):
+        raise ValueError("GNN04_EDGE_EVIDENCE_COUNT_MISMATCH")
+    checksums: list[str] = []
+    families: set[str] = set()
+    workspace_revisions: set[str] = set()
+    allowed_families = {"AST_CODE", "HYPERGRAPH_INCIDENCE", "ANN_HNSW_ADJACENCY"}
+    for pair, record in zip(edge_pairs, records):
+        try:
+            src, dst = int(record["sourceOrdinal"]), int(record["destinationOrdinal"])
+            family = str(record["edgeFamily"])
+            source_ref = str(record["sourceRef"]).strip()
+            source_revision = str(record["sourceRevision"]).strip()
+            workspace_revision = str(record["workspaceRevision"]).strip()
+            source_text = record["sourceText"]
+            evidence_text = record["evidenceText"]
+            byte_start, byte_end = int(record["byteStart"]), int(record["byteEnd"])
+            source_sha256 = str(record["sourceSha256"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("GNN04_EDGE_EVIDENCE_RECORD_INVALID") from exc
+        if (src, dst) != (int(pair[0]), int(pair[1])):
+            raise ValueError("GNN04_EDGE_EVIDENCE_ENDPOINT_MISMATCH")
+        if (family not in allowed_families or not source_ref or not source_revision
+                or not workspace_revision):
+            raise ValueError("GNN04_EDGE_EVIDENCE_IDENTITY_INVALID")
+        if not isinstance(source_text, str) or not isinstance(evidence_text, str):
+            raise ValueError("GNN04_EDGE_EVIDENCE_TEXT_INVALID")
+        source_bytes = source_text.encode("utf-8")
+        if source_sha256 != "sha256:" + hashlib.sha256(source_bytes).hexdigest():
+            raise ValueError("GNN04_EDGE_SOURCE_CHECKSUM_MISMATCH")
+        if byte_start < 0 or byte_end <= byte_start or byte_end > len(source_bytes):
+            raise ValueError("GNN04_EDGE_SPAN_INVALID")
+        try:
+            extracted = source_bytes[byte_start:byte_end].decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("GNN04_EDGE_SPAN_NOT_UTF8_ALIGNED") from exc
+        if extracted != evidence_text:
+            raise ValueError("GNN04_EDGE_SPAN_TEXT_MISMATCH")
+        canonical_record = {
+            "sourceOrdinal": src,
+            "destinationOrdinal": dst,
+            "edgeFamily": family,
+            "sourceRef": source_ref,
+            "sourceRevision": source_revision,
+            "workspaceRevision": workspace_revision,
+            "sourceSha256": source_sha256,
+            "byteStart": byte_start,
+            "byteEnd": byte_end,
+            "evidenceText": evidence_text,
+        }
+        checksums.append(_sha256_json(canonical_record))
+        families.add(family)
+        workspace_revisions.add(workspace_revision)
+    if len(workspace_revisions) > 1:
+        raise ValueError("GNN04_EDGE_WORKSPACE_REVISION_MISMATCH")
+    return checksums, sorted(families), sorted(workspace_revisions)
+
+
 def _fit_ridge_cpu(x: np.ndarray, y: np.ndarray, l2: float = 1e-2) -> np.ndarray:
     xb = np.hstack([x, np.ones((x.shape[0], 1), dtype=np.float64)])
     eye = np.eye(xb.shape[1], dtype=np.float64)
@@ -53,7 +118,8 @@ def run_gnn04_graphsage_challenger_v1(
     graph_revision: str,
     node_features: np.ndarray,
     edge_pairs: Sequence[tuple[int, int]],
-    edge_evidence_checksums: Sequence[str],
+    edge_evidence_records: Sequence[dict[str, Any]],
+    feature_layout: Sequence[str],
     query_ids: Sequence[str],
     node_ordinals: Sequence[int],
     labels: Sequence[float],
@@ -77,6 +143,17 @@ def run_gnn04_graphsage_challenger_v1(
     y = np.asarray(labels, dtype=np.float64)
     if feats.ndim != 2 or len(query_ids) != len(node_ordinals) or len(y) != len(node_ordinals):
         raise ValueError("GNN04_INPUT_SHAPE_MISMATCH")
+    if not np.isfinite(feats).all() or not np.isfinite(y).all():
+        raise ValueError("GNN04_NONFINITE_DATASET_VALUE")
+    normalized_layout = [str(name).strip() for name in feature_layout]
+    if (len(normalized_layout) != feats.shape[1] or not normalized_layout
+            or any(not name for name in normalized_layout)
+            or len(set(normalized_layout)) != len(normalized_layout)):
+        raise ValueError("GNN04_FEATURE_LAYOUT_MISMATCH")
+
+    edge_evidence_checksums, edge_families, edge_workspace_revisions = _qualified_edge_records(
+        edge_pairs, edge_evidence_records
+    )
 
     # Apply deterministic bounded neighborhood sampling per node
     rng = np.random.default_rng(sampler_seed)
@@ -129,6 +206,18 @@ def run_gnn04_graphsage_challenger_v1(
         "mlpWeights": [round(float(v), 8) for v in w_mlp.tolist()],
         "sageWeights": [round(float(v), 8) for v in w_sage.tolist()],
     })
+    dataset_checksum = _sha256_json({
+        "schema": "atlas.gnn04-input-dataset.v1",
+        "graphRevision": graph_revision,
+        "nodeFeatures": feats.tolist(),
+        "featureLayout": normalized_layout,
+        "edgeEvidenceChecksums": edge_evidence_checksums,
+        "queryIds": list(query_ids),
+        "nodeOrdinals": [int(o) for o in node_ordinals],
+        "labels": y.tolist(),
+        "trainQueryGroups": sorted(train_set),
+        "evalQueryGroups": sorted(eval_set),
+    })
 
     per_query_readback: list[dict[str, Any]] = []
     for qid in sorted(eval_set):
@@ -153,6 +242,12 @@ def run_gnn04_graphsage_challenger_v1(
         "graphRevision": graph_revision,
         "inputGraphChecksum": input_graph_checksum,
         "edgeEvidenceChecksums": list(edge_evidence_checksums),
+        "edgeFamilies": edge_families,
+        "workspaceRevisions": edge_workspace_revisions,
+        "featureLayout": normalized_layout,
+        "featureLayoutChecksum": _sha256_json(normalized_layout),
+        "trainingDatasetDigest": dataset_checksum,
+        "datasetAuthority": "FIXTURE_ONLY_UNAUTHENTICATED",
         "samplerSeed": sampler_seed,
         "neighborhoodBudget": neighborhood_budget,
         "trainSplit": {

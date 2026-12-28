@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { chunkSection, classifySection, corpusSourceHash, rejectReason } from './ca-codes-lib.mjs';
+import { chunkSection, classifySection, corpusSourceHash, rejectReason, sectionLabel, sectionPath } from './ca-codes-lib.mjs';
+
+test('constitution sections carry the article; codes do not', () => {
+	const cons = { law_code: 'CONS', article: 'XIII A', section_num: '2', text: 'a' };
+	assert.equal(sectionPath(cons), 'CONS/XIII A/2');
+	assert.equal(sectionLabel('Cal. Const.', cons), 'Cal. Const., art. XIII A, § 2');
+	assert.equal(rejectReason(cons), null);
+	assert.equal(rejectReason({ ...cons, article: null }), 'missingArticle');
+	const code = { law_code: 'CIV', article: null, section_num: '1950.5' };
+	assert.equal(sectionPath(code), 'CIV/1950.5');
+	assert.equal(sectionLabel('Cal. Civ. Code', code), 'Cal. Civ. Code § 1950.5');
+});
 
 test('chunks carry the citation label, stay bounded and keep all text', () => {
 	const text = `${'word '.repeat(700).trim()}.\nSecond paragraph.`;

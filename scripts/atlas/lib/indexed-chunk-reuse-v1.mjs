@@ -116,6 +116,35 @@ export function planLexicalInsertOnlyV1(chunks, storedRows) {
   return { status: storedIds.size === 0 ? 'NEW_FILE' : 'MISSING_CHUNKS', insert };
 }
 
+/** Only public diagnostics. Never serialize source bodies, signatures or full metadata. */
+export function describeIndexCandidateV1(chunk) {
+  return {
+    chunkId: chunk.chunk_id,
+    qdrantId: chunk.qdrant_id,
+    sourceRef: chunk.relative_path,
+    sourceRevision: chunk.source_revision,
+    workspaceRevision: chunk.workspace_revision ?? null,
+    expectedContentHash: chunk.content_hash,
+    expectedFileHash: chunk.file_hash,
+    sourceSpan: chunk.metadata?.source_span ?? null,
+    extractionRecipeRevision: chunk.metadata?.extraction_recipe_revision ?? null,
+    tokenizerRevision: chunk.metadata?.tokenizer_revision ?? null,
+  };
+}
+
+/** A lexical insert plan says nothing about embedding reuse or packet membership. */
+export function describeLexicalPlanV1(chunks, { status, insert }) {
+  const refused = status === 'AMBIGUOUS_IDENTITY' || status === 'CHANGED_ON_DISK';
+  const proposed = new Set(insert.map(chunk => chunk.qdrant_id));
+  return chunks.map(chunk => ({
+    ...describeIndexCandidateV1(chunk),
+    candidateDisposition: refused ? 'FILE_REFUSED'
+      : proposed.has(chunk.qdrant_id) ? 'LEXICAL_INSERT_PROPOSED' : 'LEXICAL_ROW_PRESENT',
+    eg2VectorConflict: null,
+    reusable: false,
+  }));
+}
+
 export function resolveReusableIndexedChunkIdsV1(expectedChunks, storedRows) {
   return new Set(classifyIndexedChunkReuseV1(expectedChunks, storedRows)
     .filter((entry) => entry.reusable)

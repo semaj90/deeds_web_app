@@ -10,7 +10,6 @@
  *   node ../scripts/constitution-pipeline.mjs
  */
 
-import { llamaChat } from './atlas/lib/llama-inference.mjs';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -21,18 +20,28 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // ── Config ─────────────────────────────────────────────────────────────────
 const EG2_EMBED_URL = (process.env.EG2_EMBED_URL || 'http://127.0.0.1:8094').replace(/\/$/, '');
 const EG2_EXPECTED_DIM = 768;
-const QDRANT_URL = process.env.QDRANT_URL || 'http://127.0.0.1:6333';
-const PG_URL = process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
-const MINIO_CONFIG = { endPoint: 'localhost', port: 9000, useSSL: false, accessKey: 'admin', secretKey: 'password' };
-const REDIS_CONFIG = { host: 'localhost', port: 6379, password: 'redis' };
+const QDRANT_URL = (process.env.QDRANT_URL || 'http://127.0.0.1:6333').replace(/\/$/, '');
+const PG_URL = process.env.DATABASE_URL || '';
+const SEAWEEDFS_FILER_URL = (process.env.SEAWEEDFS_FILER_URL || 'http://127.0.0.1:8888').replace(/\/$/, '');
+const REDIS_URL = process.env.REDIS_URL || '';
+const DOCLING_V2_URL = (process.env.DOCLING_V2_URL || 'http://127.0.0.1:8086').replace(/\/$/, '');
+const DOCLING_V2_ALLOWLIST = new Set([
+	'ibm-granite/granite-docling-v2-500m',
+	'ibm-granite/granite-docling-v2-2b',
+]);
 
-const BUCKET = 'legal-library';
-const QDRANT_COLLECTION = 'legal_documents';
+const QDRANT_COLLECTION = process.env.QDRANT_CONSTITUTION_COLLECTION || 'legal_documents';
 const EMBED_FAMILY = 'embeddinggemma2';
-const DOCLING_MODEL = 'ibm/granite-docling:258m';
+const DOCLING_MODEL = process.env.DOCLING_V2_MODEL || 'ibm-granite/granite-docling-v2-500m';
+const PARSER_REVISION = process.env.DOCLING_PARSER_REVISION || 'granite-docling-v2-doclang-v1';
 const PDF_RENDER_SCALE = 2.0;
 const EMBED_BATCH_SIZE = 32;
 const PDF_FILE = path.resolve(__dirname, '../lawpdfs/US_Constitution_with_Declaration_of_Independence_govinfo.pdf');
+
+function deterministicUuid(namespace, key) {
+	const hex = crypto.createHash('sha256').update(`${namespace}:${key}`).digest('hex').slice(0, 32);
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${((parseInt(hex.slice(16, 18), 16) & 0x3f) | 0x80).toString(16).padStart(2, '0')}${hex.slice(18, 20)}-${hex.slice(20, 32)}`;
+}
 
 // ── DocTags Parser (same as granite-docling.ts) ────────────────────────────
 
@@ -82,10 +91,32 @@ function parseDocTags(raw, pageNumber = 1) {
 
 // ── Service Helpers ────────────────────────────────────────────────────────
 
-async function ollamaGenerate(model, prompt, images) {
-	// llama-server (Ornith 1.5 + mmproj) via the shared helper; Ollama is embeddings-only.
-	const parts = images && images.length ? [{ type: 'text', text: prompt }, ...images.map((b64) => ({ type: 'image_url', image_url: { url: 'data:image/png;base64,' + b64 } }))] : null;
-	return (await llamaChat(parts ? [{ role: 'user', content: parts }] : prompt, { temperature: 0, maxTokens: 8192, timeoutMs: 120_000 })) ?? '';
+async function extractPageWithDoclingV2(modelId, pngBase64, pageNumber, sourceSha256) {
+	// P0: Fail closed unless a dedicated Docling V2 adapter confirms the exact requested model_id.
+	// Never route Granite Docling requests through Ornith/llamaChat and mislabel the output.
+	if (!DOCLING_V2_ALLOWLIST.has(modelId)) {
+		throw new Error(`DOCLING_V2_MODEL_NOT_ALLOWED: ${modelId}`);
+	}
+	const res = await fetch(`${DOCLING_V2_URL}/v2/extract`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			model_id: modelId,
+			page_number: pageNumber,
+			source_sha256: sourceSha256,
+			image_base64: pngBase64,
+		}),
+		signal: AbortSignal.timeout(120_000),
+	});
+	if (!res.ok) {
+		throw new Error(`DOCLING_V2_HTTP_${res.status}: ${(await res.text()).slice(0, 300)}`);
+	}
+	const payload = await res.json();
+	if (payload?.model_id !== modelId) {
+		throw new Error(`DOCLING_V2_MODEL_MISMATCH: requested=${modelId} got=${JSON.stringify(payload?.model_id)}`);
+	}
+	const raw = String(payload?.doclang_raw ?? payload?.raw ?? '');
+	return { raw, modelRevision: payload?.model_revision ?? null, weightsSha256: payload?.weights_sha256 ?? null };
 }
 
 async function ollamaEmbed(texts) {
@@ -210,8 +241,8 @@ async function main() {
 			const base64 = pageImage.toString('base64');
 			process.stdout.write(` -> Docling`);
 
-			const raw = await ollamaGenerate(DOCLING_MODEL, 'Convert this page to docling.', [base64]);
-			const blocks = parseDocTags(raw, i);
+			const extracted = await extractPageWithDoclingV2(DOCLING_MODEL, base64, i, pdfHash);
+			const blocks = parseDocTags(extracted.raw, i);
 			allBlocks.push(...blocks);
 
 			const pageTime = Date.now() - pageStart;
@@ -234,122 +265,97 @@ async function main() {
 	const fullText = allBlocks.map((b) => b.text).join('\n\n');
 	console.log(`\n  DONE: ${allBlocks.length} blocks, ${fullText.length} chars in ${(extractionTime / 1000).toFixed(1)}s`);
 
-	// ── 3. MinIO Upload ──
-	console.log('\n--- MinIO Storage ---');
-	const documentId = crypto.randomUUID();
-	const minioKey = `uploads/raw/${documentId}.pdf`;
+	// ── 3. SeaweedFS Filer Storage (replaces deprecated MinIO :9000) ──
+	console.log('\n--- SeaweedFS Filer Storage ---');
+	const documentId = deterministicUuid('atlas.doc', `us_constitution:${pdfHash}`);
+	let docDbId = documentId;
+	const storageKey = `legal-library/uploads/raw/${documentId}.pdf`;
+	const storageUrl = `${SEAWEEDFS_FILER_URL}/${storageKey}`;
 
 	try {
-		const Minio = await import('minio');
-		const minio = new Minio.Client(MINIO_CONFIG);
-
-		const exists = await minio.bucketExists(BUCKET);
-		if (!exists) {
-			await minio.makeBucket(BUCKET);
-			console.log(`  Created bucket: ${BUCKET}`);
-		}
-
-		// Upload PDF
-		await minio.putObject(BUCKET, minioKey, pdfBuffer, pdfBuffer.length, {
-			'Content-Type': 'application/pdf',
-			'x-original-filename': 'US_Constitution.pdf',
-		});
-		console.log(`  PDF: ${BUCKET}/${minioKey} (${Math.round(pdfBuffer.length / 1024)} KB)`);
-
-		// Upload extraction JSON
-		const extractionData = {
-			documentId,
-			title: 'United States Constitution with Declaration of Independence',
-			blocks: allBlocks,
-			pageStats,
-			totalPages,
-			extractionTimeMs: extractionTime,
-			pdfHash,
-			model: DOCLING_MODEL,
-			createdAt: new Date().toISOString(),
-		};
-		const jsonStr = JSON.stringify(extractionData, null, 2);
-		const jsonKey = `uploads/extractions/${documentId}.json`;
-		await minio.putObject(BUCKET, jsonKey, Buffer.from(jsonStr), jsonStr.length, {
-			'Content-Type': 'application/json',
-		});
-		console.log(`  JSON: ${BUCKET}/${jsonKey} (${Math.round(jsonStr.length / 1024)} KB)`);
+		const fd = new FormData();
+		fd.append('file', new Blob([pdfBuffer], { type: 'application/pdf' }), 'US_Constitution.pdf');
+		const upRes = await fetch(storageUrl, { method: 'POST', body: fd, signal: AbortSignal.timeout(30_000) });
+		if (!upRes.ok) throw new Error(`HTTP ${upRes.status}`);
+		console.log(`  PDF: ${storageKey} (${Math.round(pdfBuffer.length / 1024)} KB)`);
 	} catch (err) {
-		console.warn(`  MinIO SKIPPED: ${err.message}`);
+		console.warn(`  SeaweedFS SKIPPED: ${err.message}`);
 	}
 
 	// ── 4. PostgreSQL — library_documents + legal_nodes + legal_chunks ──
 	console.log('\n--- PostgreSQL (library_documents, legal_nodes, legal_chunks) ---');
 	let pool;
+	let jobId = null;
 	try {
+		if (!PG_URL) throw new Error('DATABASE_URL env var is required for PostgreSQL writes');
 		const pg = await import('pg');
 		pool = new pg.default.Pool({ connectionString: PG_URL });
 
-		// Ensure jurisdiction exists
-		await pool.query(`INSERT INTO jurisdictions (code, name, country_code, country_name)
-			VALUES ('federal', 'Federal', 'US', 'United States')
-			ON CONFLICT (code) DO NOTHING`);
-		const jurRes = await pool.query(`SELECT id FROM jurisdictions WHERE code = 'federal'`);
-		const jurisdictionId = jurRes.rows[0]?.id || null;
+		// Match live PG18.7 public.jurisdictions schema (code, name, level)
+		await pool.query(
+			`INSERT INTO jurisdictions (code, name, level)
+			VALUES ('federal', 'United States', 'federal')
+			ON CONFLICT DO NOTHING`
+		);
+		const jurRes = await pool.query(`SELECT id FROM jurisdictions WHERE code = 'federal' LIMIT 1`);
+		const jurisdictionId = jurRes.rows[0]?.id ?? null;
 
-		// Check for existing document (same hash)
-		const dupCheck = await pool.query(`SELECT id FROM library_documents WHERE source_hash = $1`, [pdfHash]);
-		let docDbId = documentId;
+		// Check for existing document (same source_hash) — keep docDbId consistent everywhere
+		const dupCheck = await pool.query(`SELECT id FROM library_documents WHERE source_hash = $1 LIMIT 1`, [pdfHash]);
 		if (dupCheck.rows.length > 0) {
 			docDbId = dupCheck.rows[0].id;
-			console.log(`  Document already exists (id: ${docDbId}), updating...`);
+			console.log(`  Document already exists (id: ${docDbId}), marking processing...`);
 			await pool.query(
-				`UPDATE library_documents SET processing_status = 'complete', page_count = $1, updated_at = NOW() WHERE id = $2`,
+				`UPDATE library_documents SET processing_status = 'processing', page_count = $1, updated_at = NOW() WHERE id = $2`,
 				[totalPages, docDbId]
 			);
 		} else {
 			await pool.query(
-				`INSERT INTO library_documents (id, source_type, corpus_type, jurisdiction_id, title, citation, source_hash, mime_type, minio_key, page_count, processing_status, is_official, source_confidence, source_kind, created_at, updated_at)
-				VALUES ($1, 'fetched', 'constitution', $2, $3, $4, $5, 'application/pdf', $6, $7, 'complete', true, 'high', 'local_pdf', NOW(), NOW())`,
+				`INSERT INTO library_documents (id, source_type, corpus_type, jurisdiction_id, title, citation, source_hash, mime_type, object_storage_key, page_count, processing_status, is_official, source_confidence, source_kind, created_at, updated_at)
+				VALUES ($1, 'fetched', 'constitution', $2, $3, $4, $5, 'application/pdf', $6, $7, 'processing', true, 'high', 'local_pdf', NOW(), NOW())`,
 				[
-					documentId,
+					docDbId,
 					jurisdictionId,
 					'United States Constitution with Declaration of Independence',
 					'U.S. Const.',
 					pdfHash,
-					minioKey,
+					storageKey,
 					totalPages,
 				]
 			);
-			docDbId = documentId;
 			console.log(`  library_documents: ${docDbId}`);
 		}
 
-		// Create ingestion_jobs record
-		const jobId = crypto.randomUUID();
+		// Create ingestion_jobs record in 'processing' state (never mark 'complete' early)
+		jobId = deterministicUuid('atlas.job', `${docDbId}:${PARSER_REVISION}:${pdfHash}`);
 		await pool.query(
-			`INSERT INTO ingestion_jobs (id, document_id, stage, status, progress, metrics_json, created_at, updated_at)
-			VALUES ($1, $2, 'complete', 'complete', 100, $3, NOW(), NOW())
-			ON CONFLICT DO NOTHING`,
+			`INSERT INTO ingestion_jobs (id, document_id, stage, status, progress, source_hash, metrics_json, created_at, updated_at)
+			VALUES ($1, $2, 'extract', 'processing', 0, $3, $4, NOW(), NOW())
+			ON CONFLICT (id) DO UPDATE SET status = 'processing', updated_at = NOW()`,
 			[
 				jobId,
 				docDbId,
-				JSON.stringify({ pageCount: totalPages, blockCount: allBlocks.length, extractionMethod: 'granite-docling', extractionTimeMs: extractionTime }),
+				pdfHash,
+				JSON.stringify({ pageCount: totalPages, blockCount: allBlocks.length, modelId: DOCLING_MODEL, parserRevision: PARSER_REVISION, extractionTimeMs: extractionTime }),
 			]
 		);
 		console.log(`  ingestion_jobs: ${jobId}`);
 
-		// Build legal_nodes from headings
-		const rootNodeId = crypto.randomUUID();
+		// Build deterministic legal_nodes from headings
+		const rootNodeId = deterministicUuid('atlas.node', `${docDbId}:root`);
 		await pool.query(
-			`INSERT INTO legal_nodes (id, document_id, node_type, heading, citation_label, node_path, depth)
-			VALUES ($1, $2, 'document', $3, 'U.S. Const.', 'root', 0)
+			`INSERT INTO legal_nodes (id, document_id, node_type, ordinal, heading, citation_label, node_path, depth)
+			VALUES ($1, $2, 'document', 0, $3, 'U.S. Const.', 'root', 0)
 			ON CONFLICT DO NOTHING`,
 			[rootNodeId, docDbId, 'United States Constitution']
 		);
 
-		// Group blocks by headings to build hierarchy
-		let currentSection = null;
 		let currentNodeId = rootNodeId;
 		let chunkIndex = 0;
+		let nodeOrdinal = 1;
 		let nodeCount = 1;
 		let chunkCount = 0;
-		const nodeIds = new Map(); // heading -> nodeId
+		const nodeIds = new Map();
 
 		for (const block of allBlocks) {
 			if (block.type === 'heading') {
@@ -358,11 +364,10 @@ async function main() {
 					currentNodeId = nodeIds.get(heading);
 					continue;
 				}
-				currentNodeId = crypto.randomUUID();
-				currentSection = heading;
+				const nodePath = heading.toLowerCase().replace(/\s+/g, '-');
+				currentNodeId = deterministicUuid('atlas.node', `${docDbId}:${nodePath}`);
 				chunkIndex = 0;
 
-				// Detect node type from heading
 				let nodeType = 'section';
 				let depth = 1;
 				if (/^Article\s/i.test(heading)) {
@@ -386,30 +391,21 @@ async function main() {
 						: heading;
 
 				await pool.query(
-					`INSERT INTO legal_nodes (id, document_id, parent_node_id, node_type, heading, citation_label, node_path, depth)
-					VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+					`INSERT INTO legal_nodes (id, document_id, parent_node_id, node_type, ordinal, heading, citation_label, node_path, depth, page_start, page_end)
+					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
 					ON CONFLICT DO NOTHING`,
-					[
-						currentNodeId,
-						docDbId,
-						rootNodeId,
-						nodeType,
-						heading,
-						citationLabel,
-						heading.toLowerCase().replace(/\s+/g, '-'),
-						depth,
-					]
+					[currentNodeId, docDbId, rootNodeId, nodeType, nodeOrdinal++, heading, citationLabel, nodePath, depth, block.page]
 				);
 				nodeIds.set(heading, currentNodeId);
 				nodeCount++;
 			} else if (block.text.length > 10) {
-				// Insert as legal_chunk
-				const chunkId = crypto.randomUUID();
+				const chunkHash = crypto.createHash('sha256').update(block.text, 'utf8').digest('hex');
+				const chunkId = deterministicUuid('atlas.chunk', `${currentNodeId}:${chunkIndex}:${chunkHash}`);
 				await pool.query(
-					`INSERT INTO legal_chunks (id, legal_node_id, chunk_type, content, chunk_index, created_at)
-					VALUES ($1, $2, $3, $4, $5, NOW())
+					`INSERT INTO legal_chunks (id, legal_node_id, chunk_index, chunk_text, page_start, page_end, chunk_hash, parser_revision, char_offset_unit, created_at)
+					VALUES ($1, $2, $3, $4, $5, $5, $6, $7, 'utf16_code_units', NOW())
 					ON CONFLICT DO NOTHING`,
-					[chunkId, currentNodeId, block.type === 'list' ? 'text' : 'text', block.text, chunkIndex++]
+					[chunkId, currentNodeId, chunkIndex++, block.text, block.page, chunkHash, PARSER_REVISION]
 				);
 				chunkCount++;
 			}
@@ -420,32 +416,32 @@ async function main() {
 		console.warn(`  PostgreSQL SKIPPED: ${err.message}`);
 	}
 
-	// ── 5. Embed with embeddinggemma + Qdrant upsert ──
-	console.log('\n--- Embedding (embeddinggemma) + Qdrant ---');
+	// ── 5. Single EG2 embedding pass -> Qdrant upsert + pgvector UPDATE ──
+	console.log('\n--- Embedding (EG2 768-d, single pass) + Qdrant ---');
+	let embedSucceeded = false;
 	try {
-		// Collect texts for embedding (only blocks with meaningful text)
 		const embeddableBlocks = allBlocks.filter((b) => b.text.length > 20);
 		console.log(`  Blocks to embed: ${embeddableBlocks.length}`);
 
-		await qdrantEnsureCollection(QDRANT_COLLECTION, 768);
+		await qdrantEnsureCollection(QDRANT_COLLECTION, EG2_EXPECTED_DIM);
 
 		const qdrantPoints = [];
+		const pgUpdates = [];
 		for (let batchStart = 0; batchStart < embeddableBlocks.length; batchStart += EMBED_BATCH_SIZE) {
 			const batch = embeddableBlocks.slice(batchStart, batchStart + EMBED_BATCH_SIZE);
 			const texts = batch.map((b) => b.text);
-
 			process.stdout.write(`  Batch ${Math.floor(batchStart / EMBED_BATCH_SIZE) + 1}/${Math.ceil(embeddableBlocks.length / EMBED_BATCH_SIZE)}: ${texts.length} texts`);
-
 			const embeddings = await ollamaEmbed(texts);
 
 			for (let j = 0; j < batch.length; j++) {
 				const block = batch[j];
-				const pointId = crypto.randomUUID();
+				const chunkHash = crypto.createHash('sha256').update(block.text, 'utf8').digest('hex');
+				const pointId = deterministicUuid('atlas.qdrant', `${docDbId}:${block.page}:${chunkHash}`);
 				qdrantPoints.push({
 					id: pointId,
-					vector: embeddings[j],
+					vector: { content: embeddings[j] },
 					payload: {
-						document_id: documentId,
+						document_id: docDbId,
 						document_title: 'United States Constitution',
 						corpus_type: 'constitution',
 						jurisdiction: 'federal',
@@ -453,76 +449,93 @@ async function main() {
 						content_preview: block.text.slice(0, 200),
 						block_type: block.type,
 						page: block.page,
-						source: 'granite-docling',
+						bbox: block.bbox ?? null,
+						source_hash: pdfHash,
+						chunk_hash: chunkHash,
+						model_id: DOCLING_MODEL,
+						parser_revision: PARSER_REVISION,
+						embedding_family: EMBED_FAMILY,
 						created_at: new Date().toISOString(),
 					},
 				});
+				pgUpdates.push({ pointId, chunkHash, embedding: embeddings[j] });
 			}
-
 			process.stdout.write(` -> ${embeddings.length} vectors\n`);
 		}
 
-		// Batch upsert to Qdrant (100 at a time)
 		for (let i = 0; i < qdrantPoints.length; i += 100) {
 			const batch = qdrantPoints.slice(i, i + 100);
 			await qdrantUpsert(QDRANT_COLLECTION, batch);
 			process.stdout.write(`  Qdrant upsert: ${Math.min(i + 100, qdrantPoints.length)}/${qdrantPoints.length}\n`);
 		}
-
 		console.log(`  DONE: ${qdrantPoints.length} vectors in '${QDRANT_COLLECTION}'`);
 
-		// Also update pgvector embeddings if pool available
 		if (pool) {
 			let pgUpdated = 0;
-			for (let batchStart = 0; batchStart < embeddableBlocks.length; batchStart += EMBED_BATCH_SIZE) {
-				const batch = embeddableBlocks.slice(batchStart, batchStart + EMBED_BATCH_SIZE);
-				const texts = batch.map((b) => b.text);
-				const embeddings = await ollamaEmbed(texts);
-
-				for (let j = 0; j < batch.length; j++) {
-					const vectorStr = `[${embeddings[j].join(',')}]`;
-					await pool
-						.query(
-							`UPDATE legal_chunks SET embedding = $1::vector WHERE content = $2 AND legal_node_id IN (SELECT id FROM legal_nodes WHERE document_id = $3)`,
-							[vectorStr, batch[j].text, documentId]
-						)
-						.catch(() => null);
-					pgUpdated++;
+			let pgFailed = 0;
+			for (const u of pgUpdates) {
+				const vectorStr = `[${u.embedding.join(',')}]`;
+				try {
+					const r = await pool.query(
+						`UPDATE legal_chunks SET embedding = $1::vector, qdrant_point_id = $2
+						WHERE chunk_hash = $3 AND legal_node_id IN (SELECT id FROM legal_nodes WHERE document_id = $4)`,
+						[vectorStr, u.pointId, u.chunkHash, docDbId]
+					);
+					if ((r.rowCount ?? 0) > 0) pgUpdated += r.rowCount;
+				} catch (err) {
+					pgFailed++;
+					console.error(`  pgvector UPDATE failed (${u.chunkHash.slice(0, 12)}): ${err.message}`);
 				}
 			}
-			console.log(`  pgvector: ${pgUpdated} chunks updated`);
+			console.log(`  pgvector: ${pgUpdated} chunks updated, ${pgFailed} failed`);
+			if (pgFailed > 0) throw new Error(`PGVECTOR_UPDATE_FAILED: ${pgFailed} chunks`);
 		}
+		embedSucceeded = true;
 	} catch (err) {
 		console.warn(`  Embedding/Qdrant SKIPPED: ${err.message}`);
 	}
 
-	// ── 6. Redis Cache ──
+	// Mark 'complete' only after extraction + DB + embedding readback succeed
+	if (pool && embedSucceeded) {
+		await pool.query(
+			`UPDATE library_documents SET processing_status = 'complete', updated_at = NOW() WHERE id = $1`,
+			[docDbId]
+		);
+		if (jobId) {
+			await pool.query(
+				`UPDATE ingestion_jobs SET stage = 'complete', status = 'complete', progress = 100, updated_at = NOW() WHERE id = $1`,
+				[jobId]
+			);
+		}
+	}
+
+	// ── 6. Redis Cache (uses env REDIS_URL + consistent docDbId) ──
 	console.log('\n--- Redis Cache ---');
 	try {
+		if (!REDIS_URL) throw new Error('REDIS_URL env var not set');
 		const Redis = (await import('ioredis')).default;
-		const redis = new Redis(REDIS_CONFIG);
+		const redis = new Redis(REDIS_URL);
 
-		const cacheKey = `library:doc:${documentId}`;
+		const cacheKey = `library:doc:${docDbId}`;
 		const cacheData = {
-			id: documentId,
+			id: docDbId,
 			title: 'United States Constitution with Declaration of Independence',
 			corpusType: 'constitution',
 			jurisdiction: 'federal',
 			pageCount: totalPages,
 			blockCount: allBlocks.length,
-			fullText: fullText.slice(0, 50_000), // Cap at 50KB for Redis
-			extractionMethod: 'granite-docling',
+			fullText: fullText.slice(0, 50_000),
+			extractionMethod: PARSER_REVISION,
+			modelId: DOCLING_MODEL,
+			sourceHash: pdfHash,
 			extractionTimeMs: extractionTime,
 			cachedAt: new Date().toISOString(),
 		};
-		await redis.set(cacheKey, JSON.stringify(cacheData), 'EX', 3600); // 1hr TTL
+		await redis.set(cacheKey, JSON.stringify(cacheData), 'EX', 3600);
 		console.log(`  Cached: ${cacheKey} (TTL: 1hr)`);
-
-		// Also cache per-page extraction for the viewer
-		const pagesCacheKey = `library:doc:${documentId}:pages`;
+		const pagesCacheKey = `library:doc:${docDbId}:pages`;
 		await redis.set(pagesCacheKey, JSON.stringify(pageStats), 'EX', 3600);
 		console.log(`  Cached: ${pagesCacheKey} (${pageStats.length} pages)`);
-
 		await redis.quit();
 	} catch (err) {
 		console.warn(`  Redis SKIPPED: ${err.message}`);

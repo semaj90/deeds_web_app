@@ -1,4 +1,4 @@
-import { listLocalDocCapturesV1, loadOkfWorkboardSummaryV1 } from '$lib/server/atlas/docs/local-doc-captures-v1.js';
+import { loadOkfWorkboardSummaryV1 } from '$lib/server/atlas/docs/local-doc-captures-v1.js';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { ENV } from '$lib/server/env.server.js';
@@ -33,7 +33,9 @@ export const load: PageServerLoad = async ({ locals, fetch, url }) => {
 	const localDocsOffsetRaw = Number(url.searchParams.get('localDocOffset') ?? 0);
 	const localDocsOffset = Number.isSafeInteger(localDocsOffsetRaw) && localDocsOffsetRaw >= 0 ? Math.min(localDocsOffsetRaw, 100_000) : 0;
 	const localDocsManifestChecksum = url.searchParams.get('manifestChecksum') ?? '';
-	const docsCorpusPromise = fetch('/api/admin/atlas/docs-corpus')
+	const extractId = url.searchParams.get('extract');
+	const extractQuery = extractId === null ? '' : '?extract=' + (/^[a-f0-9]{64}$/.test(extractId) ? extractId : 'invalid');
+	const docsCorpusPromise = fetch('/api/admin/atlas/docs-corpus' + extractQuery)
 		.then(async (r) => (r.ok ? await r.json() : null))
 		.catch(() => null);
 	const localDocsSnapshotPromise = fetch(`/api/admin/atlas/docs-corpus/local-snapshot?q=${encodeURIComponent(localDocsQuery)}&offset=${localDocsOffset}${localDocsManifestChecksum ? `&manifestChecksum=${encodeURIComponent(localDocsManifestChecksum)}` : ''}`)
@@ -87,8 +89,7 @@ export const load: PageServerLoad = async ({ locals, fetch, url }) => {
 		documentGovernance,
 		cacheStats,
 		docsCorpus,
-		docCaptures: await listLocalDocCapturesV1(),
-		okfWorkboard: await loadOkfWorkboardSummaryV1(),
+		okfWorkboard: docsCorpus ? await loadOkfWorkboardSummaryV1() : null,
 		docsSearch,
 		localDocsSnapshot,
 		docsQuery,

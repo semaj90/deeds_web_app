@@ -1,5 +1,5 @@
-import { redirect } from '@sveltejs/kit';
-import type { PageServerLoad } from './$types';
+import { error, fail, redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
 import {
 	listKanbanTaskEvents,
 	listKanbanTaskAttempts,
@@ -9,6 +9,8 @@ import {
 	type KanbanTaskEvent,
 } from '$lib/server/atlas/kanban-task-board.js';
 import { loadQuickHitPreview } from './quick-hit-preview.server.js';
+import { loadTaskExistence, rescoreTasks } from './task-existence.server.js';
+import { loadSpecAlignment, loadLoopReview } from './spec-alignment.server.js';
 
 const BOARD_LIMIT = 200;
 const EVENT_LIMIT = 25;
@@ -29,9 +31,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.user.role !== 'admin') throw redirect(303, '/admin/atlas');
 
 	const selectedId = url.searchParams.get('ticket');
-	const preview = await loadQuickHitPreview();
+	const [preview, spec, loopReview] = await Promise.all([loadQuickHitPreview(), loadSpecAlignment(), loadLoopReview()]);
+	const existence = await loadTaskExistence(process.cwd(), spec.byFile);
 	// Same top-level keys on success and failure (degraded response contract).
 	const degraded = {
+		loopReview,
+		existence,
+		spec: { ...spec, byFile: {} },
 		ok: false,
 		total: 0,
 		todo: [] as BoardCard[],
@@ -98,6 +104,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		console.warn('[atlas/taskboard] Kanban read unavailable', (error as { code?: string })?.code);
 		return { ...degraded, error: 'Kanban data is temporarily unavailable.' };
 	}
+};
+
+export const actions: Actions = {
+	rescore: async ({ locals }) => {
+		if (!locals.user) throw redirect(303, '/login?redirect=/admin/atlas/taskboard');
+		if (locals.user.role !== 'admin') throw error(403, 'Admin only');
+		const result = await rescoreTasks();
+		return result === 'DONE' ? { rescore: result } : fail(result === 'ALREADY_RUNNING' ? 409 : 500, { rescore: result });
+	},
 };
 
 async function getTicketDetails(taskId: string) {

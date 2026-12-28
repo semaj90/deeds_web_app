@@ -357,6 +357,24 @@ def oak_profile_check(request: OakProfileCheckRequest, checker: OwlProfileChecke
 @router.post("/lookup")
 def oak_lookup(request: OakLookupRequest) -> dict[str, Any]:
     adapter = _adapter()
+    label = adapter.label(request.entity_id)
+    provenance = {}
+    if not label and isinstance(adapter, AtlasPostgresOntologyAdapter) and request.entity_id.startswith("ATLASDOM:"):
+        from parent_atlas_ontology.oaklib_resource_v1 import read_configured_oaklib_resource_v1
+        from parent_atlas_ontology.oaklib_external_adapter import load_oaklib_candidate_bundle_v1
+        try:
+            path, revision, text = read_configured_oaklib_resource_v1()
+            if text.splitlines().count("id: " + request.entity_id) == 1:
+                bundle = load_oaklib_candidate_bundle_v1(
+                    resource_selector=str(path), subjects=[request.entity_id], ontology_revision=revision,
+                    source_selector="atlas-local-ontology")
+                match = next((c for c in bundle.concepts if c.externalId == request.entity_id and c.label), None)
+                if match and read_configured_oaklib_resource_v1()[1] == revision:
+                    label = match.label
+                    provenance = dict(status="PROPOSAL_ONLY", labelSource="configured-obo",
+                                      ontologyRevision=revision, candidateId=match.candidateId)
+        except (ValueError, RuntimeError, OSError):
+            pass
     aliases: list[str] = []
     if request.include_aliases:
         try:
@@ -366,7 +384,8 @@ def oak_lookup(request: OakLookupRequest) -> dict[str, Any]:
     response = {
         "schema": "atlas.oak.lookup.v1",
         "entityId": request.entity_id,
-        "label": _label(adapter, request.entity_id),
+        "label": label,
+        **provenance,
         "aliases": aliases,
         "canonicalAuthority": False,
     }

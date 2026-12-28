@@ -81,10 +81,12 @@ function buildPersistedMetadata(
   message: ChatMessage,
   decision: RouterDecision
 ): Record<string, unknown> {
-  return {
+  // Messages read back from `$state` are proxies, which IndexedDB cannot clone
+  // (DataCloneError, swallowed by the cache), so store a plain snapshot.
+  return $state.snapshot({
     source: message.source ?? decision.source,
     ...(message.metadata ?? {}),
-  };
+  }) as Record<string, unknown>;
 }
 
 export interface SSEChunk {

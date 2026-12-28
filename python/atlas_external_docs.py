@@ -142,7 +142,7 @@ class ChunkRecord:
 
 
 DOMAIN_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("gpu", re.compile(r"\b(cuda|cuvs|cugraph|cusparse|gpu|tensor core|triton|cutlass)\b", re.I)),
+    ("gpu", re.compile(r"\b(cuda|cuvs|cugraph|cusparse|gpu|webgpu|wgsl|gpu(?:adapter|device|buffer|queryset|commandencoder|(?:compute|render)pass(?:descriptor|timestampwrites|encoder))|tensor core|triton|cutlass)\b", re.I)),
     ("graph", re.compile(r"\b(pagerank|personalized pagerank|ppr|graph|hypergraph|n-ary|edge|node)\b", re.I)),
     ("retrieval", re.compile(r"\b(qdrant|embedding|retrieval|rerank|hnsw|cagra|knn|vector search|hybrid search)\b", re.I)),
     ("training", re.compile(r"\b(qlora|lora|training|fine[- ]?tun|gradient|optimizer|adapter)\b", re.I)),
@@ -365,7 +365,9 @@ def extract_structured_text(raw_html: bytes | str, *, base_url: str) -> tuple[st
     except ImportError as exc:  # pragma: no cover - environment dependent
         raise RuntimeError("beautifulsoup4 is required for BEAUTIFULSOUP_HTTP") from exc
 
-    soup = BeautifulSoup(raw_html, "html.parser")
+    # lxml closes omitted </li>, </tr> and </td> tags. html.parser nests them instead, so every table
+    # cell repeats all later cells (a 4.5 MB minified spec page became 39M characters).
+    soup = BeautifulSoup(raw_html, "lxml")
     for tag in soup(["script", "style", "noscript", "svg"]):
         tag.decompose()
     title = soup.title.get_text(" ", strip=True) if soup.title else urlparse(base_url).netloc
@@ -459,7 +461,7 @@ def fetch_beautifulsoup(url: str, *, timeout_seconds: int = 30, user_agent: str 
         raw_checksum=_sha(raw),
         normalized_checksum=_sha(_normalize_ws(text)),
         outgoing_urls=outgoing_urls,
-        metadata={"parser": "html.parser", "parserVersion": parser_version, "structured": True},
+        metadata={"parser": "lxml", "parserVersion": parser_version, "structured": True},
     )
 
 

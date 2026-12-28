@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { db } from '$lib/server/db/client';
+import { db, pool } from '$lib/server/db/client';
+import { searchPublicStatuteChunksText } from '$lib/server/legal/statute-search-v1.js';
 import { chatMessages, chatMetadata } from '$lib/server/db/schema';
 import { cases } from '$lib/server/db/schema-postgres.js';
 import { and, eq, desc, or, sql } from 'drizzle-orm';
@@ -601,6 +602,29 @@ async function searchCollection(
   }
 }
 
+const STATUTE_KEYWORD_MAX_SECTIONS = 6;
+
+/** Keyword hits from the Postgres statute corpus, labeled with their citation. Returns [] on failure. */
+async function retrieveStatuteKeywordContext(query: string): Promise<ContextDoc[]> {
+  try {
+    const hits = await searchPublicStatuteChunksText(pool, query, STATUTE_KEYWORD_MAX_SECTIONS);
+    return hits.map((hit) => {
+      const label = hit.citationLabel ?? hit.heading ?? hit.documentTitle ?? hit.chunkId;
+      const body = hit.snippet.startsWith(label) ? hit.snippet : `${label}\n${hit.snippet}`;
+      return {
+        content: body.length > RAG_CHUNK_MAX_CHARS ? body.slice(0, RAG_CHUNK_MAX_CHARS) + '...' : body,
+        similarity: hit.score, // ts_rank_cd scaled to 0..1, not a cosine
+        documentId: `legal_chunks:${hit.chunkId}`,
+        sourceId: label,
+        model: undefined,
+      };
+    });
+  } catch (err) {
+    console.warn('[RAG] Statute keyword search skipped:', err);
+    return [];
+  }
+}
+
 /**
  * Retrieve relevant context documents using Qdrant vector search.
  * Embeds the query via Ollama, searches all legal collections in parallel,
@@ -614,8 +638,12 @@ async function retrieveContext(
   caseUuid?: string
 ): Promise<ContextDoc[]> {
   try {
-    const vector = await embedSemanticQuery(query);
-    if (!vector) return [];
+    const [vector, statuteDocs] = await Promise.all([
+      embedSemanticQuery(query),
+      retrieveStatuteKeywordContext(query),
+    ]);
+    // Without a query vector (legacy embedding retired) the statute keyword lane is the only source.
+    if (!vector) return statuteDocs.slice(0, limit);
     const embeddingDims = vector.length;
     const embeddingModel = EMBEDDING_MODEL;
 
@@ -649,7 +677,7 @@ async function retrieveContext(
     }
 
     // 4. Map to ContextDoc with validation
-    return topResults
+    const vectorDocs = topResults
       .map((r) => {
         const payload = r.payload as Record<string, unknown> | undefined;
 
@@ -680,6 +708,9 @@ async function retrieveContext(
         };
       })
       .filter((r: ContextDoc | null): r is ContextDoc => r !== null && r.content.length > 0);
+
+    // Cosine and keyword scores are not comparable, so keyword hits keep their own slots.
+    return [...vectorDocs.slice(0, Math.max(0, limit - statuteDocs.length)), ...statuteDocs.slice(0, limit)];
   } catch (err) {
     console.warn('[RAG] Context retrieval skipped:', err);
     return [];
@@ -1820,6 +1851,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           '\n4. If sources conflict, present both sides with their source numbers.' +
           '\n5. NEVER say "I don\'t have access to" or "I can\'t see" when source context IS provided above.' +
           '\n6. If no source is relevant to the question, say so explicitly rather than fabricating.';
+        if (promptDocs.some((d) => d.documentId.startsWith('legal_chunks:'))) {
+          systemPrompt +=
+            '\n7. "Cal. ... §" sources were found by keyword matching and are often off topic. The statute library is incomplete: whole California codes are missing. Cite one only if its text answers the question. If none does, say the relevant statute is not in the loaded sources. This overrides rules 1 and 2.';
+        }
       }
 
       // Inject KAG graph neighbors (related evidence from knowledge graph)

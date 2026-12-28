@@ -9,6 +9,6 @@ import { buildDocIntelligenceStudioSnapshotV1 } from '$lib/server/atlas/docs/doc
 
 export const GET: RequestHandler = async (event) => {
 	requireAdmin(event);
-	const snapshot = await buildDocIntelligenceStudioSnapshotV1({ pool });
+	const snapshot = await buildDocIntelligenceStudioSnapshotV1({ pool, extractId: event.url.searchParams.get('extract') });
 	return json(snapshot, { headers: { 'Cache-Control': 'no-store' } });
 };

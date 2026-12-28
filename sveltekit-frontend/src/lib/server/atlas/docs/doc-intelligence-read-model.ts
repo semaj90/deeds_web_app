@@ -9,7 +9,7 @@
  * owner. docs/.okf/dev (TS crawler corpus) and docs/.okf/pinned (python pipeline captures) are
  * local reference/generated corpora and are labelled as such, never CANONICAL.
  */
-import { readFirecrawlSnapshots, type FirecrawlSnapshotRow } from './firecrawl-snapshot-listing-v1.js';
+import { extractCapturedPage, readFirecrawlSnapshots, type FirecrawlSnapshotRow } from './firecrawl-snapshot-listing-v1.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -136,6 +136,7 @@ export interface DocSearchHit {
 	sourceClass: 'CANONICAL' | 'REFERENCE_ONLY' | 'GENERATED_CORPUS';
 	/** Canonical-row identity (null for local captures). `revision` above is the PAGE evidence revision; the chunk grain is chunkEvidenceRevision. */
 	pageId: string | null;
+	retrievedAt?: string | null;
 	chunkId: string | null;
 	chunkEvidenceRevision: string | null;
 	headingPath: string[] | null;
@@ -279,6 +280,8 @@ export interface DocIntelligenceStudioSnapshotV1 {
 	analysisStatus: AnalysisStatus;
 	admissionHandoff: { result: string; blockers: { code: string; count?: number }[]; source: string } | null;
 	firecrawlSnapshots?: FirecrawlSnapshotRow[];
+	localExtract?: ReturnType<typeof extractCapturedPage>;
+	storedCoverage?: Awaited<ReturnType<typeof readStoredCoverage>>;
 	sources: SourceCapture[];
 	issues: ValidationIssue[];
 	validation: { status: 'PASS' | 'PARTIAL' | 'FAIL'; issues: ValidationIssue[] };
@@ -648,7 +651,7 @@ function canonicalDocHit(r: Record<string, unknown>): DocSearchHit {
 		provider: (r.provider as string | null) ?? null, title: String(r.title), sourceId: String(r.product ?? ''), url: (r.url as string | null) ?? null,
 		product: (r.product as string | null) ?? null, productVersion: (r.product_version as string | null) ?? null,
 		authorityClass: String(r.source_authority ?? ''), revision: (r.page_evidence_revision as string | null) ?? null, excerpt: String(r.excerpt ?? ''),
-		badge: 'CANONICAL_POSTGRES', sourceClass: 'CANONICAL', pageId: String(r.page_id), chunkId: String(r.chunk_id),
+		badge: 'CANONICAL_POSTGRES', sourceClass: 'CANONICAL', pageId: String(r.page_id), retrievedAt: r.retrieved_at instanceof Date ? r.retrieved_at.toISOString() : null, chunkId: String(r.chunk_id),
 		chunkEvidenceRevision: String(r.chunk_evidence_revision), headingPath: (r.heading_path as string[] | null) ?? [],
 		domainClass: typeof r.domain_class === 'string' ? r.domain_class : null,
 		domainTags: Array.isArray(r.domain_tags)
@@ -691,7 +694,7 @@ export async function searchDocCorpusDense(opts: { pool: Pool | null; queryVecto
 	try {
 		const { rows } = await opts.pool.query(
 			`SELECT c.chunk_id, c.evidence_revision AS chunk_evidence_revision, c.heading_path, c.domain_class, c.domain_tags, p.id AS page_id, p.title, p.provider, p.product,
-			        p.product_version, p.url, p.source_authority, p.evidence_revision AS page_evidence_revision, left(c.text, 300) AS excerpt
+			        p.product_version, p.url, p.source_authority, p.retrieved_at, p.evidence_revision AS page_evidence_revision, left(c.text, 300) AS excerpt
 			   FROM atlas_external_doc_chunks c JOIN atlas_external_doc_pages p ON p.id = c.page_id
 			  WHERE c.content_embedding IS NOT NULL AND ($3::text IS NULL OR p.product = $3) AND ($4::text IS NULL OR p.product_version = $4)
 			  AND (1 - (c.content_embedding <=> $1::vector)) >= $5
@@ -719,7 +722,7 @@ export async function searchDocCorpus(opts: { pool: Pick<Pool, 'query'> | null; 
 				const { rows } = await opts.pool.query(
 					// Canonical lane: the existing generated search_vector (GIN) is the only lexical owner; filters are optional exact matches.
 					`SELECT c.chunk_id, c.evidence_revision AS chunk_evidence_revision, c.heading_path, c.domain_class, c.domain_tags, p.id AS page_id, p.title, p.provider, p.product,
-					        p.product_version, p.url, p.source_authority, p.evidence_revision AS page_evidence_revision,
+					        p.product_version, p.url, p.source_authority, p.retrieved_at, p.evidence_revision AS page_evidence_revision,
 					        ts_rank(c.search_vector, query) AS fts_score,
 					        ts_headline('english', c.text, query, 'MaxFragments=1,MaxWords=35,MinWords=12,StartSel=«,StopSel=»') AS excerpt
 					   FROM atlas_external_doc_chunks c
@@ -876,10 +879,43 @@ function readHandoffFromReport(root: string): DocIntelligenceStudioSnapshotV1['a
 	} catch { return null; }
 }
 
-export async function buildDocIntelligenceStudioSnapshotV1(opts: { pool: Pool | null; root?: string; now?: Date }): Promise<DocIntelligenceStudioSnapshotV1> {
+/** URL counts are inventory only. Exact URL equality does not establish version or byte identity. */
+async function readStoredCoverage(pool: Pool, snapshots: FirecrawlSnapshotRow[]) {
+	try {
+		const urls = [...new Set(snapshots.flatMap(row => row.pages.map(page => page.url)))];
+		const matches = await pool.query<{ url: string }>(
+			'SELECT DISTINCT url FROM public.atlas_external_doc_pages WHERE url = ANY($1::text[])', [urls]
+		);
+		const stored = new Set(matches.rows.map(row => row.url));
+		const result = await pool.query<{
+			provider: string; product: string; version: string | null; pages: number; chunks: number;
+			vectors: number; symbols: number; signatures: number; concepts: number; domains: number; spans: number;
+		}>(`SELECT p.provider, p.product, p.product_version AS version,
+				count(DISTINCT p.id)::int AS pages, count(c.id)::int AS chunks,
+				count(c.content_embedding)::int AS vectors,
+				count(*) FILTER (WHERE cardinality(c.symbols)>0)::int AS symbols,
+				count(*) FILTER (WHERE cardinality(c.api_signatures)>0)::int AS signatures,
+				count(*) FILTER (WHERE cardinality(c.concept_ids)>0)::int AS concepts,
+				count(*) FILTER (WHERE cardinality(c.domain_tags)>0)::int AS domains,
+				count(*) FILTER (WHERE c.start_byte>=0 AND c.end_byte>c.start_byte)::int AS spans
+			FROM public.atlas_external_doc_pages p
+			LEFT JOIN public.atlas_external_doc_chunks c ON c.page_id=p.id
+			GROUP BY p.provider,p.product,p.product_version ORDER BY 1,2,3 LIMIT 101`);
+		return {
+			products: result.rows.slice(0, 100), truncated: result.rows.length > 100,
+			distinctUrls: urls.length, matchedUrls: stored.size,
+			byManifest: Object.fromEntries(snapshots.map(row => [
+				row.manifestSha256, row.pages.filter(p => stored.has(p.url)).length
+			]))
+		};
+	} catch { return null; }
+}
+
+export async function buildDocIntelligenceStudioSnapshotV1(opts: { pool: Pool | null; extractId?: string | null; root?: string; now?: Date }): Promise<DocIntelligenceStudioSnapshotV1> {
 	const root = opts.root ?? findRepoRoot();
 	const now = opts.now ?? new Date();
 	const repo = readRepoVersions(root);
+	const firecrawlSnapshots = readFirecrawlSnapshots(root);
 	const pg = opts.pool ? await readPostgresCorpus(opts.pool) : null;
 	const caps = opts.pool ? await readCapabilities(opts.pool) : null;
 	const runtimeVersions: RuntimeVersions = { postgres: caps?.settings.server_version ?? null, pgvector: caps?.pgvectorVersion ?? null, ...repo };
@@ -929,7 +965,9 @@ export async function buildDocIntelligenceStudioSnapshotV1(opts: { pool: Pool | 
 		symbolIndexStatus: readSymbolIndexStatus(root),
 		analysisStatus: readAnalysisStatus(),
 		admissionHandoff: readHandoffFromReport(root),
-		firecrawlSnapshots: readFirecrawlSnapshots(root),
+		firecrawlSnapshots,
+		localExtract: extractCapturedPage(root, firecrawlSnapshots, opts.extractId),
+		storedCoverage: pg?.available && opts.pool ? await readStoredCoverage(opts.pool, firecrawlSnapshots) : null,
 		sources: local.sources,
 		issues,
 		validation: { status: hard ? 'FAIL' : issues.length ? 'PARTIAL' : 'PASS', issues },

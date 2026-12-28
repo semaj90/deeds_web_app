@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 
 
 SCHEMA = "atlas.nlp-classification-proposal.v1"
-PRODUCER_REVISION = "atlas-nlp-classification-helper-v1"
+PRODUCER_REVISION = "atlas-nlp-classification-helper-v1.1"
 OKF_SCHEMA_REVISION = "atlas.okf-v02"
 
 
@@ -104,7 +104,7 @@ def classify_request(request: ClassificationRequestV1) -> dict[str, Any]:
         "sourceNamespace": request.source_namespace,
         "treeNodeId": request.tree_node_id,
         "classifierId": "atlas-external-doc-domain-rules",
-        "classifierRevision": "atlas-external-doc-domain-rules-v1",
+        "classifierRevision": "atlas-external-doc-domain-rules-v2",
         "mappingRevision": admission.mappingRevision,
         "ontologyRevision": mapping_revision(),
         "label": domain,

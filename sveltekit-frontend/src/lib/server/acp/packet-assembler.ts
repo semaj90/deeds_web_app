@@ -71,7 +71,7 @@ export function assemblePacketFromGrpcResponse(
     packet_id: randomUUID(),
     packet_key: identity.packet_key,
     title_id: semantics?.title_id ?? generateTitleIdentity(identity.packet_key, {
-      featureLabel: identity.feature_label,
+      featureLabel: identity.feature_label || undefined,
     }).titleId,
     created_at: metadata.timestamp.toISOString(),
     source_ref: identity.source_ref,
@@ -172,7 +172,9 @@ function extractIdentity(
     file_path: file_path || source_ref,
     function_symbol: function_symbol || 'unknown',
     feature_id: feature_id || 'unclassified',
-    feature_label: feature_label || 'Unclassified Feature',
+    // A missing label is unresolved metadata. Do not store a presentation
+    // placeholder as if it were a taxonomy or feature label.
+    feature_label: feature_label || null,
   };
 }
 
@@ -184,7 +186,7 @@ function extractSemantics(
   response: Record<string, any>,
   metadata: AssemblyMetadata,
   packetKey: string,
-  _featureLabel: string
+  _featureLabel: string | null
 ): Partial<PacketMetadata> | null {
   const summary = response.summary ?? null;
   const domain_class = response.domain_class ?? response.domainClass ?? null;
@@ -196,7 +198,7 @@ function extractSemantics(
 
   // Always regenerate title_id through the canonical generator — never forward gRPC passthrough values.
   // This ensures every packet written via ACP uses the same derivation as the promotion enrichment path.
-  const title_id = generateTitleIdentity(packetKey, { featureLabel: _featureLabel }).titleId;
+  const title_id = generateTitleIdentity(packetKey, { featureLabel: _featureLabel || undefined }).titleId;
 
   return {
     title_id,

@@ -126,3 +126,45 @@ describe('read-only and MCP serialization', () => {
 		expect(parsed.recipe.dimensions).toBe(768);
 	});
 });
+
+describe('searchPublicStatuteChunksText', () => {
+	it('excludes private uploads and skips the database when no usable term remains', async () => {
+		const { searchPublicStatuteChunksText, PUBLIC_STATUTE_TEXT_SQL } = await import('./statute-search-v1');
+		const calls: unknown[][] = [];
+		const db = { query: async (_: string, params: unknown[]) => (calls.push(params), { rows: [] }) };
+		expect(PUBLIC_STATUTE_TEXT_SQL).toContain('d.uploaded_by IS NULL');
+		expect(PUBLIC_STATUTE_TEXT_SQL).toContain("btrim(n.citation_label) <> ''");
+		await searchPublicStatuteChunksText(db, 'a an of', 6);
+		await searchPublicStatuteChunksText(db, 'security deposit return', 999);
+		expect(calls).toEqual([['security or deposit or return', 96]]);
+	});
+
+	it('drops sections whose text is not in force and still fills the limit from later candidates', async () => {
+		const { searchPublicStatuteChunksText } = await import('./statute-search-v1');
+		const db = fakeDb([
+			row({ chunk_id: 'ended', history: 'Repealed and added by Stats. 1982, Ch. 466, Sec. 11. Inoperative January 1, 1990, by Stats. 1982.' }),
+			row({ chunk_id: 'future', effective_date: '2027-01-01 00:00:00', history: 'Added by Stats. 2026, Ch. 1. Effective January 1, 2027.' }),
+			row({ chunk_id: 'live', history: 'Enacted 1872.' }),
+			row({ chunk_id: 'also-live', history: null }),
+			row({ chunk_id: 'over-limit', history: null }),
+		]);
+		const hits = await searchPublicStatuteChunksText(db, 'security deposit', 2, '2026-12-27');
+		expect(hits.map((h) => h.chunkId)).toEqual(['live', 'also-live']);
+	});
+});
+
+describe('statuteTextStatus (port of the extractor rule)', () => {
+	const ends = 'Amended by Stats. 2025, Ch. 271. Effective January 1, 2026. Inoperative July 1, 2026, by its own provisions. Repealed as of January 1, 2027, by its own provisions.';
+	it.each([
+		['before an end date', ends, '2026-01-01 00:00:00', '2026-06-30', 'IN_FORCE'],
+		['on the end date', ends, '2026-01-01 00:00:00', '2026-07-01', 'ENDED'],
+		['before a later operative date', 'Effective January 1, 2025. Operative July 1, 2027.', '2025-01-01', '2026-12-27', 'NOT_YET'],
+		['operative again after ending', 'Inoperative January 1, 2020. Operative January 1, 2024.', '2019-01-01', '2026-12-27', 'IN_FORCE'],
+		['only a subdivision ends', 'Amended by Stats. 2020. Subdivision (b) inoperative January 1, 2022.', '2021-01-01', '2026-12-27', 'IN_FORCE'],
+		['conditional event', 'Conditionally repealed as of January 1, 2020, as provided.', null, '2026-12-27', 'IN_FORCE'],
+		['no history or date', null, null, '2026-12-27', 'IN_FORCE'],
+	])('%s', async (_name, history, effective, asOf, expected) => {
+		const { statuteTextStatus } = await import('./statute-search-v1');
+		expect(statuteTextStatus(history, effective, asOf)).toBe(expected);
+	});
+});

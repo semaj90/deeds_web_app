@@ -5,12 +5,19 @@
 
     let { data }: { data?: any } = $props();
 
-    // Initialize once — intentionally capture initial data only (not reactive)
-    // svelte-ignore state_referenced_locally
-    const initialHistory: any[] = data?.history ?? [];
-    const chat = untrack(() => new ChatSession(page.params.id, initialHistory));
-    // Load persisted history from IndexedDB if no server history provided
-    if (!initialHistory?.length) chat.loadHistory();
+    // One session per chat id. SvelteKit reuses this component when moving between
+    // /chat/a and /chat/b, so the session has to be rebuilt when the id changes.
+    const chatId = $derived(page.params.id);
+    const chat = $derived.by(() => {
+        const id = chatId;
+        return untrack(() => {
+            const history: any[] = data?.history ?? [];
+            const session = new ChatSession(id, history);
+            // Load persisted history from IndexedDB if no server history provided
+            if (!history.length) session.loadHistory();
+            return session;
+        });
+    });
 
     // ?local=1 forces local ONNX, ?server=1 forces server SSE (dev verification)
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -25,7 +32,8 @@
     }
 
     $effect(() => {
-        return () => chat.destroy(); // Cleanup on unmount
+        const session = chat;
+        return () => session.destroy(); // Cleanup on unmount or chat switch
     });
 </script>
 
@@ -140,7 +148,8 @@
         max-width: 800px;
         margin: 0 auto;
         padding: 20px;
-        border: 1px solid #ccc;
+        border: 1px solid var(--t-border, #ccc);
+        color: var(--t-text, inherit);
         border-radius: 8px;
         height: 500px;
         overflow-y: auto;
@@ -155,36 +164,36 @@
     }
     .message.user {
         align-self: flex-end;
-        background-color: #e0f7fa;
+        background-color: var(--t-accent-soft, #e0f7fa);
     }
     .message.assistant {
         align-self: flex-start;
-        background-color: #f1f8e9;
+        background-color: var(--t-panel, #f1f8e9);
     }
     .loading {
         align-self: center;
         font-style: italic;
-        color: #888;
+        color: var(--t-text-muted, #888);
         padding: 10px;
     }
     .confidence {
         display: block;
         font-size: 0.8em;
-        color: #666;
+        color: var(--t-text-muted, #666);
         margin-top: 5px;
     }
     .citations {
         font-size: 0.85em;
         margin-top: 8px;
         padding: 5px;
-        background: #f5f5f5;
+        background: var(--t-panel-soft, #f5f5f5);
         border-radius: 4px;
     }
     .citation {
         display: inline-block;
         margin: 2px 5px;
         padding: 2px 6px;
-        background: #e0e0e0;
+        background: var(--t-accent-muted, #e0e0e0);
         border-radius: 3px;
     }
     .warning {
@@ -201,11 +210,12 @@
         gap: 6px;
         margin-right: 10px;
         font-size: 0.9rem;
+        color: var(--t-text, inherit);
     }
     .attachment-name {
         display: inline-block;
         margin-right: 10px;
-        color: #555;
+        color: var(--t-text-muted, #555);
         font-size: 0.85rem;
         align-self: center;
     }

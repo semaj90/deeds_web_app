@@ -84,6 +84,7 @@
 	const hasUnsavedTransformEdits =$derived(polygonDraftsReady && JSON.stringify(transformEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.transformEdits ?? []));
 	let polygonSourceImageError = $state(false);
 	let dragMode = $state<'off' | 'move' | 'turn'>('off');
+	let dragBlockedByCue = $state(false);
 	let keepProportions = $state(true);
 	let activePolygonDrag: { ring: 'outer' | 'hole'; vertexIndex: number; holeIndex?: number } | null = null;
 	$effect(() => { onPolygonEditsChanged?.(hasUnsavedPolygonEdits || hasUnsavedContourNotes || hasUnsavedTransformEdits); });
@@ -980,7 +981,9 @@
 				});
 				const syncDragHandle = () => {
 					if (drag) return;
-					const target = dragMode !== 'off' && houseObject && !saving && !preparing ? runtime!.getObjectTransform(houseObject.id) : null;
+					// During a move cue the object is drawn away from its planned position, so a drag would not move what you see.
+					dragBlockedByCue = dragMode !== 'off' && !!houseObject && runtime!.isPositionCueDriven(houseObject.id);
+					const target = dragMode !== 'off' && houseObject && !saving && !preparing && !dragBlockedByCue ? runtime!.getObjectTransform(houseObject.id) : null;
 					if (!target) {
 						if (handle.object) handle.detach();
 						return;
@@ -1113,6 +1116,7 @@
 				<button type="button" aria-pressed={dragMode === 'move'} disabled={saving || preparing} onclick={() => { dragMode = dragMode === 'move' ? 'off' : 'move'; }}>Drag to move</button>
 				<button type="button" title="Turns in 15° steps. Hold Shift to turn freely." aria-pressed={dragMode === 'turn'} disabled={saving || preparing} onclick={() => { dragMode = dragMode === 'turn' ? 'off' : 'turn'; }}>Drag to turn</button>
 			</div>
+			{#if dragBlockedByCue}<p role="status">A motion cue is placing this object. Move the timeline outside the cue to drag it.</p>{/if}
 		{/if}
 		{#if hasCameraCues}
 			<label><input type="checkbox" bind:checked={followsCameraCues} /> Follow camera cues</label>

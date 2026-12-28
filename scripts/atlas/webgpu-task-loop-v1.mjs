@@ -9,11 +9,53 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { bandFor, buildIndex, extractAnchors, parseOpenTasks, scoreTask, testCommand } from './task-existence-score-v1.mjs';
 import { loadSpec, searchSections, sha256, wordHits } from './webgpu-spec-index-v1.mjs';
 
-export const RECIPE = 'atlas.webgpu-task-loop.v1:exact-words|spec+source|max3';
+export const RECIPE = 'atlas.webgpu-task-loop.v1:ast+cst+obo|spec+source|max3';
+
+export function structuralEvidence(root, files, sections, read) {
+	const report = JSON.parse(readFileSync(resolve(root, '.tmp/atlas/webgpu-code-spec-tuples-v1.json'), 'utf8'));
+	if (report.schema !== 'atlas.webgpu-code-spec-tuples.v1' || report.spec.sourceSha256 !== sections[0]?.source_sha256)
+		throw new Error('STALE_WEBGPU_SPEC');
+	const obo = readFileSync(resolve(root, '.okf/ontologies/atlas-domain-and-language-terms-v1.obo'), 'utf8');
+	if (!/^id: ATLASDOM:gpu\r?$/m.test(obo)) throw new Error('MISSING_GPU_TERM');
+	const parser = createRequire(resolve(root, 'sveltekit-frontend/package.json'))('@ast-grep/napi');
+	const spans = [];
+	for (const file of files.slice(0, 4)) {
+		if (!file.endsWith('.ts')) continue;
+		const text = read(file);
+		if (!text) continue;
+		const revision = sha256(text);
+		const nodes = parser.parse('TypeScript', text).root().findAll({ rule: { kind: 'member_expression' } });
+		const offsets = new Map(nodes.map(n => [Buffer.byteLength(text.slice(0, n.range().start.index)), n]));
+		for (const t of report.tuples) {
+			if (t.file !== file || t.sourceRevision !== revision || t.isTest) continue;
+			const node = offsets.get(t.startByte);
+			if (!node || t.endByte !== t.startByte + Buffer.byteLength(node.text()) ||
+				!node.text().endsWith('.' + t.object.split('.').at(-1))) continue;
+			const section = sections.find(s => s.title_id === t.sectionTitleId && s.role === 'ranked');
+			if (!section || !section.text.includes(t.object.split('.').at(-1))) continue;
+			spans.push({ ...t, line: node.range().start.line + 1, kind: node.kind(), section });
+			if (spans.length === 8) break;
+		}
+		if (spans.length >= 8) break;
+	}
+	return { spans, ontologyRevision: sha256(obo), specRevision: report.spec.sourceSha256 };
+}
 export const MAX_ROUNDS = 3;
+
+export async function gpuCandidate(revision, fetchImpl = fetch) {
+	const url = new URL('/ontology/oaklib/candidates', process.env.ATLAS_NLP_URL || 'http://127.0.0.1:8095');
+	const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ external_ids: ['ATLASDOM:gpu'], sourceProfile: 'configured' }), signal: AbortSignal.timeout(8000) });
+	const body = res.ok && await res.json();
+	const term = body?.candidates?.concepts?.find(t => t.externalId === 'ATLASDOM:gpu');
+	if (body.status !== 'PROPOSAL_ONLY' || body.ontologyRevision !== revision || body.canonicalAuthority !== false ||
+		term?.ontologyRevision !== revision || !term?.label || !term.candidateId) throw Error('OAK_TERM_UNVERIFIED');
+	return { candidateId: term.candidateId, label: term.label, producerRevision: body.producerRevision };
+}
 const ROUNDS = [
 	{ specLimit: 3, fileLimit: 3, window: 6, specChars: 2500, extraWords: false },
 	{ specLimit: 4, fileLimit: 4, window: 15, specChars: 2800, extraWords: true },
@@ -77,16 +119,27 @@ export function checkCitations(output, excerpts, targets, taskText) {
 	return { supported, checked: claims.length, unsupported };
 }
 
-export function gatherExcerpts({ round, task, sections, sourceFiles, testFiles, read }) {
+export function gatherExcerpts({ round, task, sections, sourceFiles, testFiles, read, evidence }) {
 	const plan = ROUNDS[round - 1];
 	const words = taskWords(task.text);
 	const search = plan.extraWords ? [...words.exact, ...words.extra] : words.exact;
 	const spec = searchSections(sections, search, { limit: plan.specLimit });
-	const candidates = [...new Set([...(plan.tests ? testFiles : []), ...sourceFiles])];
+	const spans = evidence?.spans ?? [];
+	for (const { section } of spans.slice(0, 2)) {
+		if (!spec.ranked.some(r => r.section === section)) spec.ranked.unshift({ section, hits: {} });
+	}
+	const candidates = [...new Set([...spans.map(t => t.file), ...(plan.tests ? testFiles : []), ...sourceFiles])];
 	const source = candidates
 		.map((path) => {
 			const content = read(path);
-			return content === null ? null : fileExcerpt(path, content, search, plan.window);
+			const span = spans.find(t => t.file === path);
+			if (content == null) return null;
+			if (!span) return fileExcerpt(path, content, search, plan.window);
+			const lines = content.split(/\r?\n/);
+			const startLine = Math.max(1, span.line - plan.window);
+			const endLine = Math.min(lines.length, span.line + plan.window);
+			const text = lines.slice(startLine - 1, endLine).join('\n');
+			return text.length > 3500 ? null : { path, sha256: span.sourceRevision, startLine, endLine, text };
 		})
 		.filter(Boolean)
 		.slice(0, plan.fileLimit);
@@ -97,7 +150,17 @@ export function gatherExcerpts({ round, task, sections, sourceFiles, testFiles, 
 	let used = 0;
 	const excerpts = [...source, ...fromSpec].slice(0, MAX_EXCERPTS).filter((e) => (used + e.text.length <= MAX_CHARS ? (used += e.text.length) : false));
 	const keptPaths = new Set(excerpts.map((e) => e.path));
+	const tuples = spans.filter(t => keptPaths.has(t.section.source_url) &&
+		excerpts.some(e => e.path === t.file && e.sha256 === t.sourceRevision && e.startLine <= t.line && e.endLine >= t.line &&
+			e.text.includes(t.object.split('.').at(-1)))).flatMap(({section, ...t}) => [
+			{ ...t, reviewed: false },
+			{ subject: t.object, predicate: 'documented_by', object: section.source_url, reviewed: false,
+				sourceRevision: section.source_sha256, sectionRevision: section.text_sha256 },
+			{ subject: section.title_id, predicate: 'domain_candidate', object: 'ATLASDOM:gpu', reviewed: false,
+				ontologyRevision: evidence.ontologyRevision, ...evidence.oak }
+		]);
 	return {
+		tuples,
 		words: search,
 		excerpts,
 		targets: source.map((e) => e.path).filter((path) => keptPaths.has(path)),
@@ -112,19 +175,20 @@ export function buildRequest({ task, found, round, blockers, commands, gathered 
 	return {
 		schema: 'atlas.dspy-recommend-request.v2',
 		authority: 'PROPOSAL_ONLY',
-		contextManifestChecksum: sha256(JSON.stringify(gathered.excerpts)),
+		contextManifestChecksum: sha256(JSON.stringify([task.text, gathered.excerpts, gathered.tuples])),
 		taskId: `${task.source}:${task.line}`,
 		query: task.text.slice(0, 500),
-		taskContext: `${task.text}\nNamed things that resolved to files: ${list(found)}`,
+		taskContext: `${task.text}\nNamed things that resolved to files: ${list(found)}` +
+			(round > 1 ? '\nPrevious answer lacked support. Cite both the exact owner and linked WebGPU section using allowed evidence IDs.' : ''),
 		params: { round: String(round), change: task.change, line: String(task.line) },
 		keywords: gathered.words.slice(0, 64),
-		tuples: [],
+		tuples: gathered.tuples ?? [],
 		excerpts: gathered.excerpts,
 		allowedTargetCandidateIds: gathered.targets,
 		allowedEvidenceRefs: refs,
 		recipeRevision: RECIPE,
 		acceptanceCommandCandidates: commands,
-		blockers,
+		blockers: [...blockers],
 	};
 }
 
@@ -153,7 +217,7 @@ export async function runRounds(step, graphLib = null) {
 	const done = (rounds) => {
 		const last = rounds.at(-1);
 		if (last.call.status !== 'ANSWERED') return last.call.status;
-		if (last.check.supported === 100) return 'SUPPORTED';
+		if (last.check.supported === 100 && !last.check.unsupported.length) return 'SUPPORTED';
 		return rounds.length >= MAX_ROUNDS ? 'EXHAUSTED' : null;
 	};
 	if (!graphLib) {
@@ -172,29 +236,44 @@ export async function runRounds(step, graphLib = null) {
 	return { rounds, stop: done(rounds), ordering: 'langgraph' };
 }
 
-export async function runTask({ task, index, sections, read, recommend = dspyRecommend, graphLib = null }) {
+export async function runTask({ task, index, sections, read, recommend = dspyRecommend, graphLib = null, evidenceRoot }) {
 	const anchors = extractAnchors(task.text);
 	const score = scoreTask(anchors, index);
 	const band = bandFor({ ...score, text: task.text });
 	const named = namedFiles(task.text).flatMap((name) => index.byName.get(name) ?? []);
 	const resolved = score.found.map((entry) => entry.split(' -> ')[1]);
 	const sourceFiles = [...new Set([...named, ...resolved])];
+	const evidence = evidenceRoot && structuralEvidence(evidenceRoot, named.length ? named : sourceFiles, sections, read);
+	if (evidence) evidence.oak = await gpuCandidate(evidence.ontologyRevision);
 	const testStems = named.map((file) => index.testStems.get(basename(file).replace(/\.[a-z]+$/i, '')));
 	const testFiles = [...new Set([...testStems, ...score.tests].filter(Boolean))];
 	const commands = testFiles.map(testCommand).slice(0, 8);
 	const blockers = band === 'WAITING' ? ['the task text states it is waiting or blocked'] : [];
 	const step = async (round) => {
-		const gathered = gatherExcerpts({ round, task, sections, sourceFiles, testFiles, read });
+		const gathered = gatherExcerpts({ round, task, sections, sourceFiles, testFiles, read, evidence });
 		const request = buildRequest({ task, found: score.found, round, blockers, commands, gathered });
-		const call = gathered.targets.length ? await recommend(request) : { status: 'NO_SOURCE_EXCERPT' };
+		const call = evidence && !request.tuples.length ? { status: 'NO_STRUCTURAL_BINDING' } :
+			gathered.targets.length ? await recommend(request) : { status: 'NO_SOURCE_EXCERPT' };
 		const check = checkCitations(call.output, gathered.excerpts, gathered.targets, task.text);
+		if (evidence && call.output?.decision === 'RECOMMEND') {
+			const out = call.output;
+			const cited = gathered.excerpts.filter(e => out.evidenceRefs?.includes(refOf(e)));
+			if (out.contextManifestChecksum !== request.contextManifestChecksum || out.taskId !== request.taskId ||
+				!out.recommendation?.trim() || !out.nextValidationStep?.trim() ||
+				!request.tuples.some(t => t.file === out.ownerFile && out.targetCandidates?.includes(t.file) &&
+					cited.some(e => e.path === t.file && sha256(read(t.file) ?? '') === e.sha256) &&
+					cited.some(e => e.path === sections.find(s => s.title_id === t.sectionTitleId)?.source_url))) {
+				check.unsupported.push('MISSING_BOUND_SOURCE_AND_SPEC');
+				check.supported = 0;
+			}
+		}
 		return {
 			round,
 			words: gathered.words,
 			spec: gathered.spec,
 			lookupTables: gathered.lookup,
 			excerpts: gathered.excerpts.map(({ text, ...meta }) => ({ ...meta, chars: text.length })),
-			request,
+			request: { ...request, blockers: [...request.blockers] },
 			call,
 			check,
 		};
@@ -213,6 +292,10 @@ export async function runTask({ task, index, sections, read, recommend = dspyRec
 		// Only the final request is kept in full, so the receipt can be replayed without storing three copies.
 		rounds: rounds.map(({ request, ...round }) => round),
 		lastRequest: last.request,
+		ace: evidence ? { authority: 'PROPOSAL_ONLY', sourceRef: last.request.taskId, ConceptID: 'ATLASDOM:gpu',
+			ConfidenceScore: null, ContextBlob: { checksum: last.request.contextManifestChecksum,
+				evidenceRefs: last.request.allowedEvidenceRefs, tuples: last.request.tuples, specRevision: evidence.specRevision,
+				ontologyRevision: evidence.ontologyRevision, taskRevision: sha256(task.text) } } : undefined,
 	};
 }
 
@@ -244,12 +327,21 @@ async function main() {
 	// Task text must not leave the machine through tracing.
 	process.env.LANGCHAIN_TRACING_V2 = 'false';
 	process.env.LANGSMITH_TRACING = 'false';
-	const graphLib = await import('@langchain/langgraph').catch(() => null);
-	const result = await runTask({ task, index, sections, read, graphLib });
+	const graphLib = await import('@langchain/langgraph');
+	const rehearsal = process.argv.includes('--cpu-rehearsal');
+	const recommend = rehearsal ? request => ({
+		status: 'ANSWERED',
+		output: JSON.parse(execFileSync('py', ['-3.13', 'scripts/atlas/webgpu_dspy_rehearsal_v1.py'], {
+			cwd: root, input: JSON.stringify(request), encoding: 'utf8', timeout: 60000,
+			env: { ...process.env, CUDA_VISIBLE_DEVICES: '', PYTHONUTF8: '1' }
+		}))
+	}) : dspyRecommend;
+	const result = await runTask({ task, index, sections, read, graphLib, evidenceRoot: root, recommend });
 	const generatedAt = new Date().toISOString();
 	const receipt = {
 		schema: 'atlas.webgpu-task-loop-receipt.v1',
 		generatedAt,
+		execution: rehearsal ? 'DSPY_SCRIPTED_CPU' : 'DSPY_HTTP',
 		recipeRevision: RECIPE,
 		canonicalAuthority: false,
 		taskCompletionAuthorized: false,

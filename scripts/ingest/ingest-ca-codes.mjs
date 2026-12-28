@@ -17,7 +17,7 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import amqp from 'amqplib';
-import { CODES, chunkSection, classifySection, corpusSourceHash, rejectReason } from './ca-codes-lib.mjs';
+import { CODES, chunkSection, classifySection, corpusSourceHash, rejectReason, sectionLabel, sectionPath } from './ca-codes-lib.mjs';
 
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
@@ -68,11 +68,11 @@ async function restoreDocument(code) {
 		`INSERT INTO library_documents (id, source_type, corpus_type, jurisdiction_id, title, short_title, citation,
 		   official_url, source_hash, mime_type, minio_key, is_official, processing_status, source_confidence,
 		   fetched_at, source_kind)
-		 VALUES ($1,'state_official','statute',$2,$3,$4,$4,'https://leginfo.legislature.ca.gov/faces/codes.xhtml',
+		 VALUES ($1,'state_official',$9,$2,$3,$4,$4,'https://leginfo.legislature.ca.gov/faces/codes.xhtml',
 		   $5,'text/plain',$6,true,$7,'high',$8,'pubinfo_bulk')
 		 ON CONFLICT (id) DO NOTHING`,
 		[plan.documentId, row.jurisdiction_id, meta.title, meta.short, plan.sourceHash,
-			`official/leginfo/pubinfo/${code}`, plan.processingStatus, plan.fetchedAt]);
+			`official/leginfo/pubinfo/${code}`, plan.processingStatus, plan.fetchedAt, meta.corpusType ?? 'statute']);
 	console.log({ restored: rowCount, ...plan });
 }
 
@@ -115,7 +115,7 @@ async function ingest() {
 			.rows.map((r) => [r.node_path, r.sha]));
 
 		if (dry) {
-			for (const s of sections) stat[classifySection(existing, `${code}/${s.section_num}`, s.sha256)]++;
+			for (const s of sections) stat[classifySection(existing, sectionPath(s), s.sha256)]++;
 			console.log('[dry-run]', stat);
 			continue;
 		}
@@ -127,9 +127,9 @@ async function ingest() {
 				`INSERT INTO library_documents (id, source_type, corpus_type, jurisdiction_id, title, short_title, citation,
 				   official_url, source_hash, mime_type, minio_key, is_official, processing_status, source_confidence,
 				   fetched_at, source_kind)
-				 VALUES ($1,'state_official','statute',$2,$3,$4,$4,'https://leginfo.legislature.ca.gov/faces/codes.xhtml',
+				 VALUES ($1,'state_official',$7,$2,$3,$4,$4,'https://leginfo.legislature.ca.gov/faces/codes.xhtml',
 				   $5,'text/plain',$6,true,'chunking','high', now(),'pubinfo_bulk')`,
-				[docId, ca.id, meta.title, meta.short, srcHash, `official/leginfo/pubinfo/${code}`]);
+				[docId, ca.id, meta.title, meta.short, srcHash, `official/leginfo/pubinfo/${code}`, meta.corpusType ?? 'statute']);
 			await pool.query(
 				`INSERT INTO library_document_versions (id, document_id, version_label, source_date, is_current)
 				 VALUES ($1,$2,$3, now(), true)`, [versionId, docId, `pubinfo_2025 (${SOURCE_LABEL})`]);
@@ -143,10 +143,10 @@ async function ingest() {
 			for (let i = 0; i < sections.length; i += 200) {
 				await client.query('BEGIN');
 				for (const s of sections.slice(i, i + 200)) {
-					const path = `${code}/${s.section_num}`;
+					const path = sectionPath(s);
 					const state = classifySection(existing, path, s.sha256);
 					if (state !== 'newNodes') { stat[state]++; continue; }
-					const label = `${meta.short} § ${s.section_num}`;
+					const label = sectionLabel(meta.short, s);
 					const nodeId = randomUUID();
 					const tags = {
 						law_code: code, section_num: s.section_num, division: s.division, title: s.title, part: s.part,
@@ -159,7 +159,7 @@ async function ingest() {
 						   depth, full_text, text_clean, tags_json)
 						 VALUES ($1,$2,$3,'section',$4,$5,$6,1,$7,$7,$8)
 						 ON CONFLICT (document_id, node_path) DO NOTHING`,
-						[nodeId, docId, versionId, `${meta.title} § ${s.section_num}`, label, path, s.text, JSON.stringify(tags)]);
+						[nodeId, docId, versionId, sectionLabel(meta.title, s), label, path, s.text, JSON.stringify(tags)]);
 					const chunks = chunkSection(label, s.text);
 					let off = 0;
 					for (let k = 0; k < chunks.length; k++) {

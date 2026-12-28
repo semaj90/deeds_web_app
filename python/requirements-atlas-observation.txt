@@ -9,3 +9,4 @@
 langextract==1.6.0
 stanza==1.14.0
 beautifulsoup4>=4.12,<5
+lxml>=5

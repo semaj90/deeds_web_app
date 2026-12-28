@@ -1,7 +1,23 @@
 import unittest
+import hashlib
 import numpy as np
 
 from atlas_graph_runtime.gnn04_graphsage_challenger_v1 import run_gnn04_graphsage_challenger_v1
+
+
+def edge_records(edges):
+    records = []
+    for i, (src, dst) in enumerate(edges):
+        text = f"fixture edge {src}->{dst}"
+        records.append({
+            "sourceOrdinal": src, "destinationOrdinal": dst,
+            "edgeFamily": "AST_CODE", "sourceRef": f"fixture://gnn04/edge/{i}",
+            "sourceRevision": "sha256:" + f"{i + 1:064x}", "sourceText": text,
+            "workspaceRevision": "sha256:" + "a" * 64,
+            "byteStart": 0, "byteEnd": len(text.encode("utf-8")), "evidenceText": text,
+            "sourceSha256": "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        })
+    return records
 
 
 class Gnn04GraphsAgeChallengerTests(unittest.TestCase):
@@ -20,7 +36,8 @@ class Gnn04GraphsAgeChallengerTests(unittest.TestCase):
             graph_revision="graph:rev:gnn04-fixture",
             node_features=node_features,
             edge_pairs=edges,
-            edge_evidence_checksums=["sha256:" + "e" * 64],
+            edge_evidence_records=edge_records(edges),
+            feature_layout=["feature_a", "feature_b"],
             query_ids=["q_train_1", "q_train_1", "q_train_2", "q_train_2", "q_eval_1", "q_eval_1"],
             node_ordinals=[0, 1, 2, 3, 4, 5],
             labels=[1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
@@ -45,7 +62,8 @@ class Gnn04GraphsAgeChallengerTests(unittest.TestCase):
                 graph_revision="graph:rev:gnn04-fixture",
                 node_features=np.eye(2),
                 edge_pairs=[(0, 1)],
-                edge_evidence_checksums=["sha256:" + "e" * 64],
+                edge_evidence_records=edge_records([(0, 1)]),
+                feature_layout=["feature_a", "feature_b"],
                 query_ids=["q1", "q1"],
                 node_ordinals=[0, 1],
                 labels=[1.0, 0.0],

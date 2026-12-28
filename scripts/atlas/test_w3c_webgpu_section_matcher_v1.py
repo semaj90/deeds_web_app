@@ -61,7 +61,10 @@ def test_score_task_hard_gates_override_weighted_score() -> None:
         cited_locator_valid=True,
         has_named_file_or_symbol=True,
     )
-    ok = score_task_0_to_100_v1(**perfect)
+    untested = score_task_0_to_100_v1(**perfect)
+    assert untested["finalScore"] == 100.0 and untested["recommendedState"] == "VERIFIED"
+
+    ok = score_task_0_to_100_v1(**perfect, required_tests_passed=True)
     assert ok["finalScore"] == 100.0 and ok["recommendedState"] == "DONE" and ok["capsApplied"] == []
 
     no_source = score_task_0_to_100_v1(**{**perfect, "has_cited_source": False})
@@ -91,7 +94,15 @@ def test_build_webgpu_spec_tuples_and_hmm_recommendation(tmp_path: Path) -> None
         task_text="Verify adapter capability guarantees on RTX 3060 Ti",
         sections=rankable,
         score_result=score,
-        ast_spans=[{"filePath": "src/lib/webgpu/taau-webgpu-runner-v1.ts", "symbol": "runTaauCanary", "startByte": 120, "endByte": 480}],
+        ast_spans=[{"filePath": "src/lib/webgpu/taau-webgpu-runner-v1.ts", "symbol": "runTaauCanary", "startByte": 120, "endByte": 480, "sectionAnchor": "adapter-capability-guarantees"}],
+        link_destinations=[{
+            "resolvedUrl": "https://gpuweb.github.io/gpuweb/",
+            "kind": "external",
+            "occurrenceCount": 2,
+            "linkedFromAnchors": ["adapter-capability-guarantees"],
+            "documentDate": "2026-11-16",
+            "sourceSha256": "sha256:fixture",
+        }],
         idf=idf,
         min_score=1.0,
     )
@@ -104,3 +115,20 @@ def test_build_webgpu_spec_tuples_and_hmm_recommendation(tmp_path: Path) -> None
     predicates = {t["predicate"] for t in rec["tuples"]}
     assert "aligns_to_spec_section" in predicates
     assert "grounded_in_ast_span" in predicates
+    assert "references_url" in predicates
+    linked = next(t for t in rec["tuples"] if t["predicate"] == "references_url")
+    assert linked["object"] == "https://gpuweb.github.io/gpuweb/"
+
+
+def test_unrelated_ast_span_does_not_align_a_section(tmp_path: Path) -> None:
+    rankable, _ = load_webgpu_sections_v1(_write_fixture(tmp_path))
+    rec = build_webgpu_spec_tuples_and_hmm_rec_v1(
+        task_id="task:webgpu:x",
+        task_text="Verify adapter capability guarantees",
+        sections=rankable,
+        score_result={"recommendedState": "GROUNDED"},
+        ast_spans=[{"filePath": "a.ts", "symbol": "writeTimestamps", "sectionAnchor": "timestamp-queries"}],
+        min_score=1.0,
+    )
+    by_anchor = {t.get("anchor"): t["predicate"] for t in rec["tuples"] if "anchor" in t}
+    assert by_anchor["adapter-capability-guarantees"] == "needs_grounding_for_spec_section"

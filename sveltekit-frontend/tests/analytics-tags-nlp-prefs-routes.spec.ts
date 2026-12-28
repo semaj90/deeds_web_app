@@ -199,7 +199,7 @@ vi.mock('$lib/server/ollama.js', () => ({
 	getEmbedModel: () => 'embeddinggemma:latest',
   embedOrChatFetch: vi.fn(async () => ({
     ok: true,
-    json: async () => ({ embeddings: [[0.1, 0.2, 0.3]] }),
+    json: async () => ({ embeddings: [Array.from({ length: 768 }, (_, i) => (i % 2 === 0 ? 0.1 : -0.1))] }),
   })),
 }));
 

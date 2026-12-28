@@ -100,12 +100,13 @@ export async function searchCaseLinkedCitingChunksV1(
 	return rows.map((row) => ({ chunkId: String(row.chunk_id), score: Number(row.score), citationText: String(row.citation_text) }));
 }
 
-export type CorpusSourceType = 'statute' | 'treatise' | 'unregistered' | 'unknown';
+export type CorpusSourceType = 'statute' | 'constitution' | 'treatise' | 'unregistered' | 'unknown';
 export type LegalSourceType = CorpusSourceType | 'case' | 'judicial_opinion';
 
 export function classifyCorpusType(corpusType: string | null | undefined): CorpusSourceType {
 	if (corpusType == null || corpusType === '') return 'unregistered';
 	if (corpusType === 'statute') return 'statute';
+	if (corpusType === 'constitution') return 'constitution';
 	if (corpusType === 'treatise') return 'treatise';
 	return 'unknown';
 }
@@ -194,7 +195,10 @@ FROM top ${JOINS} ORDER BY top.similarity DESC`;
 export const STATUTE_TEXT_SQL = `WITH q AS (SELECT websearch_to_tsquery('english', $1) AS tsq),
 top AS (
   SELECT lc.id, lc.legal_node_id, lc.chunk_index, lc.chunk_text, ts_rank(lc.tsv, q.tsq) AS similarity
-  FROM legal_chunks lc, q WHERE lc.tsv @@ q.tsq
+  FROM legal_chunks lc CROSS JOIN q
+  JOIN legal_nodes n ON n.id = lc.legal_node_id
+  LEFT JOIN library_documents d ON d.id = n.document_id
+  WHERE lc.tsv @@ q.tsq AND d.uploaded_by IS NULL AND btrim(n.citation_label) <> ''
   ORDER BY similarity DESC LIMIT $2)
 SELECT top.id AS chunk_id, top.chunk_index, top.chunk_text AS content, top.similarity, ${JOIN_COLUMNS}
 FROM top ${JOINS} ORDER BY top.similarity DESC`;
@@ -236,6 +240,79 @@ export async function searchStatuteChunksText(db: StatuteQueryable, text: string
 	const bounded = Math.max(1, Math.min(100, Math.trunc(limit)));
 	const res = await db.query(STATUTE_TEXT_SQL, [q, bounded]);
 	return { status: 'OK', mode: 'text', hits: res.rows.map((r) => toHit(r, 'ts_rank')), recipe: STATUTE_EMBEDDING_RECIPE_V1 };
+}
+
+export type StatuteTextStatus = 'IN_FORCE' | 'NOT_YET' | 'ENDED';
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const HISTORY_EVENT = /\b(conditionally\s+)?(inoperative|repealed|operative)(?:\s+(?:on|as|of|or|after))*\s+(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}), (\d{4})/gi;
+const SENTENCE_END = /\.\s+(?=[A-Z])/g;
+const PART_SUBJECT = /^\s*(subds?\.|subdivisions?\b|paragraphs?\b)/i;
+
+/**
+ * Whether a section's stored text is in force on `asOf` (YYYY-MM-DD), read from its history note.
+ * Port of `version_status` in scripts/ingest/extract-ca-codes-pubinfo.py; change both together.
+ * "Conditionally ..." events and events about one subdivision are ignored.
+ */
+export function statuteTextStatus(history: string | null | undefined, effectiveDate: string | null | undefined, asOf: string): StatuteTextStatus {
+	const note = (history ?? '').split(/\s+/).filter(Boolean).join(' ');
+	const starts: string[] = [];
+	const ends: string[] = [];
+	for (const event of note.matchAll(HISTORY_EVENT)) {
+		const before = note.slice(0, event.index);
+		const boundary = [...before.matchAll(SENTENCE_END)].at(-1);
+		const sentenceStart = boundary ? boundary.index + boundary[0].length : 0;
+		const [, conditionally, word, month, day, year] = event;
+		if (conditionally || PART_SUBJECT.test(before.slice(sentenceStart))) continue;
+		const date = `${year}-${String(MONTHS.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+		(word.toLowerCase() === 'operative' ? starts : ends).push(date);
+	}
+	const effective = effectiveDate?.slice(0, 10) ?? '';
+	if (!starts.length) starts.push(effective || '0000-00-00');
+	const start = starts.filter((date) => date <= asOf).sort().at(-1);
+	if (start === undefined) return 'NOT_YET';
+	// An end date stands unless the note states a later operative date.
+	const ended = ends.some((date) => date <= asOf && date >= start)
+		|| (ends.length > 0 && ends.every((date) => date <= asOf) && start === effective);
+	return ended ? 'ENDED' : 'IN_FORCE';
+}
+
+/** Today's date in California, as YYYY-MM-DD. */
+function californiaToday(): string {
+	return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
+}
+
+/** Candidates fetched per returned section, so dropping text that is not in force still leaves enough hits. */
+const IN_FORCE_OVERFETCH = 4;
+
+/** Keyword search over documents nobody uploaded privately, one hit per cited section. Needs no query embedding. */
+export const PUBLIC_STATUTE_TEXT_SQL = `WITH q AS (SELECT websearch_to_tsquery('english', $1) AS tsq),
+best AS (
+  SELECT DISTINCT ON (lc.legal_node_id) lc.id, lc.legal_node_id, lc.chunk_index, lc.chunk_text,
+         ts_rank_cd(lc.tsv, q.tsq, 32) AS similarity
+  FROM legal_chunks lc CROSS JOIN q
+  JOIN legal_nodes n ON n.id = lc.legal_node_id
+  LEFT JOIN library_documents d ON d.id = n.document_id
+  WHERE lc.tsv @@ q.tsq AND d.uploaded_by IS NULL AND btrim(n.citation_label) <> ''
+  ORDER BY lc.legal_node_id, similarity DESC),
+top AS (SELECT * FROM best ORDER BY similarity DESC, id LIMIT $2)
+SELECT top.id AS chunk_id, top.chunk_index, top.chunk_text AS content, top.similarity, ${JOIN_COLUMNS},
+       ln.tags_json->>'history' AS history, ln.tags_json->>'effective_date' AS effective_date
+FROM top ${JOINS} ORDER BY top.similarity DESC, top.id`;
+
+/** Sections whose stored text is not in force on `asOf` are left out, so fewer than `limit` hits can come back. */
+export async function searchPublicStatuteChunksText(
+	db: StatuteQueryable, text: string, limit: number, asOf: string = californiaToday(),
+): Promise<StatuteHit[]> {
+	const q = toOrWebSearchQuery(text);
+	if (!q) return [];
+	const wanted = Math.max(1, Math.min(24, Math.trunc(limit)));
+	const res = await db.query(PUBLIC_STATUTE_TEXT_SQL, [q, wanted * IN_FORCE_OVERFETCH]);
+	const s = (x: unknown) => (x == null ? null : String(x));
+	return res.rows
+		.filter((r) => statuteTextStatus(s(r.history), s(r.effective_date), asOf) === 'IN_FORCE')
+		.slice(0, wanted)
+		.map((r) => toHit(r, 'ts_rank'));
 }
 
 /** Typed response for opinion tools when no verified judicial-opinion corpus exists. Never substitute statutes. */

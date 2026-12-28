@@ -12,7 +12,22 @@ export const CODES = {
 	CCP: { title: 'California Code of Civil Procedure', short: 'Cal. Civ. Proc. Code' },
 	FAM: { title: 'California Family Code', short: 'Cal. Fam. Code' },
 	VEH: { title: 'California Vehicle Code', short: 'Cal. Veh. Code' },
+	LAB: { title: 'California Labor Code', short: 'Cal. Lab. Code' },
+	PROB: { title: 'California Probate Code', short: 'Cal. Prob. Code' },
+	CONS: { title: 'California Constitution', short: 'Cal. Const.', corpusType: 'constitution' },
 };
+
+/** `legal_nodes.node_path`. The Constitution restarts section numbers in each article. */
+export function sectionPath(section) {
+	const { law_code, article, section_num } = section;
+	return law_code === 'CONS' ? `${law_code}/${article}/${section_num}` : `${law_code}/${section_num}`;
+}
+
+/** `name` plus the section reference: the citation label or heading. */
+export function sectionLabel(name, section) {
+	const { law_code, article, section_num } = section;
+	return law_code === 'CONS' ? `${name}, art. ${article}, § ${section_num}` : `${name} § ${section_num}`;
+}
 
 export function chunkSection(label, text) {
 	const paras = text.split('\n');
@@ -44,6 +59,7 @@ export function corpusSourceHash(sectionHashes) {
 export function rejectReason(section) {
 	if (!CODES[section.law_code]) return 'unknownCode';
 	if (!section.section_num) return 'missingSectionNum';
+	if (section.law_code === 'CONS' && !section.article) return 'missingArticle';
 	if (!section.text) return 'missingText';
 	return null;
 }

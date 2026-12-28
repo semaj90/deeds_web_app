@@ -5,7 +5,12 @@ Reads LAW_SECTION_TBL.dat + referenced .lob files only; writes one JSON object p
 
   python -I extract-ca-codes-pubinfo.py --zip pubinfo_2025.zip --out sections.jsonl --codes PEN,HSC,CIV
 
-Of several ACTIVE versions of one section, keeps the latest effective_date not after today, else the earliest future one.
+Of several ACTIVE versions of one section, keeps the one in force on --as-of (default today), judged from the
+effective_date column and the dates in the history note; the latest start date wins. A section with no version in
+force is left out and counted. "Conditionally ..." clauses cannot be decided from the feed: the version is kept and
+marked "conditional". For an old zip, pass --as-of with the feed date. A clause about subdivisions ("Subd. (h)
+inoperative ...") does not end the section. CONS (the Constitution) restarts section numbers in each article, so
+its sections are identified by article and number.
 """
 import argparse, datetime, hashlib, html, json, re, zipfile
 
@@ -29,15 +34,83 @@ def to_text(xml):
     return "\n".join(ln for ln in lines if ln)
 
 
+MONTH_DATE = r"((?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4})"
+EVENT = re.compile(r"\b(conditionally\s+)?(inoperative|repealed|operative)(?:\s+(?:on|as|of|or|after))*\s+" + MONTH_DATE, re.I)
+# A history sentence whose subject is part of a section. "Inoperative ..., as provided in subd. (g)" is not one.
+SENTENCE_END = re.compile(r"\.\s+(?=[A-Z])")
+PART_SUBJECT = re.compile(r"\s*(subds?\.|subdivisions?\b|paragraphs?\b)", re.I)
+
+
+def section_key(r):
+    """What identifies one section: the number, plus the article for the Constitution."""
+    if r["law_code"] == "CONS":
+        return (r["law_code"], r.get("article") or "", r["section_num"])
+    return (r["law_code"], r["section_num"])
+
+
+def section_number(law_code, raw):
+    """"1950.5." -> "1950.5"; the Constitution's "SEC. 22." / "SECTION 1." -> "22" / "1"."""
+    if law_code == "CONS":
+        raw = re.sub(r"(?i)^\s*(section|sec\.)\s*", "", raw)
+    return raw.strip().rstrip(".")
+
+
+def version_status(history, effective, as_of):
+    """Return (status, start, conditional); status is IN_FORCE, NOT_YET or ENDED."""
+    starts, ends, conditional = [], [], False
+    note = " ".join((history or "").split())
+    for event in EVENT.finditer(note):
+        sentence_start = max((m.end() for m in SENTENCE_END.finditer(note, 0, event.start())), default=0)
+        if PART_SUBJECT.match(note, sentence_start, event.start()):
+            continue
+        maybe, word, text = event.groups()
+        if maybe:
+            conditional = True
+            continue
+        day = datetime.datetime.strptime(text.title(), "%B %d, %Y").date().isoformat()
+        (starts if word.lower() == "operative" else ends).append(day)
+    starts = starts or [(effective or "0000-00-00")[:10]]
+    begun = [d for d in starts if d <= as_of]
+    if not begun:
+        return "NOT_YET", min(starts), conditional
+    start = max(begun)
+    # An end date stands unless the note states a later operative date.
+    if any(d <= as_of and d >= start for d in ends) or (ends and max(ends) <= as_of and start == (effective or "")[:10]):
+        return "ENDED", start, conditional
+    return "IN_FORCE", start, conditional
+
+
+def select_versions(rows, as_of):
+    """Pick one version in force per section (see section_key). Returns (chosen, omitted)."""
+    groups = {}
+    for r in rows:
+        groups.setdefault(section_key(r), []).append(r)
+    chosen, omitted = {}, {}
+    for key, versions in groups.items():
+        live, states = [], set()
+        for r in versions:
+            status, start, conditional = version_status(r["history"], r["effective_date"], as_of)
+            states.add(status)
+            if status == "IN_FORCE":
+                r["conditional"] = conditional
+                live.append(((start, r["effective_date"] or "", r["trans_update"] or "", r["version_id"] or ""), r))
+        if live:
+            chosen[key] = max(live, key=lambda item: item[0])[1]
+        else:
+            omitted[key] = "+".join(sorted(states))
+    return chosen, omitted
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--zip", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--codes", required=True)
+    ap.add_argument("--as-of", type=datetime.date.fromisoformat, default=datetime.date.today())
     a = ap.parse_args()
     want = {c.strip().upper() for c in a.codes.split(",") if c.strip()}
-    today = datetime.date.today().isoformat()
-    best = {}
+    as_of = a.as_of.isoformat()
+    rows = []
     with zipfile.ZipFile(a.zip) as z:
         with z.open("LAW_SECTION_TBL.dat") as f:
             for raw in f:
@@ -47,21 +120,12 @@ def main():
                 r = dict(zip(COLS, (cell(p) for p in parts)))
                 if r["law_code"] not in want or r["active_flag"] != "Y" or not r["content_lob"]:
                     continue
-                key = (r["law_code"], r["section_num"])
-                eff = (r["effective_date"] or "0000-00-00")[:10]
-                r["_eff"] = eff
-                cur = best.get(key)
-                if cur is None:
-                    best[key] = r
-                    continue
-                def rank(x):
-                    e = x["_eff"]
-                    return (e <= today, e if e <= today else "", "" if e <= today else e[::-1])
-                if (r["_eff"] <= today, r["_eff"]) > (cur["_eff"] <= today, cur["_eff"]) if r["_eff"] <= today or cur["_eff"] <= today else r["_eff"] < cur["_eff"]:
-                    best[key] = r
+                rows.append(r)
+        best, omitted = select_versions(rows, as_of)
         n = 0
         with open(a.out, "w", encoding="utf-8") as out:
-            for (code, sec), r in sorted(best.items()):
+            for _, r in sorted(best.items()):
+                code = r["law_code"]
                 try:
                     xml = z.read(r["content_lob"]).decode("utf-8", "replace")
                 except KeyError:
@@ -70,16 +134,20 @@ def main():
                 if not text:
                     continue
                 out.write(json.dumps({
-                    "law_code": code, "section_num": sec.rstrip("."), "text": text,
+                    "law_code": code, "section_num": section_number(code, r["section_num"]), "text": text,
                     "sha256": hashlib.sha256(xml.encode("utf-8")).hexdigest(),
                     "effective_date": r["effective_date"][:10] if r["effective_date"] else None,
                     "op_statutes": r["op_statutes"], "op_chapter": r["op_chapter"], "op_section": r["op_section"],
                     "division": r["division"], "title": r["title"], "part": r["part"], "chapter": r["chapter"],
                     "article": r["article"], "history": r["history"], "version_id": r["version_id"],
-                    "source_id": r["id"],
+                    "source_id": r["id"], "as_of": as_of, "conditional": r["conditional"],
                 }, ensure_ascii=False) + "\n")
                 n += 1
-    print(f"wrote {n} sections for {sorted(want)}")
+    print(f"wrote {n} sections for {sorted(want)} in force on {as_of}; "
+          f"left out {len(omitted)} with no version in force; "
+          f"{sum(r['conditional'] for r in best.values())} marked conditional")
+    for key, why in sorted(omitted.items()):
+        print(f"  left out {' '.join(part.rstrip('.') for part in key)} ({why})")
 
 
 if __name__ == "__main__":
