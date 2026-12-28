@@ -1043,6 +1043,9 @@ exports/phase7-export-manifest-*.json
 # DuckDB data files (too large for GitHub)
 *.duckdb
 data/atlas-ml/
+# Dedicated doc-ingest pipeline staging (raw captures, shards, vectors, receipts)
+data/doc-ingest-pipeline/*
+!data/doc-ingest-pipeline/README.md
 
 # Graphify stage outputs (large NDJSON files, 10MB+; kept on disk for reproducibility, never committed)
 docs/stage*/

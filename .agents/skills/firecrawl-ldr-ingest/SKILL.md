@@ -16,8 +16,9 @@ LDR :5000 (live, auth-gated HTTP 302) / SearXNG :8889
      • scripts/docs-atlas/capture-ldr-okf.mjs
      • scripts/atlas/validate-okf-beautifulsoup-pydantic-v1.py (BeautifulSoupCaptureV1)
   -> Staged local artifacts (non-canonical, gitignored)
-     • Raw captures + manifest: .tmp/atlas/ldr-captures/
-     • Chunked + embedded staging: .tmp/atlas/ldr-vector-corpus/
+     • Public documentation captures in docs/.okf/ldr/raw/<runId>/ with docs/.okf/ldr/manifest-<runId>.json. Earlier flat captures remain readable. Keep private research history in LDR.
+     • Local proposals in docs/.okf/ldr/derived/<runId>/chunks.jsonl and receipt.json
+     • Full W3C/WHATWG spec captures, shards & dry-run receipts: data/doc-ingest-pipeline/ (w3c-specs/, ldr-captures/, ldr-vector-corpus/{cpu_q8,trt_rtx}/, receipts/)
   -> Chunking + fail-closed EG2 768-d embedding
      • scripts/docs-atlas/prepare-ldr-vector-corpus.py (reuses python/atlas_external_docs.py)
      • CPU Q8 (:8094, ddb234314f...) vs TRT-RTX (:18094, ca64164a...) — NEVER mix in one representation_id
@@ -37,7 +38,8 @@ LDR :5000 (live, auth-gated HTTP 302) / SearXNG :8889
 - **`simdjson` alignment:** Reuse `pysimdjson` (Python) and `tensorrt_bridge.node` (Node) for fast JSON parsing; never write ad-hoc stdlib SIMD wrappers.
 - **LDR staging rule:** Manifests (`atlas.okf.ldr.documentation-capture.v1`) must declare `canonicalAuthority: false`, `datastoreWrites: false`, and SHA-256 `checksum` per capture.
 - **No direct raw-hit injection:** Always pass retrieved hits through `SearchRuntime` → `ACE` `ContextManifest`, never raw to an LLM.
-- **Fail-closed EG2 embedding:** `scripts/docs-atlas/prepare-ldr-vector-corpus.py` calls `embed_eg2_sidecar_768()` (`{"texts":[...],"dims":[768],"normalize":true}`) and records `model_id`, `manifest_sha256`, and `representation_id`, rejecting non-EG2 or non-768 responses.
+- **CPU EG2 staging** uses `--embedding-url http://127.0.0.1:8094 --embedding-model embeddinggemma2` with explicit `--embed --write-artifacts`. Require worker, artifact, instance, tokenizer, formatted input and normalization checks. Refuse truncation. The challenger never authorizes an upsert.
+- **Daily checks** run `node scripts/startup/run-graphify-daily-startup.mjs --ldr-check-only` for bounded history readback and separate capture checks. If revisions conflict, select reviewed comma-separated manifest filenames with `GRAPHIFY_LDR_MANIFESTS`. Daily startup archives advisory receipts in `.tmp/atlas/graphify-ldr/`. Set `GRAPHIFY_LDR_CHECK=0` to skip this optional stage. No recrawl, research launch, embedding, upsert or graph admission occurs during the check.
 
 ## Verification Commands
 
