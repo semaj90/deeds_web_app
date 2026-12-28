@@ -138,10 +138,10 @@ function main() {
         centroid_id, 
         som_cluster, 
         qdrant_point_id, 
-        neo4j_node_id, 
-        nes_card_id,
+        CAST(NULL AS VARCHAR) AS neo4j_node_id,
+        CAST(NULL AS VARCHAR) AS nes_card_id,
         lane_ids,
-        atlas_version,
+        CAST(NULL AS VARCHAR) AS atlas_version,
         indexed_at
       FROM pg_db.atlas_feature_map;
       

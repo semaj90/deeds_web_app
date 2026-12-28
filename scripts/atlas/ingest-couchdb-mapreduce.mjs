@@ -80,9 +80,9 @@ try {
       afm.cluster_id, 
       afm.centroid_id, 
       afm.som_cluster,
-      afm.nes_card_id,
+      NULL::text AS nes_card_id,
       afm.lane_ids,
-      afm.atlas_version
+      NULL::text AS atlas_version
     FROM parent_atlas_documents pad
     LEFT JOIN atlas_feature_map afm ON afm.source_ref = pad.source_ref;
   `);
