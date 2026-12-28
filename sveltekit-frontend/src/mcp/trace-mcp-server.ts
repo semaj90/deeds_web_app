@@ -10266,13 +10266,16 @@ server.registerTool(
           ? canon
           : `sveltekit-frontend/${canon}`;
         const withoutPrefix = canon.replace(/^sveltekit-frontend\//, '');
+        const variants = Array.from(new Set([canon, withPrefix, withoutPrefix].filter(Boolean)));
+        // Use indexable exact/prefix predicates only — leading-wildcard LIKE
+        // (and the old uncorrelated '%.tmp/parent_atlas_packets/%' branch) forced
+        // parallel seq scans across 1.5 GB / 61k rows and hit statement_timeout.
         conditions.push(
-          `(lower(source_ref) = ANY($${p}::text[]) OR lower(source_ref) LIKE $${p + 1} OR source_ref LIKE $${p + 2})`
+          `(lower(source_ref) = ANY($${p}::text[]) OR canonical_source_ref = ANY($${p}::text[]) OR lower(source_ref) LIKE $${p + 1})`
         );
-        params.push([canon, withPrefix, withoutPrefix]);
-        params.push(`%${withoutPrefix}`);
-        params.push(`%.tmp/parent_atlas_packets/%`);
-        p += 3;
+        params.push(variants);
+        params.push(`${withPrefix}%`);
+        p += 2;
       }
 
       if (feature_id) {
