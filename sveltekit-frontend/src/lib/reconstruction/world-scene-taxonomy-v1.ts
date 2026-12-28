@@ -44,6 +44,8 @@ export interface WorldSceneEnvironmentV1 {
 	readonly id: WorldSceneEnvironmentIdV1;
 	readonly label: string;
 	readonly conceptId: string;
+	/** Canonical `pa:*` concept ID verified against `scene-ontology-catalog-v1.json`. */
+	readonly ontologyConceptId: string;
 	readonly defaultSkyColor: string;
 	readonly defaultGroundColor: string;
 	readonly categories: readonly ScenePrefabV1['category'][];
@@ -66,6 +68,7 @@ export const WORLD_SCENE_ENVIRONMENTS_V1: Readonly<Record<WorldSceneEnvironmentI
 			id: 'street_intersection',
 			label: 'Street Intersection & Roundabout',
 			conceptId: 'env.urban.intersection',
+			ontologyConceptId: 'pa:space.outdoor-zone.intersection',
 			defaultSkyColor: '#a9d3ee',
 			defaultGroundColor: '#a8c98a',
 			categories: ['building', 'vehicle', 'street_prop'] as const,
@@ -77,6 +80,7 @@ export const WORLD_SCENE_ENVIRONMENTS_V1: Readonly<Record<WorldSceneEnvironmentI
 			id: 'gas_station',
 			label: 'Gas Station & Forecourt',
 			conceptId: 'env.commercial.gas_station',
+			ontologyConceptId: 'pa:space.outdoor-zone.parking-lot',
 			defaultSkyColor: '#25324a',
 			defaultGroundColor: '#5c6068',
 			categories: ['building', 'vehicle', 'street_prop'] as const,
@@ -88,6 +92,7 @@ export const WORLD_SCENE_ENVIRONMENTS_V1: Readonly<Record<WorldSceneEnvironmentI
 			id: 'residential_interior',
 			label: 'Residential Interior Room',
 			conceptId: 'env.interior.residential',
+			ontologyConceptId: 'pa:space.building.house',
 			defaultSkyColor: '#dfd7c8',
 			defaultGroundColor: '#6f5c4a',
 			categories: ['room', 'furniture_set'] as const,
@@ -99,6 +104,7 @@ export const WORLD_SCENE_ENVIRONMENTS_V1: Readonly<Record<WorldSceneEnvironmentI
 			id: 'courtyard',
 			label: 'Public Courtyard & Plaza',
 			conceptId: 'env.urban.courtyard',
+			ontologyConceptId: 'pa:space.outdoor-zone.plaza',
 			defaultSkyColor: '#b7dcf2',
 			defaultGroundColor: '#b8b2a6',
 			categories: ['building', 'street_prop'] as const,
@@ -110,6 +116,7 @@ export const WORLD_SCENE_ENVIRONMENTS_V1: Readonly<Record<WorldSceneEnvironmentI
 			id: 'courtroom',
 			label: 'Courtroom Chamber',
 			conceptId: 'env.civic.courtroom',
+			ontologyConceptId: 'pa:space.building.courthouse',
 			defaultSkyColor: '#2a2622',
 			defaultGroundColor: '#5a4636',
 			categories: ['courtroom', 'furniture_set'] as const,
@@ -121,6 +128,7 @@ export const WORLD_SCENE_ENVIRONMENTS_V1: Readonly<Record<WorldSceneEnvironmentI
 			id: 'beach_shore',
 			label: 'Coastal Beach & Shore',
 			conceptId: 'env.coastal.beach',
+			ontologyConceptId: 'pa:space.site.beach',
 			defaultSkyColor: '#9ad0f0',
 			defaultGroundColor: '#d9c598',
 			categories: ['beach_cluster', 'street_prop'] as const,

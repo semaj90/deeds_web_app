@@ -1,4 +1,6 @@
 // @vitest-environment node
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ScenePrefabRegistryV1 } from './scene-prefab-registry-v1.js';
 import {
@@ -71,5 +73,12 @@ describe('world-scene-taxonomy-v1', () => {
 		expect(classifyWorldEnvironmentV1('Courtroom judge bench and witness stand').id).toBe('courtroom');
 		expect(classifyWorldEnvironmentV1('Coastal beach shore near the pier').id).toBe('beach_shore');
 		expect(Object.keys(WORLD_SCENE_ENVIRONMENTS_V1)).toHaveLength(6);
+
+		const catalogPath = path.resolve(process.cwd(), 'src/lib/splat/scene-ontology/scene-ontology-catalog-v1.json');
+		const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8')) as { concepts: Array<{ id: string }> };
+		const validIds = new Set(catalog.concepts.map((c) => c.id));
+		for (const env of Object.values(WORLD_SCENE_ENVIRONMENTS_V1)) {
+			expect(validIds.has(env.ontologyConceptId)).toBe(true);
+		}
 	});
 });

@@ -127,3 +127,35 @@ export function applyLook(root, look) {
   });
   return settings;
 }
+
+/**
+ * Apply an on-event shader alignment (`atlas.crime-scene-model-packet/v1`) to a retro ShaderMaterial.
+ * Strips the `retro-` prefix to select the base look, then applies bounded uniform overrides.
+ */
+export function applyShaderEventOverridesToMaterial(
+  material: THREE.ShaderMaterial | null | undefined,
+  alignment: {
+    shaderId: string;
+    uniforms?: {
+      uSteps?: number;
+      uDither?: number;
+      uRim?: number;
+      uSpecular?: number;
+      uTintHex?: string;
+    };
+  }
+) {
+  const lookKey = alignment.shaderId.startsWith('retro-')
+    ? alignment.shaderId.slice('retro-'.length)
+    : alignment.shaderId;
+  const settings = applyLookToMaterial(material, lookKey);
+  const u = material?.uniforms;
+  const overrides = alignment.uniforms;
+  if (!u || !overrides) return settings;
+  if (overrides.uSteps !== undefined && u.uSteps) u.uSteps.value = overrides.uSteps;
+  if (overrides.uDither !== undefined && u.uDither) u.uDither.value = overrides.uDither;
+  if (overrides.uRim !== undefined && u.uRim) u.uRim.value = overrides.uRim;
+  if (overrides.uSpecular !== undefined && u.uSpecular) u.uSpecular.value = overrides.uSpecular;
+  if (overrides.uTintHex && u.uBaseColor?.value?.set) u.uBaseColor.value.set(overrides.uTintHex);
+  return settings;
+}
