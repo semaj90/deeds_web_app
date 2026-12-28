@@ -29,8 +29,8 @@ entries:
   # ── Datastores & Search Engines ───────────────────────────────────────────
   - id: postgresql-18
     category: datastores_and_search
-    name: PostgreSQL 18.4 + pgvector 0.8.3 + ParadeDB 0.25.1
-    version: "18.4"
+    name: PostgreSQL 18.7 + pgvector 0.8.7 + ParadeDB 0.25.1
+    version: "18.7"
     feature_namespace: database.postgresql
     okf_profile: .okf/languages/sql.yaml
     local_source: docs/.okf/dev/raw/postgresql-pgvector/postgresql_18_A4.pdf

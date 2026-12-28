@@ -24,7 +24,7 @@
 
 | Spec / Product | Version | Stage | Status | Local Source / Receipt | Notes |
 |---|---|---:|---|---|---|
-| [ ] **PostgreSQL 18.4 + pgvector 0.8.3 + ParadeDB 0.25.1** (`database.postgresql`) | `18.4` | **4/7** | `KV_AND_NARY_PROVEN_LOCAL` | `.tmp/review/wave48-postgresql-local-index-v1/api-kv-receipt-v1.json` | 5,881 cards, 682 SQL KV ASTs, 4,910 N-ary tuples (77.7% classified); local EG2/BM25/RRF eval done; PG18 upsert gated on DOCPIPE-05/06. |
+| [ ] **PostgreSQL 18.7 + pgvector 0.8.7 + ParadeDB 0.25.1** (`database.postgresql`) | `18.7` | **4/7** | `KV_AND_NARY_PROVEN_LOCAL` | `.tmp/review/wave48-postgresql-local-index-v1/api-kv-receipt-v1.json` | 5,881 cards, 682 SQL KV ASTs, 4,910 N-ary tuples (77.7% classified); local EG2/BM25/RRF eval done; PG18 upsert gated on DOCPIPE-05/06. |
 | [ ] **Qdrant v1.20.2 (EG2 Turbo8 / MRL512)** (`retrieval.qdrant`) | `1.20.2` | **1/7** | `RUNTIME_VERIFIED_DOCS_PENDING` | `*(queued)*` | Live gRPC :6334 / HTTP :6333 verified; 1,000-chunk PG18->Turbo8 fanout dry-run proven on both 768 and MRL512 collections. |
 | [ ] **Neo4j / GraphRAG Projection** (`graph.neo4j`) | `5.x` | **1/7** | `PROJECTION_GATED` | `*(queued)*` | Derived projection only; graph admission tracked under KBSYNC-07 / REV-OWNER-GRAPH-05B. |
 | [ ] **Valkey / BitFrost Cache (:6379)** (`cache.valkey`) | `8.x` | **1/7** | `HELD_NO_VECTORS` | `*(queued)*` | Auth enforced; centroid vector caching held under DAILY-PASS-05; manifests/cards only. |

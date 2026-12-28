@@ -88,7 +88,7 @@
 				<p><strong>Suggested check</strong> {review.validation}</p>
 				<p class="note">Named code found {review.exists}/100 · Citation membership 100/100 · {review.rounds} of 3 rounds</p>
 				<p><code>{review.owner}</code> · <a href={review.url}>WebGPU section</a></p>
-				<small>{review.generatedAt} · Requires independent review</small>
+				<small>{review.generatedAt} · Replay checksum verified · Cache reuse disabled · Requires independent review</small>
 			</article>
 		{:else}
 			<p class="note">No current recommendation with verified source and specification references.</p>

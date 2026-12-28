@@ -55,6 +55,18 @@ async function makeEntry(
 }
 
 describe('runtime-cache-admission-v1', () => {
+	it('rejects matching incomplete identities', async () => {
+		for (const id of [baseIdentity({ aceCheckpointSha256: ' ' }), baseIdentity({ ordinalEpoch: -1 }), {} as RuntimeCacheIdentityV1]) {
+			expect(await evaluateRuntimeCacheAdmissionV1(id, await makeEntry(id), true))
+				.toMatchObject({ decision: 'REJECTED', reason: 'INCOMPLETE_IDENTITY', reusable: false });
+		}
+	});
+	it('rejects a modified query digest before returning a hint', async () => {
+		const entry = await makeEntry(baseIdentity());
+		entry.identity.queryVectorSha256 = 'sha256:changed';
+		expect(await evaluateRuntimeCacheAdmissionV1(baseIdentity(), entry, true))
+			.toMatchObject({ decision: 'REJECTED', reason: 'KEY_DIGEST_MISMATCH', candidateHintOnly: false });
+	});
 	it('returns EXACT_HIT when auth, revisions, recipe, epoch, and digest match', async () => {
 		const id = baseIdentity();
 		const res = await evaluateRuntimeCacheAdmissionV1(id, await makeEntry(id), true);

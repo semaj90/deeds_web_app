@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-08-24T18:48:48.695Z",
+  "generatedAt": "2026-12-28T04:08:11.388Z",
   "queueContracts": [
     {
       "queue": "phase7.summarization",
@@ -31,9 +31,9 @@
     {
       "proto": "Packet",
       "table": "atlas_packets",
-      "columns": 140,
+      "columns": 144,
       "columnsMissing": [],
-      "indexesTotal": 88,
+      "indexesTotal": 82,
       "indexesMissing": [],
       "indexesCoverage": "PASS",
       "fieldsCoverage": "PASS",
@@ -45,18 +45,14 @@
     {
       "proto": "RouteRuntimePacket",
       "table": "route_runtime_packets",
-      "columns": 39,
-      "columnsMissing": [
-        "feature_id",
-        "route_state"
-      ],
+      "columns": 51,
+      "columnsMissing": [],
       "indexesTotal": 25,
       "indexesMissing": [
-        "idx_route_runtime_packets_feature_id",
-        "idx_rrp_feature_cluster"
+        "idx_route_runtime_packets_feature_id"
       ],
       "indexesCoverage": "FAIL",
-      "fieldsCoverage": "FAIL",
+      "fieldsCoverage": "PASS",
       "indexCapabilitiesSatisfied": [],
       "indexCapabilitiesMissing": [],
       "capabilityCoverage": "PASS",
@@ -65,9 +61,9 @@
     {
       "proto": "TaskSemanticPacket",
       "table": "task_semantic_packets",
-      "columns": 16,
+      "columns": 55,
       "columnsMissing": [],
-      "indexesTotal": 9,
+      "indexesTotal": 23,
       "indexesMissing": [],
       "indexesCoverage": "PASS",
       "fieldsCoverage": "PASS",
@@ -119,7 +115,13 @@
       ]
     }
   },
-  "gemma4Output": {
+  "synthesisModel": {
+    "endpoint": "http://127.0.0.1:8090/v1/models",
+    "status": "UNREACHABLE",
+    "modelId": null,
+    "error": "fetch failed"
+  },
+  "synthesisOutput": {
     "requiredFields": [
       "id",
       "summary"
@@ -137,7 +139,7 @@
       "symbols": "array",
       "confidence": "number"
     },
-    "description": "Gemma4 summary output must include id, summary, and structured metadata."
+    "description": "Summary output must include id, summary, and structured metadata."
   },
   "gate": "PASS",
   "recommendations": [

@@ -199,14 +199,20 @@ export async function dspyRecommend(request, { fetchImpl = fetch, slotsUrl = 'ht
 		const slots = response.ok ? await response.json() : null;
 		if (!Array.isArray(slots) || !slots.length) return { status: 'MODEL_UNAVAILABLE', detail: `slots HTTP ${response.status}` };
 		if (slots.some((slot) => slot.is_processing !== false)) return { status: 'MODEL_BUSY', detail: 'a slot is processing or does not report idle' };
+		const props = await fetchImpl(new URL('/props', slotsUrl).href, { signal: AbortSignal.timeout(5000) });
+		const model = props.ok ? await props.json() : null;
+		const path = String(model?.model_path ?? '').replaceAll('\\', '/');
+		if (!path.endsWith('/ornith-1_5-9b-ad-q5_k-q4_k/hforf.gguf')) {
+			return { status: 'MODEL_UNAVAILABLE', detail: 'Ornith GGUF path unverified' };
+		}
 	} catch (error) {
-		return { status: 'MODEL_UNAVAILABLE', detail: `slots probe failed: ${error.cause?.code ?? error.message}` };
+		return { status: 'MODEL_UNAVAILABLE', detail: `model preflight failed: ${error.cause?.code ?? error.message}` };
 	}
 	try {
 		const response = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal: AbortSignal.timeout(180_000) });
 		const body = await response.json().catch(() => null);
 		if (!response.ok || !body) return { status: 'WORKER_ERROR', detail: `HTTP ${response.status} ${body === null ? 'empty/non-JSON body' : JSON.stringify(body).slice(0, 300)}` };
-		return { status: 'ANSWERED', output: body.output ?? body.result ?? body };
+		return { status: 'ANSWERED', preflightModel: 'ornith-1_5-9b-ad-q5_k-q4_k/hforf.gguf', output: body.output ?? body.result ?? body };
 	} catch (error) {
 		return { status: 'WORKER_ERROR', detail: error.message };
 	}
@@ -352,7 +358,9 @@ async function main() {
 	};
 	const out = resolve(root, `.tmp/atlas/webgpu-task-loop-v1/${id}-${generatedAt.replace(/[:.]/g, '-')}.json`);
 	mkdirSync(dirname(out), { recursive: true });
-	writeFileSync(`${out}.partial`, `${JSON.stringify(receipt, null, 1)}\n`, 'utf8');
+	// Detect replay drift across all rounds. This checksum grants no cache authority.
+	const replayChecksum = sha256(JSON.stringify(receipt));
+	writeFileSync(`${out}.partial`, `${JSON.stringify({ ...receipt, replayChecksum }, null, 1)}\n`, 'utf8');
 	renameSync(`${out}.partial`, out);
 	console.log(JSON.stringify({ out, rounds: result.roundCount, stop: result.stop, ordering: result.ordering, exists: result.exists.score, supported: result.supported.score, decision: result.decision, call: result.rounds.at(-1).call.detail ?? null }));
 }

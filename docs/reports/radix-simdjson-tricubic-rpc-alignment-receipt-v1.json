@@ -1,6 +1,6 @@
 {
   "schema": "atlas.radix-simdjson-tricubic-rpc-alignment-receipt.v1",
-  "generatedAt": "2026-12-14T05:54:42.329598+00:00",
+  "generatedAt": "2026-12-28T03:23:40.469796+00:00",
   "canonicalAuthority": false,
   "writesPerformed": false,
   "radixSort64BitProof": {
@@ -11,12 +11,12 @@
     "matchesReferenceSortExact": true,
     "cppNativeBackendUsed": "cpp_pybind11_native",
     "cppNativeAvailable": true,
-    "cppNativeElapsedMs": 0.0148,
-    "numpyLsdElapsedMs": 0.7607,
-    "torchCudaElapsedMs": 0.1592,
+    "cppNativeElapsedMs": 0.0594,
+    "numpyLsdElapsedMs": 2.4842,
+    "torchCudaElapsedMs": 204.4612,
     "cppVsNumpyExactMatch": true,
     "cudaVsCppExactMatch": true,
-    "speedupCppOverNumpy": 51.4,
+    "speedupCppOverNumpy": 41.82,
     "top3AscendingRadixKeysHex": [
       "0x0100037200000023",
       "0x010005090000008c",
@@ -105,7 +105,7 @@
   },
   "postgres18AioTempStagingRehearsal": {
     "rehearsedAndRolledBack": true,
-    "serverVersion": "18.4 (Debian 18.4-1.pgdg12+1)",
+    "serverVersion": "18.7 (Debian 18.7-1.pgdg12+2)",
     "ioMethod": "worker",
     "effectiveIoConcurrency": "16",
     "tempTableName": "temp_atlas_daily_calibration_stage_v1",
@@ -120,5 +120,5 @@
     },
     "v2ReceiptChecksum": "sha256:6bc87dbbd900297d5d66f1fe592df70a1e36f8e618ddf5c443ae4128811550da"
   },
-  "receiptChecksum": "sha256:64ecc379ee807c7bbb2b7cdae517474969c50449c3f59c758f52be2ffac70a92"
+  "receiptChecksum": "sha256:ef29aa18a05665b1589a7c971bff01e2c8ab2a39c6ea31bcf7c169f725db40dd"
 }

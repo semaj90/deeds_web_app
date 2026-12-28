@@ -84,6 +84,17 @@ for (const [name, lib] of [['plain loop', null], ['langgraph', graphLib]]) {
 	});
 }
 
+test('idle slots and an Ornith alias cannot authorize a different GGUF', async () => {
+	let posts = 0;
+	const fetchImpl = async (url, init) => {
+		if (init.method === 'POST') posts++;
+		return Response.json(url.endsWith('/slots') ? [{is_processing:false}] :
+			{model_alias:'ornith-1.5-9b',model_path:'/models/hfor/hforf.gguf'});
+	};
+	assert.equal((await dspyRecommend({}, {fetchImpl})).detail, 'Ornith GGUF path unverified');
+	assert.equal(posts, 0);
+});
+
 test('the worker is not called when the model server is down or busy', async () => {
 	const calls = [];
 	const down = async (url) => {

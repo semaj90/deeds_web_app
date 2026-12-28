@@ -16,10 +16,28 @@ export async function loadLoopReview(workspace = process.cwd()) {
 			if (!name) continue;
 			const path = resolve(dir, name);
 			if ((await stat(path)).size > 512_000) return null;
-			const r = JSON.parse(await readFile(path, 'utf8'));
+			const { replayChecksum, ...r } = JSON.parse(await readFile(path, 'utf8'));
+			if (replayChecksum !== hash(JSON.stringify(r)) ||
+				r.recipeRevision !== 'atlas.webgpu-task-loop.v1:ast+cst+obo|spec+source|max3') return null;
 			const ctx = r.ace?.ContextBlob;
 			const req = r.lastRequest;
-			const out = r.rounds?.at(-1)?.call?.output;
+			const last = r.rounds?.at(-1);
+			const out = last?.call?.output;
+			if (!ctx || !req || !out || r.canonicalAuthority !== false || r.taskCompletionAuthorized !== false ||
+				r.databaseWrites !== 0 || r.decision !== 'RECOMMEND' || r.ace.sourceRef !== req.taskId ||
+				[r.ace, req, out].some(item => item.authority !== 'PROPOSAL_ONLY') ||
+				req.schema !== 'atlas.dspy-recommend-request.v2' || out.schema !== 'atlas.dspy-recommend-output.v2' ||
+				req.contextManifestChecksum !== ctx.checksum || req.recipeRevision !== r.recipeRevision ||
+				req.params.round !== String(r.roundCount) || r.task.textSha256 !== ctx.taskRevision ||
+				r.spec.sourceSha256 !== ctx.specRevision || JSON.stringify(ctx.tuples) !== JSON.stringify(req.tuples) ||
+				!Array.isArray(r.rounds) || r.rounds.some((step: any, i: number) =>
+					step.round !== i + 1 || step.call.status !== 'ANSWERED' ||
+					(r.execution === 'DSPY_HTTP' ? step.call.preflightModel !== 'ornith-1_5-9b-ad-q5_k-q4_k/hforf.gguf'
+						: step.call.preflightModel !== undefined)) ||
+				last.check.supported !== 100 || last.check.checked !== r.supported.checked ||
+				!Array.isArray(last.check.unsupported) || last.check.unsupported.length ||
+				!Array.isArray(out.targetCandidates) || !out.targetCandidates.includes(out.ownerFile) ||
+				out.targetCandidates.some((target: string) => !req.allowedTargetCandidateIds.includes(target))) return null;
 			if (r.schema !== 'atlas.webgpu-task-loop-receipt.v1' || r.ordering !== 'langgraph' ||
 				!['DSPY_SCRIPTED_CPU','DSPY_HTTP'].includes(r.execution) || !ctx || r.roundCount !== r.rounds.length ||
 				r.roundCount < 1 || r.roundCount > 3 || r.stop !== 'SUPPORTED' || r.supported.score !== 100 ||
@@ -35,11 +53,29 @@ export async function loadLoopReview(workspace = process.cwd()) {
 				ctx.ontologyRevision !== hash(await readFile(resolve(root,'.okf/ontologies/atlas-domain-and-language-terms-v1.obo')))) return null;
 			const owner = String(out.ownerFile);
 			if (!/^sveltekit-frontend\/src\/(?:[\w()-]+\/)*[\w.-]+\.ts$/.test(owner)) return null;
-			const revision = hash(await readFile(resolve(root, owner)));
+			const bytes = await readFile(resolve(root, owner));
+			const revision = hash(bytes);
 			const span = req.tuples.find((t: any) => t.file === owner && t.sourceRevision === revision);
 			const url = req.tuples.find((t: any) => t.subject === span?.object && t.predicate === 'documented_by' &&
 				t.sourceRevision === ctx.specRevision)?.object;
 			const refs = req.excerpts.map((e: any) => e.path + '#L' + e.startLine + '-L' + e.endLine);
+			const excerpt = req.excerpts.find((e: any) => e.path === owner);
+			const spec = req.excerpts.find((e: any) => e.path === url);
+			if (!spec?.text || spec.sha256 !== hash(spec.text) ||
+				!last.spec.some((s: any) => s.source_url === url && s.title_id === span?.sectionTitleId &&
+					req.tuples.some((t: any) => t.predicate === 'documented_by' && t.object === url &&
+						t.subject === span.object && t.sectionRevision === s.text_sha256)) ||
+				JSON.stringify(last.excerpts) !== JSON.stringify(req.excerpts.map(({text, ...meta}: any) => ({...meta, chars:text.length})))) return null;
+			if (!span || !excerpt || excerpt.sha256 !== revision ||
+				JSON.stringify(refs) !== JSON.stringify(ctx.evidenceRefs) ||
+				JSON.stringify(refs) !== JSON.stringify(req.allowedEvidenceRefs) ||
+				!Number.isInteger(span.startByte) || !Number.isInteger(span.endByte) ||
+				span.startByte < 0 || span.endByte <= span.startByte || span.endByte > bytes.length ||
+				span.line !== bytes.subarray(0, span.startByte).toString().split('\n').length ||
+				span.line < excerpt.startLine || span.line > excerpt.endLine ||
+				!excerpt.text.includes(bytes.subarray(span.startByte, span.endByte).toString()) ||
+				!bytes.toString().split(/\r?\n/).slice(excerpt.startLine - 1, excerpt.endLine).join('\n').startsWith(excerpt.text) ||
+				!out.recommendation.trim() || !out.nextValidationStep.trim()) return null;
 			if (!span || out.ownerFile !== owner || !/^https:\/\/www\.w3\.org\/TR\/webgpu\/#[-\w]+$/.test(url) ||
 				!out.evidenceRefs.every((ref: string) => refs.includes(ref)) ||
 				![owner,url].every(p => out.evidenceRefs.some((ref: string) => ref.startsWith(p+'#L')))) return null;
