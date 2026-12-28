@@ -384,9 +384,11 @@ async function main() {
   const loadedModel = await resolveLoadedSynthesisModel();
   const modelLabel = loadedModel.modelId || `unverified (${loadedModel.status})`;
 
-  console.log('\n╔════════════════════════════════════════════════════════════════╗');
-  console.log(`║  ACP Contract Validation: Proto → Queue → Postgres → ${modelLabel.slice(0, 9).padEnd(9)} ║`);
-  console.log('╚════════════════════════════════════════════════════════════════╝\n');
+  const headerText = `  ACP Contract Validation: Proto → Queue → Postgres → ${modelLabel}  `;
+  const boxWidth = Math.max(64, headerText.length);
+  console.log(`\n╔${'═'.repeat(boxWidth)}╗`);
+  console.log(`║${headerText.padEnd(boxWidth)}║`);
+  console.log(`╚${'═'.repeat(boxWidth)}╝\n`);
 
   try {
     // 1. Validate ACP queue contracts

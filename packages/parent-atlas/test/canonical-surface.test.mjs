@@ -94,7 +94,7 @@ test('chrom97 packets preserve canonical summary identity fields', () => {
   assert.ok(packet.record_hash);
 });
 
-test('chrom97 feature labels do not fall back to generated summary text', () => {
+test('chrom97 feature labels do not fall back to generated summary text or basename', () => {
   const packet = pkg.makeChrom97Packet({
     packet_key: 'packet-label-fallback',
     source_ref: 'src/retrieval/centroid-router.ts',
@@ -102,8 +102,32 @@ test('chrom97 feature labels do not fall back to generated summary text', () => 
     summary: 'A generated summary describing cache routing and taxonomy classification.',
   });
 
-  assert.equal(packet.feature_label, 'centroid-router.ts');
+  assert.equal(packet.feature_label, null);
+  assert.equal(packet.taxonomy_revision, null);
   assert.notEqual(packet.feature_label, packet.summary);
+});
+
+test('chrom97 feature_label fails closed without taxonomy_revision and preserves when paired', () => {
+  const unbound = pkg.makeChrom97Packet({
+    packet_key: 'packet-unbound',
+    source_ref: 'src/retrieval/centroid-router.ts',
+    feature_id: 'feature.retrieval.centroid-router',
+    feature_label: 'search_rag',
+    summary: 'Missing taxonomy revision.',
+  });
+  assert.equal(unbound.feature_label, null);
+  assert.equal(unbound.taxonomy_revision, null);
+
+  const bound = pkg.makeChrom97Packet({
+    packet_key: 'packet-bound',
+    source_ref: 'src/retrieval/centroid-router.ts',
+    feature_id: 'feature.retrieval.centroid-router',
+    feature_label: 'search_rag',
+    taxonomy_revision: 'atlas-feature-taxonomy-v1',
+    summary: 'Paired taxonomy revision.',
+  });
+  assert.equal(bound.feature_label, 'search_rag');
+  assert.equal(bound.taxonomy_revision, 'atlas-feature-taxonomy-v1');
 });
 
 test('Qdrant payload carries tree lineage and graph ranking fields', async () => {

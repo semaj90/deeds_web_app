@@ -14,6 +14,7 @@ export interface Gemma4SummaryPacket {
   source_ref: string;
   feature_id: string;
   feature_label: string | null;
+  taxonomy_revision: string | null;
   domain_class: string | null;
   ontology_label: string | null;
   topology_label: string | null;
@@ -32,6 +33,7 @@ export interface Gemma4SummaryPacket {
     source_ref: string;
     feature_id: string;
     feature_label: string | null;
+    taxonomy_revision: string | null;
     domain_class: string | null;
     ontology_label: string | null;
     topology_label: string | null;
@@ -45,6 +47,7 @@ export interface Chrom97SummaryPacket {
   canonical_source_ref: string;
   feature_id: string;
   feature_label: string | null;
+  taxonomy_revision: string | null;
   domain_class: string;
   ontology_label: string;
   topology_label: string;
@@ -97,13 +100,32 @@ function firstText(...values: unknown[]): string {
   return '';
 }
 
+/**
+ * Match Python arrow_tile_stream.py (lines 102, 122, 194):
+ * A non-null feature_label requires a non-empty taxonomy_revision.
+ */
+export function resolveTaxonomyBoundFeatureLabel(row: Record<string, unknown>): {
+  featureLabel: string | null;
+  taxonomyRevision: string | null;
+} {
+  const ctx = (row.packet_context && typeof row.packet_context === 'object')
+    ? (row.packet_context as Record<string, unknown>)
+    : undefined;
+  const rawLabel = firstText(row.feature_label, ctx?.feature_label);
+  const rawRev = firstText(row.taxonomy_revision, ctx?.taxonomy_revision);
+  if (!rawLabel || !rawRev) {
+    return { featureLabel: null, taxonomyRevision: null };
+  }
+  return { featureLabel: rawLabel, taxonomyRevision: rawRev };
+}
+
 export function makeGemma4SummaryPacket(row: Record<string, unknown>, index = 0): Gemma4SummaryPacket {
   const summary = normalizeText(row.summary);
   const summaryContext = (row.packet_context && typeof row.packet_context === 'object')
     ? (row.packet_context as ReturnType<typeof buildSummaryContext>)
     : buildSummaryContext(row);
   const featureId = normalizeText(row.feature_id || (row.packet_context as Record<string, unknown> | undefined)?.feature_id || `gemma4.summary.${index + 1}`);
-  const featureLabel = normalizeText(row.feature_label || (row.packet_context as Record<string, unknown> | undefined)?.feature_label || '');
+  const { featureLabel, taxonomyRevision } = resolveTaxonomyBoundFeatureLabel(row);
   const sourceRef = normalizeText(row.source_ref || (row.packet_context as Record<string, unknown> | undefined)?.source_ref || '');
   const canonicalSourceRef = normalizeText(row.canonical_source_ref || sourceRef);
   const packetKey = normalizeText(row.packet_key || row.summary_packet_key || sha256(`${sourceRef}:${featureId}`).slice(0, 16));
@@ -117,7 +139,8 @@ export function makeGemma4SummaryPacket(row: Record<string, unknown>, index = 0)
     packet_key: packetKey,
     source_ref: sourceRef,
     feature_id: featureId,
-    feature_label: featureLabel || null,
+    feature_label: featureLabel,
+    taxonomy_revision: taxonomyRevision,
     domain_class: domainClass || null,
     ontology_label: ontologyLabel || null,
     topology_label: topologyLabel || null,
@@ -135,7 +158,8 @@ export function makeGemma4SummaryPacket(row: Record<string, unknown>, index = 0)
       packet_key: packetKey,
       source_ref: sourceRef,
       feature_id: featureId,
-      feature_label: featureLabel || null,
+      feature_label: featureLabel,
+      taxonomy_revision: taxonomyRevision,
       domain_class: domainClass || null,
       ontology_label: ontologyLabel || null,
       topology_label: topologyLabel || null,
@@ -149,7 +173,7 @@ export function makeChrom97Packet(row: Record<string, unknown>, index = 0): Chro
     ? (row.packet_context as ReturnType<typeof buildSummaryContext>)
     : buildSummaryContext(row);
   const featureId = firstText(row.feature_id, (row.packet_context as Record<string, unknown> | undefined)?.feature_id, `gemma4.summary.${index + 1}`);
-  const featureLabel = firstText(row.feature_label, (row.packet_context as Record<string, unknown> | undefined)?.feature_label) || null;
+  const { featureLabel, taxonomyRevision } = resolveTaxonomyBoundFeatureLabel(row);
   const sourceRef = firstText(row.source_ref, (row.packet_context as Record<string, unknown> | undefined)?.source_ref);
   const canonicalSourceRef = firstText(row.canonical_source_ref, sourceRef);
   const packetKey = firstText(row.packet_key, row.summary_packet_key, sha256(`${sourceRef}:${featureId}`).slice(0, 16));
@@ -165,6 +189,7 @@ export function makeChrom97Packet(row: Record<string, unknown>, index = 0): Chro
     canonical_source_ref: canonicalSourceRef,
     feature_id: featureId,
     feature_label: featureLabel,
+    taxonomy_revision: taxonomyRevision,
     domain_class: domainClass,
     ontology_label: ontologyLabel,
     topology_label: topologyLabel,
