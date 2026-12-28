@@ -19,7 +19,7 @@ const transcriptReviewBodySchema = z.object({
 		context.addIssue({ code: z.ZodIssueCode.custom, path: ['reviewStatus'], message: 'A correction must be approved.' });
 	}
 });
-const ANONYMOUS_SPEAKER_ID_RE = /^spk_[a-z0-9_]{1,48}$/;
+const ANONYMOUS_SPEAKER_ID_RE = /^spk_\d{2,4}$/;
 
 function formatTimestampVtt(ms: number): string {
 	const totalSeconds = Math.max(0, Math.floor(ms / 1000));

@@ -110,6 +110,26 @@ describe('runVadStageV1 states', () => {
 		expect(result.status).toBe('COMPLETED');
 		expect(result.speechIntervals).toEqual([]);
 	});
+
+	it('refuses an un-admitted VAD model without invoking detectSpeech', async () => {
+		const detectSpeech = vi.fn();
+		const result = await runVadStageV1({
+			sourceRevision: SOURCE_REVISION,
+			mediaDurationMs: DURATION_MS,
+			hasAudioStream: true,
+			audio: WAV_INPUT,
+			provider: {
+				providerId: 'bad-vad',
+				modelId: 'unregistered/vad-model',
+				providerRevision: 'bad-vad:r1',
+				detectSpeech,
+			},
+		});
+		expect(result.status).toBe('UNAVAILABLE');
+		expect(result.reason).toBe('VAD_MODEL_NOT_LICENSE_ADMITTED');
+		expect(result.speechIntervals).toBeNull();
+		expect(detectSpeech).not.toHaveBeenCalled();
+	});
 });
 
 describe('normalizeVadProviderOutputV1', () => {

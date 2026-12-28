@@ -209,6 +209,9 @@ export async function runVadStageV1(input: {
 	if (!input.audio) {
 		return { ...base, status: 'FAILED', speechIntervals: null, reason: 'VAD_INPUT_MISSING' };
 	}
+	if (!admitVadModelV1(input.provider.modelId)) {
+		return { ...base, status: 'UNAVAILABLE', speechIntervals: null, reason: 'VAD_MODEL_NOT_LICENSE_ADMITTED' };
+	}
 
 	let output: VadProviderOutputV1;
 	try {
