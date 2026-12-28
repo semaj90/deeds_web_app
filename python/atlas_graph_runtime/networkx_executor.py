@@ -411,6 +411,8 @@ def run_structural_pagerank_v1(
         if rel in EXCLUDED_SIMILARITY_EDGES_V1 or rel not in STRUCTURAL_PAGERANK_EDGES_V1:
             excluded_similarity_count += 1
             continue
+        if isinstance(edge.weight, bool) or not math.isfinite(float(edge.weight)) or float(edge.weight) < 0:
+            raise ValueError("ATLAS_GRAPH_EDGE_WEIGHT_INVALID")
         if float(edge.weight) < minimum_confidence:
             below_confidence_count += 1
             continue
@@ -423,7 +425,7 @@ def run_structural_pagerank_v1(
         deduped[k] for k in sorted(deduped.keys())
     ]
 
-    if seed_weights:
+    if seed_weights is not None:
         from atlas_graph_runtime.ppr_parity import build_ppr_execution_identity_v1
         ident = build_ppr_execution_identity_v1(
             graph_revision=graph_revision,

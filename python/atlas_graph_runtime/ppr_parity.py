@@ -188,11 +188,19 @@ def compare_ppr_v1(
     ):
         raise ValueError("PPR_PARITY_GRAPH_SHAPE_MISMATCH")
 
+    expected_ordinals = set(identity.candidate_ordinals)
+    if set(reference_scores) != expected_ordinals or set(challenger_scores) != expected_ordinals:
+        raise ValueError("PPR_PARITY_ORDINAL_SET_MISMATCH")
+    ref_output_checksum = pagerank_scores_checksum(reference_scores)
+    chal_output_checksum = pagerank_scores_checksum(challenger_scores)
+    if reference_receipt.output_checksum != ref_output_checksum or challenger_receipt.output_checksum != chal_output_checksum:
+        raise ValueError("PPR_PARITY_OUTPUT_CHECKSUM_MISMATCH")
+
     metrics = compare_ranked_scores(reference_scores, challenger_scores)
     reference_sum = float(metrics["referenceScoreSum"])
     challenger_sum = float(metrics["challengerScoreSum"])
     dangling = tuple(sorted(set(dangling_ordinals)))
-    if not set(dangling).issubset(identity.candidate_ordinals):
+    if not set(dangling).issubset(expected_ordinals):
         raise ValueError("PPR_DANGLING_ORDINAL_UNKNOWN")
     dangling_mass_ref = math.fsum(float(reference_scores[o]) for o in dangling)
     dangling_mass_chal = math.fsum(float(challenger_scores[o]) for o in dangling)
@@ -223,8 +231,8 @@ def compare_ppr_v1(
         dangling_ordinals=dangling,
         dangling_mass_reference=dangling_mass_ref,
         dangling_mass_challenger=dangling_mass_chal,
-        reference_output_checksum=pagerank_scores_checksum(reference_scores),
-        challenger_output_checksum=pagerank_scores_checksum(challenger_scores),
+        reference_output_checksum=ref_output_checksum,
+        challenger_output_checksum=chal_output_checksum,
         metrics=metrics,
         tolerance=tolerance,
         status=status,

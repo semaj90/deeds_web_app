@@ -193,3 +193,53 @@ def test_structural_pagerank_pr01_to_pr10_policy_suite():
         seed_weights={3: 1.0},
     )
     assert ppr["scores"][3] > res["scores"][3]
+
+
+def test_ppr_comparator_rejects_tampered_output_checksum_and_ordinal_mismatch():
+    ident = identity()
+    reference, nx_receipt = run_personalized_pagerank(identity=ident)
+    cg_receipt = receipt("cugraph", ident, reference)
+    tampered = dict(reference)
+    tampered[0] = reference[0] + 1e-8
+    tampered[1] = reference[1] - 1e-8
+    with pytest.raises(ValueError, match="PPR_PARITY_OUTPUT_CHECKSUM_MISMATCH"):
+        compare_ppr_v1(
+            identity=ident,
+            reference_receipt=nx_receipt,
+            challenger_receipt=cg_receipt,
+            reference_scores=reference,
+            challenger_scores=tampered,
+            dangling_ordinals=dangling_ordinals(ident),
+        )
+    extra = dict(reference)
+    extra[99] = 0.0
+    with pytest.raises(ValueError, match="PPR_PARITY_ORDINAL_SET_MISMATCH"):
+        compare_ppr_v1(
+            identity=ident,
+            reference_receipt=nx_receipt,
+            challenger_receipt=cg_receipt,
+            reference_scores=reference,
+            challenger_scores=extra,
+            dangling_ordinals=dangling_ordinals(ident),
+        )
+
+
+def test_structural_pagerank_rejects_empty_seeds_and_nan_weight():
+    from atlas_graph_runtime.contracts import TypedGraphEdge
+    from atlas_graph_runtime.networkx_executor import run_structural_pagerank_v1
+
+    with pytest.raises(ValueError, match="PPR_SEEDS_REQUIRED"):
+        run_structural_pagerank_v1(
+            graph_revision="graph:v1",
+            expected_graph_revision="graph:v1",
+            node_ordinals=[0, 1],
+            edges=[TypedGraphEdge(src_ordinal=0, dst_ordinal=1, kind="imports", weight=0.9)],
+            seed_weights={},
+        )
+    with pytest.raises(ValueError, match="ATLAS_GRAPH_EDGE_WEIGHT_INVALID"):
+        run_structural_pagerank_v1(
+            graph_revision="graph:v1",
+            expected_graph_revision="graph:v1",
+            node_ordinals=[0, 1],
+            edges=[TypedGraphEdge(src_ordinal=0, dst_ordinal=1, kind="imports", weight=float("nan"))],
+        )
