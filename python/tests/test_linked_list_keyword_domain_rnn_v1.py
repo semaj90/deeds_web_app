@@ -91,3 +91,18 @@ def test_rank_linked_lists_deterministic_and_no_hidden_state() -> None:
     assert "hidden_state" not in serialized
     assert "kv_cache" not in serialized
     assert "tensor(" not in serialized
+
+
+def test_token_accountant_does_not_false_positive_as_auth() -> None:
+    items = [
+        {
+            "source_ref": "sveltekit-frontend/src/lib/server/ace/tokenizer/token-accountant.ts",
+            "domain_class": "agent",
+            "feature_label": None,
+            "keywords": ["tokenizer", "token", "accountant", "budget"],
+            "confidence": 0.6,
+        }
+    ]
+    receipt = rank_linked_lists_with_gru_v1(items, seed=42, top_k=1)
+    top = receipt["rankedChains"]["agent"]["rankedItems"][0]
+    assert top["keywordDomainHint"] != "auth"

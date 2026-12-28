@@ -41,7 +41,7 @@ CANONICAL_DOMAINS: tuple[str, ...] = (
 )
 
 DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "auth": ("auth", "login", "session", "lucia", "jwt", "oauth", "permission", "token"),
+    "auth": ("auth", "login", "session", "lucia", "jwt", "oauth", "permission", "rbac", "csrf"),
     "ui": ("svelte", "component", "ui", "canvas", "button", "bits", "unocss", "layout"),
     "retrieval": ("search", "rag", "bm25", "qdrant", "vector", "knn", "topk", "rerank", "ranker"),
     "network": ("grpc", "rpc", "arpc", "http", "api", "endpoint", "sse", "rabbitmq"),
