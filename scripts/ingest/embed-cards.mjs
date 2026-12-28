@@ -11,39 +11,25 @@ const OUT_DIR = path.join(ROOT, '.opencode', 'embeddings');
 
 await fs.mkdir(OUT_DIR, { recursive: true });
 
-function pseudoEmbedding(text, dim = 768) {
-  // Deterministic pseudo-embedding: SHA256 stream -> floats
-  const out = new Float32Array(dim);
-  let seed = crypto.createHash('sha256').update(text).digest();
-  for (let i = 0; i < dim; i++) {
-    // expand seed
-    seed = crypto.createHash('sha256').update(seed).digest();
-    // use first 4 bytes as uint32
-    const v = seed.readUInt32BE(0);
-    out[i] = ((v / 0xffffffff) * 2) - 1; // -1..1
-  }
-  return Array.from(out);
-}
-
 async function fetchEmbedding(text) {
-  const ollamaUrl = (process.env.OLLAMA_BASE_URL ?? 'http://localhost:11434')
-    .replace(/^0\.0\.0\.0/, '127.0.0.1').replace(/\/$/, '');
-  const embedModel = process.env.OLLAMA_EMBED_MODEL ?? 'embeddinggemma:latest';
-  try {
-    // Use /api/embed (batch API) — faster than legacy /api/embeddings
-    const res = await fetch(`${ollamaUrl}/api/embed`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: embedModel, input: [text] }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (res.ok) {
-      const d = await res.json();
-      const vec = d.embeddings?.[0] ?? d.embedding;
-      if (Array.isArray(vec) && vec.length === 768) return vec;
-    }
-  } catch {}
-  return pseudoEmbedding(text);
+  const eg2Url = (process.env.EG2_EMBED_URL ?? 'http://127.0.0.1:8094').replace(/\/$/, '');
+  const res = await fetch(`${eg2Url}/embed`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ texts: [text], dims: [768], normalize: true }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) throw new Error(`EG2 embed HTTP ${res.status}: ${await res.text()}`);
+  const payload = await res.json();
+  const modelId = String(payload?.model_id ?? '');
+  if (!modelId.toLowerCase().includes('embeddinggemma2')) {
+    throw new Error(`Expected EmbeddingGemma 2 model_id, got ${JSON.stringify(modelId)}`);
+  }
+  const vec = payload?.embeddings?.['768']?.[0];
+  if (!Array.isArray(vec) || vec.length !== 768 || !vec.every((x) => typeof x === 'number' && Number.isFinite(x))) {
+    throw new Error(`EG2 vector invalid: expected 768 finite floats`);
+  }
+  return vec;
 }
 
 async function pool(tasks, limit) {

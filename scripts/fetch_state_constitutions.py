@@ -40,13 +40,13 @@ from bs4 import BeautifulSoup
 # -- Config ---------------------------------------------------------------------
 DB_CONFIG = {
     "host":     os.environ.get("PGHOST",     "127.0.0.1"),
-    "port":     int(os.environ.get("PGPORT", "5432")),
+    "port":     int(os.environ.get("PGPORT", "5434")),
     "database": os.environ.get("PGDATABASE", "legal_ai_db"),
     "user":     os.environ.get("PGUSER",     "legal_admin"),
     "password": os.environ.get("PGPASSWORD", "123456"),
 }
-OLLAMA_URL  = os.environ.get("OLLAMA_URL",  "http://127.0.0.1:11434")
-EMBED_MODEL = os.environ.get("EMBED_MODEL", "embeddinggemma:latest")
+EG2_EMBED_URL    = os.environ.get("EG2_EMBED_URL", "http://127.0.0.1:8094").rstrip("/")
+EG2_EXPECTED_DIM = 768
 OUT_DIR     = Path(__file__).parent / "court_data" / "constitutions"
 
 SESSION = requests.Session()
@@ -525,20 +525,38 @@ def classify_currency(result: dict) -> tuple[str, str]:
     return badge, note
 
 
-# -- Embedding ------------------------------------------------------------------
+# -- Embedding (EmbeddingGemma 2, fail-closed) ----------------------------------
 
-def embed_text(text: str) -> Optional[list]:
-    try:
-        r = requests.post(
-            f"{OLLAMA_URL}/api/embed",
-            json={"model": EMBED_MODEL, "input": [text[:4096]]},
-            timeout=120,
-        )
-        r.raise_for_status()
-        embs = r.json().get("embeddings", [])
-        return embs[0] if embs else None
-    except Exception:
-        return None
+def embed_text(text: str) -> tuple[list[float], dict]:
+    """Embed text via the live EG2 service (:8094). Fails closed on missing/invalid vectors."""
+    import math
+
+    r = requests.post(
+        f"{EG2_EMBED_URL}/embed",
+        json={"texts": [text[:4096]], "dims": [EG2_EXPECTED_DIM], "normalize": True},
+        timeout=120,
+    )
+    r.raise_for_status()
+    payload = r.json()
+    model_id = str(payload.get("model_id") or "")
+    if "embeddinggemma2" not in model_id.lower():
+        raise RuntimeError(f"Expected EmbeddingGemma 2 model_id, got {model_id!r}")
+    embs_by_dim = payload.get("embeddings") or {}
+    vecs = embs_by_dim.get(str(EG2_EXPECTED_DIM)) if isinstance(embs_by_dim, dict) else None
+    if not isinstance(vecs, list) or not vecs or not isinstance(vecs[0], list):
+        raise RuntimeError(f"EG2 /embed missing embeddings['{EG2_EXPECTED_DIM}']")
+    vec = vecs[0]
+    if len(vec) != EG2_EXPECTED_DIM or not all(isinstance(x, (int, float)) and math.isfinite(x) for x in vec):
+        raise RuntimeError(f"EG2 vector invalid: len={len(vec)} (expected {EG2_EXPECTED_DIM})")
+    lineage = {
+        "embedding_family": "embeddinggemma2",
+        "embedding_model_id": model_id,
+        "artifact_manifest_sha256": payload.get("artifact_manifest_sha256"),
+        "truncated_count": payload.get("truncated_count", 0),
+        "dim": EG2_EXPECTED_DIM,
+        "endpoint": EG2_EMBED_URL,
+    }
+    return vec, lineage
 
 
 # -- DB ingest ------------------------------------------------------------------
@@ -560,9 +578,9 @@ def ingest_to_db(result: dict, conn, cur):
     from pgvector.psycopg2 import register_vector
     register_vector(conn)
 
-    text    = result["fetched_text"]
-    summary = text[:600].strip() if text else ""
-    emb     = embed_text(text) if text else None
+    text          = result["fetched_text"]
+    summary       = text[:600].strip() if text else ""
+    emb, emb_meta = embed_text(text) if text else (None, {})
 
     row = {
         "title":              f"{result['name']} Constitution",
@@ -583,6 +601,7 @@ def ingest_to_db(result: dict, conn, cur):
             "is_official":       result["is_official"],
             "detected_year":     result.get("detected_amendment_year"),
             "known_year":        result.get("known_amendment_year"),
+            "embedding_lineage": emb_meta,
         }),
     }
     cur.execute(INSERT_SQL, row)

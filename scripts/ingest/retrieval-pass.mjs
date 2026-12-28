@@ -3,7 +3,7 @@
  * retrieval-pass.mjs
  *
  * Full-stack retrieval pipeline:
- *   1. Embed query via Ollama /api/embed (embeddinggemma:latest) with Redis L1 cache
+ *   1. Embed query via EG2 :8094 /embed (embeddinggemma2, 768-d, fail-closed) with Redis L1 cache
  *   2. Qdrant ANN search on codebase_chunks_768 (content vector)
  *   3. Neo4j neighbor expansion (IMPORTS / SIMILAR_TOPOLOGY edges)
  *   4. Re-rank combined hits by authority score (Karpathy gpu:karpathy:scores)
@@ -22,15 +22,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { QdrantClient } from '@qdrant/js-client-rest';
 
-const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
-const QDRANT_URL = process.env.QDRANT_URL || 'http://localhost:6333';
+const EG2_EMBED_URL = (process.env.EG2_EMBED_URL || 'http://127.0.0.1:8094').replace(/\/$/, '');
+const QDRANT_URL = process.env.QDRANT_URL || 'http://127.0.0.1:6333';
 const REDIS_URL  = process.env.REDIS_URL  || 'redis://localhost:6379';
 const NEO4J_URL  = process.env.NEO4J_URL  || 'bolt://localhost:7687';
 const NEO4J_USER = process.env.NEO4J_USER || 'neo4j';
 const NEO4J_PASS = process.env.NEO4J_PASS || process.env.NEO4J_PASSWORD || 'neo4j';
 const LANGFUSE_URL    = process.env.LANGFUSE_URL    || 'http://localhost:3030';
 const LANGFUSE_KEY    = process.env.LANGFUSE_SECRET_KEY || process.env.LANGFUSE_API_KEY || '';
-const EMBED_MODEL     = process.env.EMBED_MODEL     || 'embeddinggemma:latest';
+const EMBED_MODEL     = process.env.EMBED_MODEL     || 'embeddinggemma2:768';
 
 const args = process.argv.slice(2);
 const DRY_RUN    = args.includes('--dry-run');
@@ -66,26 +66,32 @@ async function getRedis() {
   }
 }
 
-// ── Embedding via Ollama with Redis L1 cache ──────────────────────────────────
+// ── Embedding via EG2 (:8094, fail-closed) with Redis L1 cache ────────────────
 
 async function embedText(text) {
-  const cacheKey = `emb:${EMBED_MODEL}:${createHash('sha256').update(text).digest('hex').slice(0, 32)}`;
+  const cacheKey = `emb:eg2_768:${createHash('sha256').update(text).digest('hex').slice(0, 32)}`;
   const redis = await getRedis();
   if (redis) {
     const cached = await redis.get(cacheKey).catch(() => null);
     if (cached) return JSON.parse(cached);
   }
 
-  const resp = await fetch(`${OLLAMA_URL}/api/embed`, {
+  const resp = await fetch(`${EG2_EMBED_URL}/embed`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: EMBED_MODEL, input: text }),
-    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({ texts: [text], dims: [768], normalize: true }),
+    signal: AbortSignal.timeout(30000),
   });
-  if (!resp.ok) throw new Error(`Ollama embed failed: ${resp.status}`);
+  if (!resp.ok) throw new Error(`EG2 embed failed: ${resp.status}`);
   const data = await resp.json();
-  const vec = data.embeddings?.[0] ?? data.embedding;
-  if (!vec) throw new Error('No embedding in Ollama response');
+  const modelId = String(data?.model_id ?? '');
+  if (!modelId.toLowerCase().includes('embeddinggemma2')) {
+    throw new Error(`Expected EmbeddingGemma 2 model_id, got ${JSON.stringify(modelId)}`);
+  }
+  const vec = data?.embeddings?.['768']?.[0];
+  if (!Array.isArray(vec) || vec.length !== 768 || !vec.every((x) => typeof x === 'number' && Number.isFinite(x))) {
+    throw new Error('EG2 vector invalid: expected 768 finite floats');
+  }
 
   if (redis && !DRY_RUN) {
     await redis.setex(cacheKey, EMBED_CACHE_TTL, JSON.stringify(vec)).catch(() => {});

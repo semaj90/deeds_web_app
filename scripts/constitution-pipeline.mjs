@@ -19,15 +19,16 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ── Config ─────────────────────────────────────────────────────────────────
-const OLLAMA_URL = 'http://localhost:11434';
-const QDRANT_URL = 'http://localhost:6333';
-const PG_URL = 'postgresql://legal_admin:123456@127.0.0.1:5432/legal_ai_db';
+const EG2_EMBED_URL = (process.env.EG2_EMBED_URL || 'http://127.0.0.1:8094').replace(/\/$/, '');
+const EG2_EXPECTED_DIM = 768;
+const QDRANT_URL = process.env.QDRANT_URL || 'http://127.0.0.1:6333';
+const PG_URL = process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
 const MINIO_CONFIG = { endPoint: 'localhost', port: 9000, useSSL: false, accessKey: 'admin', secretKey: 'password' };
 const REDIS_CONFIG = { host: 'localhost', port: 6379, password: 'redis' };
 
 const BUCKET = 'legal-library';
 const QDRANT_COLLECTION = 'legal_documents';
-const EMBED_MODEL = 'embeddinggemma:latest';
+const EMBED_FAMILY = 'embeddinggemma2';
 const DOCLING_MODEL = 'ibm/granite-docling:258m';
 const PDF_RENDER_SCALE = 2.0;
 const EMBED_BATCH_SIZE = 32;
@@ -88,14 +89,30 @@ async function ollamaGenerate(model, prompt, images) {
 }
 
 async function ollamaEmbed(texts) {
-	const res = await fetch(`${OLLAMA_URL}/api/embed`, {
+	// Fail-closed EmbeddingGemma 2 (:8094) batch embedder; never falls back to legacy EG1.
+	const res = await fetch(`${EG2_EMBED_URL}/embed`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ model: EMBED_MODEL, input: texts }),
-		signal: AbortSignal.timeout(60_000),
+		body: JSON.stringify({ texts, dims: [EG2_EXPECTED_DIM], normalize: true }),
+		signal: AbortSignal.timeout(120_000),
 	});
-	if (!res.ok) throw new Error(`Ollama embed error ${res.status}: ${await res.text()}`);
-	return (await res.json()).embeddings;
+	if (!res.ok) throw new Error(`EG2 embed error ${res.status}: ${await res.text()}`);
+	const payload = await res.json();
+	const modelId = String(payload?.model_id ?? '');
+	if (!modelId.toLowerCase().includes(EMBED_FAMILY)) {
+		throw new Error(`Expected EmbeddingGemma 2 model_id, got ${JSON.stringify(modelId)}`);
+	}
+	const vecs = payload?.embeddings?.[String(EG2_EXPECTED_DIM)];
+	if (!Array.isArray(vecs) || vecs.length !== texts.length) {
+		throw new Error(`EG2 /embed returned ${Array.isArray(vecs) ? vecs.length : 'invalid'} vectors for ${texts.length} texts`);
+	}
+	for (let i = 0; i < vecs.length; i += 1) {
+		const v = vecs[i];
+		if (!Array.isArray(v) || v.length !== EG2_EXPECTED_DIM || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) {
+			throw new Error(`EG2 vector[${i}] invalid: expected ${EG2_EXPECTED_DIM} finite floats`);
+		}
+	}
+	return vecs;
 }
 
 async function qdrantEnsureCollection(collection, size = 768) {

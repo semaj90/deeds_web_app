@@ -34,10 +34,10 @@ dotenv.config({ path: resolve(ROOT, '.env.local'), override: false });
 dotenv.config({ path: resolve(ROOT, '.env'), override: false });
 
 // ── Config ────────────────────────────────────────────────────────────────────
-const OLLAMA_URL   = (process.env.OLLAMA_URL ?? 'http://localhost:11434').replace(/^0\.0\.0\.0/, '127.0.0.1');
-const QDRANT_URL   = process.env.QDRANT_URL ?? 'http://localhost:6333';
-const EMBED_MODEL  = process.env.EMBED_MODEL ?? 'embeddinggemma:latest';
-const COLLECTION   = 'codebase_chunks_768';
+const EG2_EMBED_URL = (process.env.EG2_EMBED_URL ?? 'http://127.0.0.1:8094').replace(/\/$/, '');
+const QDRANT_URL    = process.env.QDRANT_URL ?? 'http://127.0.0.1:6333';
+const EMBED_MODEL   = process.env.EMBED_MODEL ?? 'embeddinggemma2:768';
+const COLLECTION    = 'codebase_chunks_768';
 
 const argv = process.argv.slice(2);
 const DRY_RUN  = argv.includes('--dry-run');
@@ -65,18 +65,24 @@ function makeRedis() {
   });
 }
 
-// ── Embed via Ollama ──────────────────────────────────────────────────────────
+// ── Embed via EG2 (:8094, fail-closed) ────────────────────────────────────────
 async function embedQuery(text) {
-  const res = await fetch(`${OLLAMA_URL}/api/embed`, {
+  const res = await fetch(`${EG2_EMBED_URL}/embed`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: EMBED_MODEL, input: text }),
-    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({ texts: [text], dims: [768], normalize: true }),
+    signal: AbortSignal.timeout(30000),
   });
-  if (!res.ok) throw new Error(`Ollama embed HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`EG2 embed HTTP ${res.status}`);
   const j = await res.json();
-  const vec = j.embeddings?.[0] ?? j.embedding;
-  if (!Array.isArray(vec) || vec.length !== 768) throw new Error(`Bad embedding dim: ${vec?.length}`);
+  const modelId = String(j?.model_id ?? '');
+  if (!modelId.toLowerCase().includes('embeddinggemma2')) {
+    throw new Error(`Expected EmbeddingGemma 2 model_id, got ${JSON.stringify(modelId)}`);
+  }
+  const vec = j?.embeddings?.['768']?.[0];
+  if (!Array.isArray(vec) || vec.length !== 768 || !vec.every((x) => typeof x === 'number' && Number.isFinite(x))) {
+    throw new Error(`Bad EG2 embedding dim: ${vec?.length}`);
+  }
   return vec;
 }
 
