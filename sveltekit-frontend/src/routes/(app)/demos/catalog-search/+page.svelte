@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import BinAtlasRegistryPanel from '$lib/components/reconstruction/BinAtlasRegistryPanel.svelte';
 	import CatalogMiniPreview3D from '$lib/components/reconstruction/CatalogMiniPreview3D.svelte';
 	import type { ShaderSpec } from '$lib/gpu/shader-registry.js';
 	import {
@@ -381,6 +382,8 @@
 			</div>
 		{/if}
 	</section>
+
+	<BinAtlasRegistryPanel />
 
 	<dialog
 		bind:this={detailDialog}
