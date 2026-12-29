@@ -213,17 +213,21 @@ export const GET: RequestHandler = async ({ url }) => {
 			}
 		}
 
-		// 4. Scene authoring primitives (8 Three.js kinds)
+		// 4. Scene authoring primitives (8 Three.js kinds) — scored with the same scoreMatch() scale
 		for (const entry of searchSceneAuthoringCatalogV1(q, 20)) {
-			hits.push({
-				id: entry.id,
-				kind: 'authoring_primitive',
-				label: entry.label,
-				summary: `Three.js primitive (${entry.triangleEstimates.retro}–${entry.triangleEstimates.detailed} tris)`,
-				source: 'scene-authoring-catalog-v1',
-				score: terms.length === 0 ? 1 : 4,
-				meta: { collider: entry.collider, triangleEstimates: entry.triangleEstimates }
-			});
+			const hay = `${entry.id} ${entry.kind} ${entry.label} ${entry.searchTerms.join(' ')} three.js primitive`;
+			const score = scoreMatch(terms, entry.id, entry.label, hay);
+			if (score >= 0) {
+				hits.push({
+					id: entry.id,
+					kind: 'authoring_primitive',
+					label: entry.label,
+					summary: `Three.js primitive (${entry.triangleEstimates.retro}–${entry.triangleEstimates.detailed} tris)`,
+					source: 'scene-authoring-catalog-v1',
+					score,
+					meta: { collider: entry.collider, triangleEstimates: entry.triangleEstimates }
+				});
+			}
 		}
 
 		// 5. Shaders (WGSL compute registry + original/custom render shaders)
@@ -280,7 +284,7 @@ export const GET: RequestHandler = async ({ url }) => {
 				hits: [],
 				error: err instanceof Error ? err.message : 'Catalog search failed.'
 			},
-			{ status: 500 }
+			{ status: 200 }
 		);
 	}
 };

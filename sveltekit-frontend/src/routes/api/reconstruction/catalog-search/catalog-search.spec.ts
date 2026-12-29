@@ -30,12 +30,19 @@ describe('/api/reconstruction/catalog-search', () => {
 		expect(body.hits).toHaveLength(50);
 	});
 
-	it('ranks exact matches across parametric primitives, shaders, and pa:* ontology', async () => {
+	it('ranks exact matches across parametric primitives, shaders, and authoring primitives using scoreMatch', async () => {
 		const url = new URL('http://localhost/api/reconstruction/catalog-search?q=icosphere');
 		const res = await GET({ url } as Parameters<typeof GET>[0]);
 		const body = (await res.json()) as { ok: boolean; hits: Array<{ id: string; kind: string }> };
 		expect(body.ok).toBe(true);
 		expect(body.hits[0]?.id).toBe('primitive-recipe:icosphere_low');
+
+		const boxUrl = new URL('http://localhost/api/reconstruction/catalog-search?q=box');
+		const boxRes = await GET({ url: boxUrl } as Parameters<typeof GET>[0]);
+		const boxBody = (await boxRes.json()) as { hits: Array<{ id: string; score: number }> };
+		const boxHit = boxBody.hits.find((h) => h.id === 'primitive:box');
+		expect(boxHit).toBeDefined();
+		expect(boxHit!.score).toBeGreaterThan(4);
 
 		const shaderUrl = new URL('http://localhost/api/reconstruction/catalog-search?q=retro-n64');
 		const shaderRes = await GET({ url: shaderUrl } as Parameters<typeof GET>[0]);
@@ -56,5 +63,15 @@ describe('/api/reconstruction/catalog-search', () => {
 		expect(res.status).toBe(200);
 		const body = (await res.json()) as { hits: Array<{ id: string; source: string }> };
 		expect(body.hits.some((h) => h.id === 'primitive-recipe:arch_ring' && h.source === 'pg18')).toBe(true);
+	});
+
+	it('returns HTTP 200 with stable empty JSON shape on internal PG failure', async () => {
+		queryMock.mockRejectedValueOnce(new Error('PG_DOWN_SIMULATED'));
+		const url = new URL('http://localhost/api/reconstruction/catalog-search?source=pg&q=arch');
+		const res = await GET({ url } as Parameters<typeof GET>[0]);
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as { ok: boolean; total: number; countsByKind: Record<string, number>; hits: unknown[]; error: string };
+		expect(body).toMatchObject({ ok: false, source: 'pg', total: 0, countsByKind: {}, hits: [] });
+		expect(body.error).toContain('PG_DOWN_SIMULATED');
 	});
 });

@@ -126,7 +126,7 @@ export const GET: RequestHandler = async ({ url }) => {
 					starters: [],
 					error: err instanceof Error ? err.message : 'Failed to read asset factory tables from PostgreSQL.'
 				},
-				{ status: 500 }
+				{ status: 200 }
 			);
 		}
 	}
@@ -166,7 +166,7 @@ export const GET: RequestHandler = async ({ url }) => {
 				starters: [],
 				error: err instanceof Error ? err.message : 'Failed to load asset factory catalog.'
 			},
-			{ status: 500 }
+			{ status: 200 }
 		);
 	}
 };
