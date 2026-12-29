@@ -7,6 +7,7 @@ import {
 	formatCodePreviewLinesV1,
 	resolveCatalogGlslPresetV1,
 	resolveCatalogShaderSpecV1,
+	resolveCatalogWgslFileV1,
 	sortCatalogHitsV1,
 	summarizeMetaChipsV1,
 	supportsCatalogMiniPreview3D,
@@ -96,6 +97,24 @@ describe('catalog-search-view-v1', () => {
 		expect(supportsCatalogMiniPreview3D({ id: 'shader:retro-n64', kind: 'shader' })).toBe(true);
 		expect(supportsCatalogMiniPreview3D({ id: 'shader:cosine_similarity', kind: 'shader' })).toBe(false);
 		expect(supportsCatalogMiniPreview3D({ id: 'pa:space.site.beach', kind: 'ontology' })).toBe(false);
+	});
+
+	it('resolves real on-disk .wgsl?raw sources for postprocess, TAAU, crime-scene, and PageRank shaders', () => {
+		for (const id of [
+			'shader:ps1-postprocess',
+			'shader:crt-postprocess',
+			'shader:taau-resolve-v1',
+			'shader:crime-scene-wgsl-mesh',
+			'shader:crime-scene-wgsl-pointcloud',
+			'shader:pagerank-iter'
+		]) {
+			const entry = resolveCatalogWgslFileV1(id);
+			expect(entry, `missing WGSL source for ${id}`).not.toBeNull();
+			expect(entry!.source.length).toBeGreaterThan(200);
+			expect(entry!.source).toMatch(/@compute|@vertex|@fragment/);
+			expect(entry!.sourcePath.endsWith('.wgsl')).toBe(true);
+		}
+		expect(resolveCatalogWgslFileV1('shader:nonexistent')).toBeNull();
 	});
 
 	it('formats code preview lines, overall counts, meta chips, and export payloads cleanly', () => {

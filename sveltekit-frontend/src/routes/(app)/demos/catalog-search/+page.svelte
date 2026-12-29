@@ -11,6 +11,7 @@
 		formatCodePreviewLinesV1,
 		resolveCatalogGlslPresetV1,
 		resolveCatalogShaderSpecV1,
+		resolveCatalogWgslFileV1,
 		sortCatalogHitsV1,
 		summarizeMetaChipsV1,
 		supportsCatalogMiniPreview3D,
@@ -19,7 +20,8 @@
 		type CatalogKindV1,
 		type CatalogSearchResponseViewV1,
 		type CatalogSortV1,
-		type CatalogSourceV1
+		type CatalogSourceV1,
+		type CatalogWgslFileSourceV1
 	} from '$lib/reconstruction/catalog-search-view-v1.js';
 
 	let searchQuery = $state('');
@@ -49,9 +51,13 @@
 	const selectedShaderSpec = $derived<ShaderSpec | null>(
 		selectedHit ? resolveCatalogShaderSpecV1(selectedHit.id) : null
 	);
+	const selectedWgslFile = $derived<CatalogWgslFileSourceV1 | null>(
+		selectedHit ? resolveCatalogWgslFileV1(selectedHit.id) : null
+	);
 	const selectedGlslPreset = $derived<CatalogGlslPresetV1 | null>(
 		selectedHit ? resolveCatalogGlslPresetV1(selectedHit.id) : null
 	);
+	const selectedWgslText = $derived(selectedWgslFile?.source ?? selectedShaderSpec?.source.trim() ?? null);
 	const selectedKindMeta = $derived(selectedHit ? CATALOG_KIND_META_V1[selectedHit.kind] : null);
 
 	async function performSearch() {
@@ -329,8 +335,10 @@
 			<div class="results-grid">
 				{#each sortedHits as hit (hit.id)}
 					{@const kindMeta = CATALOG_KIND_META_V1[hit.kind]}
+					{@const wgslFile = resolveCatalogWgslFileV1(hit.id)}
 					{@const wgsl = resolveCatalogShaderSpecV1(hit.id)}
-					{@const glsl = wgsl ? null : resolveCatalogGlslPresetV1(hit.id)}
+					{@const wgslPreview = wgslFile?.source ?? wgsl?.source ?? null}
+					{@const glsl = wgslPreview ? null : resolveCatalogGlslPresetV1(hit.id)}
 					{@const chips = summarizeMetaChipsV1(hit.meta, 3)}
 					<button type="button" class="catalog-card" onclick={() => openDetail(hit)}>
 						<div class="card-top">
@@ -358,15 +366,15 @@
 							</div>
 						{/if}
 
-						{#if wgsl}
-							<pre class="code-preview"><code>{formatCodePreviewLinesV1(wgsl.source, 5)}</code></pre>
+						{#if wgslPreview}
+							<pre class="code-preview"><code>{formatCodePreviewLinesV1(wgslPreview, 5)}</code></pre>
 						{:else if glsl}
 							<pre class="code-preview"><code>{formatCodePreviewLinesV1(glsl.fragmentSource, 5)}</code></pre>
 						{/if}
 
 						<div class="card-footer">
 							<span class="source-tag">{hit.source}</span>
-							<span class="inspect-link">{wgsl ? 'Inspect WGSL →' : glsl ? 'Inspect GLSL →' : 'Inspect →'}</span>
+							<span class="inspect-link">{wgslPreview ? 'Inspect WGSL →' : glsl ? 'Inspect GLSL →' : 'Inspect →'}</span>
 						</div>
 					</button>
 				{/each}
@@ -474,19 +482,26 @@
 							</table>
 						</div>
 					</section>
+				{/if}
 
+				{#if selectedWgslText}
 					<section class="dialog-section">
 						<div class="section-head">
 							<h3>WGSL Source</h3>
-							<button
-								type="button"
-								class="action-btn"
-								onclick={() => copyText(selectedShaderSpec.source, 'WGSL source')}
-							>
-								Copy WGSL
-							</button>
+							<div class="head-right">
+								{#if selectedWgslFile}
+									<code class="preset-path">{selectedWgslFile.sourcePath}</code>
+								{/if}
+								<button
+									type="button"
+									class="action-btn"
+									onclick={() => copyText(selectedWgslText, 'WGSL source')}
+								>
+									Copy WGSL
+								</button>
+							</div>
 						</div>
-						<pre class="code-block wgsl-block"><code>{selectedShaderSpec.source.trim()}</code></pre>
+						<pre class="code-block wgsl-block"><code>{selectedWgslText}</code></pre>
 					</section>
 				{/if}
 
@@ -1145,6 +1160,13 @@
 
 	.section-head h3 {
 		margin: 0;
+	}
+
+	.head-right {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
 
 	.preset-path {

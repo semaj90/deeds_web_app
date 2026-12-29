@@ -1,9 +1,48 @@
 import { getShader, type ShaderSpec } from '$lib/gpu/shader-registry.js';
+import crimeSceneWgsl from '$lib/gpu/shaders/crime-scene.wgsl?raw';
+import crtPostprocessWgsl from '$lib/gpu/shaders/crt-postprocess.wgsl?raw';
+import ps1PostprocessWgsl from '$lib/gpu/shaders/ps1-postprocess.wgsl?raw';
+import pagerankWgsl from '$lib/webgpu/pagerank.wgsl?raw';
+import taauResolveWgsl from '$lib/webgpu/taau-resolve-v1.wgsl?raw';
 import {
 	LOOKS,
 	RETRO_FRAGMENT_SHADER_GLSL,
 	RETRO_VERTEX_SHADER_GLSL
 } from '$lib/courtroom/n64/retro-shader.js';
+
+export interface CatalogWgslFileSourceV1 {
+	id: string;
+	language: 'wgsl';
+	sourcePath: string;
+	source: string;
+}
+
+const WGSL_FILE_SOURCES_V1: Readonly<Record<string, { sourcePath: string; source: string }>> = {
+	'shader:ps1-postprocess': {
+		sourcePath: 'src/lib/gpu/shaders/ps1-postprocess.wgsl',
+		source: ps1PostprocessWgsl
+	},
+	'shader:crt-postprocess': {
+		sourcePath: 'src/lib/gpu/shaders/crt-postprocess.wgsl',
+		source: crtPostprocessWgsl
+	},
+	'shader:taau-resolve-v1': {
+		sourcePath: 'src/lib/webgpu/taau-resolve-v1.wgsl',
+		source: taauResolveWgsl
+	},
+	'shader:crime-scene-wgsl-mesh': {
+		sourcePath: 'src/lib/gpu/shaders/crime-scene.wgsl',
+		source: crimeSceneWgsl
+	},
+	'shader:crime-scene-wgsl-pointcloud': {
+		sourcePath: 'src/lib/gpu/shaders/crime-scene.wgsl',
+		source: crimeSceneWgsl
+	},
+	'shader:pagerank-iter': {
+		sourcePath: 'src/lib/webgpu/pagerank.wgsl',
+		source: pagerankWgsl
+	}
+};
 
 export interface CatalogGlslPresetV1 {
 	id: string;
@@ -163,6 +202,17 @@ export function sortCatalogHitsV1(
 export function resolveCatalogShaderSpecV1(hitId: string): ShaderSpec | null {
 	if (!hitId.startsWith('shader:')) return null;
 	return getShader(hitId.slice('shader:'.length)) ?? null;
+}
+
+export function resolveCatalogWgslFileV1(hitId: string): CatalogWgslFileSourceV1 | null {
+	const entry = WGSL_FILE_SOURCES_V1[hitId];
+	if (!entry) return null;
+	return {
+		id: hitId,
+		language: 'wgsl',
+		sourcePath: entry.sourcePath,
+		source: entry.source.trim()
+	};
 }
 
 export function resolveCatalogGlslPresetV1(hitId: string): CatalogGlslPresetV1 | null {
