@@ -405,6 +405,24 @@
   ],
   "tasks": [
     {
+      "label": "🎬 Originals: Finish remaining (docs + transcripts)",
+      "type": "process",
+      "command": "py",
+      "args": ["-3.13", "-X", "utf8", "scripts/atlas/run-originals-remaining-v1.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "🎬 Originals: Status",
+      "type": "process",
+      "command": "py",
+      "args": ["-3.13", "-X", "utf8", "scripts/atlas/run-originals-remaining-v1.py", "--status"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
       "label": "🔧 C++: clang++ current file (VS 2022 env)",
       "type": "shell",
       "command": "${workspaceFolder}\\scripts\\dev\\clang-vs.bat",
