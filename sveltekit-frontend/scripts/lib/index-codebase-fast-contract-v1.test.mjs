@@ -22,13 +22,15 @@ test('canonical publication requires full scope and a workspace revision', () =>
   assert.equal(canonicalPublishBlockerV1({ requested: true, canonicalScope: true, workspaceRevision: 'snapshot:sha256:abc' }), null);
 });
 
-test('report and legacy backup trees are explicitly excluded from index discovery', () => {
+test('report, legacy backup, and retired obsidian-vault trees are explicitly excluded from index discovery', () => {
   assert.equal(isExplicitlyExcludedIndexDirectoryV1('docs/reports'), true);
   assert.equal(isExplicitlyExcludedIndexDirectoryV1('docs/reports/graph-probes'), true);
   assert.equal(isExplicitlyExcludedIndexDirectoryV1('sveltekit-frontend\\docs\\reports'), true);
   assert.equal(isExplicitlyExcludedIndexDirectoryV1('scripts/api-cleanup/reports'), true);
   assert.equal(isExplicitlyExcludedIndexDirectoryV1('scripts/api-cleanup/reports/backup-2025-12-14T20-51-26-276Z'), true);
   assert.equal(isExplicitlyExcludedIndexDirectoryV1('sveltekit-frontend/scripts/phase104-backups'), true);
+  assert.equal(isExplicitlyExcludedIndexDirectoryV1('docs/obsidian-vault'), true);
+  assert.equal(isExplicitlyExcludedIndexDirectoryV1('sveltekit-frontend/docs/obsidian-vault/Files'), true);
   assert.equal(isExplicitlyExcludedIndexDirectoryV1('docs/architecture'), false);
 });
 
