@@ -258,21 +258,51 @@ export function buildEncoderSceneV1() {
 	blockoutStructural.name = 'prompt-blockout-structural';
 	const blockoutScenery = new THREE.Group();
 	blockoutScenery.name = 'prompt-blockout-scenery';
-	blockoutRoot.add(blockoutStructural, blockoutScenery);
+	const blockoutLights = new THREE.Group();
+	blockoutLights.name = 'prompt-blockout-lights';
+	const blockoutGroundSlab = new THREE.Mesh(
+		new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+		new THREE.MeshLambertMaterial({ color: '#3b4048', flatShading: true, fog: true })
+	);
+	blockoutGroundSlab.name = 'prompt-blockout-asphalt-slab';
+	blockoutGroundSlab.position.y = 0.01;
+	blockoutGroundSlab.receiveShadow = true;
+	blockoutRoot.add(blockoutGroundSlab, blockoutStructural, blockoutScenery, blockoutLights);
 	scene.add(blockoutRoot);
 
 	let blockoutActive = false;
 	let blockoutGeometries: THREE.BufferGeometry[] = [];
 	let blockoutMaterials: THREE.Material[] = [];
+	const blockoutMeshesById = new Map<string, THREE.Mesh>();
+	const blockoutLightsById = new Map<string, THREE.PointLight[]>();
 	let latestHidden: readonly EncoderLayerIdV1[] = ['tiles'];
+
+	const placeOnGround = (mesh: THREE.Mesh, targetY = 0) => {
+		mesh.updateMatrixWorld(true);
+		const box3 = new THREE.Box3().setFromObject(mesh);
+		mesh.position.y += targetY - box3.min.y;
+		mesh.updateMatrixWorld(true);
+	};
+
+	const isElevatedItem = (id: string, label: string) =>
+		/canopy|roof|awning|cloud|moon|sign_top|fixture|bulb|beam|overhang/i.test(`${id} ${label}`);
+
+	const isLightEmitterItem = (id: string, label: string) =>
+		/streetlight|street_light|lamp|light|canopy|awning/i.test(`${id} ${label}`);
 
 	const disposeBlockout = () => {
 		for (const g of blockoutGeometries) g.dispose();
 		for (const m of blockoutMaterials) m.dispose();
+		for (const lights of blockoutLightsById.values()) {
+			for (const light of lights) light.dispose();
+		}
 		blockoutGeometries = [];
 		blockoutMaterials = [];
+		blockoutMeshesById.clear();
+		blockoutLightsById.clear();
 		blockoutStructural.clear();
 		blockoutScenery.clear();
+		blockoutLights.clear();
 	};
 
 	const syncVisibility = (hidden: readonly EncoderLayerIdV1[]) => {
@@ -317,9 +347,28 @@ export function buildEncoderSceneV1() {
 		const hsl = { h: 0, s: 0, l: 0 };
 		sky.getHSL(hsl);
 		const isNight = hsl.l < 0.35;
-		hemi.intensity = isNight ? 2.35 : 1.7;
-		sun.intensity = isNight ? 1.35 : 1.7;
-		nightFill.intensity = isNight ? 0.95 : 0;
+		// Guarantee a readable dark asphalt matte ground slab & non-black night ambient floor.
+		const groundCol = new THREE.Color(plan.groundColor);
+		const groundHsl = { h: 0, s: 0, l: 0 };
+		groundCol.getHSL(groundHsl);
+		if (isNight && groundHsl.l < 0.16) {
+			groundCol.set('#3b4048');
+		}
+		groundFlat.color.copy(groundCol);
+		(blockoutGroundSlab.material as THREE.MeshLambertMaterial).color.copy(groundCol);
+		hemi.color.set(isNight ? '#5b719b' : '#eaf6ff');
+		hemi.groundColor.set(isNight ? '#38332c' : '#6f8a5c');
+		hemi.intensity = isNight ? 0.95 : 1.7;
+		sun.intensity = isNight ? 0.85 : 1.7;
+		nightFill.intensity = isNight ? 1.15 : 0;
+
+		// Pre-pass: measure pillar tops so an elevated canopy snaps cleanly onto its supports.
+		let pillarTopY = 0;
+		for (const item of plan.items) {
+			if (/pillar|column|post/i.test(`${item.id} ${item.label}`)) {
+				pillarTopY = Math.max(pillarTopY, item.size[1]);
+			}
+		}
 
 		for (const item of plan.items) {
 			const mesh = createScenePrimitiveMeshV1(item.kind, { detail: 'retro', material: item.material, name: item.id });
@@ -336,11 +385,39 @@ export function buildEncoderSceneV1() {
 				size.z > 1e-5 ? 1 / size.z : 1
 			);
 			const colorHex = item.color ?? resolveSceneMaterialV1(item.material).color;
-			const lambert = new THREE.MeshLambertMaterial({ color: colorHex, flatShading: true, fog: item.layer !== 'scenery' });
+			const isEmitter = isLightEmitterItem(item.id, item.label);
+			const isLampHead = /lamp|light|bulb/i.test(`${item.id} ${item.label}`) && !/pole/i.test(`${item.id} ${item.label}`);
+			const lambert = new THREE.MeshLambertMaterial({
+				color: colorHex,
+				flatShading: true,
+				fog: item.layer !== 'scenery',
+				emissive: isNight && isLampHead ? '#ffe4b5' : isNight && isEmitter ? '#332819' : '#000000',
+				emissiveIntensity: isNight && isLampHead ? 0.9 : isNight && isEmitter ? 0.35 : 0
+			});
 			mesh.material = lambert;
+			// Minimum readable scale for pillars/poles/figures when the LLM returns stubs.
+			const scaledSize: [number, number, number] = [...item.size];
+			if (/pillar|column|pole/i.test(`${item.id} ${item.label}`)) {
+				scaledSize[0] = Math.max(scaledSize[0], 0.35);
+				scaledSize[2] = Math.max(scaledSize[2], 0.35);
+				scaledSize[1] = Math.max(scaledSize[1], 4.0);
+			}
 			mesh.position.set(...item.position);
-			mesh.scale.set(...item.size);
+			mesh.scale.set(...scaledSize);
 			mesh.rotation.y = (item.rotationYDeg * Math.PI) / 180;
+
+			// Base-pivot normalization: ground-resting items snap box.min.y -> 0.
+			const elevated = isElevatedItem(item.id, item.label);
+			if (elevated) {
+				if (/canopy|awning/i.test(`${item.id} ${item.label}`) && pillarTopY > 0) {
+					placeOnGround(mesh, pillarTopY);
+				} else if (item.anchor === 'bottom') {
+					placeOnGround(mesh, Math.max(0.02, item.position[1]));
+				}
+			} else {
+				placeOnGround(mesh, 0.02);
+			}
+
 			mesh.userData = {
 				...mesh.userData,
 				blockoutId: item.id,
@@ -351,15 +428,40 @@ export function buildEncoderSceneV1() {
 			};
 			blockoutGeometries.push(geometry);
 			blockoutMaterials.push(lambert);
+			blockoutMeshesById.set(item.id, mesh);
 			(item.illustrative ? blockoutScenery : blockoutStructural).add(mesh);
+
+			if (isEmitter && isNight) {
+				const worldBox = new THREE.Box3().setFromObject(mesh);
+				const lightCenter = worldBox.getCenter(new THREE.Vector3());
+				const point = new THREE.PointLight(0xffe4b5, 22, 28, 1.4);
+				const isCanopy = /canopy|awning/i.test(`${item.id} ${item.label}`);
+				point.position.set(
+					lightCenter.x,
+					isCanopy ? Math.max(2.6, worldBox.min.y - 0.3) : Math.max(2.8, worldBox.max.y - 0.2),
+					lightCenter.z
+				);
+				blockoutLights.add(point);
+				blockoutLightsById.set(item.id, [point]);
+			}
 		}
 		syncVisibility(latestHidden);
+	};
+
+	const setBlockoutItemVisible = (id: string, visible: boolean) => {
+		const mesh = blockoutMeshesById.get(id);
+		if (mesh) mesh.visible = visible;
+		const lights = blockoutLightsById.get(id);
+		if (lights) {
+			for (const light of lights) light.visible = visible;
+		}
 	};
 
 	return {
 		scene,
 		vehicle,
 		applyBlockoutPlan,
+		setBlockoutItemVisible,
 		setLayer(id: EncoderLayerIdV1, visible: boolean) {
 			const next = visible ? latestHidden.filter((h) => h !== id) : [...new Set([...latestHidden, id])];
 			syncVisibility(next);
@@ -369,6 +471,8 @@ export function buildEncoderSceneV1() {
 		},
 		dispose() {
 			disposeBlockout();
+			blockoutGroundSlab.geometry.dispose();
+			(blockoutGroundSlab.material as THREE.Material).dispose();
 			const geometries = new Set<THREE.BufferGeometry>(unit.values());
 			scene.traverse((object) => {
 				if (object instanceof THREE.Mesh) geometries.add(object.geometry);

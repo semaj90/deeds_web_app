@@ -49,6 +49,7 @@ export const PromptBlockoutItemV1Schema = z
 		position: finiteVec3Pos,
 		size: finiteVec3Size,
 		rotationYDeg: z.number().finite().min(-180).max(180).default(0),
+		anchor: z.enum(['bottom', 'center']).default('bottom'),
 		layer: z.enum(PROMPT_BLOCKOUT_LAYERS_V1).default('prop'),
 		illustrative: z.boolean().default(false)
 	})
@@ -113,17 +114,23 @@ export function buildPromptBlockoutSystemPrompt(): string {
 		'      "position": [x, y, z],',
 		'      "size": [width, height, depth],',
 		'      "rotationYDeg": 0,',
+		'      "anchor": "bottom|center",',
 		`      "layer": "${PROMPT_BLOCKOUT_LAYERS_V1.join('|')}",`,
 		'      "illustrative": false',
 		'    }',
 		'  ]',
 		'}',
 		'Coordinate convention: Y-up, ground plane at y = 0, camera looks toward origin [0, 2, 0].',
-		'position is the CENTER of each object, so set y = height / 2 for objects resting on the ground.',
+		'Use anchor="bottom" for ground-resting objects and set position.y = 0 (renderer snaps box.min.y to ground).',
+		'Use explicit readable minimum dimensions:',
+		'  - Pillar / pole / streetlight: width >= 0.35, depth >= 0.35, height 4.0-5.0, anchor="bottom".',
+		'  - Canopy roof / awning: width = 12, depth = 8, height = 0.6, position.y = 4.2, anchor="bottom".',
+		'  - Fuel pump: width = 0.9, height = 1.8, depth = 0.6, anchor="bottom".',
+		'  - Sedan / car: width = 1.9, height = 1.4, depth = 4.4, color = "#cc2929", anchor="bottom".',
+		'  - Block figure / person: width = 0.5, height = 1.75, depth = 0.4, anchor="bottom".',
 		'Keep x and z in [-28, 28], y in [0, 20], sizes in [0.2, 24], and items count between 6 and 18.',
 		'Mark trees, bushes, grass, clouds, hills, or ambient dressing as layer="scenery" and illustrative=true.',
 		'Represent vehicles/buildings/tables/walls with composed box/cylinder/sphere/cone primitives.',
-		'Represent people as simple block figures (two leg boxes or cylinder torso + sphere head) on layer="figure".',
 		'Ensure unique item ids.'
 	].join('\n');
 }

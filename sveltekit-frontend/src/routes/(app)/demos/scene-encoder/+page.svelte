@@ -24,6 +24,7 @@
 	let frame = $state(0);
 	let playing = $state(false);
 	let hidden = $state<EncoderLayerIdV1[]>(['tiles']);
+	let hiddenBlockoutIds = $state<string[]>([]);
 	let thumbnails = $state<string[]>([]);
 	let encodeStatus = $state('');
 	let renderError = $state('');
@@ -67,6 +68,7 @@
 	let drawThumbnails: () => void = () => {};
 	let applyLayer: (id: EncoderLayerIdV1, visible: boolean) => void = () => {};
 	let applyBlockout: (plan: PromptBlockoutPlanV1 | null) => void = () => {};
+	let setBlockoutItemVisible: (id: string, visible: boolean) => void = () => {};
 	let setSceneryVisible: (visible: boolean) => void = () => {};
 	let raf = 0;
 
@@ -105,6 +107,7 @@
 		};
 		applyLayer = built.setLayer;
 		applyBlockout = built.applyBlockoutPlan;
+		setBlockoutItemVisible = built.setBlockoutItemVisible;
 		setSceneryVisible = built.setSceneryVisible;
 		for (const { id } of ENCODER_LAYERS_V1) applyLayer(id, !hidden.includes(id));
 
@@ -128,6 +131,7 @@
 			draw = drawThumbnails = () => {};
 			applyLayer = () => {};
 			applyBlockout = () => {};
+			setBlockoutItemVisible = () => {};
 			setSceneryVisible = () => {};
 			built.dispose();
 			renderer.dispose();
@@ -199,6 +203,7 @@
 				return;
 			}
 			activeBlockout = payload.plan;
+			hiddenBlockoutIds = [];
 			blockoutMeta = { modelId: payload.modelId ?? payload.plan.modelId, elapsedMs: payload.elapsedMs ?? 0 };
 			applyBlockout(payload.plan);
 			drawThumbnails();
@@ -211,10 +216,20 @@
 
 	function resetBlockout() {
 		activeBlockout = null;
+		hiddenBlockoutIds = [];
 		blockoutMeta = null;
 		blockoutError = '';
 		streetAngle = false;
 		applyBlockout(null);
+		drawThumbnails();
+	}
+
+	function toggleBlockoutItem(id: string) {
+		const isHidden = hiddenBlockoutIds.includes(id);
+		hiddenBlockoutIds = isHidden
+			? hiddenBlockoutIds.filter((item) => item !== id)
+			: [...hiddenBlockoutIds, id];
+		setBlockoutItemVisible(id, isHidden);
 		drawThumbnails();
 	}
 
@@ -226,11 +241,29 @@
 	const toggle = (id: EncoderLayerIdV1) =>
 		setHidden(hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id]);
 	const illustrativeIds = ENCODER_LAYERS_V1.filter((l) => l.illustrative).map((l) => l.id);
-	const sceneryOff = $derived(illustrativeIds.every((id) => hidden.includes(id)));
-	const toggleScenery = () =>
-		setHidden(sceneryOff
-			? hidden.filter((id) => !(illustrativeIds as EncoderLayerIdV1[]).includes(id))
-			: [...new Set([...hidden, ...illustrativeIds])]);
+	const sceneryOff = $derived(
+		activeBlockout
+			? activeBlockout.items.some((i) => i.illustrative) &&
+				activeBlockout.items.filter((i) => i.illustrative).every((i) => hiddenBlockoutIds.includes(i.id))
+			: illustrativeIds.every((id) => hidden.includes(id))
+	);
+	const toggleScenery = () => {
+		if (activeBlockout) {
+			const ids = activeBlockout.items.filter((i) => i.illustrative).map((i) => i.id);
+			const show = sceneryOff;
+			hiddenBlockoutIds = show
+				? hiddenBlockoutIds.filter((id) => !ids.includes(id))
+				: [...new Set([...hiddenBlockoutIds, ...ids])];
+			for (const id of ids) setBlockoutItemVisible(id, show);
+			drawThumbnails();
+			return;
+		}
+		setHidden(
+			sceneryOff
+				? hidden.filter((id) => !(illustrativeIds as EncoderLayerIdV1[]).includes(id))
+				: [...new Set([...hidden, ...illustrativeIds])]
+		);
+	};
 
 	async function encode() {
 		try {
@@ -354,22 +387,36 @@
 				</dl>
 			</section>
 
-			<section class="se-card">
-				<h2>Scene Graph Layers</h2>
+			<section class="se-card" data-testid="scene-layers-card">
+				<h2>Scene Graph Layers <em>{activeBlockout ? `${activeBlockout.items.length} PARTS` : `${ENCODER_LAYERS_V1.length} DEFAULT`}</em></h2>
 				<button type="button" class="se-scenery" aria-pressed={sceneryOff} onclick={toggleScenery}>
 					{sceneryOff ? 'Show illustrative scenery' : 'Hide all illustrative scenery'}
 				</button>
-				<ul>
-					{#each ENCODER_LAYERS_V1 as layer (layer.id)}
-						<li>
-							<label>
-								<input type="checkbox" checked={!hidden.includes(layer.id)} onchange={() => toggle(layer.id)} />
-								<span class="se-name">{layer.label}</span>
-								<span class="se-tag" class:se-illustrative={layer.illustrative}>{layer.illustrative ? 'ILLUSTRATIVE' : layer.motion}</span>
-							</label>
-						</li>
-					{/each}
-				</ul>
+				{#if activeBlockout}
+					<ul>
+						{#each activeBlockout.items as item (item.id)}
+							<li>
+								<label>
+									<input type="checkbox" checked={!hiddenBlockoutIds.includes(item.id)} onchange={() => toggleBlockoutItem(item.id)} />
+									<span class="se-name">{item.label}</span>
+									<span class="se-tag" class:se-illustrative={item.illustrative}>{item.illustrative ? 'ILLUSTRATIVE' : item.layer.toUpperCase()}</span>
+								</label>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<ul>
+						{#each ENCODER_LAYERS_V1 as layer (layer.id)}
+							<li>
+								<label>
+									<input type="checkbox" checked={!hidden.includes(layer.id)} onchange={() => toggle(layer.id)} />
+									<span class="se-name">{layer.label}</span>
+									<span class="se-tag" class:se-illustrative={layer.illustrative}>{layer.illustrative ? 'ILLUSTRATIVE' : layer.motion}</span>
+								</label>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 			</section>
 
 			<section class="se-card">
