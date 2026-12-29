@@ -25,6 +25,49 @@
 	let controls: OrbitControls | null = null;
 	let currentGroup: THREE.Group | null = null;
 	let activeMaterials: THREE.Material[] = [];
+	let activeTextures: THREE.Texture[] = [];
+
+	/** Tiny 32×32 RGBA diagonal sheen texture (4 KB uncompressed) for low-poly blue car glass. */
+	function createBlueGlassTexture(): THREE.CanvasTexture {
+		const size = 32;
+		const c = document.createElement('canvas');
+		c.width = size;
+		c.height = size;
+		const ctx = c.getContext('2d');
+		if (ctx) {
+			const grad = ctx.createLinearGradient(0, 0, size, size);
+			grad.addColorStop(0.0, 'rgba(72, 148, 214, 0.72)');
+			grad.addColorStop(0.38, 'rgba(128, 198, 245, 0.80)');
+			grad.addColorStop(0.46, 'rgba(228, 246, 255, 0.92)');
+			grad.addColorStop(0.56, 'rgba(110, 184, 238, 0.76)');
+			grad.addColorStop(1.0, 'rgba(34, 88, 148, 0.78)');
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, size, size);
+		}
+		const tex = new THREE.CanvasTexture(c);
+		tex.colorSpace = THREE.SRGBColorSpace;
+		tex.generateMipmaps = false;
+		tex.minFilter = THREE.LinearFilter;
+		tex.magFilter = THREE.LinearFilter;
+		activeTextures.push(tex);
+		return tex;
+	}
+
+	function makeGlassMat(): THREE.MeshStandardMaterial {
+		const m = new THREE.MeshStandardMaterial({
+			color: '#7cc4fa',
+			map: createBlueGlassTexture(),
+			transparent: true,
+			opacity: 0.72,
+			roughness: 0.14,
+			metalness: 0.45,
+			depthWrite: false,
+			wireframe,
+			side: THREE.DoubleSide
+		});
+		activeMaterials.push(m);
+		return m;
+	}
 
 	function buildRampGeometry(): THREE.BufferGeometry {
 		const shape = new THREE.Shape();
@@ -93,6 +136,31 @@
 				const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.34, 0.82), makeMat('#a83b31'));
 				cabin.position.set(-0.08, 0.4, 0);
 				group.add(body, cabin);
+
+				// 6 low-poly blue alpha glass window quads (12 tris + one shared 32×32 = 4 KB sheen texture).
+				const glassMat = makeGlassMat();
+				const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.23), glassMat);
+				frontGlass.rotation.y = Math.PI / 2;
+				frontGlass.position.set(0.458, 0.42, 0);
+				const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.22), glassMat);
+				rearGlass.rotation.y = -Math.PI / 2;
+				rearGlass.position.set(-0.618, 0.42, 0);
+				const sideGeo = new THREE.PlaneGeometry(0.41, 0.21);
+				const makeSideWindow = (x: number, z: number, rotY: number) => {
+					const win = new THREE.Mesh(sideGeo, glassMat);
+					win.position.set(x, 0.42, z);
+					win.rotation.y = rotY;
+					return win;
+				};
+				group.add(
+					frontGlass,
+					rearGlass,
+					makeSideWindow(0.16, 0.423, 0),
+					makeSideWindow(-0.30, 0.423, 0),
+					makeSideWindow(0.16, -0.423, Math.PI),
+					makeSideWindow(-0.30, -0.423, Math.PI)
+				);
+
 				const wheelGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.16, 10);
 				wheelGeo.rotateX(Math.PI / 2);
 				const wheelMat = makeMat('#24211d');
@@ -186,6 +254,8 @@
 		});
 		for (const mat of activeMaterials) mat.dispose();
 		activeMaterials = [];
+		for (const tex of activeTextures) tex.dispose();
+		activeTextures = [];
 	}
 
 	function fitAndReplaceGroup(next: THREE.Group) {
