@@ -37,13 +37,19 @@
 		type ActualRendererBackendV1,
 	} from '$lib/spatial/scene-variant-manifest-v1.js';
 	import {
-		LEGACY_CHR_BANK_RGBA_BYTES_V1,
 		SHARED_WINDOW_TEXTURE_BYTES_V1,
 		acquireSharedWindowTextureV1,
 		buildBuildingWindowInstancesV1,
 		createSharedWindowMaterialV1,
 		type BuildingWindowBoxV1,
 	} from '$lib/spatial/shared-window-asset-v1.js';
+	import {
+		FACADE_TOURNAMENT_VARIANTS_V1,
+		classifyFacadeLodV1,
+		createProceduralFacadeMaterialV1,
+		type FacadeLodTierV1,
+		type FacadeTournamentVariantIdV1,
+	} from '$lib/spatial/facade-lod-shader-v1.js';
 
 	const demoSnapshot = createSceneImportSnapshotV1({
 		snapshotId: 'snap-psw10-canary',
@@ -62,9 +68,12 @@
 
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let toonEnabled = $state(true);
-	let facadeMode = $state<'glass' | 'chr'>('glass');
+	let activeVariant = $state<FacadeTournamentVariantIdV1>('E_procedural_facade_4kb');
 	let buildingCount = $state(100);
 	let windowPaneCount = $state(0);
+	let drawCalls = $state(1);
+	let instanceBufferBytes = $state(0);
+	let textureBytes = $state(0);
 	let selectedInfo = $state<string>('Click a building to inspect (BVH raycast)');
 	let queryText = $state('small living room with gray sofa, coffee table and wooden floor');
 	let fps = $state<number>(0);
@@ -74,10 +83,6 @@
 	let renderError = $state<string | null>(null);
 
 	const packetPct = $derived(((packetBytes / WORLD_PACKET_TARGET_BYTES_V1) * 100).toFixed(2));
-	const windowSavingsPct = (
-		(1 - SHARED_WINDOW_TEXTURE_BYTES_V1 / LEGACY_CHR_BANK_RGBA_BYTES_V1) *
-		100
-	).toFixed(1);
 
 	const assetMatches = $derived.by(() => {
 		const q = queryText.toLowerCase();
@@ -91,35 +96,26 @@
 		]).accepted;
 	});
 
-	let instancedMeshRef: THREE.InstancedMesh | null = null;
-	let windowMeshRef: THREE.InstancedMesh | null = null;
-	let stdMatRef: THREE.MeshStandardMaterial | null = null;
-	let toonMatRef: THREE.MeshToonMaterial | null = null;
-	let chrToonMatRef: THREE.MeshToonMaterial | null = null;
+	let refreshScene: (() => void) | null = null;
+	let benchmarking = false;
 	let bvhRef: ReturnType<typeof buildFlatBvhV1> | null = null;
 	let descriptorsRef: BuildingDescriptorV1[] = [];
 	let cameraRef: THREE.PerspectiveCamera | null = null;
 
-	function rebuildMaterial() {
-		if (!instancedMeshRef || !stdMatRef || !toonMatRef || !chrToonMatRef) return;
-		if (!toonEnabled) {
-			instancedMeshRef.material = stdMatRef;
-		} else {
-			instancedMeshRef.material = facadeMode === 'chr' ? chrToonMatRef : toonMatRef;
-		}
-		if (windowMeshRef) {
-			windowMeshRef.visible = facadeMode === 'glass';
-		}
+	function applyActiveVariant() {
+		if (!benchmarking) refreshScene?.();
+	}
+
+	function handleSelectVariant(id: FacadeTournamentVariantIdV1) {
+		if (benchmarking) return;
+		activeVariant = id;
+		applyActiveVariant();
 	}
 
 	function handleToggleToon() {
+		if (benchmarking) return;
 		toonEnabled = !toonEnabled;
-		rebuildMaterial();
-	}
-
-	function handleToggleFacade() {
-		facadeMode = facadeMode === 'glass' ? 'chr' : 'glass';
-		rebuildMaterial();
+		applyActiveVariant();
 	}
 
 	function handleCanvasClick(ev: MouseEvent) {
@@ -142,6 +138,15 @@
 
 	onMount(() => {
 		if (!canvasEl) return;
+		const params = new URLSearchParams(window.location.search);
+		const qVar = params.get('variant');
+		const freezeCamera = params.get('freeze') === '1';
+		const cohort = Number(params.get('buildings'));
+		buildingCount = cohort === 1000 || cohort === 10000 ? cohort : 100;
+		if (qVar && FACADE_TOURNAMENT_VARIANTS_V1.some((x) => x.id === qVar)) {
+			activeVariant = qVar as FacadeTournamentVariantIdV1;
+		}
+
 		let renderer: THREE.WebGLRenderer;
 		try {
 			renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
@@ -159,7 +164,7 @@
 		scene.background = new THREE.Color(0x0c0e16);
 
 		const camera = new THREE.PerspectiveCamera(48, width / height, 0.5, 600);
-		camera.position.set(85, 65, 115);
+		camera.position.set(0, 62, 125);
 		camera.lookAt(0, 8, 0);
 		cameraRef = camera;
 
@@ -171,7 +176,7 @@
 		const grid = new THREE.GridHelper(180, 18, 0x38bdf8, 0x1e293b);
 		scene.add(grid);
 
-		// Build archetype geometry + sanitize normals + measure exact A1DM compact bytes
+		// All facade tiers use the same box geometry and descriptor identities.
 		const archetype = generateBoxMeshV1(1, 1, 1, 0);
 		sanitizeNormalsV1(archetype.normals);
 		const a1dm = encodeCompactMeshV1(archetype);
@@ -182,8 +187,7 @@
 		geo.setAttribute('normal', new THREE.BufferAttribute(archetype.normals, 3));
 		geo.setAttribute('uv', new THREE.BufferAttribute(archetype.uvs, 2));
 		geo.setIndex(new THREE.BufferAttribute(archetype.indices, 1));
-
-		stdMatRef = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
+		const stdMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
 		// PSW-14: direct 8 KiB CHR bank -> chrBankToIndexPixelsV1 -> chrIndexPixelsToRgbaV1 -> DataTexture
 		const chrBank = new Uint8Array(CHR_BANK_BYTES);
 		const facadeLo = [0xff, 0x81, 0xbd, 0xbd, 0x81, 0xff, 0x99, 0x99];
@@ -214,18 +218,32 @@
 		chrTex.magFilter = THREE.NearestFilter;
 		chrTex.generateMipmaps = false;
 		chrTex.needsUpdate = true;
-		toonMatRef = createToonMaterialV1({ bands: 4, color: 0xffffff });
-		chrToonMatRef = createToonMaterialV1({ bands: 4, color: 0xffffff, map: chrTex });
+		const toonMat = createToonMaterialV1({ bands: 4, color: 0xffffff });
+		const chrToonMat = createToonMaterialV1({ bands: 4, color: 0xffffff, map: chrTex });
 
-		const cols = 10;
+		// Shared renderer-context-scoped 4,096 B blue-glass texture (same asset as CatalogMiniPreview3D sedan)
+		const windowTexHandle = acquireSharedWindowTextureV1(renderer);
+		const procMat = createProceduralFacadeMaterialV1(windowTexHandle.texture, {
+			toonBands: 4,
+			toonEnabled
+		});
+		const windowMats = {
+			A_transparent_doubleside: createSharedWindowMaterialV1(windowTexHandle.texture, {
+				opacity: 0.84, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true
+			}),
+			B_transparent_frontside: createSharedWindowMaterialV1(windowTexHandle.texture, {
+				opacity: 0.84, transparent: true, depthWrite: false, side: THREE.FrontSide, polygonOffset: true
+			}),
+			C_opaque_frontside: createSharedWindowMaterialV1(windowTexHandle.texture, {
+				basic: true, transparent: false, depthWrite: true, side: THREE.FrontSide, polygonOffset: true
+			}),
+			D_alphatest_frontside: createSharedWindowMaterialV1(windowTexHandle.texture, {
+				basic: true, transparent: false, alphaTest: 0.8, depthWrite: true, side: THREE.FrontSide, polygonOffset: true
+			})
+		};
+
+		const cols = Math.ceil(Math.sqrt(buildingCount));
 		const rows = Math.ceil(buildingCount / cols);
-		const mesh = new THREE.InstancedMesh(
-			geo,
-			toonEnabled ? (facadeMode === 'chr' ? chrToonMatRef : toonMatRef) : stdMatRef,
-			buildingCount
-		);
-		instancedMeshRef = mesh;
-
 		const dummy = new THREE.Object3D();
 		const color = new THREE.Color();
 		const palette = [
@@ -248,19 +266,13 @@
 			const d = 7 + ((i + 1) % 3);
 			const x = (gx - (cols - 1) / 2) * 14;
 			const z = (gz - (rows - 1) / 2) * 14;
-			dummy.position.set(x, h / 2, z);
-			dummy.scale.set(w, h, d);
-			dummy.updateMatrix();
-			mesh.setMatrixAt(i, dummy.matrix);
-			color.set(palette[i % palette.length]!);
-			mesh.setColorAt(i, color);
 
 			const desc: BuildingDescriptorV1 = {
 				buildingId: i + 1,
 				tileX: gx,
 				tileY: gz,
-				localXMm: Math.round((x + 100) * 100),
-				localZMm: Math.round((z + 100) * 100),
+				localXMm: 7000,
+				localZMm: 7000,
 				heightCm: Math.round(h * 100),
 				floors: Math.max(1, Math.round(h / 3)),
 				roofArchetype: i % 4,
@@ -276,74 +288,245 @@
 			totalDescBytes += packBuildingDescriptor32bV1(desc).byteLength;
 			aabbs.push({ id: i, minX: x - w / 2, minY: 0, minZ: z - d / 2, maxX: x + w / 2, maxY: h, maxZ: z + d / 2 });
 		}
-		mesh.instanceMatrix.needsUpdate = true;
-		if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-		scene.add(mesh);
-
-		// Shared 4,096 B blue-glass window asset (reused with CatalogMiniPreview3D.svelte sedan windows)
-		// rendered in ONE single InstancedMesh draw call across all 100 buildings.
-		const windowTexHandle = acquireSharedWindowTextureV1();
 		const windowGeo = new THREE.PlaneGeometry(1, 1);
-		const windowMat = createSharedWindowMaterialV1(windowTexHandle.texture, {
-			opacity: 0.84,
-			polygonOffset: true
-		});
-		const windowTransforms = buildBuildingWindowInstancesV1(windowBoxes, {
-			maxRowsPerBuilding: 5,
-			colsPerFace: 2,
-			faceOffsetM: 0.05
-		});
-		windowPaneCount = windowTransforms.length;
-		const windowMesh = new THREE.InstancedMesh(windowGeo, windowMat, windowTransforms.length);
-		windowMesh.visible = facadeMode === 'glass';
-		const winDummy = new THREE.Object3D();
-		for (let i = 0; i < windowTransforms.length; i++) {
-			const wt = windowTransforms[i]!;
-			winDummy.position.set(wt.x, wt.y, wt.z);
-			winDummy.rotation.set(0, wt.rotY, 0);
-			winDummy.scale.set(wt.scaleX, wt.scaleY, 1);
-			winDummy.updateMatrix();
-			windowMesh.setMatrixAt(i, winDummy.matrix);
+		const viewProjection = new THREE.Matrix4();
+		const frustum = new THREE.Frustum();
+		const bounds = new THREE.Box3();
+		const bottom = new THREE.Vector3();
+		const top = new THREE.Vector3();
+		const tiers: FacadeLodTierV1[] = [];
+		const batches = new Map<string, THREE.InstancedMesh>();
+		let appliedVariant: FacadeTournamentVariantIdV1 | undefined;
+		let appliedToon: boolean | undefined;
+		let visibleBuildings = 0;
+		let tierCounts: Record<string, number> = {};
+		function clearBatches() {
+			for (const batch of batches.values()) {
+				scene.remove(batch);
+				batch.dispose();
+			}
+			batches.clear();
 		}
-		windowMesh.instanceMatrix.needsUpdate = true;
-		windowMeshRef = windowMesh;
-		scene.add(windowMesh);
-
+		function createBatch(key: string, geometry: THREE.BufferGeometry, material: THREE.Material, count: number) {
+			const batch = new THREE.InstancedMesh(geometry, material, count);
+			batches.set(key, batch);
+			scene.add(batch);
+			return batch;
+		}
+		function updateBatches() {
+			const variantChanged = appliedVariant !== activeVariant;
+			const toonChanged = appliedToon !== toonEnabled;
+			const hybrid = activeVariant === 'hybrid';
+			if (!variantChanged && !toonChanged && !hybrid) return;
+			if (variantChanged) tiers.length = 0;
+			camera.updateMatrixWorld();
+			viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+			frustum.setFromProjectionMatrix(viewProjection);
+			const groups = new Map<FacadeLodTierV1, number[]>();
+			let changed = variantChanged || toonChanged;
+			for (let i = 0; i < aabbs.length; i++) {
+				const box = aabbs[i]!;
+				const building = windowBoxes[i]!;
+				let tier: FacadeLodTierV1 = 'LOD0';
+				if (hybrid) {
+					bounds.min.set(box.minX, box.minY, box.minZ);
+					bounds.max.set(box.maxX, box.maxY, box.maxZ);
+					bottom.set(building.x, 0, building.z).applyMatrix4(camera.matrixWorldInverse);
+					top.set(building.x, building.height, building.z).applyMatrix4(camera.matrixWorldInverse);
+					const projectedHeight = bottom.z >= -camera.near || top.z >= -camera.near
+						? Number.MAX_VALUE
+						: Math.abs(bottom.applyMatrix4(camera.projectionMatrix).y - top.applyMatrix4(camera.projectionMatrix).y)
+							* height * renderer.getPixelRatio() / 2;
+					tier = classifyFacadeLodV1(projectedHeight, { inFrustum: frustum.intersectsBox(bounds), prevTier: tiers[i] });
+				}
+				if (tiers[i] !== tier) changed = true;
+				tiers[i] = tier;
+				if (tier === 'CULLED') continue;
+				const ids = groups.get(tier) ?? [];
+				ids.push(i);
+				groups.set(tier, ids);
+			}
+			if (!changed) return;
+			appliedVariant = activeVariant;
+			appliedToon = toonEnabled;
+			clearBatches();
+			const shellMat = toonEnabled ? toonMat : stdMat;
+			procMat.uniforms.uToonEnabled.value = toonEnabled ? 1 : 0;
+			tierCounts = {};
+			visibleBuildings = 0;
+			windowPaneCount = 0;
+			textureBytes = 0;
+			const textures = new Set<THREE.Texture>();
+			for (const [tier, ids] of groups) {
+				tierCounts[tier] = ids.length;
+				visibleBuildings += ids.length;
+				const material = hybrid
+					? { LOD0: shellMat, LOD1: procMat, LOD2: chrToonMat, LOD3: stdMat, CULLED: stdMat }[tier]
+					: activeVariant === 'E_procedural_facade_4kb' ? procMat
+						: activeVariant === 'F_chr_bank_128kb' ? chrToonMat : shellMat;
+				if (material === chrToonMat) textures.add(chrTex);
+				if (material === procMat) textures.add(windowTexHandle.texture);
+				const batch = createBatch(tier, geo, material, ids.length);
+				dummy.rotation.set(0, 0, 0);
+				for (let j = 0; j < ids.length; j++) {
+					const id = ids[j]!;
+					const b = windowBoxes[id]!;
+					dummy.position.set(b.x, b.height / 2, b.z);
+					dummy.scale.set(b.width, b.height, b.depth);
+					dummy.updateMatrix();
+					batch.setMatrixAt(j, dummy.matrix);
+					batch.setColorAt(j, color.set(palette[descriptors[id]!.paletteId]!));
+				}
+				const paneMaterial = hybrid
+					? tier === 'LOD0' ? windowMats.C_opaque_frontside : undefined
+					: activeVariant in windowMats ? windowMats[activeVariant as keyof typeof windowMats] : undefined;
+				if (!paneMaterial) continue;
+				const panes = buildBuildingWindowInstancesV1(ids.map((id) => windowBoxes[id]!), {
+					maxRowsPerBuilding: 5, colsPerFace: 2, faceOffsetM: 0.05
+				});
+				windowPaneCount = panes.length;
+				textures.add(windowTexHandle.texture);
+				const paneBatch = createBatch('panes', windowGeo, paneMaterial, panes.length);
+				for (let j = 0; j < panes.length; j++) {
+					const p = panes[j]!;
+					dummy.position.set(p.x, p.y, p.z);
+					dummy.rotation.set(0, p.rotY, 0);
+					dummy.scale.set(p.scaleX, p.scaleY, 1);
+					dummy.updateMatrix();
+					paneBatch.setMatrixAt(j, dummy.matrix);
+				}
+			}
+			tierCounts.CULLED = buildingCount - visibleBuildings;
+			for (const texture of textures) {
+				textureBytes += (texture.image.data as Uint8Array).byteLength;
+			}
+			instanceBufferBytes = 0;
+			for (const batch of batches.values()) {
+				instanceBufferBytes += batch.instanceMatrix.array.byteLength + (batch.instanceColor?.array.byteLength ?? 0);
+			}
+		}
+		function renderFrame() {
+			updateBatches();
+			renderer.render(scene, camera);
+			drawCalls = renderer.info.render.calls;
+		}
+		refreshScene = renderFrame;
 		descriptorsRef = descriptors;
 		bvhRef = buildFlatBvhV1(aabbs);
 		packetBytes = a1dm.byteLength + totalDescBytes;
+		applyActiveVariant();
+
+		const globals = window as unknown as Record<string, unknown>;
+		const gl = renderer.getContext();
+		const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+		let disposed = false;
+		const benchmark = {
+			setVariant: (id: FacadeTournamentVariantIdV1) => {
+				if (!FACADE_TOURNAMENT_VARIANTS_V1.some((variant) => variant.id === id)) {
+					throw new RangeError('Unknown facade variant');
+				}
+				handleSelectVariant(id);
+			},
+			measure: async (warmup = 5, samples = 24) => {
+				if (!Number.isInteger(warmup) || warmup < 0 || warmup > 120 ||
+					!Number.isInteger(samples) || samples < 1 || samples > 120 || benchmarking || disposed) {
+					throw new RangeError('Invalid or unavailable facade benchmark');
+				}
+				benchmarking = true;
+				const originalPosition = camera.position.clone();
+				const originalQuaternion = camera.quaternion.clone();
+				try {
+					const times: number[] = [];
+					const cohortStats: Array<{ visible: number; panes: number; draws: number; triangles: number; textureBytes: number; instanceBufferBytes: number; tiers: Record<string, number> }> = [];
+					for (let i = -warmup; i < samples; i++) {
+						await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+						if (disposed) throw new Error('Facade scene was unmounted');
+						if (!freezeCamera) {
+							const a = Math.max(i, 0) * 0.03;
+							camera.position.set(Math.sin(a) * 125, 62, Math.cos(a) * 125);
+							camera.lookAt(0, 8, 0);
+						}
+						const start = performance.now();
+						renderFrame();
+						gl.finish();
+						if (i >= 0) {
+							times.push(performance.now() - start);
+							cohortStats.push({
+								visible: visibleBuildings, panes: windowPaneCount, draws: drawCalls,
+								triangles: renderer.info.render.triangles, textureBytes, instanceBufferBytes,
+								tiers: { ...tierCounts }
+							});
+						}
+					}
+					times.sort((a, b) => a - b);
+					const percentile = (p: number) => Number(times[Math.ceil(times.length * p) - 1]!.toFixed(2));
+					return {
+						variant: activeVariant,
+						backend: actualBackend,
+						renderer: rendererInfo ? String(gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL)) : null,
+						warmupFrames: warmup, sampleCount: samples,
+						measurement: 'render plus WebGL finish; excludes frame scheduling',
+						medianFrameMs: percentile(0.5), p95FrameMs: percentile(0.95),
+						buildingInstances: buildingCount,
+						pixelRatio: renderer.getPixelRatio(), viewport: [width, height],
+						fixedCamera: freezeCamera,
+						drawCalls: Math.max(...cohortStats.map((s) => s.draws)),
+						triangles: Math.max(...cohortStats.map((s) => s.triangles)),
+						windowInstances: Math.max(...cohortStats.map((s) => s.panes)),
+						textureBytes: Math.max(...cohortStats.map((s) => s.textureBytes)),
+						instanceBufferBytes: Math.max(...cohortStats.map((s) => s.instanceBufferBytes)),
+						rendererTextureObjects: renderer.info.memory.textures,
+						cohortStats
+					};
+				} finally {
+					camera.position.copy(originalPosition);
+					camera.quaternion.copy(originalQuaternion);
+					benchmarking = false;
+				}
+			}
+		};
+		globals.__PSW_TOURNAMENT__ = benchmark;
 
 		let raf = 0;
 		let frames = 0;
 		let lastTs = performance.now();
 		let angle = 0;
 		const tick = (now: number) => {
-			angle += 0.0025;
-			camera.position.set(Math.sin(angle) * 125, 62, Math.cos(angle) * 125);
-			camera.lookAt(0, 8, 0);
-			renderer.render(scene, camera);
+			raf = requestAnimationFrame(tick);
+			if (benchmarking) return;
+			if (!freezeCamera) {
+				angle += 0.0025;
+				camera.position.set(Math.sin(angle) * 125, 62, Math.cos(angle) * 125);
+				camera.lookAt(0, 8, 0);
+			}
+			renderFrame();
 			frames++;
 			if (now - lastTs >= 500) {
 				fps = Math.round((frames * 1000) / (now - lastTs));
 				frames = 0;
 				lastTs = now;
 			}
-			raf = requestAnimationFrame(tick);
 		};
 		raf = requestAnimationFrame(tick);
 
 		return () => {
+			disposed = true;
 			cancelAnimationFrame(raf);
+			if (globals.__PSW_TOURNAMENT__ === benchmark) delete globals.__PSW_TOURNAMENT__;
+			refreshScene = null;
+			clearBatches();
 			geo.dispose();
 			windowGeo.dispose();
-			windowMat.dispose();
+			grid.dispose();
+			for (const m of Object.values(windowMats)) m.dispose();
 			windowTexHandle.release();
-			stdMatRef?.dispose();
+			stdMat.dispose();
 			chrTex.dispose();
-			toonMatRef?.gradientMap?.dispose();
-			toonMatRef?.dispose();
-			chrToonMatRef?.gradientMap?.dispose();
-			chrToonMatRef?.dispose();
+			toonMat.gradientMap?.dispose();
+			toonMat.dispose();
+			chrToonMat.gradientMap?.dispose();
+			chrToonMat.dispose();
+			procMat.dispose();
 			renderer.dispose();
 		};
 	});
@@ -353,7 +536,7 @@
 	<header class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-3">
 		<div>
 			<p class="text-xs uppercase tracking-widest text-sky-400">PSW-10 · Procedural Spatial World Canary</p>
-			<h1 class="text-xl font-bold" style="color: #f1f5f9;">100-Building Instanced Neighborhood (SYNTHETIC)</h1>
+			<h1 class="text-xl font-bold" style="color: #f1f5f9;">{buildingCount.toLocaleString()}-Building Instanced Neighborhood (SYNTHETIC)</h1>
 		</div>
 		<div class="flex flex-wrap gap-2 text-xs">
 			<span class="rounded border border-amber-500/60 bg-amber-950/70 px-2 py-1 text-amber-200">sourceClass=SYNTHETIC</span>
@@ -367,15 +550,24 @@
 			>
 				Toon: {toonEnabled ? 'ON' : 'OFF'}
 			</button>
-			<button
-				type="button"
-				onclick={handleToggleFacade}
-				class="rounded border border-emerald-400 bg-emerald-950 px-3 py-1 text-emerald-100 hover:bg-emerald-900"
-			>
-				Facade: {facadeMode === 'glass' ? 'Shared Glass (4 KB)' : 'CHR Bank (128 KB)'}
-			</button>
 		</div>
 	</header>
+
+	<div class="mb-3 flex flex-wrap gap-2 text-xs" role="group" aria-label="Facade rendering tournament variants">
+		{#each FACADE_TOURNAMENT_VARIANTS_V1 as v (v.id)}
+			<button
+				type="button"
+				onclick={() => handleSelectVariant(v.id)}
+				aria-pressed={activeVariant === v.id}
+				class="rounded border px-2.5 py-1 transition"
+				style={activeVariant === v.id
+					? 'background: #0ea5e9; color: #09101a; border-color: #38bdf8; font-weight: 700;'
+					: 'background: #141824; color: #cbd5e1; border-color: #334155;'}
+			>
+				{v.shortLabel}
+			</button>
+		{/each}
+	</div>
 
 	<section class="mb-4 grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
 		<div class="rounded border border-slate-700 bg-slate-900 p-3">
@@ -383,19 +575,15 @@
 			<div class="mt-1 text-base font-bold text-emerald-300">{packetBytes.toLocaleString()} B ({packetPct}%)</div>
 		</div>
 		<div class="rounded border border-slate-700 bg-slate-900 p-3">
-			<div class="text-slate-400">Window Texture Asset</div>
+			<div class="text-slate-400">Active Facade Texture + Instance Payloads</div>
 			<div class="mt-1 text-base font-bold text-sky-300">
-				{#if facadeMode === 'glass'}
-					{SHARED_WINDOW_TEXTURE_BYTES_V1.toLocaleString()} B (-{windowSavingsPct}%) · {windowPaneCount} panes
-				{:else}
-					{LEGACY_CHR_BANK_RGBA_BYTES_V1.toLocaleString()} B (CHR 256×128)
-				{/if}
+				{textureBytes.toLocaleString()} B tex · {instanceBufferBytes.toLocaleString()} B inst
 			</div>
 		</div>
 		<div class="rounded border border-slate-700 bg-slate-900 p-3">
-			<div class="text-slate-400">Draw Calls & Archetype</div>
+			<div class="text-slate-400">Draw Calls & Panes</div>
 			<div class="mt-1 text-base font-bold text-slate-100">
-				{facadeMode === 'glass' ? '2 draws' : '1 draw'} · A1DM {a1dmBytes} B
+				{drawCalls} draw{drawCalls === 1 ? '' : 's'} · {windowPaneCount} panes · A1DM {a1dmBytes} B
 			</div>
 		</div>
 		<div class="rounded border border-slate-700 bg-slate-900 p-3">
@@ -413,7 +601,7 @@
 			bind:this={canvasEl}
 			onclick={handleCanvasClick}
 			class="h-[460px] w-full cursor-crosshair"
-			aria-label="100-building synthetic neighborhood canvas"
+		aria-label="Synthetic neighborhood canvas"
 		></canvas>
 		<div class="border-t border-slate-700 bg-slate-900/90 px-3 py-2 text-xs text-slate-200">
 			BVH Pick: <span class="text-sky-300">{selectedInfo}</span>

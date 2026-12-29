@@ -228,14 +228,17 @@
 	let groundGrid: THREE.GridHelper | null = null;
 	let pivotMarker: THREE.Group | null = null;
 
+	let renderer: THREE.WebGLRenderer | null = null;
+	const windowContextToken: object = {};
+
 	function makeGlassMat(): THREE.MeshStandardMaterial {
-		// Shared ref-counted 32×32 RGBA blue-glass sheen (4,096 B) reused across vehicles & buildings.
-		const handle = acquireSharedWindowTextureV1();
+		// Renderer-context-scoped ref-counted 32×32 RGBA blue-glass sheen (4,096 B).
+		const handle = acquireSharedWindowTextureV1(renderer ?? windowContextToken);
 		sharedAssetReleases.push(handle.release);
 		const m = createSharedWindowMaterialV1(handle.texture, {
 			opacity: 0.72,
 			wireframe
-		});
+		}) as THREE.MeshStandardMaterial;
 		activeMaterials.push(m);
 		return m;
 	}
@@ -1048,7 +1051,6 @@
 		const initView = initialViewMode;
 		if (!canvas) return;
 		let raf = 0;
-		let renderer: THREE.WebGLRenderer | null = null;
 		try {
 			renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
 			renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1151,6 +1153,7 @@
 			controls?.dispose();
 			controls = null;
 			renderer?.dispose();
+			renderer = null;
 			scene = null;
 			camera = null;
 			orthoCamera = null;

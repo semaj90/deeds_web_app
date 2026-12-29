@@ -1,10 +1,11 @@
 /**
  * Shared low-memory blue-glass window asset (`32×32` RGBA = `4,096 B` uncompressed, zero mipmaps,
- * DOM-free) reused across vehicles (`CatalogMiniPreview3D.svelte`) and instanced building facades
- * (`procedural-world-canary/+page.svelte`).
+ * DOM-free) reused across vehicles (`CatalogMiniPreview3D.svelte`) and building facades
+ * (`procedural-world-canary/+page.svelte` via instanced panes or procedural facade shader).
  *
- * Ref-counted GPU texture + unit-quad geometry helper prevents per-instance/per-route duplication
- * and cuts texture VRAM by `96.9%` vs. repeating a `256×128` RGBA CHR bank (`131,072 B`).
+ * Renderer-context-aware WeakMap ref-counting ensures separate WebGL/WebGPU contexts never
+ * share or prematurely dispose another context's GPU upload, while multiple consumers inside
+ * the same renderer context share exactly one `4,096 B` texture allocation.
  */
 import * as THREE from 'three';
 
@@ -12,6 +13,16 @@ export const SHARED_WINDOW_TILE_SIZE_V1 = 32;
 export const SHARED_WINDOW_TEXTURE_BYTES_V1 =
 	SHARED_WINDOW_TILE_SIZE_V1 * SHARED_WINDOW_TILE_SIZE_V1 * 4; // 4,096 B
 export const LEGACY_CHR_BANK_RGBA_BYTES_V1 = 256 * 128 * 4; // 131,072 B
+
+export const SHARED_WINDOW_ASSET_META_V1 = Object.freeze({
+	assetId: 'atlas.texture.blue-glass-32',
+	revision: 'v1',
+	width: SHARED_WINDOW_TILE_SIZE_V1,
+	height: SHARED_WINDOW_TILE_SIZE_V1,
+	byteLength: SHARED_WINDOW_TEXTURE_BYTES_V1,
+	format: 'rgba8-unorm-srgb',
+	sha256: 'c13b0b2ea5f8585057609e6df509bbd8d72bf1816ce68ed2ba5165c0a5b105bf'
+});
 
 interface ColorStop {
 	readonly pos: number;
@@ -52,8 +63,6 @@ function sampleStops(t: number): readonly [number, number, number, number] {
 
 /**
  * Pure deterministic `32×32` RGBA diagonal blue-glass sheen buffer (`4,096 B`, zero DOM/Canvas).
- * Optionally stamps a crisp 1px dark outer rim (`withFrame: true`) when needed, while defaulting
- * to frameless glass so one exact buffer serves both car windows and instanced building panes.
  */
 export function generateBlueGlassWindowRgbaV1(
 	size = SHARED_WINDOW_TILE_SIZE_V1,
@@ -82,10 +91,17 @@ export function generateBlueGlassWindowRgbaV1(
 	return out;
 }
 
-let cachedTexture: THREE.DataTexture | null = null;
-let textureRefCount = 0;
+interface TextureSlot {
+	texture: THREE.DataTexture;
+	refCount: number;
+}
+
+const DEFAULT_CONTEXT_KEY: object = Object.freeze({ context: 'default-shared-window-context' });
+const slotsByContext = new WeakMap<object, TextureSlot>();
 
 export interface SharedWindowTextureHandleV1 {
+	readonly assetId: string;
+	readonly revision: string;
 	readonly texture: THREE.DataTexture;
 	readonly byteLength: number;
 	readonly size: number;
@@ -93,12 +109,16 @@ export interface SharedWindowTextureHandleV1 {
 }
 
 /**
- * Ref-counted singleton `32×32` RGBA `THREE.DataTexture` (`4,096 B` GPU upload, zero mipmaps).
- * Every caller MUST invoke `handle.release()` once on unmount/dispose; never call
- * `handle.texture.dispose()` directly so sibling meshes/routes never see a freed GPU handle.
+ * Renderer-context-scoped ref-counted `32×32` RGBA `THREE.DataTexture` (`4,096 B`, zero mipmaps).
+ * Pass the owning `THREE.WebGLRenderer` (or context token) so separate GPU contexts keep
+ * isolated allocations; omitting `contextKey` shares the default singleton.
+ * Every caller MUST call `handle.release()` (idempotent, zero underflow).
  */
-export function acquireSharedWindowTextureV1(): SharedWindowTextureHandleV1 {
-	if (!cachedTexture) {
+export function acquireSharedWindowTextureV1(
+	contextKey: object = DEFAULT_CONTEXT_KEY
+): SharedWindowTextureHandleV1 {
+	let slot = slotsByContext.get(contextKey);
+	if (!slot) {
 		const rgba = generateBlueGlassWindowRgbaV1(SHARED_WINDOW_TILE_SIZE_V1);
 		const tex = new THREE.DataTexture(
 			rgba,
@@ -112,40 +132,46 @@ export function acquireSharedWindowTextureV1(): SharedWindowTextureHandleV1 {
 		tex.minFilter = THREE.LinearFilter;
 		tex.magFilter = THREE.LinearFilter;
 		tex.needsUpdate = true;
-		cachedTexture = tex;
+		slot = { texture: tex, refCount: 0 };
+		slotsByContext.set(contextKey, slot);
 	}
-	textureRefCount += 1;
-	const tex = cachedTexture;
+	slot.refCount += 1;
+	const ownedSlot = slot;
 	let released = false;
 	return {
-		texture: tex,
+		assetId: SHARED_WINDOW_ASSET_META_V1.assetId,
+		revision: SHARED_WINDOW_ASSET_META_V1.revision,
+		texture: ownedSlot.texture,
 		byteLength: SHARED_WINDOW_TEXTURE_BYTES_V1,
 		size: SHARED_WINDOW_TILE_SIZE_V1,
 		release() {
 			if (released) return;
 			released = true;
-			textureRefCount = Math.max(0, textureRefCount - 1);
-			if (textureRefCount === 0 && cachedTexture) {
-				cachedTexture.dispose();
-				cachedTexture = null;
+			ownedSlot.refCount = Math.max(0, ownedSlot.refCount - 1);
+			if (ownedSlot.refCount === 0 && slotsByContext.get(contextKey) === ownedSlot) {
+				slotsByContext.delete(contextKey);
+				ownedSlot.texture.dispose();
 			}
 		}
 	};
 }
 
-export function getSharedWindowTextureStatsV1(): {
+export function getSharedWindowTextureStatsV1(
+	contextKey: object = DEFAULT_CONTEXT_KEY
+): {
 	readonly live: boolean;
 	readonly refCount: number;
 	readonly bytes: number;
 	readonly savingsPctVsLegacyChr: number;
 } {
+	const slot = slotsByContext.get(contextKey);
 	const savingsPctVsLegacyChr = Number(
 		((1 - SHARED_WINDOW_TEXTURE_BYTES_V1 / LEGACY_CHR_BANK_RGBA_BYTES_V1) * 100).toFixed(1)
 	);
 	return {
-		live: cachedTexture !== null,
-		refCount: textureRefCount,
-		bytes: cachedTexture ? SHARED_WINDOW_TEXTURE_BYTES_V1 : 0,
+		live: Boolean(slot),
+		refCount: slot?.refCount ?? 0,
+		bytes: slot ? SHARED_WINDOW_TEXTURE_BYTES_V1 : 0,
 		savingsPctVsLegacyChr
 	};
 }
@@ -156,18 +182,40 @@ export function createSharedWindowMaterialV1(
 		readonly wireframe?: boolean;
 		readonly opacity?: number;
 		readonly polygonOffset?: boolean;
+		readonly transparent?: boolean;
+		readonly depthWrite?: boolean;
+		readonly side?: THREE.Side;
+		readonly alphaTest?: number;
+		readonly basic?: boolean;
 	} = {}
-): THREE.MeshStandardMaterial {
+): THREE.Material {
+	if (options.basic) {
+		return new THREE.MeshBasicMaterial({
+			map: texture,
+			color: '#9fd4ff',
+			side: options.side ?? THREE.FrontSide,
+			transparent: options.transparent ?? false,
+			alphaTest: options.alphaTest ?? 0,
+			depthWrite: options.depthWrite ?? true,
+			depthTest: true,
+			wireframe: options.wireframe ?? false,
+			polygonOffset: options.polygonOffset ?? false,
+			polygonOffsetFactor: options.polygonOffset ? -1 : 0,
+			polygonOffsetUnits: options.polygonOffset ? -1 : 0
+		});
+	}
+	const transparent = options.transparent ?? true;
 	return new THREE.MeshStandardMaterial({
 		color: '#7cc4fa',
 		map: texture,
-		transparent: true,
-		opacity: options.opacity ?? 0.78,
+		transparent,
+		opacity: transparent ? (options.opacity ?? 0.78) : 1,
+		alphaTest: options.alphaTest ?? 0,
 		roughness: 0.14,
 		metalness: 0.45,
-		depthWrite: false,
+		depthWrite: options.depthWrite ?? !transparent,
 		wireframe: options.wireframe ?? false,
-		side: THREE.DoubleSide,
+		side: options.side ?? THREE.DoubleSide,
 		polygonOffset: options.polygonOffset ?? false,
 		polygonOffsetFactor: options.polygonOffset ? -1 : 0,
 		polygonOffsetUnits: options.polygonOffset ? -1 : 0
@@ -193,9 +241,8 @@ export interface BuildingWindowInstanceTransformV1 {
 }
 
 /**
- * Deterministic instanced window-pane placement across all 4 vertical faces of a building box.
- * Uses the exact same unit quad (`1×1`, 2 tris) and shared `4,096 B` blue-glass texture as vehicles.
- * Pure math — works in Node tests without Three.js or DOM.
+ * Deterministic instanced window-pane placement across all 4 outward-facing vertical faces.
+ * Unit plane +Y/+Z normal faces strictly outward for `FrontSide` culling compatibility.
  */
 export function buildBuildingWindowInstancesV1(
 	buildings: readonly BuildingWindowBoxV1[],
