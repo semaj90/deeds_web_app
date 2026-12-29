@@ -27,7 +27,7 @@
   - Verified 2026-12-28 in `sveltekit-frontend/src/lib/spatial/world-packet-v1.ts`: `encodeEvidenceDictV1` / `decodeEvidenceDictV1` (`u16` packet-local ordinals, `0xFFFF` reserved unbound, 64-hex SHA-256). Rejects duplicate ordinals, empty fields, invalid SHA-256, trailing bytes, and `observed` (`sourceClass === 2`) records lacking a valid ordinal.
 - [x] 2.5 PSW-08: assemble the packet around CHR3D grids; enforce the budget
   - Verified 2026-12-28 in `sveltekit-frontend/src/lib/spatial/world-packet-v1.ts`: `assembleWorldPacketV1` / `decodeWorldPacketV1` (`80`-byte `PSW1` header, zeroed reserved bytes `@44..47`, raw binary SHA-256 via `sha256BytesHexSync`, reuses `packSpatialMatrixV1` & `packBuildingDescriptor32bV1`, enforces `<= 1,048,576 B` hard budget and reports `withinTargetBudget <= 1,000,000 B`).
-  - Tests: `world-packet-v1.spec.ts` 3/3 passed (`54ms`); `chr3d-world-tile-codec-v1.spec.ts` 12/12 passed (`815ms`). Python/C++ `PSW1` wrapper parity remains a future follow-on.
+  - Tests: `world-packet-v1.spec.ts` 4/4 passed (`29ms`); `world-packet-native-parity-v1.spec.ts` 7/7 passed across TypeScript, Python (`test_world_packet_v1.py` + `test_chr3d_world_tile_codec_v1.py` 9/9 pytest), MSVC (`/W4 /WX`), `clang++` (`-Wall -Wextra -Werror`), and WSL `g++ 13.3.0` (`-Wall -Wextra -Werror`).
 
 ## 3. Canary (fixtures only, no database)
 
@@ -57,7 +57,7 @@
   - 2026-12-26: `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` (MeshToonMaterial gradient map, normal guard, CHR index-to-RGBA), spec 3/3 passed; native type check 2207 files, 0 errors.
   - 2026-12-26 EGM reconciliation: `createToonMaterialV1({ bands: 4 })` and `sanitizeNormalsV1` from `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` ARE wired into `sveltekit-frontend/src/routes/demos/procedural-world-canary/+page.svelte` (commit `17c2f351fe6`, browser verified `final_step_22.png`, Toon ON/OFF/ON, `backend=webgl2`, 0 console errors). Remains `[ ]` only pending formal independent receipt/case-viewer adoption.
   - 2026-12-26: 4.1 stays open. The canary picks building colours from its own six-colour list, not from the CHR palette banks the task asks for.
-  - 2026-12-28: `procedural-world-canary/+page.svelte` now reads building colors from `NES_PALETTE` (`$lib/config/retro-console-palettes.ts`) rather than the hardcoded 6-hex array (`toon-material-three-v1.spec.ts` 3/3 passed). Also bound an 8 KiB deterministic 2bpp CHR facade bank directly through `chrBankToIndexPixelsV1` -> `chrIndexPixelsToRgbaV1` -> `256×128` nearest-filtered `DataTexture` (`flipY = false`, `generateMipmaps = false`, disposed on unmount) on `createToonMaterialV1({ bands: 4, map: chrTex })` (`chr-bank-texture-v1.spec.ts` 3/3 passed). Stays `[ ]` pending formal case-viewer adoption and browser screenshot receipt.
+  - 2026-12-28: `procedural-world-canary/+page.svelte` now reads building colors from `NES_PALETTE` (`$lib/config/retro-console-palettes.ts`) rather than the hardcoded 6-hex array (`toon-material-three-v1.spec.ts` 3/3 passed). Also bound an 8 KiB deterministic 2bpp CHR facade bank directly through `chrBankToIndexPixelsV1` -> `chrIndexPixelsToRgbaV1` -> `256×128` nearest-filtered `DataTexture` (`flipY = false`, `generateMipmaps = false`, disposed on unmount) on `createToonMaterialV1({ bands: 4, map: chrTex })` (`chr-bank-texture-v1.spec.ts` 3/3 passed). Playwright SwiftShader visual proof verified (`28-psw14-canary-chr-toon-on.png` `60 FPS`, crisp CHR window-grid facades vs `29-psw14-canary-toon-off.png` `52 FPS` flat standard material; `0` console errors, `0` failed requests, `scrollWidth: 1280`, BVH pick `building#67 · floors=7 · h=20.0m · source=SYNTHETIC · BVH tests=23`). Stays `[ ]` pending formal case-viewer adoption.
 - [ ] 4.2 PSW-15: before any video code, agree with the legal crime-scene change (`SCENE-25`, `VR-00`, `VR-01`) who owns derived video and what it records
   - 2026-12-28: proposed ownership addendum drafted in `design.md` (immutable `VR-00` originals, reconstruction-owned non-canonical derivative with `derivative: true` + `"Demonstrative reconstruction — not original footage"` per `SCENE-25`, `VR-01` CPU sampling, upscaled/DLSS excluded per `SCENE-15`). Stays `[ ]` awaiting legal/operator sign-off before processing any real case video.
 - [x] 4.3 PSW-16: CPU FFmpeg cartoon filter on a synthetic test clip; record source SHA-256, command, FFmpeg version and output SHA-256; label the output as a derivative
@@ -75,16 +75,19 @@
 
 ## 6. Native parity
 
-- [ ] 6.1 PSW-19 (proposed as PSW-NATIVE-01): C++ header byte parity with Python and TypeScript for XYZ10 and the 32-byte building record
+- [x] 6.1 PSW-19 (proposed as PSW-NATIVE-01): C++ header byte parity with Python and TypeScript for XYZ10 and the 32-byte building record
   - 2026-12-26: `chr3d_world_tile_codec_v1.h` (commit 6420e6e0472) now writes and reads the record byte by byte in little-endian (was `memcpy` of a packed struct). Harness `simd-bridge/cpp/chr3d_world_tile_codec_v1_parity.cpp`; test `sveltekit-frontend/src/lib/spatial/chr3d-world-tile-codec-native-parity-v1.spec.ts`: TypeScript, Python, MSVC and clang match one frozen fixture (4 records, 4 XYZ10 words). With `chr3d-world-tile-codec-v1.spec.ts`: 18/18 passed. Native type check 2208 files, 0 errors. Same-session run, no independent receipt.
   - 2026-12-28: added `tiles4` (`pack_tiles4_v1` / `tile4_low_v1` / `tile4_high_v1`, 4×4 matrix `1032547698badcfe`, overflow `REJECT`) to `simd-bridge/cpp/chr3d_world_tile_codec_v1_parity.cpp` and `chr3d-world-tile-codec-native-parity-v1.spec.ts` -> **6/6 passed** across TypeScript, Python (`331ms`), MSVC (`686ms`), and `clang++` (`497ms`).
-  - Open: GCC (`g++` not installed locally), N-API, WASM (`emcc` not installed locally), WGSL GPU readback, CUDA, and Python/C++ `PSW1` wrapper parity.
+  - Re-verified 2026-12-29: `chr3d-world-tile-codec-native-parity-v1.spec.ts` and `chr3d-world-tile-codec-v1.spec.ts` passed **18/18**; MSVC and clang byte parity plus TypeScript/Python fixtures passed.
+  - 2026-12-28 (6-way `CHR3D` + 5-way `PSW1` parity): added bare-metal `wasm32` header guard (`#if defined(__wasm__) && !defined(__EMSCRIPTEN__)`) in `chr3d_world_tile_codec_v1.h`, freestanding `simd-bridge/cpp/chr3d_world_tile_codec_v1_wasm.cpp` (`clang++ 20.1.2 --target=wasm32 -O2 -fno-builtin -nostdlib --no-wasm-opt`), and WSL `g++ 13.3.0` (`Ubuntu 13.3.0-6ubuntu2~24.04.1`) target. `chr3d-world-tile-codec-native-parity-v1.spec.ts` -> **10/10 passed** across **6 targets** (`TypeScript`, `Python`, `MSVC`, `clang++`, `WSL g++ 13.3.0`, and `clang++ wasm32` executed in Node `WebAssembly.instantiate`).
+  - 2026-12-28 (`PSW1` wrapper parity): added `python/atlas_compute/world_packet_v1.py`, `python/tests/test_world_packet_v1.py`, `simd-bridge/cpp/world_packet_v1.h`, `simd-bridge/cpp/world_packet_v1_parity.cpp`, and `sveltekit-frontend/src/lib/spatial/world-packet-native-parity-v1.spec.ts` -> **7/7 passed** across **5 targets** (`TypeScript`, `Python`, `MSVC`, `clang++`, `WSL g++ 13.3.0`) + **9/9 pytest**.
+  - Open: `emcc` (Emscripten) is not installed locally (LLVM `clang++ 20.1.2` + `wasm-ld` works with `--no-wasm-opt` for freestanding C++), `PSW1` freestanding WASM wrapper (currently uses STL `<vector>`/`<string>`), N-API addon, WGSL GPU readback, and CUDA.
 
 ## 7. Proposed follow-ons mapped to what exists (checked by file and export names, 2026-12-26; no new IDs assigned)
 
 | Proposed | Exists | Still missing |
 |---|---|---|
-| NATIVE-02 | nothing found | N-API and WASM decoders |
+| NATIVE-02 | `chr3d_world_tile_codec_v1_wasm.cpp` (freestanding `wasm32`, Node tested) | N-API addon and `PSW1` WASM wrapper |
 | GEO-01 | box, plane, wedge, stairs, cylinder, sphere, capsule, torus generators | shared geometry dictionary; registry wiring (PSW-17/18) |
 | GEO-02 | `extrudeBuildingMeshV1` (box only) | footprint extrusion (PSW-06, PSW-09) |
 | GEO-03 | `generateRoomMetatileLayoutV1` | floor assembly |

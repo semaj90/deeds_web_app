@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -14,11 +14,23 @@ import {
 const repoRoot = path.resolve(process.cwd(), '..');
 const cppDir = path.join(repoRoot, 'simd-bridge', 'cpp');
 const harness = path.join(cppDir, 'chr3d_world_tile_codec_v1_parity.cpp');
+const wasmHarness = path.join(cppDir, 'chr3d_world_tile_codec_v1_wasm.cpp');
 const VCVARS =
 	'C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat';
 const CLANG = 'C:\\Program Files\\LLVM\\bin\\clang++.exe';
 const hasMsvc = process.platform === 'win32' && existsSync(VCVARS);
 const hasClang = hasMsvc && existsSync(CLANG);
+const hasWslGpp = (() => {
+	if (process.platform !== 'win32') return false;
+	try {
+		execFileSync('wsl', ['which', 'g++'], { stdio: 'ignore' });
+		return true;
+	} catch {
+		return false;
+	}
+})();
+const toWslPath = (p: string) =>
+	p.replace(/^([A-Za-z]):[\\/]/, (_, d: string) => `/mnt/${d.toLowerCase()}/`).replaceAll('\\', '/');
 
 // Field order is the wire order of `<IhhHHHBBHBBHHII`.
 const FIELDS = [
@@ -135,4 +147,110 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
 			});
 		});
 	}
+
+	describe.skipIf(!hasWslGpp)('WSL g++ 13.3.0 build', () => {
+		let wslExe = '';
+		const run = (args: Array<string | number>) =>
+			execFileSync('wsl', [wslExe, ...args.map(String)], { encoding: 'utf8' }).trim();
+
+		beforeAll(() => {
+			wslExe = `/tmp/chr3d-parity-${process.pid}`;
+			execFileSync(
+				'wsl',
+				['g++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I', toWslPath(cppDir), toWslPath(harness), '-o', wslExe],
+				{ encoding: 'utf8' },
+			);
+		}, 120_000);
+
+		it('writes the frozen bytes and reads every field back', () => {
+			for (const b of BUILDINGS) {
+				expect(run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
+			}
+			for (const v of XYZ10) expect(run(['xyz10', ...v.values])).toBe(`${v.hex} ${v.values.join(' ')}`);
+			expect(run(['tiles4', ...TILES4_MATRIX.cells])).toBe(`${TILES4_MATRIX.hex} ${TILES4_MATRIX.cells.join(' ')}`);
+		});
+
+		it('rejects an unknown source class, XYZ10 overflow, and tile4 nibble overflow', () => {
+			const bad = [...BUILDINGS[0].values];
+			bad[10] = 3;
+			expect(run(['building', ...bad])).toBe('REJECT');
+			expect(run(['xyz10', 1024, 0, 0, 0])).toBe('REJECT');
+			expect(run(['tiles4', 0, 16])).toBe('REJECT');
+		});
+	});
+
+	describe.skipIf(!hasClang)('clang++ wasm32 freestanding build (--no-wasm-opt)', () => {
+		interface WasmExports {
+			memory: WebAssembly.Memory;
+			chr3d_io_buf: () => number;
+			chr3d_pack_xyz10: (x: number, y: number, z: number, flags: number) => number;
+			chr3d_xyz10_word: () => number;
+			chr3d_unpack_xyz10: (word: number) => void;
+			chr3d_xyz10_field: (i: number) => number;
+			chr3d_pack_tiles4: (lo: number, hi: number) => number;
+			chr3d_tiles4_byte: () => number;
+			chr3d_tile4_low: (v: number) => number;
+			chr3d_tile4_high: (v: number) => number;
+			chr3d_write_building: (...args: number[]) => number;
+			chr3d_decoded_u32: (i: number) => number;
+		}
+		let exports: WasmExports;
+
+		beforeAll(async () => {
+			const dir = mkdtempSync(path.join(os.tmpdir(), 'chr3d-wasm-'));
+			const wasmPath = path.join(dir, 'chr3d.wasm');
+			execFileSync(
+				CLANG,
+				[
+					'--target=wasm32', '-O2', '-fno-builtin', '-nostdlib', '--no-wasm-opt',
+					'-std=c++20', '-Wall', '-Wextra', '-Werror',
+					'-Wl,--no-entry', '-Wl,--export-all',
+					'-I', cppDir, wasmHarness, '-o', wasmPath,
+				],
+				{ encoding: 'utf8' },
+			);
+			const mod = await WebAssembly.instantiate(readFileSync(wasmPath), {});
+			exports = mod.instance.exports as unknown as WasmExports;
+		}, 120_000);
+
+		it('matches the frozen building, XYZ10, and tiles4 bytes inside Node WebAssembly', () => {
+			for (const b of BUILDINGS) {
+				expect(exports.chr3d_write_building(...b.values)).toBe(1);
+				const bufPtr = exports.chr3d_io_buf() >>> 0;
+				const slice = new Uint8Array(exports.memory.buffer, bufPtr, 32);
+				expect(Buffer.from(slice).toString('hex')).toBe(b.hex);
+				const decoded = FIELDS.map((_, idx) => {
+					const raw = exports.chr3d_decoded_u32(idx);
+					return idx === 1 || idx === 2 ? raw | 0 : raw >>> 0;
+				});
+				expect(decoded).toEqual(b.values);
+			}
+			for (const v of XYZ10) {
+				expect(exports.chr3d_pack_xyz10(...v.values)).toBe(1);
+				const word = exports.chr3d_xyz10_word() >>> 0;
+				expect(word.toString(16).padStart(8, '0')).toBe(v.hex);
+				exports.chr3d_unpack_xyz10(word);
+				expect([0, 1, 2, 3].map((i) => exports.chr3d_xyz10_field(i) >>> 0)).toEqual(v.values);
+			}
+			const packedHex: string[] = [];
+			for (let i = 0; i < TILES4_MATRIX.cells.length; i += 2) {
+				const lo = TILES4_MATRIX.cells[i]!;
+				const hi = TILES4_MATRIX.cells[i + 1]!;
+				expect(exports.chr3d_pack_tiles4(lo, hi)).toBe(1);
+				const byte = exports.chr3d_tiles4_byte() & 0xff;
+				packedHex.push(byte.toString(16).padStart(2, '0'));
+				expect(exports.chr3d_tile4_low(byte)).toBe(lo);
+				expect(exports.chr3d_tile4_high(byte)).toBe(hi);
+			}
+			expect(packedHex.join('')).toBe(TILES4_MATRIX.hex);
+		});
+
+		it('rejects unknown source class, XYZ10 overflow, and tile4 nibble overflow in WASM', () => {
+			const bad = [...BUILDINGS[0].values];
+			bad[10] = 3;
+			expect(exports.chr3d_write_building(...bad)).toBe(0);
+			expect(exports.chr3d_pack_xyz10(1024, 0, 0, 0)).toBe(0);
+			expect(exports.chr3d_pack_tiles4(0, 16)).toBe(0);
+		});
+	});
 });

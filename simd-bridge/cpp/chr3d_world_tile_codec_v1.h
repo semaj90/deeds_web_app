@@ -10,8 +10,14 @@
  *  - `pack_xyz10_v1(x, y, z, f)`  (x:10b | y:10b<<10 | z:10b<<20 | flags:2b<<30, rejects overflow)
  *  - `BuildingDescriptor32B_v1`   (exact 32-byte LE layout `<IhhHHHBBHBBHHII`)
  */
+#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
+#include <stddef.h>
+#include <stdint.h>
+namespace std { using ::size_t; }
+#else
 #include <cstddef>
 #include <cstdint>
+#endif
 
 namespace atlas::chr3d::v1 {
 
