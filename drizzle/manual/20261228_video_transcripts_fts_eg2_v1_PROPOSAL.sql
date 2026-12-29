@@ -1,5 +1,5 @@
--- UNAPPLIED PROPOSAL (2026-12-28) — DO NOT execute against live legal_ai_db without explicit operator approval.
--- Additive FTS + JSONB GIN + canonical EG2 FP32 sidecar for video/audio transcripts.
+-- APPLIED 2026-12-28 (legal_ai_db @ 127.0.0.1:5434) after rollback rehearsal; 9 indexes verified.
+-- Additive FTS + JSONB GIN + canonical EG2 FP32 sidecar for video/audio transcripts (0 rows in sidecar).
 -- Matches live columns inspected via information_schema on PG 18.7 (legal_ai_db @ 127.0.0.1:5434):
 --   - public.audio_transcripts (4 rows live): full_text, metadata jsonb, case_id, evidence_id
 --   - public.evidence_transcript_segments (0 rows live): text, translated_text, metadata_json jsonb, start_ms, end_ms
