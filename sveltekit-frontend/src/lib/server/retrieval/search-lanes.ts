@@ -678,7 +678,7 @@ export class Bm25Lane extends SearchLaneBase {
           FROM codebase_chunk_index c
           WHERE c.content @@@ ${queryStr}
             ${condition ? sql`AND ${condition}` : sql``}
-          ORDER BY paradedb.score(c.id) DESC, c.id ASC
+          ORDER BY paradedb.score(c.id) DESC
           LIMIT ${limit * 3}
         ) c
         WHERE ${sql.raw(excludeLegacyDuplicateChunkSql('c'))}

@@ -628,10 +628,13 @@ export async function retrievePostgresBm25(query: string, signal?: AbortSignal):
   const db = await getDb();
   const result = await executeReadOnlyQuery(db, sql`
     WITH ranked AS MATERIALIZED (
+      -- Keep the inner ORDER BY strictly on paradedb.score(id) DESC so ParadeDB pushes down
+      -- TopKScanExecState (avoids NormalScanExecState heap-fetching every matching chunk).
+      -- Deterministic (score DESC, id ASC) ordering is enforced on the outer join below.
       SELECT id, paradedb.score(id)::double precision AS score
       FROM codebase_chunk_index
       WHERE content @@@ ${text}
-      ORDER BY score DESC, id ASC
+      ORDER BY paradedb.score(id) DESC
       LIMIT ${BM25_LIMIT}
     )
     SELECT chunk.id, chunk.source_ref, chunk.metadata, chunk.summary, chunk.content, ranked.score

@@ -50,7 +50,8 @@ describe('SearchRuntime PostgreSQL ParadeDB BM25 lane', () => {
     expect(sqlCall).toBeDefined();
     expect(sqlCall?.[0]).toContain('paradedb.score(id)::double precision AS score');
     expect(sqlCall?.[0]).toContain('content @@@ $1');
-    expect(sqlCall?.[0]).toContain('ORDER BY score DESC, id ASC');
+    expect(sqlCall?.[0]).toContain('ORDER BY paradedb.score(id) DESC');
+    expect(sqlCall?.[0]).toContain('ORDER BY ranked.score DESC, ranked.id ASC');
     expect(sqlCall?.[1]).toContain('QdrantSearchClient');
     expect(candidates).toMatchObject([{
       score: 4.25,
