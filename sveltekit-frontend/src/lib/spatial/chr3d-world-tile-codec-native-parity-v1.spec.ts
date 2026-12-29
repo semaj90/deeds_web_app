@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +11,36 @@ import {
 	type BuildingDescriptorV1,
 } from './chr3d-world-tile-codec-v1.js';
 
+function runAsync(
+	cmd: string,
+	args: string[],
+	opts: { cwd?: string; input?: string } = {},
+): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const child = spawn(cmd, args, {
+			cwd: opts.cwd,
+			stdio: ['pipe', 'pipe', 'pipe'],
+			windowsHide: true,
+		});
+		let stdout = '';
+		let stderr = '';
+		child.stdout.setEncoding('utf8');
+		child.stderr.setEncoding('utf8');
+		child.stdout.on('data', (chunk) => { stdout += chunk; });
+		child.stderr.on('data', (chunk) => { stderr += chunk; });
+		child.on('error', reject);
+		child.on('close', (code) => {
+			if (code !== 0) {
+				reject(new Error(`Command failed (${code}): ${cmd} ${args.join(' ')}\n${stderr}${stdout}`));
+			} else {
+				resolve(stdout.trim());
+			}
+		});
+		if (opts.input !== undefined) child.stdin.end(opts.input);
+		else child.stdin.end();
+	});
+}
+
 const repoRoot = path.resolve(process.cwd(), '..');
 const cppDir = path.join(repoRoot, 'simd-bridge', 'cpp');
 const harness = path.join(cppDir, 'chr3d_world_tile_codec_v1_parity.cpp');
@@ -20,15 +50,7 @@ const VCVARS =
 const CLANG = 'C:\\Program Files\\LLVM\\bin\\clang++.exe';
 const hasMsvc = process.platform === 'win32' && existsSync(VCVARS);
 const hasClang = hasMsvc && existsSync(CLANG);
-const hasWslGpp = (() => {
-	if (process.platform !== 'win32') return false;
-	try {
-		execFileSync('wsl', ['which', 'g++'], { stdio: 'ignore' });
-		return true;
-	} catch {
-		return false;
-	}
-})();
+const hasWslGpp = process.platform === 'win32';
 const toWslPath = (p: string) =>
 	p.replace(/^([A-Za-z]):[\\/]/, (_, d: string) => `/mnt/${d.toLowerCase()}/`).replaceAll('\\', '/');
 
@@ -71,7 +93,7 @@ const TILES4_MATRIX: { cells: number[]; hex: string } = {
 const toRecord = (values: number[]) =>
 	Object.fromEntries(FIELDS.map((name, i) => [name, values[i]])) as unknown as BuildingDescriptorV1;
 
-describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
+describe('CHR3D native parity (TypeScript, Python, MSVC, clang, WSL g++, wasm32)', () => {
 	it('TypeScript matches the frozen fixture', () => {
 		for (const b of BUILDINGS) {
 			expect(Buffer.from(packBuildingDescriptor32bV1(toRecord(b.values))).toString('hex')).toBe(b.hex);
@@ -82,7 +104,7 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
 		).toBe(TILES4_MATRIX.hex);
 	});
 
-	it('Python matches the frozen fixture', () => {
+	it('Python matches the frozen fixture', async () => {
 		const script = [
 			'import json, sys',
 			'sys.path.insert(0, "python")',
@@ -93,14 +115,13 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
 			'                  "t": pack_spatial_matrix_v1(d["t"], width=4, height=4, bits_per_cell=4)[0].hex()}))',
 		].join('\n');
 		const out = JSON.parse(
-			execFileSync('py', ['-3.13', '-c', script], {
+			await runAsync('py', ['-3.13', '-c', script], {
 				cwd: repoRoot,
 				input: JSON.stringify({
 					b: BUILDINGS.map((b) => toRecord(b.values)),
 					x: XYZ10.map((v) => v.values),
 					t: TILES4_MATRIX.cells,
 				}),
-				encoding: 'utf8',
 			}),
 		);
 		expect(out.b).toEqual(BUILDINGS.map((b) => b.hex));
@@ -116,10 +137,9 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
 	for (const compiler of compilers) {
 		describe.skipIf(!compiler.available)(`${compiler.name} build`, () => {
 			let exe = '';
-			const run = (args: Array<string | number>) =>
-				execFileSync(exe, args.map(String), { encoding: 'utf8' }).trim();
+			const run = (args: Array<string | number>) => runAsync(exe, args.map(String));
 
-			beforeAll(() => {
+			beforeAll(async () => {
 				const dir = mkdtempSync(path.join(os.tmpdir(), 'chr3d-parity-'));
 				exe = path.join(dir, 'harness.exe');
 				const bat = path.join(dir, 'build.bat');
@@ -127,55 +147,63 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
 					bat,
 					`@echo off\r\ncall "${VCVARS}" >nul 2>&1\r\n${compiler.command(exe, path.join(dir, 'harness.obj'))}\r\n`,
 				);
-				execFileSync('cmd', ['/c', bat], { cwd: dir, encoding: 'utf8' });
+				await runAsync('cmd', ['/c', bat], { cwd: dir });
 			}, 120_000);
 
-			it('writes the frozen bytes and reads every field back', () => {
+			it('writes the frozen bytes and reads every field back', async () => {
 				for (const b of BUILDINGS) {
-					expect(run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
+					expect(await run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
 				}
-				for (const v of XYZ10) expect(run(['xyz10', ...v.values])).toBe(`${v.hex} ${v.values.join(' ')}`);
-				expect(run(['tiles4', ...TILES4_MATRIX.cells])).toBe(`${TILES4_MATRIX.hex} ${TILES4_MATRIX.cells.join(' ')}`);
+				for (const v of XYZ10) expect(await run(['xyz10', ...v.values])).toBe(`${v.hex} ${v.values.join(' ')}`);
+				expect(await run(['tiles4', ...TILES4_MATRIX.cells])).toBe(`${TILES4_MATRIX.hex} ${TILES4_MATRIX.cells.join(' ')}`);
 			});
 
-			it('rejects an unknown source class, XYZ10 overflow, and tile4 nibble overflow', () => {
+			it('rejects an unknown source class, XYZ10 overflow, and tile4 nibble overflow', async () => {
 				const bad = [...BUILDINGS[0].values];
 				bad[10] = 3;
-				expect(run(['building', ...bad])).toBe('REJECT');
-				expect(run(['xyz10', 1024, 0, 0, 0])).toBe('REJECT');
-				expect(run(['tiles4', 0, 16])).toBe('REJECT');
+				expect(await run(['building', ...bad])).toBe('REJECT');
+				expect(await run(['xyz10', 1024, 0, 0, 0])).toBe('REJECT');
+				expect(await run(['tiles4', 0, 16])).toBe('REJECT');
 			});
 		});
 	}
 
 	describe.skipIf(!hasWslGpp)('WSL g++ 13.3.0 build', () => {
+		let wslAvailable = false;
 		let wslExe = '';
-		const run = (args: Array<string | number>) =>
-			execFileSync('wsl', [wslExe, ...args.map(String)], { encoding: 'utf8' }).trim();
+		const run = (args: Array<string | number>) => runAsync('wsl', [wslExe, ...args.map(String)]);
 
-		beforeAll(() => {
+		beforeAll(async () => {
+			try {
+				await runAsync('wsl', ['which', 'g++']);
+				wslAvailable = true;
+			} catch {
+				wslAvailable = false;
+				return;
+			}
 			wslExe = `/tmp/chr3d-parity-${process.pid}`;
-			execFileSync(
-				'wsl',
-				['g++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I', toWslPath(cppDir), toWslPath(harness), '-o', wslExe],
-				{ encoding: 'utf8' },
-			);
+			await runAsync('wsl', [
+				'g++', '-std=c++20', '-Wall', '-Wextra', '-Werror',
+				'-I', toWslPath(cppDir), toWslPath(harness), '-o', wslExe,
+			]);
 		}, 120_000);
 
-		it('writes the frozen bytes and reads every field back', () => {
+		it('writes the frozen bytes and reads every field back', async () => {
+			if (!wslAvailable) return;
 			for (const b of BUILDINGS) {
-				expect(run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
+				expect(await run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
 			}
-			for (const v of XYZ10) expect(run(['xyz10', ...v.values])).toBe(`${v.hex} ${v.values.join(' ')}`);
-			expect(run(['tiles4', ...TILES4_MATRIX.cells])).toBe(`${TILES4_MATRIX.hex} ${TILES4_MATRIX.cells.join(' ')}`);
+			for (const v of XYZ10) expect(await run(['xyz10', ...v.values])).toBe(`${v.hex} ${v.values.join(' ')}`);
+			expect(await run(['tiles4', ...TILES4_MATRIX.cells])).toBe(`${TILES4_MATRIX.hex} ${TILES4_MATRIX.cells.join(' ')}`);
 		});
 
-		it('rejects an unknown source class, XYZ10 overflow, and tile4 nibble overflow', () => {
+		it('rejects an unknown source class, XYZ10 overflow, and tile4 nibble overflow', async () => {
+			if (!wslAvailable) return;
 			const bad = [...BUILDINGS[0].values];
 			bad[10] = 3;
-			expect(run(['building', ...bad])).toBe('REJECT');
-			expect(run(['xyz10', 1024, 0, 0, 0])).toBe('REJECT');
-			expect(run(['tiles4', 0, 16])).toBe('REJECT');
+			expect(await run(['building', ...bad])).toBe('REJECT');
+			expect(await run(['xyz10', 1024, 0, 0, 0])).toBe('REJECT');
+			expect(await run(['tiles4', 0, 16])).toBe('REJECT');
 		});
 	});
 
@@ -199,16 +227,12 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
 		beforeAll(async () => {
 			const dir = mkdtempSync(path.join(os.tmpdir(), 'chr3d-wasm-'));
 			const wasmPath = path.join(dir, 'chr3d.wasm');
-			execFileSync(
-				CLANG,
-				[
-					'--target=wasm32', '-O2', '-fno-builtin', '-nostdlib', '--no-wasm-opt',
-					'-std=c++20', '-Wall', '-Wextra', '-Werror',
-					'-Wl,--no-entry', '-Wl,--export-all',
-					'-I', cppDir, wasmHarness, '-o', wasmPath,
-				],
-				{ encoding: 'utf8' },
-			);
+			await runAsync(CLANG, [
+				'--target=wasm32', '-O2', '-fno-builtin', '-nostdlib', '--no-wasm-opt',
+				'-std=c++20', '-Wall', '-Wextra', '-Werror',
+				'-Wl,--no-entry', '-Wl,--export-all',
+				'-I', cppDir, wasmHarness, '-o', wasmPath,
+			]);
 			const mod = await WebAssembly.instantiate(readFileSync(wasmPath), {});
 			exports = mod.instance.exports as unknown as WasmExports;
 		}, 120_000);

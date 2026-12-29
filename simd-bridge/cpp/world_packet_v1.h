@@ -4,10 +4,20 @@
  * packets matching `sveltekit-frontend/src/lib/spatial/world-packet-v1.ts` and
  * `python/atlas_compute/world_packet_v1.py`.
  *
- * Reuses `chr3d_world_tile_codec_v1.h` (`BuildingDescriptor32B_v1`, LE load/store helpers,
- * `WORLD_PACKET_MAX_BYTES_V1`, `WORLD_PACKET_TARGET_BYTES_V1`). Includes a minimal self-contained
- * FIPS 180-4 SHA-256 implementation so MSVC and clang++ require no external crypto library.
+ * Layered cleanly for both hosted C++20 (`MSVC`, `clang++`, `WSL g++`) and freestanding
+ * `clang++ --target=wasm32 -nostdlib --no-wasm-opt`:
+ *   1. Zero-STL pointer/length core (`decode_world_packet_core_v1`,
+ *      `roundtrip_world_packet_core_v1`, `sha256_bytes_v1`, `error_code_name_v1`).
+ *   2. Hosted convenience API (`WorldPacketV1`, `decode_world_packet_v1`,
+ *      `encode_world_packet_v1`, `sha256_hex_v1`) gated off when
+ *      `defined(__wasm__) && !defined(__EMSCRIPTEN__)`.
  */
+#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
+#include <stddef.h>
+#include <stdint.h>
+namespace std { using ::size_t; }
+#define ATLAS_PSW_FREESTANDING_WASM 1
+#else
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -16,6 +26,8 @@
 #include <set>
 #include <string>
 #include <vector>
+#define ATLAS_PSW_FREESTANDING_WASM 0
+#endif
 
 #include "chr3d_world_tile_codec_v1.h"
 
@@ -25,6 +37,486 @@ inline constexpr uint32_t PSW_PACKET_MAGIC_V1          = 0x31575350u; // 'PSW1' 
 inline constexpr uint16_t PSW_PACKET_VERSION_V1        = 1u;
 inline constexpr std::size_t PSW_PACKET_HEADER_BYTES_V1 = 80u;
 inline constexpr uint16_t UNBOUND_EVIDENCE_ORDINAL_V1  = 0xFFFFu;
+inline constexpr std::size_t PSW_MAX_DICT_ENTRIES_CORE_V1 = 1024u;
+
+enum class PswErrorCodeV1 : uint32_t {
+    Ok = 0,
+    PacketTooShort,
+    PacketOverMaxBudget,
+    BadMagic,
+    UnsupportedVersion,
+    HeaderReservedNonzero,
+    PayloadSha256Mismatch,
+    AnchorNotFinite,
+    TileWidthInvalid,
+    QuantBitsInvalid,
+    GridTruncated,
+    GridBlobTruncated,
+    GridPackedLengthMismatch,
+    GridNonzeroTailBits,
+    SectionLengthMismatch,
+    InvalidSourceClass,
+    FootprintTruncatedHeader,
+    FootprintTruncatedEntry,
+    FootprintTooFewVertices,
+    FootprintTruncatedVerts,
+    FootprintNonFiniteVert,
+    FootprintTrailingBytes,
+    EvidenceDictTruncatedHeader,
+    EvidenceDictTruncatedEntry,
+    EvidenceOrdinalInvalidOrDup,
+    EvidenceDictTruncatedPayload,
+    EvidenceDictInvalidEntry,
+    EvidenceDictTrailingBytes,
+    EvidenceDictCapacityExceeded,
+    ObservedMissingEvidence,
+    UnknownEvidenceOrdinal,
+    OutputBufferTooSmall
+};
+
+constexpr const char* error_code_name_v1(PswErrorCodeV1 code) noexcept {
+    switch (code) {
+        case PswErrorCodeV1::Ok: return "OK";
+        case PswErrorCodeV1::PacketTooShort: return "PSW_PACKET_TOO_SHORT";
+        case PswErrorCodeV1::PacketOverMaxBudget: return "PSW_PACKET_OVER_MAX_BUDGET";
+        case PswErrorCodeV1::BadMagic: return "PSW_PACKET_BAD_MAGIC";
+        case PswErrorCodeV1::UnsupportedVersion: return "PSW_PACKET_UNSUPPORTED_VERSION";
+        case PswErrorCodeV1::HeaderReservedNonzero: return "PSW_HEADER_RESERVED_NONZERO";
+        case PswErrorCodeV1::PayloadSha256Mismatch: return "PSW_PAYLOAD_SHA256_MISMATCH";
+        case PswErrorCodeV1::AnchorNotFinite: return "PSW_ANCHOR_NOT_FINITE";
+        case PswErrorCodeV1::TileWidthInvalid: return "PSW_TILE_WIDTH_INVALID";
+        case PswErrorCodeV1::QuantBitsInvalid: return "PSW_QUANT_BITS_INVALID";
+        case PswErrorCodeV1::GridTruncated: return "PSW_GRID_TRUNCATED";
+        case PswErrorCodeV1::GridBlobTruncated: return "PSW_GRID_BLOB_TRUNCATED";
+        case PswErrorCodeV1::GridPackedLengthMismatch: return "PSW_GRID_PACKED_LENGTH_MISMATCH";
+        case PswErrorCodeV1::GridNonzeroTailBits: return "PSW_GRID_NONZERO_TAIL_BITS";
+        case PswErrorCodeV1::SectionLengthMismatch: return "PSW_SECTION_LENGTH_MISMATCH";
+        case PswErrorCodeV1::InvalidSourceClass: return "PSW_INVALID_SOURCE_CLASS";
+        case PswErrorCodeV1::FootprintTruncatedHeader: return "FOOTPRINT_STREAM_TRUNCATED_HEADER";
+        case PswErrorCodeV1::FootprintTruncatedEntry: return "FOOTPRINT_STREAM_TRUNCATED_ENTRY";
+        case PswErrorCodeV1::FootprintTooFewVertices: return "FOOTPRINT_TOO_FEW_VERTICES";
+        case PswErrorCodeV1::FootprintTruncatedVerts: return "FOOTPRINT_STREAM_TRUNCATED_VERTS";
+        case PswErrorCodeV1::FootprintNonFiniteVert: return "FOOTPRINT_NON_FINITE_VERT";
+        case PswErrorCodeV1::FootprintTrailingBytes: return "FOOTPRINT_STREAM_TRAILING_BYTES";
+        case PswErrorCodeV1::EvidenceDictTruncatedHeader: return "EVIDENCE_DICT_TRUNCATED_HEADER";
+        case PswErrorCodeV1::EvidenceDictTruncatedEntry: return "EVIDENCE_DICT_TRUNCATED_ENTRY";
+        case PswErrorCodeV1::EvidenceOrdinalInvalidOrDup: return "EVIDENCE_ORDINAL_INVALID_OR_DUP";
+        case PswErrorCodeV1::EvidenceDictTruncatedPayload: return "EVIDENCE_DICT_TRUNCATED_PAYLOAD";
+        case PswErrorCodeV1::EvidenceDictInvalidEntry: return "EVIDENCE_DICT_INVALID_ENTRY";
+        case PswErrorCodeV1::EvidenceDictTrailingBytes: return "EVIDENCE_DICT_TRAILING_BYTES";
+        case PswErrorCodeV1::EvidenceDictCapacityExceeded: return "EVIDENCE_DICT_CAPACITY_EXCEEDED";
+        case PswErrorCodeV1::ObservedMissingEvidence: return "PSW_OBSERVED_MISSING_EVIDENCE";
+        case PswErrorCodeV1::UnknownEvidenceOrdinal: return "PSW_UNKNOWN_EVIDENCE_ORDINAL";
+        case PswErrorCodeV1::OutputBufferTooSmall: return "PSW_OUTPUT_BUFFER_TOO_SMALL";
+    }
+    return "PSW_UNKNOWN_ERROR";
+}
+
+struct WorldPacketSummaryCoreV1 {
+    uint16_t version = 0;
+    uint16_t flags = 0;
+    uint32_t tile_width_m_bits = 0;
+    uint8_t quant_bits = 0;
+    uint16_t grid_count = 0;
+    uint64_t anchor_lat_bits = 0;
+    uint64_t anchor_lon_bits = 0;
+    uint32_t building_count = 0;
+    uint32_t footprint_count = 0;
+    uint32_t footprint_len = 0;
+    uint32_t dict_count = 0;
+    uint32_t dict_len = 0;
+    uint32_t synthetic_count = 0;
+    uint32_t inferred_count = 0;
+    uint32_t observed_count = 0;
+    uint32_t total_bytes = 0;
+    uint8_t payload_sha256[32] = {};
+    uint8_t within_target_budget = 0;
+};
+
+namespace detail {
+
+inline uint32_t rotr32(uint32_t x, uint32_t n) noexcept {
+    return (x >> n) | (x << (32u - n));
+}
+
+inline uint32_t load_u32be(const uint8_t* p) noexcept {
+    return (static_cast<uint32_t>(p[0]) << 24u)
+         | (static_cast<uint32_t>(p[1]) << 16u)
+         | (static_cast<uint32_t>(p[2]) << 8u)
+         |  static_cast<uint32_t>(p[3]);
+}
+
+inline void store_u32be(uint8_t* p, uint32_t v) noexcept {
+    p[0] = static_cast<uint8_t>((v >> 24u) & 0xFFu);
+    p[1] = static_cast<uint8_t>((v >> 16u) & 0xFFu);
+    p[2] = static_cast<uint8_t>((v >> 8u) & 0xFFu);
+    p[3] = static_cast<uint8_t>(v & 0xFFu);
+}
+
+inline uint64_t load_u64le(const uint8_t* p) noexcept {
+    return static_cast<uint64_t>(atlas::chr3d::v1::load_u32le_v1(p))
+         | (static_cast<uint64_t>(atlas::chr3d::v1::load_u32le_v1(p + 4)) << 32u);
+}
+
+inline void store_u64le(uint8_t* p, uint64_t u) noexcept {
+    atlas::chr3d::v1::store_u32le_v1(p, static_cast<uint32_t>(u & 0xFFFFFFFFu));
+    atlas::chr3d::v1::store_u32le_v1(p + 4, static_cast<uint32_t>(u >> 32u));
+}
+
+inline bool is_finite_f32_bits(uint32_t bits) noexcept {
+    return (bits & 0x7F800000u) != 0x7F800000u;
+}
+
+inline bool is_positive_finite_f32_bits(uint32_t bits) noexcept {
+    if (!is_finite_f32_bits(bits)) return false;
+    if ((bits & 0x80000000u) != 0u) return false; // negative or -0.0f
+    return (bits & 0x7FFFFFFFu) != 0u;            // reject +0.0f
+}
+
+inline bool is_finite_f64_bits(uint64_t bits) noexcept {
+    return (bits & 0x7FF0000000000000ULL) != 0x7FF0000000000000ULL;
+}
+
+inline void copy_bytes(uint8_t* dst, const uint8_t* src, std::size_t n) noexcept {
+    for (std::size_t i = 0; i < n; ++i) dst[i] = src[i];
+}
+
+inline bool bytes_equal(const uint8_t* a, const uint8_t* b, std::size_t n) noexcept {
+    uint8_t diff = 0u;
+    for (std::size_t i = 0; i < n; ++i) diff |= static_cast<uint8_t>(a[i] ^ b[i]);
+    return diff == 0u;
+}
+
+inline void sha256_compress(uint32_t h[8], const uint8_t block[64]) noexcept {
+    static constexpr uint32_t k[64] = {
+        0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
+        0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
+        0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
+        0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
+        0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+        0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
+        0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+        0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
+    };
+    uint32_t w[64];
+    for (int i = 0; i < 16; ++i) w[i] = load_u32be(block + i * 4);
+    for (int i = 16; i < 64; ++i) {
+        const uint32_t s0 = rotr32(w[i - 15], 7u) ^ rotr32(w[i - 15], 18u) ^ (w[i - 15] >> 3u);
+        const uint32_t s1 = rotr32(w[i - 2], 17u) ^ rotr32(w[i - 2], 19u) ^ (w[i - 2] >> 10u);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = h[0], b = h[1], c = h[2], d = h[3];
+    uint32_t e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (int i = 0; i < 64; ++i) {
+        const uint32_t S1 = rotr32(e, 6u) ^ rotr32(e, 11u) ^ rotr32(e, 25u);
+        const uint32_t ch = (e & f) ^ (~e & g);
+        const uint32_t temp1 = hh + S1 + ch + k[i] + w[i];
+        const uint32_t S0 = rotr32(a, 2u) ^ rotr32(a, 13u) ^ rotr32(a, 22u);
+        const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        const uint32_t temp2 = S0 + maj;
+        hh = g; g = f; f = e; e = d + temp1;
+        d = c; c = b; b = a; a = temp1 + temp2;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d;
+    h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+}
+
+inline bool is_valid_bits_per_cell(uint8_t b) noexcept {
+    return b == 1u || b == 2u || b == 4u || b == 8u || b == 16u;
+}
+
+inline bool is_hex64_lower_bytes(const uint8_t* p, std::size_t n) noexcept {
+    if (n != 64u) return false;
+    for (std::size_t i = 0; i < 64u; ++i) {
+        const uint8_t c = p[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return true;
+}
+
+inline bool is_non_blank_bytes(const uint8_t* p, std::size_t n) noexcept {
+    for (std::size_t i = 0; i < n; ++i) {
+        if (p[i] > 0x20u) return true;
+    }
+    return false;
+}
+
+inline bool expected_packed_bytes(uint16_t width, uint16_t height, uint8_t bpc, std::size_t& out_len) noexcept {
+    if (width == 0u || height == 0u || !is_valid_bits_per_cell(bpc)) return false;
+    const uint64_t total_bits = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * static_cast<uint64_t>(bpc);
+    out_len = static_cast<std::size_t>((total_bits + 7ULL) / 8ULL);
+    return true;
+}
+
+inline bool check_tail_zero(const uint8_t* blob, std::size_t len, uint16_t width, uint16_t height, uint8_t bpc) noexcept {
+    if (bpc == 8u || bpc == 16u || len == 0u) return true;
+    const uint64_t used_bits = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * static_cast<uint64_t>(bpc);
+    const uint64_t tail_bits = static_cast<uint64_t>(len) * 8ULL - used_bits;
+    if (tail_bits == 0ULL) return true;
+    const uint32_t last_used = static_cast<uint32_t>(8ULL - tail_bits);
+    const uint8_t tail_mask = static_cast<uint8_t>(((1u << tail_bits) - 1u) << last_used);
+    return (blob[len - 1u] & tail_mask) == 0u;
+}
+
+inline bool ordinal_in_table(const uint16_t* table, std::size_t count, uint16_t ord) noexcept {
+    for (std::size_t i = 0; i < count; ++i) {
+        if (table[i] == ord) return true;
+    }
+    return false;
+}
+
+} // namespace detail
+
+inline void sha256_bytes_v1(const uint8_t* data, std::size_t len, uint8_t out32[32]) noexcept {
+    uint32_t h[8] = {
+        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+    };
+    std::size_t off = 0;
+    while (off + 64u <= len) {
+        detail::sha256_compress(h, data + off);
+        off += 64u;
+    }
+    uint8_t tail[128];
+    for (std::size_t i = 0; i < 128u; ++i) tail[i] = 0u;
+    const std::size_t rem = len - off;
+    if (rem > 0u) detail::copy_bytes(tail, data + off, rem);
+    tail[rem] = 0x80u;
+    const std::size_t pad_len = (rem < 56u) ? 64u : 128u;
+    const uint64_t bit_len = static_cast<uint64_t>(len) * 8ULL;
+    for (int i = 0; i < 8; ++i) {
+        tail[pad_len - 1 - i] = static_cast<uint8_t>((bit_len >> (i * 8)) & 0xFFu);
+    }
+    detail::sha256_compress(h, tail);
+    if (pad_len == 128u) detail::sha256_compress(h, tail + 64);
+    for (int i = 0; i < 8; ++i) detail::store_u32be(out32 + i * 4, h[i]);
+}
+
+/** Zero-STL pointer/length `PSW1` validator & summary decoder (works in freestanding `wasm32`). */
+inline bool decode_world_packet_core_v1(
+    const uint8_t* data,
+    std::size_t len,
+    WorldPacketSummaryCoreV1& out,
+    PswErrorCodeV1& err
+) noexcept {
+    using namespace atlas::chr3d::v1;
+    out = WorldPacketSummaryCoreV1{};
+    err = PswErrorCodeV1::Ok;
+
+    if (len < PSW_PACKET_HEADER_BYTES_V1) { err = PswErrorCodeV1::PacketTooShort; return false; }
+    if (len > WORLD_PACKET_MAX_BYTES_V1) { err = PswErrorCodeV1::PacketOverMaxBudget; return false; }
+    if (load_u32le_v1(data + 0) != PSW_PACKET_MAGIC_V1) { err = PswErrorCodeV1::BadMagic; return false; }
+
+    const uint16_t version = load_u16le_v1(data + 4);
+    if (version != PSW_PACKET_VERSION_V1) { err = PswErrorCodeV1::UnsupportedVersion; return false; }
+    if (data[13] != 0u) { err = PswErrorCodeV1::HeaderReservedNonzero; return false; }
+    for (std::size_t r = 44u; r < 48u; ++r) {
+        if (data[r] != 0u) { err = PswErrorCodeV1::HeaderReservedNonzero; return false; }
+    }
+
+    uint8_t actual_sha[32];
+    sha256_bytes_v1(data + PSW_PACKET_HEADER_BYTES_V1, len - PSW_PACKET_HEADER_BYTES_V1, actual_sha);
+    if (!detail::bytes_equal(actual_sha, data + 48, 32u)) {
+        err = PswErrorCodeV1::PayloadSha256Mismatch;
+        return false;
+    }
+
+    out.version = version;
+    out.flags = load_u16le_v1(data + 6);
+    out.tile_width_m_bits = load_u32le_v1(data + 8);
+    out.quant_bits = data[12];
+    out.grid_count = load_u16le_v1(data + 14);
+    out.anchor_lat_bits = detail::load_u64le(data + 16);
+    out.anchor_lon_bits = detail::load_u64le(data + 24);
+    out.building_count = load_u32le_v1(data + 32);
+    out.footprint_len = load_u32le_v1(data + 36);
+    out.dict_len = load_u32le_v1(data + 40);
+    detail::copy_bytes(out.payload_sha256, actual_sha, 32u);
+    out.total_bytes = static_cast<uint32_t>(len);
+    out.within_target_budget = (len <= WORLD_PACKET_TARGET_BYTES_V1) ? 1u : 0u;
+
+    if (!detail::is_finite_f64_bits(out.anchor_lat_bits) || !detail::is_finite_f64_bits(out.anchor_lon_bits)) {
+        err = PswErrorCodeV1::AnchorNotFinite;
+        return false;
+    }
+    if (!detail::is_positive_finite_f32_bits(out.tile_width_m_bits)) {
+        err = PswErrorCodeV1::TileWidthInvalid;
+        return false;
+    }
+    if (out.quant_bits < 1u || out.quant_bits > 16u) {
+        err = PswErrorCodeV1::QuantBitsInvalid;
+        return false;
+    }
+
+    std::size_t off = PSW_PACKET_HEADER_BYTES_V1;
+    for (uint16_t i = 0; i < out.grid_count; ++i) {
+        if (off + 10u > len) { err = PswErrorCodeV1::GridTruncated; return false; }
+        const uint8_t bpc = data[off + 1];
+        const uint16_t w = load_u16le_v1(data + off + 2);
+        const uint16_t h = load_u16le_v1(data + off + 4);
+        const uint32_t blob_len = load_u32le_v1(data + off + 6);
+        off += 10u;
+        if (off + blob_len > len) { err = PswErrorCodeV1::GridBlobTruncated; return false; }
+        std::size_t expected_len = 0;
+        if (!detail::expected_packed_bytes(w, h, bpc, expected_len) || blob_len != expected_len) {
+            err = PswErrorCodeV1::GridPackedLengthMismatch;
+            return false;
+        }
+        if (!detail::check_tail_zero(data + off, blob_len, w, h, bpc)) {
+            err = PswErrorCodeV1::GridNonzeroTailBits;
+            return false;
+        }
+        off += blob_len;
+    }
+
+    const std::size_t building_stride = BUILDING_DESCRIPTOR_BYTES_V1 + 2u;
+    const uint64_t rem_needed = static_cast<uint64_t>(out.building_count) * static_cast<uint64_t>(building_stride)
+                              + static_cast<uint64_t>(out.footprint_len)
+                              + static_cast<uint64_t>(out.dict_len);
+    if (static_cast<uint64_t>(off) + rem_needed != static_cast<uint64_t>(len)) {
+        err = PswErrorCodeV1::SectionLengthMismatch;
+        return false;
+    }
+
+    const std::size_t buildings_off = off;
+    for (uint32_t i = 0; i < out.building_count; ++i) {
+        const uint8_t sc = data[off + 19u];
+        if (!is_valid_source_class_v1(sc)) { err = PswErrorCodeV1::InvalidSourceClass; return false; }
+        if (sc == 0u) ++out.synthetic_count;
+        else if (sc == 1u) ++out.inferred_count;
+        else ++out.observed_count;
+        off += building_stride;
+    }
+
+    // Footprints
+    const std::size_t fp_end = off + out.footprint_len;
+    if (out.footprint_len < 4u) { err = PswErrorCodeV1::FootprintTruncatedHeader; return false; }
+    out.footprint_count = load_u32le_v1(data + off);
+    off += 4u;
+    for (uint32_t i = 0; i < out.footprint_count; ++i) {
+        if (off + 6u > fp_end) { err = PswErrorCodeV1::FootprintTruncatedEntry; return false; }
+        const uint16_t n = load_u16le_v1(data + off + 4u);
+        off += 6u;
+        if (n < 3u) { err = PswErrorCodeV1::FootprintTooFewVertices; return false; }
+        if (off + static_cast<std::size_t>(n) * 8u > fp_end) {
+            err = PswErrorCodeV1::FootprintTruncatedVerts;
+            return false;
+        }
+        for (uint16_t j = 0; j < n; ++j) {
+            if (!detail::is_finite_f32_bits(load_u32le_v1(data + off))
+                || !detail::is_finite_f32_bits(load_u32le_v1(data + off + 4u))) {
+                err = PswErrorCodeV1::FootprintNonFiniteVert;
+                return false;
+            }
+            off += 8u;
+        }
+    }
+    if (off != fp_end) { err = PswErrorCodeV1::FootprintTrailingBytes; return false; }
+
+    // Evidence dictionary (fixed stack table — zero heap allocation)
+    const std::size_t dict_end = off + out.dict_len;
+    if (out.dict_len < 4u) { err = PswErrorCodeV1::EvidenceDictTruncatedHeader; return false; }
+    out.dict_count = load_u32le_v1(data + off);
+    off += 4u;
+    if (out.dict_count > PSW_MAX_DICT_ENTRIES_CORE_V1) {
+        err = PswErrorCodeV1::EvidenceDictCapacityExceeded;
+        return false;
+    }
+    uint16_t valid_ordinals[PSW_MAX_DICT_ENTRIES_CORE_V1];
+    std::size_t valid_count = 0u;
+    for (uint32_t i = 0; i < out.dict_count; ++i) {
+        if (off + 6u > dict_end) { err = PswErrorCodeV1::EvidenceDictTruncatedEntry; return false; }
+        const uint16_t ordinal = load_u16le_v1(data + off);
+        const uint16_t id_len = load_u16le_v1(data + off + 2u);
+        const uint16_t rev_len = load_u16le_v1(data + off + 4u);
+        off += 6u;
+        if (ordinal == UNBOUND_EVIDENCE_ORDINAL_V1 || detail::ordinal_in_table(valid_ordinals, valid_count, ordinal)) {
+            err = PswErrorCodeV1::EvidenceOrdinalInvalidOrDup;
+            return false;
+        }
+        if (off + static_cast<std::size_t>(id_len) + static_cast<std::size_t>(rev_len) + 64u > dict_end) {
+            err = PswErrorCodeV1::EvidenceDictTruncatedPayload;
+            return false;
+        }
+        const uint8_t* id_ptr = data + off;
+        off += id_len;
+        const uint8_t* rev_ptr = data + off;
+        off += rev_len;
+        const uint8_t* sha_ptr = data + off;
+        off += 64u;
+        if (!detail::is_non_blank_bytes(id_ptr, id_len)
+            || !detail::is_non_blank_bytes(rev_ptr, rev_len)
+            || !detail::is_hex64_lower_bytes(sha_ptr, 64u)) {
+            err = PswErrorCodeV1::EvidenceDictInvalidEntry;
+            return false;
+        }
+        valid_ordinals[valid_count++] = ordinal;
+    }
+    if (off != dict_end) { err = PswErrorCodeV1::EvidenceDictTrailingBytes; return false; }
+
+    // Validate building evidence bindings
+    std::size_t b_off = buildings_off;
+    for (uint32_t i = 0; i < out.building_count; ++i) {
+        const uint8_t sc = data[b_off + 19u];
+        const uint16_t ev_ord = load_u16le_v1(data + b_off + BUILDING_DESCRIPTOR_BYTES_V1);
+        const bool found = detail::ordinal_in_table(valid_ordinals, valid_count, ev_ord);
+        if (sc == static_cast<uint8_t>(SourceClassV1::Observed) && !found) {
+            err = PswErrorCodeV1::ObservedMissingEvidence;
+            return false;
+        }
+        if (ev_ord != UNBOUND_EVIDENCE_ORDINAL_V1 && !found) {
+            err = PswErrorCodeV1::UnknownEvidenceOrdinal;
+            return false;
+        }
+        b_off += building_stride;
+    }
+
+    return true;
+}
+
+/** Zero-STL decode + canonical header/payload re-encode into caller-supplied output buffer. */
+inline bool roundtrip_world_packet_core_v1(
+    const uint8_t* in_data,
+    std::size_t in_len,
+    uint8_t* out_data,
+    std::size_t out_cap,
+    std::size_t& out_len,
+    WorldPacketSummaryCoreV1& summary,
+    PswErrorCodeV1& err
+) noexcept {
+    using namespace atlas::chr3d::v1;
+    out_len = 0u;
+    if (!decode_world_packet_core_v1(in_data, in_len, summary, err)) return false;
+    if (out_cap < in_len) { err = PswErrorCodeV1::OutputBufferTooSmall; return false; }
+
+    const std::size_t payload_len = in_len - PSW_PACKET_HEADER_BYTES_V1;
+    detail::copy_bytes(out_data + PSW_PACKET_HEADER_BYTES_V1, in_data + PSW_PACKET_HEADER_BYTES_V1, payload_len);
+
+    uint8_t digest[32];
+    sha256_bytes_v1(out_data + PSW_PACKET_HEADER_BYTES_V1, payload_len, digest);
+
+    store_u32le_v1(out_data + 0, PSW_PACKET_MAGIC_V1);
+    store_u16le_v1(out_data + 4, PSW_PACKET_VERSION_V1);
+    store_u16le_v1(out_data + 6, 0u);
+    store_u32le_v1(out_data + 8, summary.tile_width_m_bits);
+    out_data[12] = summary.quant_bits;
+    out_data[13] = 0u;
+    store_u16le_v1(out_data + 14, summary.grid_count);
+    detail::store_u64le(out_data + 16, summary.anchor_lat_bits);
+    detail::store_u64le(out_data + 24, summary.anchor_lon_bits);
+    store_u32le_v1(out_data + 32, summary.building_count);
+    store_u32le_v1(out_data + 36, summary.footprint_len);
+    store_u32le_v1(out_data + 40, summary.dict_len);
+    out_data[44] = 0u;
+    out_data[45] = 0u;
+    out_data[46] = 0u;
+    out_data[47] = 0u;
+    detail::copy_bytes(out_data + 48, digest, 32u);
+    out_len = in_len;
+    return true;
+}
+
+#if !ATLAS_PSW_FREESTANDING_WASM
 
 struct GridLayerV1 {
     uint8_t layer_id = 0;
@@ -72,85 +564,6 @@ struct WorldPacketV1 {
 
 namespace detail {
 
-inline uint32_t rotr32(uint32_t x, uint32_t n) noexcept {
-    return (x >> n) | (x << (32u - n));
-}
-
-inline uint32_t load_u32be(const uint8_t* p) noexcept {
-    return (static_cast<uint32_t>(p[0]) << 24u)
-         | (static_cast<uint32_t>(p[1]) << 16u)
-         | (static_cast<uint32_t>(p[2]) << 8u)
-         |  static_cast<uint32_t>(p[3]);
-}
-
-inline void store_u32be(uint8_t* p, uint32_t v) noexcept {
-    p[0] = static_cast<uint8_t>((v >> 24u) & 0xFFu);
-    p[1] = static_cast<uint8_t>((v >> 16u) & 0xFFu);
-    p[2] = static_cast<uint8_t>((v >> 8u) & 0xFFu);
-    p[3] = static_cast<uint8_t>(v & 0xFFu);
-}
-
-inline void sha256_compress(uint32_t h[8], const uint8_t block[64]) noexcept {
-    static constexpr uint32_t k[64] = {
-        0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
-        0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
-        0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
-        0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
-        0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
-        0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
-        0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
-        0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
-    };
-    uint32_t w[64];
-    for (int i = 0; i < 16; ++i) w[i] = load_u32be(block + i * 4);
-    for (int i = 16; i < 64; ++i) {
-        const uint32_t s0 = rotr32(w[i - 15], 7u) ^ rotr32(w[i - 15], 18u) ^ (w[i - 15] >> 3u);
-        const uint32_t s1 = rotr32(w[i - 2], 17u) ^ rotr32(w[i - 2], 19u) ^ (w[i - 2] >> 10u);
-        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-    }
-    uint32_t a = h[0], b = h[1], c = h[2], d = h[3];
-    uint32_t e = h[4], f = h[5], g = h[6], hh = h[7];
-    for (int i = 0; i < 64; ++i) {
-        const uint32_t S1 = rotr32(e, 6u) ^ rotr32(e, 11u) ^ rotr32(e, 25u);
-        const uint32_t ch = (e & f) ^ (~e & g);
-        const uint32_t temp1 = hh + S1 + ch + k[i] + w[i];
-        const uint32_t S0 = rotr32(a, 2u) ^ rotr32(a, 13u) ^ rotr32(a, 22u);
-        const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-        const uint32_t temp2 = S0 + maj;
-        hh = g; g = f; f = e; e = d + temp1;
-        d = c; c = b; b = a; a = temp1 + temp2;
-    }
-    h[0] += a; h[1] += b; h[2] += c; h[3] += d;
-    h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
-}
-
-inline std::array<uint8_t, 32> sha256_bytes_v1(const uint8_t* data, std::size_t len) {
-    uint32_t h[8] = {
-        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
-        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
-    };
-    std::size_t off = 0;
-    while (off + 64u <= len) {
-        sha256_compress(h, data + off);
-        off += 64u;
-    }
-    uint8_t tail[128] = {};
-    const std::size_t rem = len - off;
-    if (rem > 0) std::memcpy(tail, data + off, rem);
-    tail[rem] = 0x80u;
-    const std::size_t pad_len = (rem < 56u) ? 64u : 128u;
-    const uint64_t bit_len = static_cast<uint64_t>(len) * 8ULL;
-    for (int i = 0; i < 8; ++i) {
-        tail[pad_len - 1 - i] = static_cast<uint8_t>((bit_len >> (i * 8)) & 0xFFu);
-    }
-    sha256_compress(h, tail);
-    if (pad_len == 128u) sha256_compress(h, tail + 64);
-
-    std::array<uint8_t, 32> out{};
-    for (int i = 0; i < 8; ++i) store_u32be(out.data() + i * 4, h[i]);
-    return out;
-}
-
 inline float load_f32le(const uint8_t* p) noexcept {
     const uint32_t u = atlas::chr3d::v1::load_u32le_v1(p);
     float f = 0.0f;
@@ -165,8 +578,7 @@ inline void store_f32le(uint8_t* p, float f) noexcept {
 }
 
 inline double load_f64le(const uint8_t* p) noexcept {
-    uint64_t u = static_cast<uint64_t>(atlas::chr3d::v1::load_u32le_v1(p))
-               | (static_cast<uint64_t>(atlas::chr3d::v1::load_u32le_v1(p + 4)) << 32u);
+    const uint64_t u = load_u64le(p);
     double d = 0.0;
     std::memcpy(&d, &u, sizeof(d));
     return d;
@@ -175,8 +587,7 @@ inline double load_f64le(const uint8_t* p) noexcept {
 inline void store_f64le(uint8_t* p, double d) noexcept {
     uint64_t u = 0;
     std::memcpy(&u, &d, sizeof(u));
-    atlas::chr3d::v1::store_u32le_v1(p, static_cast<uint32_t>(u & 0xFFFFFFFFu));
-    atlas::chr3d::v1::store_u32le_v1(p + 4, static_cast<uint32_t>(u >> 32u));
+    store_u64le(p, u);
 }
 
 inline void push_u16le(std::vector<uint8_t>& buf, uint16_t v) {
@@ -203,47 +614,12 @@ inline void push_f64le(std::vector<uint8_t>& buf, double v) {
     buf.insert(buf.end(), tmp, tmp + 8);
 }
 
-inline bool is_valid_bits_per_cell(uint8_t b) noexcept {
-    return b == 1u || b == 2u || b == 4u || b == 8u || b == 16u;
-}
-
-inline bool is_hex64_lower(const std::string& s) noexcept {
-    if (s.size() != 64u) return false;
-    for (char c : s) {
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
-    }
-    return true;
-}
-
-inline bool is_non_blank(const std::string& s) noexcept {
-    for (unsigned char c : s) {
-        if (c > 0x20u) return true;
-    }
-    return false;
-}
-
-inline bool expected_packed_bytes(uint16_t width, uint16_t height, uint8_t bpc, std::size_t& out_len) noexcept {
-    if (width == 0u || height == 0u || !is_valid_bits_per_cell(bpc)) return false;
-    const uint64_t total_bits = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * static_cast<uint64_t>(bpc);
-    out_len = static_cast<std::size_t>((total_bits + 7ULL) / 8ULL);
-    return true;
-}
-
-inline bool check_tail_zero(const uint8_t* blob, std::size_t len, uint16_t width, uint16_t height, uint8_t bpc) noexcept {
-    if (bpc == 8u || bpc == 16u || len == 0u) return true;
-    const uint64_t used_bits = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * static_cast<uint64_t>(bpc);
-    const uint64_t tail_bits = static_cast<uint64_t>(len) * 8ULL - used_bits;
-    if (tail_bits == 0ULL) return true;
-    const uint32_t last_used = static_cast<uint32_t>(8ULL - tail_bits);
-    const uint8_t tail_mask = static_cast<uint8_t>(((1u << tail_bits) - 1u) << last_used);
-    return (blob[len - 1u] & tail_mask) == 0u;
-}
-
 } // namespace detail
 
 inline std::string sha256_hex_v1(const uint8_t* data, std::size_t len) {
     static constexpr char hex[] = "0123456789abcdef";
-    const auto digest = detail::sha256_bytes_v1(data, len);
+    uint8_t digest[32];
+    sha256_bytes_v1(data, len, digest);
     std::string s;
     s.reserve(64);
     for (uint8_t b : digest) {
@@ -263,54 +639,29 @@ inline bool decode_world_packet_v1(
     out = WorldPacketV1{};
     err.clear();
 
-    if (len < PSW_PACKET_HEADER_BYTES_V1) { err = "PSW_PACKET_TOO_SHORT"; return false; }
-    if (len > WORLD_PACKET_MAX_BYTES_V1) { err = "PSW_PACKET_OVER_MAX_BUDGET"; return false; }
-
-    if (load_u32le_v1(data + 0) != PSW_PACKET_MAGIC_V1) { err = "PSW_PACKET_BAD_MAGIC"; return false; }
-    const uint16_t version = load_u16le_v1(data + 4);
-    if (version != PSW_PACKET_VERSION_V1) { err = "PSW_PACKET_UNSUPPORTED_VERSION"; return false; }
-    if (data[13] != 0u) { err = "PSW_HEADER_RESERVED_NONZERO"; return false; }
-    for (std::size_t r = 44; r < 48; ++r) {
-        if (data[r] != 0u) { err = "PSW_HEADER_RESERVED_NONZERO"; return false; }
-    }
-
-    const auto actual_sha = detail::sha256_bytes_v1(data + PSW_PACKET_HEADER_BYTES_V1, len - PSW_PACKET_HEADER_BYTES_V1);
-    if (std::memcmp(actual_sha.data(), data + 48, 32) != 0) {
-        err = "PSW_PAYLOAD_SHA256_MISMATCH";
+    WorldPacketSummaryCoreV1 core{};
+    PswErrorCodeV1 code = PswErrorCodeV1::Ok;
+    if (!decode_world_packet_core_v1(data, len, core, code)) {
+        err = error_code_name_v1(code);
         return false;
     }
 
-    out.version = version;
-    out.flags = load_u16le_v1(data + 6);
+    out.version = core.version;
+    out.flags = core.flags;
     out.tile_width_m = detail::load_f32le(data + 8);
-    out.quant_bits = data[12];
-    const uint16_t grid_count = load_u16le_v1(data + 14);
+    out.quant_bits = core.quant_bits;
     out.anchor_lat_deg = detail::load_f64le(data + 16);
     out.anchor_lon_deg = detail::load_f64le(data + 24);
-    const uint32_t building_count = load_u32le_v1(data + 32);
-    const uint32_t footprint_len = load_u32le_v1(data + 36);
-    const uint32_t dict_len = load_u32le_v1(data + 40);
-    out.payload_sha256 = actual_sha;
-    out.total_bytes = len;
-    out.within_target_budget = len <= WORLD_PACKET_TARGET_BYTES_V1;
-
-    if (!std::isfinite(out.anchor_lat_deg) || !std::isfinite(out.anchor_lon_deg)) {
-        err = "PSW_ANCHOR_NOT_FINITE";
-        return false;
-    }
-    if (!std::isfinite(out.tile_width_m) || out.tile_width_m <= 0.0f) {
-        err = "PSW_TILE_WIDTH_INVALID";
-        return false;
-    }
-    if (out.quant_bits < 1u || out.quant_bits > 16u) {
-        err = "PSW_QUANT_BITS_INVALID";
-        return false;
-    }
+    detail::copy_bytes(out.payload_sha256.data(), core.payload_sha256, 32u);
+    out.synthetic_count = core.synthetic_count;
+    out.inferred_count = core.inferred_count;
+    out.observed_count = core.observed_count;
+    out.total_bytes = core.total_bytes;
+    out.within_target_budget = core.within_target_budget != 0u;
 
     std::size_t off = PSW_PACKET_HEADER_BYTES_V1;
-    out.grids.reserve(grid_count);
-    for (uint16_t i = 0; i < grid_count; ++i) {
-        if (off + 10u > len) { err = "PSW_GRID_TRUNCATED"; return false; }
+    out.grids.reserve(core.grid_count);
+    for (uint16_t i = 0; i < core.grid_count; ++i) {
         GridLayerV1 g{};
         g.layer_id = data[off];
         g.bits_per_cell = data[off + 1];
@@ -318,120 +669,54 @@ inline bool decode_world_packet_v1(
         g.height = load_u16le_v1(data + off + 4);
         const uint32_t blob_len = load_u32le_v1(data + off + 6);
         off += 10u;
-        if (off + blob_len > len) { err = "PSW_GRID_BLOB_TRUNCATED"; return false; }
-        std::size_t expected_len = 0;
-        if (!detail::expected_packed_bytes(g.width, g.height, g.bits_per_cell, expected_len) || blob_len != expected_len) {
-            err = "PSW_GRID_PACKED_LENGTH_MISMATCH";
-            return false;
-        }
-        if (!detail::check_tail_zero(data + off, blob_len, g.width, g.height, g.bits_per_cell)) {
-            err = "PSW_GRID_NONZERO_TAIL_BITS";
-            return false;
-        }
         g.packed_blob.assign(data + off, data + off + blob_len);
         off += blob_len;
         out.grids.push_back(std::move(g));
     }
 
-    const std::size_t building_stride = BUILDING_DESCRIPTOR_BYTES_V1 + 2u;
-    const std::size_t rem_needed = static_cast<std::size_t>(building_count) * building_stride
-                                 + static_cast<std::size_t>(footprint_len)
-                                 + static_cast<std::size_t>(dict_len);
-    if (off + rem_needed != len) {
-        err = "PSW_SECTION_LENGTH_MISMATCH";
-        return false;
-    }
-
-    out.buildings.reserve(building_count);
-    for (uint32_t i = 0; i < building_count; ++i) {
+    out.buildings.reserve(core.building_count);
+    for (uint32_t i = 0; i < core.building_count; ++i) {
         BuildingRecordV1 br{};
         if (!read_building_descriptor_32b_v1(data + off, br.desc)) {
-            err = "PSW_INVALID_SOURCE_CLASS";
+            err = error_code_name_v1(PswErrorCodeV1::InvalidSourceClass);
             return false;
         }
         br.evidence_ordinal = load_u16le_v1(data + off + BUILDING_DESCRIPTOR_BYTES_V1);
-        off += building_stride;
-        if (br.desc.source_class == 0u) ++out.synthetic_count;
-        else if (br.desc.source_class == 1u) ++out.inferred_count;
-        else ++out.observed_count;
+        off += BUILDING_DESCRIPTOR_BYTES_V1 + 2u;
         out.buildings.push_back(br);
     }
 
-    // Footprints
-    const std::size_t fp_end = off + footprint_len;
-    if (footprint_len < 4u) { err = "FOOTPRINT_STREAM_TRUNCATED_HEADER"; return false; }
-    const uint32_t fp_count = load_u32le_v1(data + off);
-    off += 4u;
-    out.footprints.reserve(fp_count);
-    for (uint32_t i = 0; i < fp_count; ++i) {
-        if (off + 6u > fp_end) { err = "FOOTPRINT_STREAM_TRUNCATED_ENTRY"; return false; }
+    off += 4u; // fp_count
+    out.footprints.reserve(core.footprint_count);
+    for (uint32_t i = 0; i < core.footprint_count; ++i) {
         FootprintV1 fp{};
         fp.building_id = load_u32le_v1(data + off);
-        const uint16_t n = load_u16le_v1(data + off + 4);
+        const uint16_t n = load_u16le_v1(data + off + 4u);
         off += 6u;
-        if (n < 3u) { err = "FOOTPRINT_TOO_FEW_VERTICES"; return false; }
-        if (off + static_cast<std::size_t>(n) * 8u > fp_end) { err = "FOOTPRINT_STREAM_TRUNCATED_VERTS"; return false; }
         fp.ring_xz.reserve(n);
         for (uint16_t j = 0; j < n; ++j) {
-            const float x = detail::load_f32le(data + off);
-            const float z = detail::load_f32le(data + off + 4);
-            if (!std::isfinite(x) || !std::isfinite(z)) { err = "FOOTPRINT_NON_FINITE_VERT"; return false; }
-            fp.ring_xz.push_back({x, z});
+            fp.ring_xz.push_back({detail::load_f32le(data + off), detail::load_f32le(data + off + 4u)});
             off += 8u;
         }
         out.footprints.push_back(std::move(fp));
     }
-    if (off != fp_end) { err = "FOOTPRINT_STREAM_TRAILING_BYTES"; return false; }
 
-    // Evidence dictionary
-    const std::size_t dict_end = off + dict_len;
-    if (dict_len < 4u) { err = "EVIDENCE_DICT_TRUNCATED_HEADER"; return false; }
-    const uint32_t dict_count = load_u32le_v1(data + off);
-    off += 4u;
-    std::set<uint16_t> valid_ordinals;
-    out.evidence_dict.reserve(dict_count);
-    for (uint32_t i = 0; i < dict_count; ++i) {
-        if (off + 6u > dict_end) { err = "EVIDENCE_DICT_TRUNCATED_ENTRY"; return false; }
+    off += 4u; // dict_count
+    out.evidence_dict.reserve(core.dict_count);
+    for (uint32_t i = 0; i < core.dict_count; ++i) {
         EvidenceDictEntryV1 entry{};
         entry.ordinal = load_u16le_v1(data + off);
-        const uint16_t id_len = load_u16le_v1(data + off + 2);
-        const uint16_t rev_len = load_u16le_v1(data + off + 4);
+        const uint16_t id_len = load_u16le_v1(data + off + 2u);
+        const uint16_t rev_len = load_u16le_v1(data + off + 4u);
         off += 6u;
-        if (entry.ordinal == UNBOUND_EVIDENCE_ORDINAL_V1 || valid_ordinals.count(entry.ordinal) > 0u) {
-            err = "EVIDENCE_ORDINAL_INVALID_OR_DUP";
-            return false;
-        }
-        if (off + id_len + rev_len + 64u > dict_end) { err = "EVIDENCE_DICT_TRUNCATED_PAYLOAD"; return false; }
         entry.evidence_id.assign(reinterpret_cast<const char*>(data + off), id_len);
         off += id_len;
         entry.source_revision.assign(reinterpret_cast<const char*>(data + off), rev_len);
         off += rev_len;
         entry.content_sha256.assign(reinterpret_cast<const char*>(data + off), 64u);
         off += 64u;
-        if (!detail::is_non_blank(entry.evidence_id)
-            || !detail::is_non_blank(entry.source_revision)
-            || !detail::is_hex64_lower(entry.content_sha256)) {
-            err = "EVIDENCE_DICT_INVALID_ENTRY";
-            return false;
-        }
-        valid_ordinals.insert(entry.ordinal);
         out.evidence_dict.push_back(std::move(entry));
     }
-    if (off != dict_end) { err = "EVIDENCE_DICT_TRAILING_BYTES"; return false; }
-
-    for (const auto& br : out.buildings) {
-        if (br.desc.source_class == static_cast<uint8_t>(SourceClassV1::Observed)
-            && valid_ordinals.count(br.evidence_ordinal) == 0u) {
-            err = "PSW_OBSERVED_MISSING_EVIDENCE";
-            return false;
-        }
-        if (br.evidence_ordinal != UNBOUND_EVIDENCE_ORDINAL_V1
-            && valid_ordinals.count(br.evidence_ordinal) == 0u) {
-            err = "PSW_UNKNOWN_EVIDENCE_ORDINAL";
-            return false;
-        }
-    }
-
     return true;
 }
 
@@ -465,9 +750,9 @@ inline bool encode_world_packet_v1(
             err = "EVIDENCE_ORDINAL_INVALID_OR_DUP";
             return false;
         }
-        if (!detail::is_non_blank(e.evidence_id)
-            || !detail::is_non_blank(e.source_revision)
-            || !detail::is_hex64_lower(e.content_sha256)) {
+        if (!detail::is_non_blank_bytes(reinterpret_cast<const uint8_t*>(e.evidence_id.data()), e.evidence_id.size())
+            || !detail::is_non_blank_bytes(reinterpret_cast<const uint8_t*>(e.source_revision.data()), e.source_revision.size())
+            || !detail::is_hex64_lower_bytes(reinterpret_cast<const uint8_t*>(e.content_sha256.data()), e.content_sha256.size())) {
             err = "EVIDENCE_DICT_INVALID_ENTRY";
             return false;
         }
@@ -549,24 +834,27 @@ inline bool encode_world_packet_v1(
         return false;
     }
 
-    const auto digest = detail::sha256_bytes_v1(payload.data(), payload.size());
+    uint8_t digest[32];
+    sha256_bytes_v1(payload.data(), payload.size(), digest);
     out_bytes.reserve(total);
     detail::push_u32le(out_bytes, PSW_PACKET_MAGIC_V1);
     detail::push_u16le(out_bytes, PSW_PACKET_VERSION_V1);
-    detail::push_u16le(out_bytes, 0u); // flags
+    detail::push_u16le(out_bytes, 0u);
     detail::push_f32le(out_bytes, pkt.tile_width_m);
     out_bytes.push_back(pkt.quant_bits);
-    out_bytes.push_back(0u); // reserved @13
+    out_bytes.push_back(0u);
     detail::push_u16le(out_bytes, static_cast<uint16_t>(pkt.grids.size()));
     detail::push_f64le(out_bytes, pkt.anchor_lat_deg);
     detail::push_f64le(out_bytes, pkt.anchor_lon_deg);
     detail::push_u32le(out_bytes, static_cast<uint32_t>(pkt.buildings.size()));
     detail::push_u32le(out_bytes, static_cast<uint32_t>(fp_bytes.size()));
     detail::push_u32le(out_bytes, static_cast<uint32_t>(dict_bytes.size()));
-    out_bytes.insert(out_bytes.end(), 4u, 0u); // reserved @44..47
-    out_bytes.insert(out_bytes.end(), digest.begin(), digest.end());
+    out_bytes.insert(out_bytes.end(), 4u, 0u);
+    out_bytes.insert(out_bytes.end(), digest, digest + 32);
     out_bytes.insert(out_bytes.end(), payload.begin(), payload.end());
     return true;
 }
+
+#endif // !ATLAS_PSW_FREESTANDING_WASM
 
 } // namespace atlas::psw::v1

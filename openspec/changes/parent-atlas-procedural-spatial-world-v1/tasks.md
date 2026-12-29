@@ -81,13 +81,14 @@
   - Re-verified 2026-12-29: `chr3d-world-tile-codec-native-parity-v1.spec.ts` and `chr3d-world-tile-codec-v1.spec.ts` passed **18/18**; MSVC and clang byte parity plus TypeScript/Python fixtures passed.
   - 2026-12-28 (6-way `CHR3D` + 5-way `PSW1` parity): added bare-metal `wasm32` header guard (`#if defined(__wasm__) && !defined(__EMSCRIPTEN__)`) in `chr3d_world_tile_codec_v1.h`, freestanding `simd-bridge/cpp/chr3d_world_tile_codec_v1_wasm.cpp` (`clang++ 20.1.2 --target=wasm32 -O2 -fno-builtin -nostdlib --no-wasm-opt`), and WSL `g++ 13.3.0` (`Ubuntu 13.3.0-6ubuntu2~24.04.1`) target. `chr3d-world-tile-codec-native-parity-v1.spec.ts` -> **10/10 passed** across **6 targets** (`TypeScript`, `Python`, `MSVC`, `clang++`, `WSL g++ 13.3.0`, and `clang++ wasm32` executed in Node `WebAssembly.instantiate`).
   - 2026-12-28 (`PSW1` wrapper parity): added `python/atlas_compute/world_packet_v1.py`, `python/tests/test_world_packet_v1.py`, `simd-bridge/cpp/world_packet_v1.h`, `simd-bridge/cpp/world_packet_v1_parity.cpp`, and `sveltekit-frontend/src/lib/spatial/world-packet-native-parity-v1.spec.ts` -> **7/7 passed** across **5 targets** (`TypeScript`, `Python`, `MSVC`, `clang++`, `WSL g++ 13.3.0`) + **9/9 pytest**.
-  - Open: `emcc` (Emscripten) is not installed locally (LLVM `clang++ 20.1.2` + `wasm-ld` works with `--no-wasm-opt` for freestanding C++), `PSW1` freestanding WASM wrapper (currently uses STL `<vector>`/`<string>`), N-API addon, WGSL GPU readback, and CUDA.
+  - 2026-12-28 (`PSW1` 6-way freestanding `wasm32` + async `spawn` fix): refactored `simd-bridge/cpp/world_packet_v1.h` into a zero-STL pointer/length core (`decode_world_packet_core_v1`, `roundtrip_world_packet_core_v1`, `sha256_bytes_v1`, `error_code_name_v1`) with STL helpers gated under `#if !(defined(__wasm__) && !defined(__EMSCRIPTEN__))`, added `simd-bridge/cpp/world_packet_v1_wasm.cpp` (freestanding `memcpy`/`memset`/`memcmp`, explicit `export_name` ABI symbols only — no `-Wl,--export-all`), and replaced `execFileSync` with async `spawn` in both parity specs. Concurrent Vitest + `svelte-check-native` run: `chr3d-world-tile-codec-native-parity-v1.spec.ts` **10/10** (`73,102ms`) + `world-packet-native-parity-v1.spec.ts` **10/10** (`82,150ms`) = **20/20 PASS** (exit `0`, **0** `onTaskUpdate` RPC timeouts) and `svelte-check-native` **0 errors, 0 warnings** (exit `0`).
+  - Open: `emcc` (Emscripten) is not installed locally (LLVM `clang++ 20.1.2` + `wasm-ld` works with `--no-wasm-opt` for freestanding C++), N-API addon (`cmake-js` / `node-addon-api`), WGSL GPU readback, and CUDA.
 
 ## 7. Proposed follow-ons mapped to what exists (checked by file and export names, 2026-12-26; no new IDs assigned)
 
 | Proposed | Exists | Still missing |
 |---|---|---|
-| NATIVE-02 | `chr3d_world_tile_codec_v1_wasm.cpp` (freestanding `wasm32`, Node tested) | N-API addon and `PSW1` WASM wrapper |
+| NATIVE-02 | `chr3d_world_tile_codec_v1_wasm.cpp` & `world_packet_v1_wasm.cpp` (freestanding `wasm32`, explicit `export_name`, Node tested) | N-API addon (`node-addon-api`) |
 | GEO-01 | box, plane, wedge, stairs, cylinder, sphere, capsule, torus generators | shared geometry dictionary; registry wiring (PSW-17/18) |
 | GEO-02 | `extrudeBuildingMeshV1` (box only) | footprint extrusion (PSW-06, PSW-09) |
 | GEO-03 | `generateRoomMetatileLayoutV1` | floor assembly |
