@@ -11,8 +11,8 @@ import {
 } from './procedural-asset-factory-v1.js';
 
 describe('procedural-asset-factory-v1', () => {
-	it('computes exact closed-form triangle counts for all 6 parametric primitives', () => {
-		expect(Object.keys(PARAMETRIC_PRIMITIVES_V1)).toHaveLength(6);
+	it('computes exact closed-form triangle counts for all 10 parametric primitives', () => {
+		expect(Object.keys(PARAMETRIC_PRIMITIVES_V1)).toHaveLength(10);
 
 		expect(computePrimitiveTrianglesV1('quad_card', { doubleSided: false })).toBe(2);
 		expect(computePrimitiveTrianglesV1('quad_card', { doubleSided: true })).toBe(4);
@@ -30,6 +30,16 @@ describe('procedural-asset-factory-v1', () => {
 		expect(computePrimitiveTrianglesV1('wheel_disc', { n: 6, flatDisc: false }, [])).toBe(24);
 		expect(computePrimitiveTrianglesV1('wheel_disc', { n: 6, flatDisc: false }, ['cull_inner_cap'])).toBe(18);
 		expect(computePrimitiveTrianglesV1('wheel_disc', { n: 6, flatDisc: true }, [])).toBe(12);
+
+		expect(computePrimitiveTrianglesV1('wedge_ramp', {}, [])).toBe(8);
+		expect(computePrimitiveTrianglesV1('wedge_ramp', {}, ['cull_bottom_cap'])).toBe(6);
+		expect(computePrimitiveTrianglesV1('icosphere_low', { subdivisions: 0 }, [])).toBe(20);
+		expect(computePrimitiveTrianglesV1('icosphere_low', { subdivisions: 1 }, [])).toBe(80);
+		expect(computePrimitiveTrianglesV1('lathe_revolve', { n: 6, k: 4 }, ['cull_start_cap', 'cull_end_cap'])).toBe(36);
+		expect(computePrimitiveTrianglesV1('lathe_revolve', { n: 6, k: 4 }, [])).toBe(44);
+		expect(computePrimitiveTrianglesV1('arch_ring', { segments: 8, arcDeg: 180 }, [])).toBe(68);
+		expect(computePrimitiveTrianglesV1('arch_ring', { segments: 8, arcDeg: 180 }, ['cull_start_cap', 'cull_end_cap'])).toBe(64);
+		expect(computePrimitiveTrianglesV1('arch_ring', { segments: 8, arcDeg: 360 }, [])).toBe(64);
 	});
 
 	it('compiles oak_tree_ultra_low, sedan_140t, and fox_low_poly within budget and 40-50% focal share', () => {
@@ -94,6 +104,8 @@ describe('procedural-asset-factory-v1', () => {
 		const compiled = compileAssetBlueprintV1(STARTER_ASSET_BLUEPRINTS_V1.sedan_140t);
 		const bpy = emitBlenderBpyScriptV1(compiled);
 		expect(bpy).toContain('assert total_tris <= SPEC["tri_budget"]');
+		expect(bpy).toContain('build_alpha_cutout_image');
+		expect(bpy).toContain('UVMap');
 		expect(bpy).not.toContain('mat.use_nodes = True');
 
 		const three = emitThreeJsGeneratorSnippetV1(compiled);

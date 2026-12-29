@@ -19,7 +19,7 @@ describe('/api/reconstruction/asset-blueprint', () => {
 			starters: Array<{ name: string; estimatedTris: number; triBudget: number }>;
 		};
 		expect(body.ok).toBe(true);
-		expect(body.primitives).toHaveLength(6);
+		expect(body.primitives).toHaveLength(10);
 		expect(body.starters.map((s) => s.name)).toEqual(['oak_tree_ultra_low', 'sedan_140t', 'fox_low_poly']);
 		for (const s of body.starters) expect(s.estimatedTris).toBeLessThanOrEqual(s.triBudget);
 	});

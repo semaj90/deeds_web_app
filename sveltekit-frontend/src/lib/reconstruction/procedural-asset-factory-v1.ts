@@ -35,7 +35,11 @@ export const PARAMETRIC_PRIMITIVE_SLUGS_V1 = [
 	'tapered_prism',
 	'deformed_box',
 	'lofted_tube',
-	'wheel_disc'
+	'wheel_disc',
+	'wedge_ramp',
+	'icosphere_low',
+	'lathe_revolve',
+	'arch_ring'
 ] as const;
 export type ParametricPrimitiveSlugV1 = (typeof PARAMETRIC_PRIMITIVE_SLUGS_V1)[number];
 
@@ -121,10 +125,46 @@ export const wheelDiscParamsSchema = z
 	})
 	.strict();
 
+export const wedgeRampParamsSchema = z
+	.object({
+		width: z.number().finite().positive().max(20).default(1.2),
+		height: z.number().finite().positive().max(20).default(0.8),
+		depth: z.number().finite().positive().max(20).default(2.0)
+	})
+	.strict();
+
+export const icosphereLowParamsSchema = z
+	.object({
+		subdivisions: z.number().int().min(0).max(2).default(0),
+		radius: z.number().finite().positive().max(20).default(0.9)
+	})
+	.strict();
+
+export const latheRevolveParamsSchema = z
+	.object({
+		n: z.number().int().min(3).max(24).default(6),
+		k: z.number().int().min(2).max(16).default(4),
+		r0: z.number().finite().positive().max(10).default(0.35),
+		rMid: z.number().finite().positive().max(10).default(0.18),
+		r1: z.number().finite().positive().max(10).default(0.3),
+		height: z.number().finite().positive().max(25).default(1.6)
+	})
+	.strict();
+
+export const archRingParamsSchema = z
+	.object({
+		segments: z.number().int().min(3).max(24).default(8),
+		radius: z.number().finite().positive().max(20).default(1.5),
+		tubeWidth: z.number().finite().positive().max(5).default(0.3),
+		tubeHeight: z.number().finite().positive().max(5).default(0.35),
+		arcDeg: z.number().finite().min(30).max(360).default(180)
+	})
+	.strict();
+
 export interface ParametricPrimitiveDefV1 {
 	readonly slug: ParametricPrimitiveSlugV1;
-	readonly category: 'card' | 'trunk' | 'limb' | 'hull' | 'wheel';
-	readonly baseShape: 'quad' | 'x_plane' | 'prism' | 'box' | 'loft' | 'wheel';
+	readonly category: 'card' | 'trunk' | 'limb' | 'hull' | 'wheel' | 'foliage' | 'architecture';
+	readonly baseShape: 'quad' | 'x_plane' | 'prism' | 'box' | 'loft' | 'wheel' | 'wedge' | 'icosphere' | 'lathe' | 'arch';
 	readonly triFormula: string;
 	readonly defaultParams: Readonly<Record<string, number | boolean>>;
 	readonly cullingRules: readonly CullingRuleV1[];
@@ -198,6 +238,46 @@ export const PARAMETRIC_PRIMITIVES_V1: Readonly<Record<ParametricPrimitiveSlugV1
 			cullingRules: Object.freeze(['cull_inner_cap'] as const),
 			uvStrategy: 'planar_view',
 			description: 'Hub-fan polar wheel/cylinder (4n capped, 3n inner-cap culled, 2n double-sided flat disc).'
+		}),
+		wedge_ramp: defPrimitive({
+			slug: 'wedge_ramp',
+			category: 'architecture',
+			baseShape: 'wedge',
+			triFormula: '(cull_underside || cull_bottom_cap) ? 6 : 8',
+			defaultParams: Object.freeze({ width: 1.2, height: 0.8, depth: 2.0 }),
+			cullingRules: Object.freeze(['cull_bottom_cap', 'cull_underside'] as const),
+			uvStrategy: 'box_atlas',
+			description: 'Triangular prism ramp/curb/roof wedge (8 tris closed, 6 tris with bottom culled).'
+		}),
+		icosphere_low: defPrimitive({
+			slug: 'icosphere_low',
+			category: 'foliage',
+			baseShape: 'icosphere',
+			triFormula: '20 * 4^subdivisions',
+			defaultParams: Object.freeze({ subdivisions: 0, radius: 0.9 }),
+			cullingRules: Object.freeze([] as readonly CullingRuleV1[]),
+			uvStrategy: 'planar_view',
+			description: 'Low-poly geodesic icosahedron canopy, boulder, cloud, or bush (20/80/320 tris).'
+		}),
+		lathe_revolve: defPrimitive({
+			slug: 'lathe_revolve',
+			category: 'hull',
+			baseShape: 'lathe',
+			triFormula: '2*n*(k-1) + (cull_start_cap ? 0 : n-2) + (cull_end_cap ? 0 : n-2)',
+			defaultParams: Object.freeze({ n: 6, k: 4, r0: 0.35, rMid: 0.18, r1: 0.3, height: 1.6 }),
+			cullingRules: Object.freeze(['cull_start_cap', 'cull_end_cap'] as const),
+			uvStrategy: 'cylindrical_strip',
+			description: 'Waisted revolved profile (lamps, bottles, bollards, pillars) with exact closed-form ring count.'
+		}),
+		arch_ring: defPrimitive({
+			slug: 'arch_ring',
+			category: 'architecture',
+			baseShape: 'arch',
+			triFormula: '8*segments + (arcDeg < 360 ? ((cull_start_cap ? 0 : 2) + (cull_end_cap ? 0 : 2)) : 0)',
+			defaultParams: Object.freeze({ segments: 8, radius: 1.5, tubeWidth: 0.3, tubeHeight: 0.35, arcDeg: 180 }),
+			cullingRules: Object.freeze(['cull_start_cap', 'cull_end_cap'] as const),
+			uvStrategy: 'cylindrical_strip',
+			description: 'Swept rectangular arch/portal/wheel-arch ring across arcDeg (default 180-deg half arch).'
 		})
 	});
 
@@ -219,6 +299,14 @@ export function parsePrimitiveParamsV1(
 			return loftedTubeParamsSchema.parse(rawParams);
 		case 'wheel_disc':
 			return wheelDiscParamsSchema.parse(rawParams);
+		case 'wedge_ramp':
+			return wedgeRampParamsSchema.parse(rawParams);
+		case 'icosphere_low':
+			return icosphereLowParamsSchema.parse(rawParams);
+		case 'lathe_revolve':
+			return latheRevolveParamsSchema.parse(rawParams);
+		case 'arch_ring':
+			return archRingParamsSchema.parse(rawParams);
 	}
 }
 
@@ -263,6 +351,29 @@ export function computePrimitiveTrianglesV1(
 			const p = wheelDiscParamsSchema.parse(rawParams);
 			if (p.flatDisc) return 2 * p.n;
 			return cull.has('cull_inner_cap') ? 3 * p.n : 4 * p.n;
+		}
+		case 'wedge_ramp': {
+			wedgeRampParamsSchema.parse(rawParams);
+			return cull.has('cull_bottom_cap') || cull.has('cull_underside') ? 6 : 8;
+		}
+		case 'icosphere_low': {
+			const p = icosphereLowParamsSchema.parse(rawParams);
+			return 20 * 4 ** p.subdivisions;
+		}
+		case 'lathe_revolve': {
+			const p = latheRevolveParamsSchema.parse(rawParams);
+			const shell = 2 * p.n * (p.k - 1);
+			const startCap = cull.has('cull_start_cap') ? 0 : p.n - 2;
+			const endCap = cull.has('cull_end_cap') ? 0 : p.n - 2;
+			return shell + startCap + endCap;
+		}
+		case 'arch_ring': {
+			const p = archRingParamsSchema.parse(rawParams);
+			const shell = 8 * p.segments;
+			if (p.arcDeg >= 360) return shell;
+			const startCap = cull.has('cull_start_cap') ? 0 : 2;
+			const endCap = cull.has('cull_end_cap') ? 0 : 2;
+			return shell + startCap + endCap;
 		}
 	}
 }
@@ -850,24 +961,30 @@ RECEIPT_PATH = OUT_DIR / f"{SPEC['name']}.receipt.json"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
-def build_quad(bm, width, height, double_sided, rotate_y=0.0):
+def build_quad(bm, uv_layer, width, height, double_sided, rotate_y=0.0):
     c, s = math.cos(rotate_y), math.sin(rotate_y)
     hw = width / 2.0
     pts = [(-hw, 0.0, 0.0), (hw, 0.0, 0.0), (hw, 0.0, height), (-hw, 0.0, height)]
+    uvs = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
     verts = [bm.verts.new((x * c - y * s, x * s + y * c, z)) for (x, y, z) in pts]
-    bm.faces.new(verts)
+    face = bm.faces.new(verts)
+    for loop, uv in zip(face.loops, uvs):
+        loop[uv_layer].uv = uv
     if double_sided:
         rev = [bm.verts.new((v.co.x, v.co.y, v.co.z)) for v in reversed(verts)]
-        bm.faces.new(rev)
+        rface = bm.faces.new(rev)
+        for loop, uv in zip(rface.loops, reversed(uvs)):
+            loop[uv_layer].uv = uv
 
 def build_part_bmesh(slug, params, cull):
     bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
     if slug == "quad_card":
-        build_quad(bm, params["width"], params["height"], params.get("doubleSided", False), 0.0)
+        build_quad(bm, uv_layer, params["width"], params["height"], params.get("doubleSided", False), 0.0)
     elif slug == "crossed_cards":
         ds = params.get("doubleSided", True)
-        build_quad(bm, params["width"], params["height"], ds, 0.0)
-        build_quad(bm, params["width"], params["height"], ds, math.pi / 2.0)
+        build_quad(bm, uv_layer, params["width"], params["height"], ds, 0.0)
+        build_quad(bm, uv_layer, params["width"], params["height"], ds, math.pi / 2.0)
     elif slug == "tapered_prism":
         n = int(params["n"])
         r0, r1, h = float(params["r0"]), float(params["r1"]), float(params["height"])
@@ -944,20 +1061,110 @@ def build_part_bmesh(slug, params, cull):
                 for i in range(n):
                     j = (i + 1) % n
                     bm.faces.new((c_in, inner[i], inner[j]))
+    elif slug == "wedge_ramp":
+        w, h, d = float(params["width"]) / 2.0, float(params["height"]), float(params["depth"]) / 2.0
+        v = [
+            bm.verts.new((-w, -d, 0.0)), bm.verts.new((w, -d, 0.0)),
+            bm.verts.new((w, d, 0.0)), bm.verts.new((-w, d, 0.0)),
+            bm.verts.new((-w, d, h)), bm.verts.new((w, d, h)),
+        ]
+        if "cull_bottom_cap" not in cull and "cull_underside" not in cull:
+            bm.faces.new((v[3], v[2], v[1], v[0]))
+        bm.faces.new((v[0], v[1], v[5], v[4]))  # sloped ramp face
+        bm.faces.new((v[2], v[3], v[4], v[5]))  # vertical back face
+        bm.faces.new((v[3], v[0], v[4]))        # left triangle
+        bm.faces.new((v[1], v[2], v[5]))        # right triangle
+    elif slug == "icosphere_low":
+        bmesh.ops.create_icosphere(bm, subdivisions=int(params["subdivisions"]), radius=float(params["radius"]))
+    elif slug == "lathe_revolve":
+        n, k = int(params["n"]), int(params["k"])
+        r0, rmid, r1, h = float(params["r0"]), float(params["rMid"]), float(params["r1"]), float(params["height"])
+        rings = []
+        for s in range(k):
+            t = s / float(k - 1)
+            r = (1 - t) * (1 - t) * r0 + 2 * (1 - t) * t * rmid + t * t * r1
+            z_pos = t * h
+            rings.append([bm.verts.new((r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), z_pos)) for i in range(n)])
+        for s in range(k - 1):
+            ra, rb = rings[s], rings[s + 1]
+            for i in range(n):
+                j = (i + 1) % n
+                bm.faces.new((ra[i], ra[j], rb[j], rb[i]))
+        if "cull_start_cap" not in cull:
+            bm.faces.new(list(reversed(rings[0])))
+        if "cull_end_cap" not in cull:
+            bm.faces.new(rings[-1])
+    elif slug == "arch_ring":
+        segs = int(params["segments"])
+        rad = float(params["radius"])
+        hw = float(params["tubeWidth"]) / 2.0
+        hh = float(params["tubeHeight"]) / 2.0
+        arc = math.radians(float(params["arcDeg"]))
+        closed = float(params["arcDeg"]) >= 360.0
+        count = segs if closed else segs + 1
+        rings = []
+        for s in range(count):
+            ang = (2 * math.pi * s / segs) if closed else (arc * s / segs)
+            ca, sa = math.cos(ang), math.sin(ang)
+            rings.append([
+                bm.verts.new(((rad - hh) * ca, -hw, (rad - hh) * sa)),
+                bm.verts.new(((rad + hh) * ca, -hw, (rad + hh) * sa)),
+                bm.verts.new(((rad + hh) * ca,  hw, (rad + hh) * sa)),
+                bm.verts.new(((rad - hh) * ca,  hw, (rad - hh) * sa)),
+            ])
+        for s in range(segs):
+            ra = rings[s]
+            rb = rings[(s + 1) % count]
+            for i in range(4):
+                j = (i + 1) % 4
+                bm.faces.new((ra[i], ra[j], rb[j], rb[i]))
+        if not closed:
+            if "cull_start_cap" not in cull:
+                bm.faces.new(list(reversed(rings[0])))
+            if "cull_end_cap" not in cull:
+                bm.faces.new(rings[-1])
     else:
         raise ValueError(f"Unknown primitive slug: {slug}")
     bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
     return bm
 
-def make_material(name, rgba):
+def build_alpha_cutout_image(name, rgba):
+    size = 32
+    img = bpy.data.images.new(name=f"alpha_card_{name}", width=size, height=size, alpha=True)
+    pixels = []
+    r, g, b, _ = rgba
+    for y in range(size):
+        ny = (y + 0.5) / size * 2.0 - 1.0
+        for x in range(size):
+            nx = (x + 0.5) / size * 2.0 - 1.0
+            # Deterministic scalloped low-poly foliage/silhouette alpha cutout mask
+            dist = math.sqrt(nx * nx * 1.15 + ny * ny)
+            lobe = 0.86 + 0.12 * math.sin(math.atan2(ny, nx) * 5.0)
+            a = 1.0 if dist <= lobe else 0.0
+            pixels.extend([r, g, b, a])
+    img.pixels[:] = pixels
+    img.pack()
+    return img
+
+def make_material(name, rgba, is_alpha_card=False):
     mat = bpy.data.materials.new(name=name)
     # Avoid deprecated Material.use_nodes in Blender 5.x/6.x where node trees are built by default.
     mat.diffuse_color = rgba
-    if getattr(mat, "node_tree", None) is not None:
-        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    nt = getattr(mat, "node_tree", None)
+    if nt is not None:
+        bsdf = nt.nodes.get("Principled BSDF")
         if bsdf is not None:
             bsdf.inputs["Base Color"].default_value = rgba
             bsdf.inputs["Roughness"].default_value = 0.85
+            if is_alpha_card:
+                tex = nt.nodes.new("ShaderNodeTexImage")
+                tex.image = build_alpha_cutout_image(name, rgba)
+                thresh = nt.nodes.new("ShaderNodeMath")
+                thresh.operation = "GREATER_THAN"
+                thresh.inputs[1].default_value = 0.5
+                nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+                nt.links.new(tex.outputs["Alpha"], thresh.inputs[0])
+                nt.links.new(thresh.outputs["Value"], bsdf.inputs["Alpha"])
     return mat
 
 total_tris = 0
@@ -976,7 +1183,13 @@ for part in SPEC["parts"]:
     obj.location = (px, pz, py)
     rx, ry, rz = part["rotation_deg"]
     obj.rotation_euler = (math.radians(rx), math.radians(rz), math.radians(ry))
-    obj.data.materials.append(make_material(f"mat_{part['part_id']}", tuple(part["color_rgba"])))
+    obj.data.materials.append(
+        make_material(
+            f"mat_{part['part_id']}",
+            tuple(part["color_rgba"]),
+            is_alpha_card=part["slug"] in ("quad_card", "crossed_cards"),
+        )
+    )
     obj["blueprint_hash"] = SPEC["blueprint_hash"]
     obj["authority"] = SPEC["authority"]
     obj["physics_weight_kg"] = float(part["mass_kg"])
@@ -1002,6 +1215,8 @@ reimported_tris = sum(
     for obj in bpy.context.scene.objects
     if obj.type == "MESH"
 )
+reimported_images = len(bpy.data.images)
+reimported_uv_layers = sum(len(obj.data.uv_layers) for obj in bpy.context.scene.objects if obj.type == "MESH")
 assert reimported_tris == total_tris, f"reimported {reimported_tris} != exported {total_tris}"
 
 receipt = {
@@ -1013,6 +1228,8 @@ receipt = {
     "tri_budget": SPEC["tri_budget"],
     "total_tris": total_tris,
     "reimported_tris": reimported_tris,
+    "reimported_images": reimported_images,
+    "reimported_uv_layers": reimported_uv_layers,
     "glb_bytes": GLB_PATH.stat().st_size,
     "part_tris": part_counts,
     "pass": True,

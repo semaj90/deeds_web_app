@@ -1,0 +1,286 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { json } from '@sveltejs/kit';
+import { z } from 'zod';
+import type { RequestHandler } from './$types';
+import { SHADER_REGISTRY } from '$lib/gpu/shader-registry.js';
+import {
+	CUSTOM_SHADERS_V1,
+	ORIGINAL_PRIMITIVE_SHADERS_V1
+} from '$lib/reconstruction/crime-scene-reconstruction-helpers-v1.js';
+import {
+	PARAMETRIC_PRIMITIVES_V1,
+	STARTER_ASSET_BLUEPRINTS_V1,
+	compileAssetBlueprintV1
+} from '$lib/reconstruction/procedural-asset-factory-v1.js';
+import { searchSceneAuthoringCatalogV1 } from '$lib/reconstruction/scene-authoring-catalog-v1.js';
+import { WORLD_SCENE_ENVIRONMENTS_V1 } from '$lib/reconstruction/world-scene-taxonomy-v1.js';
+import { pool, withCanonicalReadOnlyQueryBudget } from '$lib/server/db/client.js';
+
+export interface CatalogSearchHitV1 {
+	id: string;
+	kind: 'ontology' | 'environment' | 'parametric_primitive' | 'blueprint' | 'authoring_primitive' | 'shader';
+	label: string;
+	summary: string;
+	source: 'scene-ontology-catalog-v1' | 'world-scene-taxonomy-v1' | 'asset-factory-static' | 'pg18' | 'scene-authoring-catalog-v1' | 'shader-registry';
+	score: number;
+	meta: Record<string, unknown>;
+}
+
+const QuerySchema = z.object({
+	q: z.string().max(200).default(''),
+	limit: z.coerce.number().int().min(1).max(200).default(40),
+	source: z.enum(['static', 'pg']).default('static')
+});
+
+let cachedOntology: Array<{ id: string; label: string; category?: string; aliases?: string[] }> | null = null;
+function loadOntologyConcepts() {
+	if (cachedOntology) return cachedOntology;
+	const catalogPath = path.resolve(
+		process.cwd(),
+		'src/lib/splat/scene-ontology/scene-ontology-catalog-v1.json'
+	);
+	const raw = JSON.parse(fs.readFileSync(catalogPath, 'utf8')) as {
+		concepts?: Array<{ id: string; label?: string; category?: string; aliases?: string[] }>;
+	};
+	cachedOntology = (raw.concepts ?? []).map((c) => ({
+		id: c.id,
+		label: c.label ?? c.id,
+		category: c.category,
+		aliases: c.aliases ?? []
+	}));
+	return cachedOntology;
+}
+
+function scoreMatch(terms: readonly string[], id: string, label: string, haystack: string): number {
+	if (terms.length === 0) return 1;
+	const idLow = id.toLowerCase();
+	const lblLow = label.toLowerCase();
+	const hayLow = haystack.toLowerCase();
+	let score = 0;
+	for (const t of terms) {
+		if (idLow === t || lblLow === t) score += 10;
+		else if (lblLow.startsWith(t) || idLow.includes(`:${t}`)) score += 6;
+		else if (idLow.includes(t)) score += 4;
+		else if (lblLow.includes(t)) score += 3;
+		else if (hayLow.includes(t)) score += 1;
+		else return -1;
+	}
+	return score;
+}
+
+/**
+ * Unified read-only 3D catalog search merging all 5 master owners:
+ *   1. `scene-ontology-catalog-v1.json` (506 `pa:*` concepts)
+ *   2. `WORLD_SCENE_ENVIRONMENTS_V1` (6 environments mapped to `pa:*`)
+ *   3. `PARAMETRIC_PRIMITIVES_V1` + `STARTER_ASSET_BLUEPRINTS_V1` (or live PG 18.7 `?source=pg`)
+ *   4. `SCENE_AUTHORING_CATALOG_V1` (8 Three.js primitives)
+ *   5. `SHADER_REGISTRY` + original/custom crime-scene shader IDs
+ */
+export const GET: RequestHandler = async ({ url }) => {
+	const search = url?.searchParams ?? new URLSearchParams();
+	const parsed = QuerySchema.safeParse({
+		q: search.get('q') ?? '',
+		limit: search.get('limit') ?? undefined,
+		source: search.get('source') ?? undefined
+	});
+	if (!parsed.success) {
+		return json(
+			{
+				ok: false,
+				query: '',
+				source: 'static',
+				total: 0,
+				countsByKind: {},
+				hits: [],
+				error: parsed.error.issues[0]?.message ?? 'Invalid search parameters.'
+			},
+			{ status: 400 }
+		);
+	}
+
+	const { q, limit, source } = parsed.data;
+	const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	const hits: CatalogSearchHitV1[] = [];
+
+	try {
+		// 1. 506 pa:* ontology concepts
+		for (const c of loadOntologyConcepts()) {
+			const hay = `${c.id} ${c.label} ${c.category ?? ''} ${(c.aliases ?? []).join(' ')}`;
+			const score = scoreMatch(terms, c.id, c.label, hay);
+			if (score >= 0) {
+				hits.push({
+					id: c.id,
+					kind: 'ontology',
+					label: c.label,
+					summary: c.category ?? 'pa:* ontology concept',
+					source: 'scene-ontology-catalog-v1',
+					score,
+					meta: { category: c.category ?? null }
+				});
+			}
+		}
+
+		// 2. 6 World scene environments
+		for (const env of Object.values(WORLD_SCENE_ENVIRONMENTS_V1)) {
+			const hay = `${env.id} ${env.label} ${env.conceptId} ${env.ontologyConceptId} ${env.keywords.join(' ')}`;
+			const score = scoreMatch(terms, env.id, env.label, hay);
+			if (score >= 0) {
+				hits.push({
+					id: env.id,
+					kind: 'environment',
+					label: env.label,
+					summary: env.ontologyConceptId,
+					source: 'world-scene-taxonomy-v1',
+					score: score + (terms.length > 0 ? 1 : 0),
+					meta: { conceptId: env.conceptId, ontologyConceptId: env.ontologyConceptId, tilePreset: env.tilePreset }
+				});
+			}
+		}
+
+		// 3. Parametric primitives + blueprints (static or live PG 18.7)
+		if (source === 'pg') {
+			const pgData = await withCanonicalReadOnlyQueryBudget(3000, async () => {
+				const prims = await pool.query(
+					`SELECT slug, category, base_shape AS "baseShape", uv_strategy AS "uvStrategy", description
+					   FROM public.asset_primitives ORDER BY slug`
+				);
+				const bps = await pool.query(
+					`SELECT name, domain, world_env_id AS "worldEnvId", estimated_tris AS "estimatedTris",
+					        tri_budget AS "triBudget", tags
+					   FROM public.asset_blueprints ORDER BY name LIMIT 200`
+				);
+				return { prims: prims.rows, bps: bps.rows };
+			});
+			for (const p of pgData.prims) {
+				const score = scoreMatch(terms, String(p.slug), String(p.slug), `${p.slug} ${p.category} ${p.baseShape} ${p.uvStrategy} ${p.description}`);
+				if (score >= 0) {
+					hits.push({
+						id: `primitive-recipe:${p.slug}`,
+						kind: 'parametric_primitive',
+						label: String(p.slug),
+						summary: String(p.description),
+						source: 'pg18',
+						score: score + (terms.length > 0 ? 1 : 0),
+						meta: { baseShape: p.baseShape, uvStrategy: p.uvStrategy }
+					});
+				}
+			}
+			for (const bp of pgData.bps) {
+				const tags = Array.isArray(bp.tags) ? bp.tags.join(' ') : '';
+				const score = scoreMatch(terms, String(bp.name), String(bp.name), `${bp.name} ${bp.domain} ${bp.worldEnvId ?? ''} ${tags}`);
+				if (score >= 0) {
+					hits.push({
+						id: `blueprint:${bp.name}`,
+						kind: 'blueprint',
+						label: String(bp.name),
+						summary: `${bp.domain} · ${bp.estimatedTris}/${bp.triBudget} tris`,
+						source: 'pg18',
+						score: score + (terms.length > 0 ? 1 : 0),
+						meta: { domain: bp.domain, worldEnvId: bp.worldEnvId, estimatedTris: bp.estimatedTris, triBudget: bp.triBudget }
+					});
+				}
+			}
+		} else {
+			for (const p of Object.values(PARAMETRIC_PRIMITIVES_V1)) {
+				const score = scoreMatch(terms, p.slug, p.slug, `${p.slug} ${p.category} ${p.baseShape} ${p.uvStrategy} ${p.description}`);
+				if (score >= 0) {
+					hits.push({
+						id: `primitive-recipe:${p.slug}`,
+						kind: 'parametric_primitive',
+						label: p.slug,
+						summary: p.description,
+						source: 'asset-factory-static',
+						score: score + (terms.length > 0 ? 1 : 0),
+						meta: { baseShape: p.baseShape, uvStrategy: p.uvStrategy, triFormula: p.triFormula }
+					});
+				}
+			}
+			for (const bp of Object.values(STARTER_ASSET_BLUEPRINTS_V1)) {
+				const c = compileAssetBlueprintV1(bp);
+				const score = scoreMatch(terms, bp.name, bp.name, `${bp.name} ${bp.domain} ${bp.worldEnvId ?? ''} ${bp.tags.join(' ')}`);
+				if (score >= 0) {
+					hits.push({
+						id: `blueprint:${bp.name}`,
+						kind: 'blueprint',
+						label: bp.name,
+						summary: `${bp.domain} · ${c.estimatedTris}/${bp.triBudget} tris`,
+						source: 'asset-factory-static',
+						score: score + (terms.length > 0 ? 1 : 0),
+						meta: { domain: bp.domain, worldEnvId: bp.worldEnvId ?? null, estimatedTris: c.estimatedTris, triBudget: bp.triBudget }
+					});
+				}
+			}
+		}
+
+		// 4. Scene authoring primitives (8 Three.js kinds)
+		for (const entry of searchSceneAuthoringCatalogV1(q, 20)) {
+			hits.push({
+				id: entry.id,
+				kind: 'authoring_primitive',
+				label: entry.label,
+				summary: `Three.js primitive (${entry.triangleEstimates.retro}–${entry.triangleEstimates.detailed} tris)`,
+				source: 'scene-authoring-catalog-v1',
+				score: terms.length === 0 ? 1 : 4,
+				meta: { collider: entry.collider, triangleEstimates: entry.triangleEstimates }
+			});
+		}
+
+		// 5. Shaders (WGSL compute registry + original/custom render shaders)
+		for (const s of SHADER_REGISTRY) {
+			const score = scoreMatch(terms, s.id, s.name, `${s.id} ${s.name} ${s.description} wgsl compute`);
+			if (score >= 0) {
+				hits.push({
+					id: `shader:${s.id}`,
+					kind: 'shader',
+					label: s.name,
+					summary: s.description,
+					source: 'shader-registry',
+					score,
+					meta: { workgroupSize: s.workgroupSize, vectorDim: s.vectorDim, specRef: s.specRef ?? null }
+				});
+			}
+		}
+		for (const sid of [...ORIGINAL_PRIMITIVE_SHADERS_V1, ...CUSTOM_SHADERS_V1]) {
+			const score = scoreMatch(terms, sid, sid, `${sid} shader glsl wgsl`);
+			if (score >= 0) {
+				hits.push({
+					id: `shader:${sid}`,
+					kind: 'shader',
+					label: sid,
+					summary: 'Scene/postprocess shader preset',
+					source: 'shader-registry',
+					score,
+					meta: { shaderGroup: (ORIGINAL_PRIMITIVE_SHADERS_V1 as readonly string[]).includes(sid) ? 'original' : 'custom' }
+				});
+			}
+		}
+
+		hits.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+		const countsByKind: Record<string, number> = {};
+		for (const h of hits) countsByKind[h.kind] = (countsByKind[h.kind] ?? 0) + 1;
+
+		return json({
+			ok: true,
+			query: q,
+			source,
+			total: hits.length,
+			countsByKind,
+			hits: hits.slice(0, limit),
+			error: null
+		});
+	} catch (err) {
+		return json(
+			{
+				ok: false,
+				query: q,
+				source,
+				total: 0,
+				countsByKind: {},
+				hits: [],
+				error: err instanceof Error ? err.message : 'Catalog search failed.'
+			},
+			{ status: 500 }
+		);
+	}
+};
