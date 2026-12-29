@@ -1,5 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const queryMock = vi.fn();
+vi.mock('$lib/server/db/client.js', () => ({
+	pool: { query: (...args: unknown[]) => queryMock(...args) },
+	withCanonicalReadOnlyQueryBudget: async (_ms: number, op: () => Promise<unknown>) => op()
+}));
+
 import { GET, POST } from './+server.js';
 
 describe('/api/reconstruction/asset-blueprint', () => {
@@ -15,6 +22,40 @@ describe('/api/reconstruction/asset-blueprint', () => {
 		expect(body.primitives).toHaveLength(6);
 		expect(body.starters.map((s) => s.name)).toEqual(['oak_tree_ultra_low', 'sedan_140t', 'fox_low_poly']);
 		for (const s of body.starters) expect(s.estimatedTris).toBeLessThanOrEqual(s.triBudget);
+	});
+
+	it('GET ?source=pg executes parameterized read-only query with domain, worldEnvId, and maxTris filters', async () => {
+		queryMock
+			.mockResolvedValueOnce({ rows: [{ slug: 'wheel_disc', baseShape: 'wheel', uvStrategy: 'planar_view' }] })
+			.mockResolvedValueOnce({
+				rows: [{ name: 'sedan_140t', domain: 'car', worldEnvId: 'gas_station', triBudget: 140, estimatedTris: 136, focalTris: 58, blueprintHash: 'a'.repeat(64) }]
+			});
+		const url = new URL('http://localhost/api/reconstruction/asset-blueprint?source=pg&worldEnvId=gas_station&domain=car&maxTris=140');
+		const res = await GET({ url } as Parameters<typeof GET>[0]);
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			ok: boolean;
+			source: string;
+			starters: Array<{ name: string; focalShare: number }>;
+		};
+		expect(body.ok).toBe(true);
+		expect(body.source).toBe('pg');
+		expect(body.starters).toHaveLength(1);
+		expect(body.starters[0]!.name).toBe('sedan_140t');
+		expect(body.starters[0]!.focalShare).toBeCloseTo(58 / 136, 3);
+		expect(queryMock).toHaveBeenNthCalledWith(
+			2,
+			expect.stringContaining('world_env_id = $1 AND domain = $2 AND tri_budget <= $3'),
+			['gas_station', 'car', 140]
+		);
+	});
+
+	it('GET rejects invalid query parameters with 400 and stable JSON shape', async () => {
+		const url = new URL('http://localhost/api/reconstruction/asset-blueprint?source=pg&domain=invalid');
+		const res = await GET({ url } as Parameters<typeof GET>[0]);
+		expect(res.status).toBe(400);
+		const body = (await res.json()) as { ok: boolean; primitives: unknown[]; starters: unknown[]; source: string };
+		expect(body).toMatchObject({ ok: false, source: 'static', primitives: [], starters: [] });
 	});
 
 	it('POST compiles starter blueprints and emits LLM prompt + Blender 5 bpy script', async () => {
