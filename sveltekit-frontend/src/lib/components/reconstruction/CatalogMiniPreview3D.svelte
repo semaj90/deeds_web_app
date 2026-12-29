@@ -509,6 +509,79 @@
 			}
 		}
 
+		if (item.kind === 'ontology') {
+			if (id.includes('stair')) {
+				const stepMat = makeMat('#b8ab96');
+				const railMat = makeMat('#5a4332');
+				const steps = 8;
+				for (let i = 0; i < steps; i++) {
+					const step = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 0.28), stepMat);
+					step.position.set(0, -0.62 + i * 0.18, 0.85 - i * 0.24);
+					group.add(step);
+				}
+				const railGeo = new THREE.BoxGeometry(0.06, 0.06, 2.25);
+				for (const x of [-0.55, 0.55]) {
+					const rail = new THREE.Mesh(railGeo, railMat);
+					rail.position.set(x, 0.52, 0.01);
+					rail.rotation.x = Math.atan2(steps * 0.18, steps * 0.24);
+					group.add(rail);
+					const postLow = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.65, 0.07), railMat);
+					postLow.position.set(x, -0.32, 0.85);
+					const postHigh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.65, 0.07), railMat);
+					postHigh.position.set(x, 0.96, -0.82);
+					group.add(postLow, postHigh);
+				}
+				return group;
+			}
+			if (id.includes('bedroom')) {
+				const floor = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 2.0), makeMat('#b39a7d'));
+				floor.position.y = -0.6;
+				const wallBack = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.35, 0.08), makeMat('#efe8dc'));
+				wallBack.position.set(0, 0.08, -0.96);
+				const wallSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.35, 2.0), makeMat('#e5ddce'));
+				wallSide.position.set(-1.06, 0.08, 0);
+				const windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.48), makeGlassMat());
+				windowGlass.position.set(0.35, 0.3, -0.905);
+				const rug = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.02, 0.9), makeMat('#7a322c'));
+				rug.position.set(0.28, -0.55, 0.22);
+				const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 1.25), makeMat('#6b4f3a'));
+				bedFrame.position.set(-0.42, -0.45, -0.18);
+				const mattress = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 1.18), makeMat('#f7f3eb'));
+				mattress.position.set(-0.42, -0.29, -0.18);
+				const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.72), makeMat('#3a5f7d'));
+				blanket.position.set(-0.42, -0.27, 0.06);
+				const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 0.26), makeMat('#faf8f3'));
+				pillow.position.set(-0.42, -0.18, -0.60);
+				const stand = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), makeMat('#6b4f3a'));
+				stand.position.set(0.32, -0.4, -0.68);
+				const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.18, 8), makeEmissiveMat('#ffe3a3', 1.1));
+				lamp.position.set(0.32, -0.14, -0.68);
+				group.add(floor, wallBack, wallSide, windowGlass, rug, bedFrame, mattress, blanket, pillow, stand, lamp);
+				return group;
+			}
+			if (id.includes('fire-pit')) {
+				const stoneMat = makeMat('#746e66');
+				const ash = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.58, 0.08, 10), makeMat('#2b2622'));
+				ash.position.y = -0.62;
+				group.add(ash);
+				for (let i = 0; i < 10; i++) {
+					const a = (i / 10) * Math.PI * 2;
+					const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), stoneMat);
+					rock.position.set(Math.cos(a) * 0.58, -0.52, Math.sin(a) * 0.58);
+					group.add(rock);
+				}
+				const logMat = makeMat('#4f3524');
+				for (let i = 0; i < 3; i++) {
+					const log = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.65, 6), logMat);
+					log.rotation.z = Math.PI / 2 - 0.3;
+					log.rotation.y = (i * Math.PI * 2) / 3;
+					log.position.y = -0.48;
+					group.add(log);
+				}
+				return group;
+			}
+		}
+
 		// Parametric & Three.js primitives
 		const slug = id.split(':').pop() ?? id;
 		let geom: THREE.BufferGeometry;
@@ -726,8 +799,9 @@
 
 			localLabel = null;
 			selectedBundledId = '';
+			const defaultFx: FxMode = currentHit.id.includes('fire-pit') ? 'fire' : 'none';
 			fitAndReplaceGroup(buildProceduralGroup(currentHit));
-			applyFxMode(fxMode);
+			applyFxMode(defaultFx);
 			status = '';
 
 			let prevTime = performance.now();

@@ -231,12 +231,23 @@ export function resolveCatalogGlslPresetV1(hitId: string): CatalogGlslPresetV1 |
 	};
 }
 
+const PREVIEWABLE_ONTOLOGY_IDS_V1 = new Set([
+	'pa:space.room.bedroom',
+	'pa:space.room.stairwell',
+	'pa:space.structure.stair',
+	'pa:geometry.composite.staircase',
+	'pa:object.landscape.fire-pit'
+]);
+
 export function supportsCatalogMiniPreview3D(hit: Pick<CatalogHitViewV1, 'id' | 'kind'>): boolean {
 	if (
 		hit.kind === 'parametric_primitive' ||
 		hit.kind === 'authoring_primitive' ||
 		hit.kind === 'blueprint'
 	) {
+		return true;
+	}
+	if (hit.kind === 'ontology' && PREVIEWABLE_ONTOLOGY_IDS_V1.has(hit.id)) {
 		return true;
 	}
 	return hit.kind === 'shader' && resolveCatalogGlslPresetV1(hit.id) !== null;

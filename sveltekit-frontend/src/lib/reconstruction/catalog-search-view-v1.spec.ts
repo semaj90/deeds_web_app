@@ -96,6 +96,11 @@ describe('catalog-search-view-v1', () => {
 		expect(supportsCatalogMiniPreview3D({ id: 'blueprint:sedan_140t', kind: 'blueprint' })).toBe(true);
 		expect(supportsCatalogMiniPreview3D({ id: 'shader:retro-n64', kind: 'shader' })).toBe(true);
 		expect(supportsCatalogMiniPreview3D({ id: 'shader:cosine_similarity', kind: 'shader' })).toBe(false);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:space.room.bedroom', kind: 'ontology' })).toBe(true);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:structure.stair', kind: 'ontology' })).toBe(false);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:space.structure.stair', kind: 'ontology' })).toBe(true);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:geometry.composite.staircase', kind: 'ontology' })).toBe(true);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:object.landscape.fire-pit', kind: 'ontology' })).toBe(true);
 		expect(supportsCatalogMiniPreview3D({ id: 'pa:space.site.beach', kind: 'ontology' })).toBe(false);
 	});
 
