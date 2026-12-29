@@ -741,8 +741,13 @@ APPLY_PROVEN / NOT_PROVEN (CLAUDE.md). Lane observations use: ABSENT / PRESENT /
   (b) Gemma4 E2B ONNX. Decision needed from the operator. Measure download size and load time in the browser for each.
 - [ ] ALIGN-C3 Parity gate: the browser lane must produce the same answer class as `:8090` on a frozen prompt set before it
   is allowed to answer any query. It never becomes the fallback for legal or complex queries (CLAUDE.md client router rule).
-- [ ] ALIGN-C4 Client model identifiers must not hardcode Gemma4 names in code paths without the guard spec being updated
-  (`src/lib/server/ai/gemma-chat-model-literals.guard.spec.ts`).
+- [x] ALIGN-C4 Client model identifiers must not hardcode Gemma4 names in code paths without the guard spec being updated
+  (`src/lib/server/ai/gemma-chat-model-literals.guard.spec.ts`). Evidence (2026-12-29): `search-analytics.ts:171` comment
+  updated, `scene-model-adapter-v1.ts:52` switched to `SERVER_CHAT_MODEL` (`ornith-1.5-9b`), and
+  `src/mcp/llama-runtime-contracts.ts` allowlisted as the GGUF profile table contract; guard spec `3/3 PASS`
+  (`KNOWN_LITERAL_FILES = []`) and `embedding-384-writers.guard.spec.ts` `6/6 PASS`. Live `GET :8090/v1/models` was
+  unreachable/not listening at verification time; `src/lib/ai/model-ids.ts:147` (`SERVER_GEMMA4_MODEL`) is outside
+  the guard's server/routes/mcp scan roots.
 
 ### D. Triton and TensorRT-LLM (server-side challengers; both NOT running)
 - [x] ALIGN-D1 Inventory: `triton-model-repository/gemma4_e2b_q4f16_{decoder,embed_tokens}` present; `scripts/start-triton.sh`,

@@ -168,7 +168,7 @@ export const qloraExamples = pgTable('qlora_examples', {
 	somClusters:    jsonb('som_clusters').notNull().default(sql`'[]'::jsonb`),
 	pipelineHits:   jsonb('pipeline_hits').notNull().default(sql`'{}'::jsonb`),
 	entityTags:     jsonb('entity_tags').notNull().default(sql`'[]'::jsonb`),  // extracted statute + case entity tags
-	modelVersion:   text('model_version'),  // e.g. 'gemma4-legal-iq4xs-direct.gguf'
+	modelVersion:   text('model_version'),  // resolved model identifier (e.g. from llama-server /props or SERVER_CHAT_MODEL)
 	// Null means the legacy row's representation is unknown. Never infer it.
 	representationId: text('representation_id'),
 	modelRevision:  text('model_revision'),

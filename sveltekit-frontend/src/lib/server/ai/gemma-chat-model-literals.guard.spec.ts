@@ -32,6 +32,8 @@ const GEMMA_CHAT_LITERAL = /gemma4-rotorquant|gemma4-legal|gemma4:e4b/;
 const ALLOWED_GEMMA_ARTIFACT_FILES: Record<string, string> = {
 	'src/routes/(app)/demos/gemma4-mtp/+page.svelte':
 		'The demo inventories local GGUF and MTP artifact paths for display; it does not send these paths as chat model IDs.',
+	'src/mcp/llama-runtime-contracts.ts':
+		'GGUF profile table contract enumerating supported llama-server artifact filenames (gemma4-legal-iq4xs and ornith-1.5 profiles); not a hardcoded chat model call site.',
 };
 
 /** Frozen 2026-10-03. Shrink only: migrate each file to the resolver, then delete its line. */

@@ -16,13 +16,13 @@ const REPO_ROOT = resolve(__dirname, '../../../../..');
 const SCAN_ROOTS = ['scripts', 'sveltekit-frontend/src', 'sveltekit-frontend/scripts', 'python', 'packages'];
 /** A statement that INSERTs into / UPDATEs one of the 384-dim vector surfaces. */
 const WRITE_RE =
-	/(INSERT\s+INTO|UPDATE)[^;]{0,600}?(content_embedding_384|summary_embedding_384|latent_384d|packet_vector_bundles)/is;
+	/\b(INSERT\s+INTO|UPDATE)\b[^;]{0,600}?(content_embedding_384|summary_embedding_384|latent_384d|packet_vector_bundles)/is;
 
 // Legacy write surfaces remain inventoried until their schema/consumer migrations are proven.
 const KNOWN_LEGACY_WRITERS: string[] = [
 	'scripts/atlas/populate-packet-vector-bundles.mjs', // VECTOR(384) bundle schema; --apply now fails closed
 	'scripts/atlas/rebuild-gemma4-summaries-384.mjs',
-	'scripts/atlas/restore-qdrant-384-from-postgres.mjs',
+	// restore-qdrant-384-from-postgres.mjs is a disabled Qdrant restorer (zero PG INSERT/UPDATE; previously matched `updated_at` without \b) — still guarded below.
 ];
 
 function findWriters(): string[] {

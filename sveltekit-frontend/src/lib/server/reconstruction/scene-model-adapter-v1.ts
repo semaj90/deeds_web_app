@@ -14,6 +14,7 @@
 
 import { z } from 'zod';
 import { ENV } from '$lib/server/env.server.js';
+import { SERVER_CHAT_MODEL } from '$lib/ai/model-ids.js';
 import { SceneGenerationPlanV1Schema, type SceneGenerationPlanV1 } from '$lib/reconstruction/scene-generation-plan-v1.js';
 
 // ============================================================================
@@ -48,7 +49,7 @@ export interface SceneModelAdapterV1 {
 // ============================================================================
 
 export class FastApiOakSceneModelAdapterV1 implements SceneModelAdapterV1 {
-	readonly modelId = 'gemma4-legal-iq4xs-direct';
+	readonly modelId = SERVER_CHAT_MODEL;
 	readonly modelRevision = 'atlas.nlp-sidecar-8095.v1';
 
 	constructor(
