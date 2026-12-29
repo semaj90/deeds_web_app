@@ -362,15 +362,17 @@ export function buildEncoderSceneV1() {
 		sun.intensity = isNight ? 0.85 : 1.7;
 		nightFill.intensity = isNight ? 1.15 : 0;
 
-		// Pre-pass: measure pillar tops so an elevated canopy snaps cleanly onto its supports.
+		// Two-pass snapping: ground-resting items (pillars, pumps, vehicles, figures) place FIRST
+		// so clamped pillar heights feed exact worldBox.max.y into Pass 2 for elevated canopies/signs.
+		const MAX_BLOCKOUT_LIGHTS = 6;
+		let placedLights = 0;
 		let pillarTopY = 0;
-		for (const item of plan.items) {
-			if (/pillar|column|post/i.test(`${item.id} ${item.label}`)) {
-				pillarTopY = Math.max(pillarTopY, item.size[1]);
-			}
-		}
+		const orderedItems = [
+			...plan.items.filter((item) => !isElevatedItem(item.id, item.label)),
+			...plan.items.filter((item) => isElevatedItem(item.id, item.label))
+		];
 
-		for (const item of plan.items) {
+		for (const item of orderedItems) {
 			const mesh = createScenePrimitiveMeshV1(item.kind, { detail: 'retro', material: item.material, name: item.id });
 			(mesh.material as THREE.Material).dispose();
 			const geometry = mesh.geometry;
@@ -406,7 +408,7 @@ export function buildEncoderSceneV1() {
 			mesh.scale.set(...scaledSize);
 			mesh.rotation.y = (item.rotationYDeg * Math.PI) / 180;
 
-			// Base-pivot normalization: ground-resting items snap box.min.y -> 0.
+			// Base-pivot normalization: Pass 1 snaps ground-resting items to 0.02 (above y=0.01 slab).
 			const elevated = isElevatedItem(item.id, item.label);
 			if (elevated) {
 				if (/canopy|awning/i.test(`${item.id} ${item.label}`) && pillarTopY > 0) {
@@ -416,6 +418,10 @@ export function buildEncoderSceneV1() {
 				}
 			} else {
 				placeOnGround(mesh, 0.02);
+				if (/pillar|column|post/i.test(`${item.id} ${item.label}`)) {
+					const pillarBox = new THREE.Box3().setFromObject(mesh);
+					pillarTopY = Math.max(pillarTopY, pillarBox.max.y);
+				}
 			}
 
 			mesh.userData = {
@@ -423,6 +429,7 @@ export function buildEncoderSceneV1() {
 				blockoutId: item.id,
 				label: item.label,
 				layer: item.layer,
+				motionClass: item.illustrative ? 'ILLUSTRATIVE' : item.layer === 'vehicle' || item.layer === 'figure' ? 'MOVING' : 'STATIC',
 				illustrative: item.illustrative,
 				calibrated: false
 			};
@@ -431,10 +438,11 @@ export function buildEncoderSceneV1() {
 			blockoutMeshesById.set(item.id, mesh);
 			(item.illustrative ? blockoutScenery : blockoutStructural).add(mesh);
 
-			if (isEmitter && isNight) {
+			if (isEmitter && isNight && placedLights < MAX_BLOCKOUT_LIGHTS) {
 				const worldBox = new THREE.Box3().setFromObject(mesh);
 				const lightCenter = worldBox.getCenter(new THREE.Vector3());
 				const point = new THREE.PointLight(0xffe4b5, 22, 28, 1.4);
+				point.castShadow = false;
 				const isCanopy = /canopy|awning/i.test(`${item.id} ${item.label}`);
 				point.position.set(
 					lightCenter.x,
@@ -443,6 +451,7 @@ export function buildEncoderSceneV1() {
 				);
 				blockoutLights.add(point);
 				blockoutLightsById.set(item.id, [point]);
+				placedLights += 1;
 			}
 		}
 		syncVisibility(latestHidden);
