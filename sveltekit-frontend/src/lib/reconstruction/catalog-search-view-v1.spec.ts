@@ -9,6 +9,7 @@ import {
 	resolveCatalogShaderSpecV1,
 	sortCatalogHitsV1,
 	summarizeMetaChipsV1,
+	supportsCatalogMiniPreview3D,
 	type CatalogHitViewV1
 } from './catalog-search-view-v1.js';
 
@@ -89,6 +90,12 @@ describe('catalog-search-view-v1', () => {
 		expect(toon?.uniforms.steps).toBe(4);
 		expect(resolveCatalogGlslPresetV1('shader:retro-unknown')).toBeNull();
 		expect(resolveCatalogGlslPresetV1('shader:cosine_similarity')).toBeNull();
+
+		expect(supportsCatalogMiniPreview3D({ id: 'primitive-recipe:arch_ring', kind: 'parametric_primitive' })).toBe(true);
+		expect(supportsCatalogMiniPreview3D({ id: 'blueprint:sedan_140t', kind: 'blueprint' })).toBe(true);
+		expect(supportsCatalogMiniPreview3D({ id: 'shader:retro-n64', kind: 'shader' })).toBe(true);
+		expect(supportsCatalogMiniPreview3D({ id: 'shader:cosine_similarity', kind: 'shader' })).toBe(false);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:space.site.beach', kind: 'ontology' })).toBe(false);
 	});
 
 	it('formats code preview lines, overall counts, meta chips, and export payloads cleanly', () => {

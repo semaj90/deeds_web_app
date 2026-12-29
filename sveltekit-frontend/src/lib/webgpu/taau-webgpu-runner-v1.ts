@@ -239,7 +239,7 @@ export async function runTaauWebGpuCanaryV1(opts?: {
 
 		let prev = historyA;
 		let curr = historyB;
-		let lastCurrF32 = new Float32Array(renderWidth * renderHeight * 4);
+		let lastCurrF32: Float32Array<ArrayBufferLike> = new Float32Array(renderWidth * renderHeight * 4);
 
 		for (let f = 0; f < frames; f += 1) {
 			const { jitterX, jitterY } = haltonJitter2DV1(f);

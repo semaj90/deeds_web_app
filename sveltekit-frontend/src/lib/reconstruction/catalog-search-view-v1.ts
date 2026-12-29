@@ -181,6 +181,17 @@ export function resolveCatalogGlslPresetV1(hitId: string): CatalogGlslPresetV1 |
 	};
 }
 
+export function supportsCatalogMiniPreview3D(hit: Pick<CatalogHitViewV1, 'id' | 'kind'>): boolean {
+	if (
+		hit.kind === 'parametric_primitive' ||
+		hit.kind === 'authoring_primitive' ||
+		hit.kind === 'blueprint'
+	) {
+		return true;
+	}
+	return hit.kind === 'shader' && resolveCatalogGlslPresetV1(hit.id) !== null;
+}
+
 export function formatCodePreviewLinesV1(source: string, maxLines = 6): string {
 	const lines = source.trim().split(/\r?\n/);
 	const slice = lines.slice(0, maxLines).join('\n');

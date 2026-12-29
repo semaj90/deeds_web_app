@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import CatalogMiniPreview3D from '$lib/components/reconstruction/CatalogMiniPreview3D.svelte';
 	import type { ShaderSpec } from '$lib/gpu/shader-registry.js';
 	import {
 		CATALOG_KIND_META_V1,
@@ -12,6 +13,7 @@
 		resolveCatalogShaderSpecV1,
 		sortCatalogHitsV1,
 		summarizeMetaChipsV1,
+		supportsCatalogMiniPreview3D,
 		type CatalogGlslPresetV1,
 		type CatalogHitViewV1,
 		type CatalogKindV1,
@@ -388,6 +390,10 @@
 
 			<div class="dialog-body">
 				<p class="dialog-summary">{selectedHit.summary}</p>
+
+				{#if supportsCatalogMiniPreview3D(selectedHit)}
+					<CatalogMiniPreview3D hit={selectedHit} />
+				{/if}
 
 				<div class="detail-meta-grid">
 					<div class="detail-cell">

@@ -47,7 +47,10 @@ export function compileDiagnosticRepairPromptBundleV1(
 	| { ok: false; error: string } {
 	const packetRes = buildDiagnosticAcePacketV1(input);
 	if (!packetRes.ok) {
-		return { ok: false, error: packetRes.error };
+		return {
+			ok: false,
+			error: 'error' in packetRes ? packetRes.error : 'DIAGNOSTIC_ACE_PACKET_FAILED',
+		};
 	}
 	const { packet } = packetRes;
 
