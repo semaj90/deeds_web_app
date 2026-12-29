@@ -206,12 +206,10 @@ export const GET: RequestHandler = async ({ url }) => {
     // Apply pagination
     const paginatedResults = rgResults.results.slice(offset, offset + limit);
 
-    // Optional Qdrant reranking (Phase 2)
-    let backend = 'rg' as const;
+    // Optional Qdrant reranking is not yet wired; keep backend truthful ('rg') so callers never assume Qdrant ran.
+    const backend = 'rg' as const;
     if (rerank && rgResults.results.length > 0) {
-      // TODO: Wire Qdrant reranking
-      // const reranked = await rerankerViaQdrant(query, paginatedResults);
-      backend = 'rg+qdrant';
+      // TODO: Wire Qdrant reranking before changing backend to 'rg+qdrant'
     }
 
     const response: SearchResponse = {

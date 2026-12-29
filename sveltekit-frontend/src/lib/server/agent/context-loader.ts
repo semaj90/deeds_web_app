@@ -110,14 +110,22 @@ export interface AgentContext {
  *
  * Priority: Redis cache → Postgres → reject if neither available
  */
-export async function loadContextPackets(
+interface LoadContextPacketsResult {
+	packets: ContextPacket[];
+	cacheHits: number;
+	dbHits: number;
+}
+
+async function loadContextPacketsWithStats(
 	featureId: string,
 	state: WorkflowState,
 	tokenBudget: number = 8192
-): Promise<ContextPacket[]> {
+): Promise<LoadContextPacketsResult> {
 	const plan = PACKET_PLANS[state] || [];
 	const packets: ContextPacket[] = [];
 	let tokensUsed = 0;
+	let cacheHits = 0;
+	let dbHits = 0;
 
 	for (const selector of plan) {
 		if (tokensUsed >= tokenBudget) break;
@@ -144,11 +152,13 @@ export async function loadContextPackets(
 			const selected = cached.slice(0, selector.maxCount);
 			packets.push(...selected);
 			tokensUsed += selected.reduce((sum, p) => sum + p.estimatedTokens, 0);
+			cacheHits += selected.length;
 		} else {
 			// Load from DB
 			const dbPackets = await loadPacketsFromDb(featureId, selector.type, selector.maxCount, budget);
 			packets.push(...dbPackets);
 			tokensUsed += dbPackets.reduce((sum, p) => sum + p.estimatedTokens, 0);
+			dbHits += dbPackets.length;
 
 			// Cache for next time
 			if (dbPackets.length > 0) {
@@ -161,7 +171,15 @@ export async function loadContextPackets(
 		}
 	}
 
-	return packets;
+	return { packets, cacheHits, dbHits };
+}
+
+export async function loadContextPackets(
+	featureId: string,
+	state: WorkflowState,
+	tokenBudget: number = 8192
+): Promise<ContextPacket[]> {
+	return (await loadContextPacketsWithStats(featureId, state, tokenBudget)).packets;
 }
 
 /**
@@ -216,7 +234,7 @@ async function loadPacketsFromDb(
 }
 
 /**
- * Assemble full agent context for Gemma4
+ * Assemble full agent context for Ornith 1.5
  */
 export async function assembleAgentContext(
 	featureId: string,
@@ -225,8 +243,7 @@ export async function assembleAgentContext(
 	hmState: string,
 	tokenBudget: number = 8192
 ): Promise<AgentContext> {
-	const startTime = Date.now();
-	const packets = await loadContextPackets(featureId, workflowState, tokenBudget);
+	const { packets, cacheHits, dbHits } = await loadContextPacketsWithStats(featureId, workflowState, tokenBudget);
 
 	const tokensUsed = packets.reduce((sum, p) => sum + p.estimatedTokens, 0);
 	const packetSources: Record<string, number> = {};
@@ -243,14 +260,14 @@ export async function assembleAgentContext(
 		totalTokensEstimated: tokensUsed,
 		tokenBudget,
 		packetSources,
-		cacheHits: 0, // TODO: track actual cache hits
-		dbHits: 0, // TODO: track actual DB hits
+		cacheHits,
+		dbHits,
 		loadedAt: new Date(),
 	};
 }
 
 /**
- * Format context for Gemma4 prompt
+ * Format context for Ornith 1.5 prompt
  */
 export function formatContextForPrompt(context: AgentContext): string {
 	const lines: string[] = [];

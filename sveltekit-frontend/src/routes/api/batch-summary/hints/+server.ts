@@ -32,7 +32,7 @@ const batchSummaryHintsSchema = z.object({
  * This endpoint:
  * 1. Validates hints structure
  * 2. Writes to Redis/Postgres for telemetry
- * 3. Queues RabbitMQ job for server Gemma4 synthesis
+ * 3. Queues RabbitMQ job for server Ornith 1.5 synthesis
  * 4. Returns acknowledgment
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -52,16 +52,18 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     }
     const hints = parsed.data as BatchSummaryHints;
 
-    // TODO: Write to Postgres/Redis for telemetry
-    // TODO: Queue RabbitMQ job for server synthesis
-    // For now, just acknowledge receipt
-
-    return json({
-      status: 'accepted',
-      featureId: hints.featureId,
-      hintsCount: hints.hints.length,
-      message: 'Browser hints received, queued for server synthesis'
-    }, { status: 202 });
+    // Fail closed until telemetry persistence and RabbitMQ synthesis queueing are wired.
+    // Never return 202 "queued for server synthesis" without actually persisting or queueing.
+    return json(
+      {
+        status: 'not_implemented',
+        code: 'HINTS_QUEUE_NOT_IMPLEMENTED',
+        featureId: hints.featureId,
+        hintsCount: hints.hints.length,
+        error: 'Hint persistence and synthesis queueing are not wired on this endpoint.'
+      },
+      { status: 501 }
+    );
   } catch (error) {
     console.error('Hints submission error:', error);
     return json(
