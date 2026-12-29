@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Three.js ShaderMaterial: keep the source mesh vertex colors / PBR base colors as a palette.
 // We use view-space normals and a view-space light vector to avoid mixing coordinate spaces.
-const vertexShader = /* glsl */ `
+export const RETRO_VERTEX_SHADER_GLSL = /* glsl */ `
   varying vec3 vNormalView;
   varying vec3 vPositionView;
   void main() {
@@ -13,7 +13,7 @@ const vertexShader = /* glsl */ `
   }
 `;
 
-const fragmentShader = /* glsl */ `
+export const RETRO_FRAGMENT_SHADER_GLSL = /* glsl */ `
   precision highp float;
   uniform vec3 uBaseColor;
   uniform vec3 uLightView;
@@ -63,8 +63,8 @@ export const LOOKS = Object.freeze({
 
 export function makeRetroMaterial(sourceColor = new THREE.Color('#60e0bb')) {
   return new THREE.ShaderMaterial({
-    vertexShader,
-    fragmentShader,
+    vertexShader: RETRO_VERTEX_SHADER_GLSL,
+    fragmentShader: RETRO_FRAGMENT_SHADER_GLSL,
     uniforms: {
       uBaseColor: { value: sourceColor.clone() },
       uLightView: { value: new THREE.Vector3(0.6, 0.8, 0.4).normalize() },

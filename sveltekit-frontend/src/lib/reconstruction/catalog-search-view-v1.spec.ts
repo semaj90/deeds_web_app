@@ -5,6 +5,7 @@ import {
 	buildCatalogSearchUrlV1,
 	computeOverallCatalogCountV1,
 	formatCodePreviewLinesV1,
+	resolveCatalogGlslPresetV1,
 	resolveCatalogShaderSpecV1,
 	sortCatalogHitsV1,
 	summarizeMetaChipsV1,
@@ -71,12 +72,23 @@ describe('catalog-search-view-v1', () => {
 		expect(SAMPLE_HITS[0]!.id).toBe('pa:prop.vehicle.sedan');
 	});
 
-	it('resolves real WGSL ShaderSpec entries from SHADER_REGISTRY and returns null for presets', () => {
+	it('resolves real WGSL ShaderSpec entries from SHADER_REGISTRY and GLSL presets from retro-shader', () => {
 		const cosine = resolveCatalogShaderSpecV1('shader:cosine_similarity');
 		expect(cosine).not.toBeNull();
 		expect(cosine?.source).toContain('@workgroup_size(256)');
 		expect(resolveCatalogShaderSpecV1('shader:retro-n64')).toBeNull();
 		expect(resolveCatalogShaderSpecV1('blueprint:sedan_140t')).toBeNull();
+
+		const n64 = resolveCatalogGlslPresetV1('shader:retro-n64');
+		expect(n64).not.toBeNull();
+		expect(n64?.language).toBe('glsl');
+		expect(n64?.uniforms.steps).toBe(3);
+		expect(n64?.fragmentSource).toContain('ordered4(gl_FragCoord.xy)');
+
+		const toon = resolveCatalogGlslPresetV1('shader:retro-toon');
+		expect(toon?.uniforms.steps).toBe(4);
+		expect(resolveCatalogGlslPresetV1('shader:retro-unknown')).toBeNull();
+		expect(resolveCatalogGlslPresetV1('shader:cosine_similarity')).toBeNull();
 	});
 
 	it('formats code preview lines, overall counts, meta chips, and export payloads cleanly', () => {

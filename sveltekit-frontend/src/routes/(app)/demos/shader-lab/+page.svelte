@@ -60,6 +60,7 @@
 			</select>
 		</label>
 		<button type="button" onclick={() => dialog?.showModal()}>Source</button>
+		<a class="toolbar-link" href="/demos/catalog-search">Catalog Search</a>
 	</div>
 
 	{#key `${backend}:${shader}`}
@@ -94,6 +95,19 @@
 		gap: 1rem;
 		align-items: end;
 		flex-wrap: wrap;
+	}
+	.toolbar-link {
+		padding: 0.35rem 0.65rem;
+		border: 1px solid #1a1917;
+		border-radius: 2px;
+		background: #faf8f3;
+		color: #141312;
+		font-size: 0.85rem;
+		text-decoration: none;
+	}
+	.toolbar-link:hover {
+		border-color: #67140f;
+		color: #67140f;
 	}
 	canvas {
 		width: 512px;

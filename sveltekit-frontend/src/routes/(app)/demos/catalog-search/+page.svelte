@@ -8,9 +8,11 @@
 		buildCatalogSearchUrlV1,
 		computeOverallCatalogCountV1,
 		formatCodePreviewLinesV1,
+		resolveCatalogGlslPresetV1,
 		resolveCatalogShaderSpecV1,
 		sortCatalogHitsV1,
 		summarizeMetaChipsV1,
+		type CatalogGlslPresetV1,
 		type CatalogHitViewV1,
 		type CatalogKindV1,
 		type CatalogSearchResponseViewV1,
@@ -44,6 +46,9 @@
 	const overallCount = $derived(computeOverallCatalogCountV1(countsByKind));
 	const selectedShaderSpec = $derived<ShaderSpec | null>(
 		selectedHit ? resolveCatalogShaderSpecV1(selectedHit.id) : null
+	);
+	const selectedGlslPreset = $derived<CatalogGlslPresetV1 | null>(
+		selectedHit ? resolveCatalogGlslPresetV1(selectedHit.id) : null
 	);
 	const selectedKindMeta = $derived(selectedHit ? CATALOG_KIND_META_V1[selectedHit.kind] : null);
 
@@ -310,6 +315,7 @@
 				{#each sortedHits as hit (hit.id)}
 					{@const kindMeta = CATALOG_KIND_META_V1[hit.kind]}
 					{@const wgsl = resolveCatalogShaderSpecV1(hit.id)}
+					{@const glsl = wgsl ? null : resolveCatalogGlslPresetV1(hit.id)}
 					{@const chips = summarizeMetaChipsV1(hit.meta, 3)}
 					<button type="button" class="catalog-card" onclick={() => openDetail(hit)}>
 						<div class="card-top">
@@ -339,11 +345,13 @@
 
 						{#if wgsl}
 							<pre class="code-preview"><code>{formatCodePreviewLinesV1(wgsl.source, 5)}</code></pre>
+						{:else if glsl}
+							<pre class="code-preview"><code>{formatCodePreviewLinesV1(glsl.fragmentSource, 5)}</code></pre>
 						{/if}
 
 						<div class="card-footer">
 							<span class="source-tag">{hit.source}</span>
-							<span class="inspect-link">{wgsl ? 'Inspect WGSL →' : 'Inspect →'}</span>
+							<span class="inspect-link">{wgsl ? 'Inspect WGSL →' : glsl ? 'Inspect GLSL →' : 'Inspect →'}</span>
 						</div>
 					</button>
 				{/each}
@@ -460,6 +468,44 @@
 							</button>
 						</div>
 						<pre class="code-block wgsl-block"><code>{selectedShaderSpec.source.trim()}</code></pre>
+					</section>
+				{/if}
+
+				{#if selectedGlslPreset}
+					<section class="dialog-section">
+						<div class="section-head">
+							<h3>GLSL Preset Uniforms ({selectedGlslPreset.lookKey})</h3>
+							<code class="preset-path">{selectedGlslPreset.sourcePath}</code>
+						</div>
+						<pre class="code-block"><code>{JSON.stringify(selectedGlslPreset.uniforms, null, 2)}</code></pre>
+					</section>
+
+					<section class="dialog-section">
+						<div class="section-head">
+							<h3>GLSL Fragment Shader</h3>
+							<button
+								type="button"
+								class="action-btn"
+								onclick={() => copyText(selectedGlslPreset.fragmentSource, 'GLSL fragment shader')}
+							>
+								Copy Fragment GLSL
+							</button>
+						</div>
+						<pre class="code-block wgsl-block"><code>{selectedGlslPreset.fragmentSource}</code></pre>
+					</section>
+
+					<section class="dialog-section">
+						<div class="section-head">
+							<h3>GLSL Vertex Shader</h3>
+							<button
+								type="button"
+								class="action-btn"
+								onclick={() => copyText(selectedGlslPreset.vertexSource, 'GLSL vertex shader')}
+							>
+								Copy Vertex GLSL
+							</button>
+						</div>
+						<pre class="code-block"><code>{selectedGlslPreset.vertexSource}</code></pre>
 					</section>
 				{/if}
 
@@ -1080,6 +1126,12 @@
 
 	.section-head h3 {
 		margin: 0;
+	}
+
+	.preset-path {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 0.7rem;
+		color: var(--dossier-text-muted-aa, #6b6150);
 	}
 
 	.catalog-page .code-block,

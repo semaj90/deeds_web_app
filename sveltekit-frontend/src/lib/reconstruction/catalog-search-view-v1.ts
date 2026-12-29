@@ -1,4 +1,19 @@
 import { getShader, type ShaderSpec } from '$lib/gpu/shader-registry.js';
+import {
+	LOOKS,
+	RETRO_FRAGMENT_SHADER_GLSL,
+	RETRO_VERTEX_SHADER_GLSL
+} from '$lib/courtroom/n64/retro-shader.js';
+
+export interface CatalogGlslPresetV1 {
+	id: string;
+	lookKey: keyof typeof LOOKS;
+	language: 'glsl';
+	sourcePath: 'src/lib/courtroom/n64/retro-shader.ts';
+	uniforms: (typeof LOOKS)[keyof typeof LOOKS];
+	vertexSource: string;
+	fragmentSource: string;
+}
 
 export type CatalogKindV1 =
 	| 'ontology'
@@ -148,6 +163,22 @@ export function sortCatalogHitsV1(
 export function resolveCatalogShaderSpecV1(hitId: string): ShaderSpec | null {
 	if (!hitId.startsWith('shader:')) return null;
 	return getShader(hitId.slice('shader:'.length)) ?? null;
+}
+
+export function resolveCatalogGlslPresetV1(hitId: string): CatalogGlslPresetV1 | null {
+	if (!hitId.startsWith('shader:retro-')) return null;
+	const lookKey = hitId.slice('shader:retro-'.length);
+	if (!Object.prototype.hasOwnProperty.call(LOOKS, lookKey)) return null;
+	const typedKey = lookKey as keyof typeof LOOKS;
+	return {
+		id: hitId,
+		lookKey: typedKey,
+		language: 'glsl',
+		sourcePath: 'src/lib/courtroom/n64/retro-shader.ts',
+		uniforms: LOOKS[typedKey],
+		vertexSource: RETRO_VERTEX_SHADER_GLSL.trim(),
+		fragmentSource: RETRO_FRAGMENT_SHADER_GLSL.trim()
+	};
 }
 
 export function formatCodePreviewLinesV1(source: string, maxLines = 6): string {
