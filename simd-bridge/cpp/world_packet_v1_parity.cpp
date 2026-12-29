@@ -87,5 +87,23 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (argc == 4 && std::strcmp(argv[1], "sha256_repeat") == 0) {
+        const uint8_t b = static_cast<uint8_t>(std::strtoul(argv[2], nullptr, 10) & 0xFFu);
+        const std::size_t count = static_cast<std::size_t>(std::strtoull(argv[3], nullptr, 10));
+        uint8_t digest[32];
+        sha256_repeat_byte_v1(b, count, digest);
+        static constexpr char hex[] = "0123456789abcdef";
+        for (uint8_t x : digest) std::printf("%c%c", hex[x >> 4u], hex[x & 0x0Fu]);
+        std::puts("");
+        return 0;
+    }
+
+    if (argc == 3 && std::strcmp(argv[1], "sha256_file") == 0) {
+        std::vector<uint8_t> data;
+        if (!read_file(argv[2], data)) { std::puts("IO_ERROR"); return 2; }
+        std::puts(sha256_hex_v1(data.data(), data.size()).c_str());
+        return 0;
+    }
+
     return 2;
 }

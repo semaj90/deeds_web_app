@@ -336,17 +336,28 @@ describe('PSW1 native packet parity (TypeScript, Python, MSVC, clang, WSL g++, w
 		it('exposes only explicit psw1_* ABI symbols with zero C++ mangling or libc leakage', () => {
 			expect(exportNames).toEqual([
 				'memory',
+				'psw1_arena_base_v1',
+				'psw1_arena_size_v1',
 				'psw1_buffer_cap',
 				'psw1_decode',
+				'psw1_decode_header_v1',
+				'psw1_encode_v1',
+				'psw1_encoded_size_v1',
 				'psw1_error_code',
 				'psw1_error_name_ptr',
+				'psw1_header_size_v1',
 				'psw1_input_ptr',
+				'psw1_max_packet_bytes_v1',
 				'psw1_output_len',
 				'psw1_output_ptr',
 				'psw1_roundtrip',
 				'psw1_sha256',
 				'psw1_sha256_ptr',
-				'psw1_summary_u32'
+				'psw1_sha256_repeat_v1',
+				'psw1_sha256_v1',
+				'psw1_summary_u32',
+				'psw1_validate_v1',
+				'psw1_version_v1'
 			]);
 		});
 

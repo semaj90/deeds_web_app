@@ -116,7 +116,6 @@ test('an actor and camera with CSV paths move on screen', async ({ page }) => {
 	await expect(page.getByText('Camera track not applied')).toHaveCount(0);
 	expect(problems).toEqual([]);
 });
-
 test('selecting an object shows where it came from (DET-02)', async ({ page }) => {
 	const writes: string[] = [];
 	const problems: string[] = [];

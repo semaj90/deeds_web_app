@@ -71,7 +71,9 @@ enum class PswErrorCodeV1 : uint32_t {
     EvidenceDictCapacityExceeded,
     ObservedMissingEvidence,
     UnknownEvidenceOrdinal,
-    OutputBufferTooSmall
+    OutputBufferTooSmall,
+    BoundsInvalid,
+    OverlappingBuffers
 };
 
 constexpr const char* error_code_name_v1(PswErrorCodeV1 code) noexcept {
@@ -108,6 +110,8 @@ constexpr const char* error_code_name_v1(PswErrorCodeV1 code) noexcept {
         case PswErrorCodeV1::ObservedMissingEvidence: return "PSW_OBSERVED_MISSING_EVIDENCE";
         case PswErrorCodeV1::UnknownEvidenceOrdinal: return "PSW_UNKNOWN_EVIDENCE_ORDINAL";
         case PswErrorCodeV1::OutputBufferTooSmall: return "PSW_OUTPUT_BUFFER_TOO_SMALL";
+        case PswErrorCodeV1::BoundsInvalid: return "PSW_BOUNDS_INVALID";
+        case PswErrorCodeV1::OverlappingBuffers: return "PSW_OVERLAPPING_BUFFERS";
     }
     return "PSW_UNKNOWN_ERROR";
 }
@@ -267,29 +271,79 @@ inline bool ordinal_in_table(const uint16_t* table, std::size_t count, uint16_t 
 
 } // namespace detail
 
-inline void sha256_bytes_v1(const uint8_t* data, std::size_t len, uint8_t out32[32]) noexcept {
-    uint32_t h[8] = {
-        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
-        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
-    };
-    std::size_t off = 0;
+struct Sha256CtxV1 {
+    uint32_t h[8];
+    uint8_t buf[64];
+    std::size_t buf_len;
+    uint64_t total_len;
+};
+
+inline void sha256_init_v1(Sha256CtxV1& ctx) noexcept {
+    ctx.h[0] = 0x6a09e667u; ctx.h[1] = 0xbb67ae85u; ctx.h[2] = 0x3c6ef372u; ctx.h[3] = 0xa54ff53au;
+    ctx.h[4] = 0x510e527fu; ctx.h[5] = 0x9b05688cu; ctx.h[6] = 0x1f83d9abu; ctx.h[7] = 0x5be0cd19u;
+    ctx.buf_len = 0u;
+    ctx.total_len = 0u;
+}
+
+inline void sha256_update_v1(Sha256CtxV1& ctx, const uint8_t* data, std::size_t len) noexcept {
+    ctx.total_len += static_cast<uint64_t>(len);
+    std::size_t off = 0u;
+    if (ctx.buf_len > 0u) {
+        const std::size_t need = 64u - ctx.buf_len;
+        const std::size_t take = (len < need) ? len : need;
+        detail::copy_bytes(ctx.buf + ctx.buf_len, data, take);
+        ctx.buf_len += take;
+        off += take;
+        if (ctx.buf_len == 64u) {
+            detail::sha256_compress(ctx.h, ctx.buf);
+            ctx.buf_len = 0u;
+        }
+    }
     while (off + 64u <= len) {
-        detail::sha256_compress(h, data + off);
+        detail::sha256_compress(ctx.h, data + off);
         off += 64u;
     }
+    if (off < len) {
+        const std::size_t rem = len - off;
+        detail::copy_bytes(ctx.buf, data + off, rem);
+        ctx.buf_len = rem;
+    }
+}
+
+inline void sha256_final_v1(Sha256CtxV1& ctx, uint8_t out32[32]) noexcept {
     uint8_t tail[128];
     for (std::size_t i = 0; i < 128u; ++i) tail[i] = 0u;
-    const std::size_t rem = len - off;
-    if (rem > 0u) detail::copy_bytes(tail, data + off, rem);
-    tail[rem] = 0x80u;
-    const std::size_t pad_len = (rem < 56u) ? 64u : 128u;
-    const uint64_t bit_len = static_cast<uint64_t>(len) * 8ULL;
+    if (ctx.buf_len > 0u) detail::copy_bytes(tail, ctx.buf, ctx.buf_len);
+    tail[ctx.buf_len] = 0x80u;
+    const std::size_t pad_len = (ctx.buf_len < 56u) ? 64u : 128u;
+    const uint64_t bit_len = ctx.total_len * 8ULL;
     for (int i = 0; i < 8; ++i) {
         tail[pad_len - 1 - i] = static_cast<uint8_t>((bit_len >> (i * 8)) & 0xFFu);
     }
-    detail::sha256_compress(h, tail);
-    if (pad_len == 128u) detail::sha256_compress(h, tail + 64);
-    for (int i = 0; i < 8; ++i) detail::store_u32be(out32 + i * 4, h[i]);
+    detail::sha256_compress(ctx.h, tail);
+    if (pad_len == 128u) detail::sha256_compress(ctx.h, tail + 64);
+    for (int i = 0; i < 8; ++i) detail::store_u32be(out32 + i * 4, ctx.h[i]);
+}
+
+inline void sha256_bytes_v1(const uint8_t* data, std::size_t len, uint8_t out32[32]) noexcept {
+    Sha256CtxV1 ctx;
+    sha256_init_v1(ctx);
+    if (len > 0u) sha256_update_v1(ctx, data, len);
+    sha256_final_v1(ctx, out32);
+}
+
+inline void sha256_repeat_byte_v1(uint8_t byte_val, std::size_t count, uint8_t out32[32]) noexcept {
+    uint8_t chunk[64];
+    for (std::size_t i = 0; i < 64u; ++i) chunk[i] = byte_val;
+    Sha256CtxV1 ctx;
+    sha256_init_v1(ctx);
+    std::size_t rem = count;
+    while (rem >= 64u) {
+        sha256_update_v1(ctx, chunk, 64u);
+        rem -= 64u;
+    }
+    if (rem > 0u) sha256_update_v1(ctx, chunk, rem);
+    sha256_final_v1(ctx, out32);
 }
 
 /** Zero-STL pointer/length `PSW1` validator & summary decoder (works in freestanding `wasm32`). */
