@@ -147,22 +147,29 @@ export async function scoreIntentMatchAsync(
  * Simplified implementation for local computation.
  * For production, use Postgres full-text search or Elasticsearch.
  */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function computeBM25(
   query: string,
   documents: string[],
   k1: number = 1.5,
   b: number = 0.75
 ): number {
-  const queryTerms = query.toLowerCase().split(/\s+/);
+  const queryTerms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (queryTerms.length === 0) return 0;
   const docText = documents.join(' ').toLowerCase();
-  const docLength = docText.split(/\s+/).length;
+  const docLength = Math.max(1, docText.split(/\s+/).filter(Boolean).length);
+  const avgDocLen = 10;
 
-  // Simplified: count term occurrences
+  // Monotone single-document Okapi TF saturation (corpus IDF is unavailable in sync single-doc scoring).
   let score = 0;
   for (const term of queryTerms) {
-    const termCount = (docText.match(new RegExp(`\\b${term}\\b`, 'g')) || []).length;
-    const idf = Math.log((1 + 1) / (termCount + 0.5)); // Simplified IDF
-    score += idf * ((termCount * (k1 + 1)) / (termCount + k1 * (1 - b + b * docLength)));
+    const escaped = escapeRegExp(term);
+    const termCount = (docText.match(new RegExp(`(?<![a-z0-9_])${escaped}(?![a-z0-9_])`, 'g')) || []).length;
+    if (termCount === 0) continue;
+    score += (termCount * (k1 + 1)) / (termCount + k1 * (1 - b + b * (docLength / avgDocLen)));
   }
 
   return score;
@@ -222,18 +229,11 @@ function classifyQueryIntentSync(query: string): string[] {
 }
 
 /**
- * Classify query intent via Gemma intent classifier (async)
- *
- * TODO: Implement via Gemma intent classifier
- * Flow:
- * 1. Call Gemma with prompt: "Classify intent: {query}"
- * 2. Parse response for intent labels
- * 3. Return array of intents
+ * Classify query intent (async).
+ * Keyword fallback until wired to the :8095/step1/query-intent or Ornith 1.5 intent classifier.
  */
 async function classifyQueryIntent(query: string): Promise<string[]> {
   try {
-    // TODO: Replace with real Gemma classifier call
-    // For now, use synchronous keyword-based fallback
     return classifyQueryIntentSync(query);
   } catch {
     return ['CODE_SEARCH'];

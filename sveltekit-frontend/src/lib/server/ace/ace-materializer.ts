@@ -319,18 +319,12 @@ export async function materializePacket(options: MaterializeOptions): Promise<Ma
       result.redisSuccess = true; // Pretend success in dry-run
     }
 
-    // 7. Optional: Sync to TurboVec
+    // 7. Optional: Sync to TurboVec (fail closed until implemented — never report fake success)
     if (options.syncTurboVec && !options.dryRun) {
-      try {
-        // TODO: Implement TurboVec sync
-        // This would write to the prefilter index for fast SOM-grid routing
-        result.turboVecSuccess = true;
-      } catch (err) {
-        result.turboVecSuccess = false;
-        console.error(`TurboVec sync failed for ${options.packetKey}:`, err);
-      }
+      result.turboVecSuccess = false;
+      console.warn(`TurboVec sync skipped for ${options.packetKey}: not implemented`);
     } else if (options.syncTurboVec) {
-      result.turboVecSuccess = true; // Pretend success in dry-run
+      result.turboVecSuccess = false;
     }
 
   } catch (err) {

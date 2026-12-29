@@ -102,15 +102,16 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				);
 			}
 
-			// TODO: Persist packet to Postgres atlas_packets table
-			// For now, return 201 Created to signal acceptance
+			// Fail closed until an approved writer persists to public.atlas_packets.
+			// Never return 201 "queued for ingestion" without actually writing or queueing.
 			return json(
 				{
-					success: true,
+					success: false,
+					code: 'PACKET_INGEST_NOT_IMPLEMENTED',
 					packet_key: packet.packetKey,
-					message: 'Packet validated and queued for ingestion'
+					error: 'Packet persistence to atlas_packets is not wired on this endpoint.'
 				},
-				{ status: 201 }
+				{ status: 501 }
 			);
 		}
 
@@ -126,10 +127,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			);
 		}
 		const body = parsed.data;
-		return json({
-			success: true,
-			message: `Ingest request received for ${body.url ?? body.path ?? 'unknown source'}`
-		});
+		return json(
+			{
+				success: false,
+				code: 'URL_PATH_INGEST_NOT_IMPLEMENTED',
+				error: `JSON URL/path ingestion is not wired for ${body.url ?? body.path ?? 'unknown source'}. Use multipart/form-data file upload.`
+			},
+			{ status: 501 }
+		);
 	} catch (err) {
 		console.error('[/api/ingest] error:', err);
 		return json({ error: 'Ingestion failed' }, { status: 500 });
