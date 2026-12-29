@@ -36,6 +36,7 @@ GENERIC_TERMS = {
     "source", "index", "packet", "card", "page", "route", "agent", "workflow", "module", "concept",
     "state", "table", "query", "check", "audit", "schema", "client", "server",
     "alias", "instance", "category", "capability", "operation", "protocol", "artifact", "relationship",
+    "revision",
 }
 
 # Single-word coarse domain names that are valid high-level domains but too broad for exact concept ties.
@@ -43,6 +44,7 @@ COARSE_SINGLE_WORD_DOMAINS = {
     "retrieval", "database", "graph", "cache", "auth", "network", "documentation",
     "frontend", "compiler", "devops", "gpu", "testing", "security", "storage",
     "search", "postgres", "docs", "topology", "embedding", "inference", "pipeline", "programming",
+    "test",
 }
 
 FILE_PATH_RE = re.compile(
