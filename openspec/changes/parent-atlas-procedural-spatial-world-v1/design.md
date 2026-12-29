@@ -21,10 +21,13 @@ Footprint polygons are a separate variable-length stream.
 - **Source class storage:** Byte `@19` inside every `BuildingDescriptor32B_v1` record (`0` synthetic, `1` inferred, `2` observed). Every `observed` (`2`) record must bind a valid packet-local `evidenceOrdinal` in the `PSW1` evidence dictionary (`u16`, `0xFFFF` reserved for unbound).
 - **Footprint simplification tolerance:** Ramer–Douglas–Peucker default `0.05 m` (`5 cm`), `>= 3` vertices per ring.
 
-## Open questions
+## Open questions & proposed decisions (2026-12-28; awaiting separate approval)
 
-1. The codec's docstring names a proposed `atlas_world_tile_layers` table; the note proposes `atlas_world_tiles` and `atlas_world_objects`. One schema must be chosen before any DDL.
-2. Is PostGIS wanted, or are bounding boxes in plain columns enough?
+1. **`PSW-13` (Deferred DB / PostGIS vs plain columns):** Live PostgreSQL `18.7` has `btree_gist` `1.8` available (not installed) and **no PostGIS** extension installed. Recommended path until a separate DB/image approval is granted: keep `PSW1` packets file/object-store backed, and if indexed in PG18 later, use plain `min_x/min_z/max_x/max_z` + `btree`/`btree_gist` box columns inside one unified table (`atlas_world_tiles` + `atlas_world_objects`, avoiding a second schema). **Status: deferred, zero DDL applied.**
+2. **`PSW-15` (Proposed derived-video ownership contract — aligns `SCENE-25`, `VR-00`, `VR-01`):**
+   - Original evidence video bytes stay immutable (`VR-00` `evidence` columns: `hash`, `file_url`, `video_codec`, `duration_seconds`, `frame_count`, decoder-verified `fps`).
+   - Any cartoonized/stylized video output (`PSW-16`) is strictly a **non-canonical derivative**, owned by the reconstruction pipeline rather than `evidence`, MUST carry `derivative: true`, `sourceEvidenceId`, `sourceRevision`, `sourceSha256`, `filterGraph`, `ffmpegVersion`, `outputSha256`, and visible watermark/label **`"Demonstrative reconstruction — not original footage"`** (`SCENE-25`).
+   - Frame sampling stays owned by `VR-01` CPU FFmpeg (`<= 2 FPS`), and upscaled/DLSS frames remain excluded from exports (`SCENE-15`). **Status: proposal drafted, awaiting legal/operator sign-off before processing any real case video.**
 
 ## Risks
 

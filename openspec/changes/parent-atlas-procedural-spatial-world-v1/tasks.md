@@ -7,7 +7,9 @@
   - Full spatial sweep (2026-12-26): 6 files, 31/31 Vitest passed (`394ms`) + 9/9 pytest passed + 4/4 `node:test` passed (`0` skipped).
 - [x] 1.2 PSW-02: decide byte budget, coordinate signedness and where source class is stored
   - Frozen 2026-12-28 in `design.md` and `PSW02_DECISIONS_V1` (`sveltekit-frontend/src/lib/spatial/world-packet-v1.ts`): target `1,000,000 B` / hard limit `1,048,576 B` (`1 MiB`), signed `i16` tile indices `(tileX, tileY)`, unsigned `u16` intra-tile offsets `(localXMm, localZMm, heightCm)` from SW corner, and `sourceClass` at byte `@19` of `BuildingDescriptor32B_v1` (`0=synthetic, 1=inferred, 2=observed`).
-- [ ] 1.3 PSW-03: agree with `MAP-02` which footprint fields the packet consumes
+- [x] 1.3 PSW-03: agree with `MAP-02` which footprint fields the packet consumes
+  - Aligned 2026-12-28 via `mapArtifactFootprintsToPsw1V1` (`sveltekit-frontend/src/lib/spatial/world-packet-v1.ts`): consumes `MapArtifactV1.features` where `kind === 'building_footprint'` (`Polygon.points` outer ring and `MultiPolygon.parts[].points` outer rings; drops interior `holes` cleanly and counts `holeCountDropped`), skips non-building features, and binds `sources[0].sourceId` + `artifactSha256` into `EvidenceDictEntryV1`.
+  - Test: `world-packet-v1.spec.ts` 4/4 passed (`28ms`).
 
 ## 2. Packet
 
@@ -55,8 +57,9 @@
   - 2026-12-26: `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` (MeshToonMaterial gradient map, normal guard, CHR index-to-RGBA), spec 3/3 passed; native type check 2207 files, 0 errors.
   - 2026-12-26 EGM reconciliation: `createToonMaterialV1({ bands: 4 })` and `sanitizeNormalsV1` from `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` ARE wired into `sveltekit-frontend/src/routes/demos/procedural-world-canary/+page.svelte` (commit `17c2f351fe6`, browser verified `final_step_22.png`, Toon ON/OFF/ON, `backend=webgl2`, 0 console errors). Remains `[ ]` only pending formal independent receipt/case-viewer adoption.
   - 2026-12-26: 4.1 stays open. The canary picks building colours from its own six-colour list, not from the CHR palette banks the task asks for.
-  - 2026-12-28: `procedural-world-canary/+page.svelte` now reads building colors from `NES_PALETTE` (`$lib/config/retro-console-palettes.ts`) rather than the hardcoded 6-hex array (`toon-material-three-v1.spec.ts` 3/3 passed). Stays `[ ]` pending formal independent receipt / case-viewer adoption and direct `chrBankToIndexPixelsV1` texture binding.
+  - 2026-12-28: `procedural-world-canary/+page.svelte` now reads building colors from `NES_PALETTE` (`$lib/config/retro-console-palettes.ts`) rather than the hardcoded 6-hex array (`toon-material-three-v1.spec.ts` 3/3 passed). Also bound an 8 KiB deterministic 2bpp CHR facade bank directly through `chrBankToIndexPixelsV1` -> `chrIndexPixelsToRgbaV1` -> `256×128` nearest-filtered `DataTexture` (`flipY = false`, `generateMipmaps = false`, disposed on unmount) on `createToonMaterialV1({ bands: 4, map: chrTex })` (`chr-bank-texture-v1.spec.ts` 3/3 passed). Stays `[ ]` pending formal case-viewer adoption and browser screenshot receipt.
 - [ ] 4.2 PSW-15: before any video code, agree with the legal crime-scene change (`SCENE-25`, `VR-00`, `VR-01`) who owns derived video and what it records
+  - 2026-12-28: proposed ownership addendum drafted in `design.md` (immutable `VR-00` originals, reconstruction-owned non-canonical derivative with `derivative: true` + `"Demonstrative reconstruction — not original footage"` per `SCENE-25`, `VR-01` CPU sampling, upscaled/DLSS excluded per `SCENE-15`). Stays `[ ]` awaiting legal/operator sign-off before processing any real case video.
 - [x] 4.3 PSW-16: CPU FFmpeg cartoon filter on a synthetic test clip; record source SHA-256, command, FFmpeg version and output SHA-256; label the output as a derivative
   - Verified 2026-12-28 (CPU-only, synthetic `testsrc2` only, `caseDataUsed: false`, `derivative: true`, receipt `.tmp/review/psw-16-ffmpeg-cartoon-receipt-v1.json`):
   - FFmpeg: `N-124462-ga327bc0561-20260514` (`C:\Users\james\.stacher\ffmpeg.exe`)
@@ -68,12 +71,14 @@
 ## 5. Deferred (needs a separate approval)
 
 - [ ] 5.1 PSW-13: decide on PostGIS and the database schema; rehearse any DDL before applying
+  - 2026-12-28: deferred decision note added to `design.md` (PG `18.7` has `btree_gist` `1.8` available, no PostGIS installed; recommend file/object-store `PSW1` packets plus optional plain `min_x/min_z/max_x/max_z` columns later). Zero DDL applied; separate approval required.
 
 ## 6. Native parity
 
 - [ ] 6.1 PSW-19 (proposed as PSW-NATIVE-01): C++ header byte parity with Python and TypeScript for XYZ10 and the 32-byte building record
   - 2026-12-26: `chr3d_world_tile_codec_v1.h` (commit 6420e6e0472) now writes and reads the record byte by byte in little-endian (was `memcpy` of a packed struct). Harness `simd-bridge/cpp/chr3d_world_tile_codec_v1_parity.cpp`; test `sveltekit-frontend/src/lib/spatial/chr3d-world-tile-codec-native-parity-v1.spec.ts`: TypeScript, Python, MSVC and clang match one frozen fixture (4 records, 4 XYZ10 words). With `chr3d-world-tile-codec-v1.spec.ts`: 18/18 passed. Native type check 2208 files, 0 errors. Same-session run, no independent receipt.
-  - Open: GCC, N-API, WASM, WGSL GPU readback, CUDA. `pack_tiles4_v1` and the tile matrix have no C++ parity test.
+  - 2026-12-28: added `tiles4` (`pack_tiles4_v1` / `tile4_low_v1` / `tile4_high_v1`, 4×4 matrix `1032547698badcfe`, overflow `REJECT`) to `simd-bridge/cpp/chr3d_world_tile_codec_v1_parity.cpp` and `chr3d-world-tile-codec-native-parity-v1.spec.ts` -> **6/6 passed** across TypeScript, Python (`331ms`), MSVC (`686ms`), and `clang++` (`497ms`).
+  - Open: GCC (`g++` not installed locally), N-API, WASM (`emcc` not installed locally), WGSL GPU readback, CUDA, and Python/C++ `PSW1` wrapper parity.
 
 ## 7. Proposed follow-ons mapped to what exists (checked by file and export names, 2026-12-26; no new IDs assigned)
 

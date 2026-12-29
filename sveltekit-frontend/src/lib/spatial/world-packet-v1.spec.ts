@@ -15,6 +15,7 @@ import {
 	decodeWorldPacketV1,
 	encodeEvidenceDictV1,
 	encodeFootprintStreamV1,
+	mapArtifactFootprintsToPsw1V1,
 	simplifyFootprintRingV1
 } from './world-packet-v1.js';
 
@@ -180,5 +181,72 @@ describe('world-packet-v1 (PSW-02, PSW-06, PSW-07, PSW-08)', () => {
 		const tampered = new Uint8Array(pkt.bytes);
 		tampered[tampered.length - 1] ^= 0x01;
 		expect(() => decodeWorldPacketV1(tampered)).toThrow(/SHA256_MISMATCH/);
+	});
+
+	it('PSW-03 aligns MAP-02 MapArtifactV1 building_footprint Polygon & MultiPolygon rings into PSW1', () => {
+		const mapArtifact = {
+			artifactSha256: `sha256:${VALID_SHA}`,
+			sources: [
+				{
+					sourceId: 'osm-canary-01',
+					kind: 'extract',
+					provider: 'osm',
+					license: 'ODbL',
+					attribution: 'OSM',
+					version: '2026-12',
+					retrievedAt: '2026-12-28T00:00:00.000Z',
+					contentSha256: `sha256:${VALID_SHA}`
+				}
+			],
+			features: [
+				{
+					featureId: 'road-1',
+					sourceId: 'osm-canary-01',
+					kind: 'road' as const,
+					name: 'Main St',
+					geometryType: 'LineString' as const,
+					points: [[0, 0], [10, 0]] as [number, number][],
+					holes: [],
+					parts: [],
+					bounds: [0, 0, 10, 0] as [number, number, number, number]
+				},
+				{
+					featureId: 'bldg-poly',
+					sourceId: 'osm-canary-01',
+					kind: 'building_footprint' as const,
+					name: 'Block A',
+					geometryType: 'Polygon' as const,
+					points: [[0, 0], [5, 0], [10, 0], [10, 8], [0, 8]] as [number, number][],
+					holes: [[[2, 2], [4, 2], [4, 4], [2, 4]] as [number, number][]],
+					parts: [],
+					bounds: [0, 0, 10, 8] as [number, number, number, number]
+				},
+				{
+					featureId: 'bldg-multi',
+					sourceId: 'osm-canary-01',
+					kind: 'building_footprint' as const,
+					name: 'Block B',
+					geometryType: 'MultiPolygon' as const,
+					points: [] as [number, number][],
+					holes: [],
+					parts: [
+						{ points: [[20, 0], [26, 0], [26, 6], [20, 6]] as [number, number][], holes: [] },
+						{ points: [[30, 0], [34, 0], [34, 4], [30, 4]] as [number, number][], holes: [] }
+					],
+					bounds: [20, 0, 34, 6] as [number, number, number, number]
+				}
+			]
+		};
+
+		const mapped = mapArtifactFootprintsToPsw1V1(mapArtifact, { buildingIdStart: 500 });
+		expect(mapped.footprints.map((fp) => fp.buildingId)).toEqual([500, 501, 502]);
+		expect(mapped.footprints[0]!.ringXZ).toHaveLength(4); // collinear (5,0) simplified
+		expect(mapped.skippedFeatureIds).toEqual(['road-1']);
+		expect(mapped.holeCountDropped).toBe(1);
+		expect(mapped.evidenceDict[0]).toMatchObject({
+			ordinal: 0,
+			evidenceId: 'osm-canary-01',
+			contentSha256: VALID_SHA
+		});
 	});
 });

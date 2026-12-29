@@ -6,6 +6,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
 	packBuildingDescriptor32bV1,
+	packSpatialMatrixV1,
 	packXyz10V1,
 	type BuildingDescriptorV1,
 } from './chr3d-world-tile-codec-v1.js';
@@ -50,6 +51,10 @@ const XYZ10: Array<{ values: [number, number, number, number]; hex: string }> = 
 	{ values: [1, 2, 3, 1], hex: '40300801' },
 	{ values: [1023, 1023, 1023, 3], hex: 'ffffffff' },
 ];
+const TILES4_MATRIX: { cells: number[]; hex: string } = {
+	cells: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+	hex: '1032547698badcfe',
+};
 
 const toRecord = (values: number[]) =>
 	Object.fromEntries(FIELDS.map((name, i) => [name, values[i]])) as unknown as BuildingDescriptorV1;
@@ -60,26 +65,35 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
 			expect(Buffer.from(packBuildingDescriptor32bV1(toRecord(b.values))).toString('hex')).toBe(b.hex);
 		}
 		for (const v of XYZ10) expect(packXyz10V1(...v.values).toString(16).padStart(8, '0')).toBe(v.hex);
+		expect(
+			Buffer.from(packSpatialMatrixV1(TILES4_MATRIX.cells, { width: 4, height: 4, bitsPerCell: 4 })).toString('hex'),
+		).toBe(TILES4_MATRIX.hex);
 	});
 
 	it('Python matches the frozen fixture', () => {
 		const script = [
 			'import json, sys',
 			'sys.path.insert(0, "python")',
-			'from atlas_compute.chr3d_world_tile_codec_v1 import pack_building_descriptor_32b_v1, pack_xyz10_v1',
+			'from atlas_compute.chr3d_world_tile_codec_v1 import pack_building_descriptor_32b_v1, pack_spatial_matrix_v1, pack_xyz10_v1',
 			'd = json.load(sys.stdin)',
 			'print(json.dumps({"b": [pack_building_descriptor_32b_v1(r).hex() for r in d["b"]],',
-			'                  "x": ["%08x" % pack_xyz10_v1(*v) for v in d["x"]]}))',
+			'                  "x": ["%08x" % pack_xyz10_v1(*v) for v in d["x"]],',
+			'                  "t": pack_spatial_matrix_v1(d["t"], width=4, height=4, bits_per_cell=4)[0].hex()}))',
 		].join('\n');
 		const out = JSON.parse(
 			execFileSync('py', ['-3.13', '-c', script], {
 				cwd: repoRoot,
-				input: JSON.stringify({ b: BUILDINGS.map((b) => toRecord(b.values)), x: XYZ10.map((v) => v.values) }),
+				input: JSON.stringify({
+					b: BUILDINGS.map((b) => toRecord(b.values)),
+					x: XYZ10.map((v) => v.values),
+					t: TILES4_MATRIX.cells,
+				}),
 				encoding: 'utf8',
 			}),
 		);
 		expect(out.b).toEqual(BUILDINGS.map((b) => b.hex));
 		expect(out.x).toEqual(XYZ10.map((v) => v.hex));
+		expect(out.t).toBe(TILES4_MATRIX.hex);
 	});
 
 	const compilers = [
@@ -109,13 +123,15 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang)', () => {
 					expect(run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
 				}
 				for (const v of XYZ10) expect(run(['xyz10', ...v.values])).toBe(`${v.hex} ${v.values.join(' ')}`);
+				expect(run(['tiles4', ...TILES4_MATRIX.cells])).toBe(`${TILES4_MATRIX.hex} ${TILES4_MATRIX.cells.join(' ')}`);
 			});
 
-			it('rejects an unknown source class and XYZ10 overflow', () => {
+			it('rejects an unknown source class, XYZ10 overflow, and tile4 nibble overflow', () => {
 				const bad = [...BUILDINGS[0].values];
 				bad[10] = 3;
 				expect(run(['building', ...bad])).toBe('REJECT');
 				expect(run(['xyz10', 1024, 0, 0, 0])).toBe('REJECT');
+				expect(run(['tiles4', 0, 16])).toBe('REJECT');
 			});
 		});
 	}

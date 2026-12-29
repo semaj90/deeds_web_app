@@ -2,6 +2,7 @@
 // sveltekit-frontend/src/lib/spatial/chr3d-world-tile-codec-native-parity-v1.spec.ts
 //   harness building <15 fields in wire order>  -> "<64 hex> <15 decoded fields>"
 //   harness xyz10 <x> <y> <z> <flags>           -> "<8 hex> <x> <y> <z> <flags>"
+//   harness tiles4 <v0> <v1> ... <vN-1>         -> "<hex bytes> <v0> <v1> ..." (even count, 0..15)
 // Out-of-range input prints REJECT.
 #include <cstdio>
 #include <cstdlib>
@@ -23,6 +24,27 @@ int main(int argc, char** argv) {
         }
         unpack_xyz10_v1(word, x, y, z, f);
         std::printf("%08x %u %u %u %u\n", word, x, y, z, f);
+        return 0;
+    }
+
+    if (argc >= 4 && (argc - 2) % 2 == 0 && std::strcmp(argv[1], "tiles4") == 0) {
+        const int n = argc - 2;
+        const int nbytes = n / 2;
+        uint8_t packed[128] = {};
+        if (nbytes > 128) return 2;
+        for (int i = 0; i < nbytes; i++) {
+            const long long lo = num(2 + i * 2);
+            const long long hi = num(2 + i * 2 + 1);
+            if (lo < 0 || lo > 15 || hi < 0 || hi > 15 || !pack_tiles4_v1(static_cast<uint8_t>(lo), static_cast<uint8_t>(hi), packed[i])) {
+                std::puts("REJECT");
+                return 0;
+            }
+        }
+        for (int i = 0; i < nbytes; i++) std::printf("%02x", packed[i]);
+        for (int i = 0; i < nbytes; i++) {
+            std::printf(" %u %u", tile4_low_v1(packed[i]), tile4_high_v1(packed[i]));
+        }
+        std::puts("");
         return 0;
     }
 

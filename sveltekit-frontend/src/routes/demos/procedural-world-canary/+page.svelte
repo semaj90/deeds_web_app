@@ -17,7 +17,17 @@
 		type Aabb3V1,
 	} from '$lib/spatial/procedural-world-bvh-v1.js';
 	import { encodeCompactMeshV1 } from '$lib/spatial/mesh-delta-codec-v1.js';
-	import { createToonMaterialV1, sanitizeNormalsV1 } from '$lib/splat/toon-material-three-v1.js';
+	import {
+		chrIndexPixelsToRgbaV1,
+		createToonMaterialV1,
+		sanitizeNormalsV1
+	} from '$lib/splat/toon-material-three-v1.js';
+	import {
+		CHR_BANK_TEXTURE_HEIGHT_V1,
+		CHR_BANK_TEXTURE_WIDTH_V1,
+		chrBankToIndexPixelsV1
+	} from '$lib/atlas/chr-bank-texture-v1.js';
+	import { CHR_BANK_BYTES, CHR_BANK_TILES } from '$lib/atlas/chr-glyph-atlas-v1.js';
 	import { NES_PALETTE } from '$lib/config/retro-console-palettes.js';
 	import {
 		addSceneVariantV1,
@@ -146,7 +156,37 @@
 		geo.setIndex(new THREE.BufferAttribute(archetype.indices, 1));
 
 		stdMatRef = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
-		toonMatRef = createToonMaterialV1({ bands: 4, color: 0xffffff });
+		// PSW-14: direct 8 KiB CHR bank -> chrBankToIndexPixelsV1 -> chrIndexPixelsToRgbaV1 -> DataTexture
+		const chrBank = new Uint8Array(CHR_BANK_BYTES);
+		const facadeLo = [0xff, 0x81, 0xbd, 0xbd, 0x81, 0xff, 0x99, 0x99];
+		const facadeHi = [0x00, 0x00, 0x3c, 0x3c, 0x00, 0x00, 0x18, 0x18];
+		for (let t = 0; t < CHR_BANK_TILES; t++) {
+			const base = t * 16;
+			for (let r = 0; r < 8; r++) {
+				chrBank[base + r] = facadeLo[r]!;
+				chrBank[base + 8 + r] = facadeHi[r]!;
+			}
+		}
+		const hexNum = (h: string) => parseInt(h.replace('#', ''), 16);
+		const chrPalette: [number, number, number, number] = [
+			hexNum(NES_PALETTE.colors.foreground),
+			hexNum(NES_PALETTE.colors.accent[0] ?? '#7C7C7C'),
+			hexNum(NES_PALETTE.colors.secondary),
+			hexNum(NES_PALETTE.colors.warning)
+		];
+		const chrRgba = chrIndexPixelsToRgbaV1(chrBankToIndexPixelsV1(chrBank), chrPalette);
+		const chrTex = new THREE.DataTexture(
+			chrRgba,
+			CHR_BANK_TEXTURE_WIDTH_V1,
+			CHR_BANK_TEXTURE_HEIGHT_V1,
+			THREE.RGBAFormat
+		);
+		chrTex.flipY = false;
+		chrTex.minFilter = THREE.NearestFilter;
+		chrTex.magFilter = THREE.NearestFilter;
+		chrTex.generateMipmaps = false;
+		chrTex.needsUpdate = true;
+		toonMatRef = createToonMaterialV1({ bands: 4, color: 0xffffff, map: chrTex });
 
 		const cols = 10;
 		const rows = Math.ceil(buildingCount / cols);
@@ -232,6 +272,7 @@
 			cancelAnimationFrame(raf);
 			geo.dispose();
 			stdMatRef?.dispose();
+			chrTex.dispose();
 			toonMatRef?.gradientMap?.dispose();
 			toonMatRef?.dispose();
 			renderer.dispose();

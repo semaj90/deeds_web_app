@@ -13,6 +13,7 @@
  *     Every `observed` (`2`) record must carry an `evidenceOrdinal` present in the packet dictionary.
  */
 import { sha256BytesHexSync } from '$lib/reconstruction/sha256-sync-v1.js';
+import type { MapArtifactV1, MapPointV1 } from '$lib/server/scene/source-to-map-contract-v1.js';
 import {
 	BUILDING_DESCRIPTOR_BYTES_V1,
 	SOURCE_CLASS_OBSERVED_V1,
@@ -334,6 +335,73 @@ function bytes32ToHex(bytes: Uint8Array): string {
 	let hex = '';
 	for (let i = 0; i < 32; i++) hex += bytes[i]!.toString(16).padStart(2, '0');
 	return hex;
+}
+
+export function findUnboundEvidenceCheck(ord: number): boolean {
+	return ord === UNBOUND_EVIDENCE_ORDINAL_V1;
+}
+
+/**
+ * PSW-03 adapter: consume `MAP-02` (`MapArtifactV1` from `source-to-map-contract-v1.ts`)
+ * `building_footprint` features (`Polygon` and `MultiPolygon` outer rings; ignores holes
+ * and non-building features cleanly) into `PSW-06` footprint streams + `PSW-07` evidence
+ * dictionary entries bound to `artifactSha256`.
+ */
+export function mapArtifactFootprintsToPsw1V1(
+	artifact: Pick<MapArtifactV1, 'artifactSha256' | 'features' | 'sources'>,
+	options: {
+		buildingIdStart?: number;
+		toleranceM?: number;
+	} = {}
+): {
+	footprints: FootprintPolygonV1[];
+	evidenceDict: EvidenceDictEntryV1[];
+	skippedFeatureIds: string[];
+	holeCountDropped: number;
+} {
+	const rawHex = artifact.artifactSha256.replace(/^sha256:/, '');
+	if (!SHA256_RE.test(rawHex)) {
+		throw new Error(`MAP02_ARTIFACT_SHA256_INVALID:${artifact.artifactSha256}`);
+	}
+	const tol = options.toleranceM ?? DEFAULT_FOOTPRINT_TOLERANCE_M_V1;
+	const footprints: FootprintPolygonV1[] = [];
+	const skippedFeatureIds: string[] = [];
+	let holeCountDropped = 0;
+	let nextId = options.buildingIdStart ?? 1;
+
+	for (const f of artifact.features) {
+		if (f.kind !== 'building_footprint') {
+			skippedFeatureIds.push(f.featureId);
+			continue;
+		}
+		const pushRing = (ring: readonly MapPointV1[], holes?: readonly unknown[]) => {
+			if (holes && holes.length > 0) holeCountDropped += holes.length;
+			footprints.push({
+				buildingId: nextId++,
+				ringXZ: simplifyFootprintRingV1(ring, tol)
+			});
+		};
+		if (f.geometryType === 'Polygon') {
+			pushRing(f.points, f.holes);
+		} else if (f.geometryType === 'MultiPolygon' && f.parts.length > 0) {
+			for (const part of f.parts) {
+				pushRing(part.points, part.holes);
+			}
+		} else {
+			skippedFeatureIds.push(f.featureId);
+		}
+	}
+
+	const evidenceDict: EvidenceDictEntryV1[] = [
+		{
+			ordinal: 0,
+			evidenceId: artifact.sources[0]?.sourceId ?? 'map-02-artifact',
+			sourceRevision: artifact.artifactSha256,
+			contentSha256: rawHex
+		}
+	];
+
+	return { footprints, evidenceDict, skippedFeatureIds, holeCountDropped };
 }
 
 /**
