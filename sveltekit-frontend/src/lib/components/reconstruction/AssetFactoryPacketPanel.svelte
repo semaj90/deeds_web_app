@@ -220,14 +220,15 @@
 		color: #141312;
 	}
 
-	h2 {
+	.af-card h2 {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
 		margin: 0 0 10px;
 		padding: 4px 8px;
 		background: #1a1917;
-		color: #faf8f3;
+		color: #faf8f3 !important;
+		-webkit-text-fill-color: #faf8f3 !important;
 		border-radius: 2px;
 		font-family: Georgia, 'Century Schoolbook', Cambria, serif;
 		font-size: 11px;
@@ -236,10 +237,11 @@
 		font-weight: 700;
 	}
 
-	.af-head-link {
+	.af-card .af-head-link {
 		font-family: 'JetBrains Mono', ui-monospace, monospace;
 		font-size: 10px;
-		color: #ffe59a;
+		color: #ffe59a !important;
+		-webkit-text-fill-color: #ffe59a !important;
 		text-decoration: none;
 		letter-spacing: 0.04em;
 	}
