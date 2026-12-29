@@ -1,0 +1,75 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import {
+	MATERIAL_DESCRIPTOR_BYTES_V1,
+	N64_TMEM_BYTES_V1,
+	PROCEDURAL_MATERIAL_BANK_V1,
+	RENDER_MODES_V1,
+	buildCi4LodPyramidV1,
+	buildMaterialBankManifestV1,
+	decodeCi4ToRgbaV1,
+	encodePixelPayloadSizeV1,
+	generateMaterialIndicesV1,
+	packCi4IndicesV1,
+	packMaterialDescriptor32bV1,
+	specToDescriptorV1,
+	unpackCi4IndicesV1,
+	unpackMaterialDescriptor32bV1
+} from './procedural-material-bank-v1.js';
+
+describe('procedural-material-bank-v1 (TEX-01, TEX-02, TEX-06, 128² CI4 ladder)', () => {
+	it('packs all 9 gas-station/world materials into exactly 10,752 B pixels + 576 B palettes', () => {
+		expect(PROCEDURAL_MATERIAL_BANK_V1).toHaveLength(9);
+		const manifest = buildMaterialBankManifestV1();
+		expect(manifest.totalPackedPixelBytes).toBe(10_752); // 10.5 KiB exact
+		expect(manifest.totalPaletteBytes).toBe(576); // 9 * 64 B exact
+		expect(manifest.totalBytes).toBe(11_328);
+		expect(manifest.descriptorDict256Bytes).toBe(8_192); // 8 KiB for 256 materials
+		expect(manifest.canonicalAuthority).toBe(false);
+		expect(manifest.entries.every((e) => e.fitsN64Tmem4KiB)).toBe(true);
+
+		// Deterministic regeneration check
+		const a = generateMaterialIndicesV1('brick', 64, 707);
+		const b = generateMaterialIndicesV1('brick', 64, 707);
+		const c = generateMaterialIndicesV1('brick', 64, 708);
+		expect(a).toEqual(b);
+		expect(a).not.toEqual(c);
+		expect(unpackCi4IndicesV1(packCi4IndicesV1(a, 64), 64)).toEqual(a);
+		const brick = PROCEDURAL_MATERIAL_BANK_V1.find((m) => m.id === 'brick')!;
+		expect(decodeCi4ToRgbaV1(a, brick.paletteHex).byteLength).toBe(64 * 64 * 4);
+	});
+
+	it('builds the SNES/N64 128²→64²→32²→16² CI4 LOD pyramid (10,880 B total) with exact TMEM flags', () => {
+		const base128 = generateMaterialIndicesV1('brick', 128, 42);
+		const rungs = buildCi4LodPyramidV1(base128, 'brick');
+		expect(rungs.map((r) => r.size)).toEqual([128, 64, 32, 16]);
+		expect(rungs.map((r) => r.packedBytes)).toEqual([8192, 2048, 512, 128]);
+		expect(rungs.reduce((sum, r) => sum + r.packedBytes, 0)).toBe(10_880);
+		expect(rungs.map((r) => r.fitsN64Tmem4KiB)).toEqual([false, true, true, true]);
+		expect(rungs[0]!.packedBytes).toBe(N64_TMEM_BYTES_V1 * 2);
+		expect(() => buildCi4LodPyramidV1(new Uint8Array(32 * 32), 'brick')).toThrow(/REQUIRES_128x128/);
+	});
+
+	it('round-trips 32-byte MaterialDescriptor32B_v1 little-endian and rejects nonzero reserved bytes', () => {
+		const desc = specToDescriptorV1(PROCEDURAL_MATERIAL_BANK_V1[2]!, 42);
+		const blob = packMaterialDescriptor32bV1(desc);
+		expect(blob.byteLength).toBe(MATERIAL_DESCRIPTOR_BYTES_V1);
+		expect(unpackMaterialDescriptor32bV1(blob)).toEqual(desc);
+
+		const bad = new Uint8Array(blob);
+		bad[30] = 1;
+		expect(() => unpackMaterialDescriptor32bV1(bad)).toThrow(/RESERVED_NONZERO/);
+		expect(() => packMaterialDescriptor32bV1({ ...desc, reserved: 1 })).toThrow(/RESERVED_NONZERO/);
+	});
+
+	it('keeps all 4 rendering modes strictly presentation-only and computes exact encoding budgets', () => {
+		expect(RENDER_MODES_V1.map((m) => m.id)).toEqual(['pbr', 'toon', 'n64_memory', 'technical_evidence']);
+		for (const mode of RENDER_MODES_V1) {
+			expect(mode.mutatesTransforms).toBe(false);
+			expect(mode.mutatesObjectIds).toBe(false);
+			expect(mode.mutatesEvidenceProvenance).toBe(false);
+		}
+		expect(encodePixelPayloadSizeV1(64, '4bpp')).toMatchObject({ packedBytes: 2048, rgbaBytes: 16384, paletteBytes: 64 });
+		expect(encodePixelPayloadSizeV1(128, '4bpp')).toMatchObject({ packedBytes: 8192, rgbaBytes: 65536, paletteBytes: 64 });
+	});
+});

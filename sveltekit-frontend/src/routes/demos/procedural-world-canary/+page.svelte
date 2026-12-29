@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import * as THREE from 'three';
+	import MaterialLabPanel from '$lib/components/reconstruction/MaterialLabPanel.svelte';
 	import {
 		generateBoxMeshV1,
 		rankSpatialAssetCandidatesV1,
@@ -141,6 +142,7 @@
 		const params = new URLSearchParams(window.location.search);
 		const qVar = params.get('variant');
 		const freezeCamera = params.get('freeze') === '1';
+		const closeView = params.get('view') === 'near';
 		const cohort = Number(params.get('buildings'));
 		buildingCount = cohort === 1000 || cohort === 10000 ? cohort : 100;
 		if (qVar && FACADE_TOURNAMENT_VARIANTS_V1.some((x) => x.id === qVar)) {
@@ -164,8 +166,13 @@
 		scene.background = new THREE.Color(0x0c0e16);
 
 		const camera = new THREE.PerspectiveCamera(48, width / height, 0.5, 600);
-		camera.position.set(0, 62, 125);
-		camera.lookAt(0, 8, 0);
+		if (closeView) {
+			camera.position.set(7, 8, 84);
+			camera.lookAt(7, 7, 63);
+		} else {
+			camera.position.set(0, 62, 125);
+			camera.lookAt(0, 8, 0);
+		}
 		cameraRef = camera;
 
 		scene.add(new THREE.AmbientLight(0xdbeafe, 0.55));
@@ -322,7 +329,6 @@
 			camera.updateMatrixWorld();
 			viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 			frustum.setFromProjectionMatrix(viewProjection);
-			const groups = new Map<FacadeLodTierV1, number[]>();
 			let changed = variantChanged || toonChanged;
 			for (let i = 0; i < aabbs.length; i++) {
 				const box = aabbs[i]!;
@@ -341,12 +347,15 @@
 				}
 				if (tiers[i] !== tier) changed = true;
 				tiers[i] = tier;
-				if (tier === 'CULLED') continue;
-				const ids = groups.get(tier) ?? [];
-				ids.push(i);
-				groups.set(tier, ids);
 			}
 			if (!changed) return;
+			const groups = new Map<FacadeLodTierV1, number[]>();
+			for (const [id, tier] of tiers.entries()) {
+				if (tier === 'CULLED') continue;
+				const ids = groups.get(tier);
+				if (ids) ids.push(id);
+				else groups.set(tier, [id]);
+			}
 			appliedVariant = activeVariant;
 			appliedToon = toonEnabled;
 			clearBatches();
@@ -356,7 +365,7 @@
 			visibleBuildings = 0;
 			windowPaneCount = 0;
 			textureBytes = 0;
-			const textures = new Set<THREE.Texture>();
+			const textures = new Set<THREE.DataTexture>();
 			for (const [tier, ids] of groups) {
 				tierCounts[tier] = ids.length;
 				visibleBuildings += ids.length;
@@ -626,4 +635,6 @@
 			{/each}
 		</ul>
 	</section>
+
+	<MaterialLabPanel />
 </main>
