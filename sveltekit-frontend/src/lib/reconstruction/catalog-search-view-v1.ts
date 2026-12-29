@@ -9,6 +9,7 @@ import {
 	RETRO_FRAGMENT_SHADER_GLSL,
 	RETRO_VERTEX_SHADER_GLSL
 } from '$lib/courtroom/n64/retro-shader.js';
+import { buildTaxonomyPrimitiveRecipeV1 } from './taxonomy-primitive-builders-v1.js';
 
 export interface CatalogWgslFileSourceV1 {
 	id: string;
@@ -231,24 +232,17 @@ export function resolveCatalogGlslPresetV1(hitId: string): CatalogGlslPresetV1 |
 	};
 }
 
-const PREVIEWABLE_ONTOLOGY_IDS_V1 = new Set([
-	'pa:space.room.bedroom',
-	'pa:space.room.stairwell',
-	'pa:space.structure.stair',
-	'pa:geometry.composite.staircase',
-	'pa:object.landscape.fire-pit'
-]);
-
 export function supportsCatalogMiniPreview3D(hit: Pick<CatalogHitViewV1, 'id' | 'kind'>): boolean {
 	if (
 		hit.kind === 'parametric_primitive' ||
 		hit.kind === 'authoring_primitive' ||
-		hit.kind === 'blueprint'
+		hit.kind === 'blueprint' ||
+		hit.kind === 'environment'
 	) {
 		return true;
 	}
-	if (hit.kind === 'ontology' && PREVIEWABLE_ONTOLOGY_IDS_V1.has(hit.id)) {
-		return true;
+	if (hit.kind === 'ontology') {
+		return buildTaxonomyPrimitiveRecipeV1(hit.id).status !== 'not_geometric';
 	}
 	return hit.kind === 'shader' && resolveCatalogGlslPresetV1(hit.id) !== null;
 }

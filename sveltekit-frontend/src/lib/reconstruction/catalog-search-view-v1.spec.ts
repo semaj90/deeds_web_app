@@ -101,7 +101,10 @@ describe('catalog-search-view-v1', () => {
 		expect(supportsCatalogMiniPreview3D({ id: 'pa:space.structure.stair', kind: 'ontology' })).toBe(true);
 		expect(supportsCatalogMiniPreview3D({ id: 'pa:geometry.composite.staircase', kind: 'ontology' })).toBe(true);
 		expect(supportsCatalogMiniPreview3D({ id: 'pa:object.landscape.fire-pit', kind: 'ontology' })).toBe(true);
-		expect(supportsCatalogMiniPreview3D({ id: 'pa:space.site.beach', kind: 'ontology' })).toBe(false);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:space.site.beach', kind: 'ontology' })).toBe(true);
+		expect(supportsCatalogMiniPreview3D({ id: 'env:courtroom', kind: 'environment' })).toBe(true);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:provenance.trace', kind: 'ontology' })).toBe(false);
+		expect(supportsCatalogMiniPreview3D({ id: 'pa:safety.gate', kind: 'ontology' })).toBe(false);
 	});
 
 	it('resolves real on-disk .wgsl?raw sources for postprocess, TAAU, crime-scene, and PageRank shaders', () => {

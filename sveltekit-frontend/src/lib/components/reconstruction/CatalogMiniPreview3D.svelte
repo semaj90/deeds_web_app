@@ -11,6 +11,10 @@
 		findBundledCatalogModelV1,
 		formatBundledModelSizeV1
 	} from '$lib/reconstruction/bundled-catalog-models-v1.js';
+	import {
+		buildTaxonomyPrimitiveRecipeV1,
+		type TaxonomyPreviewRecipeV1
+	} from '$lib/reconstruction/taxonomy-primitive-builders-v1.js';
 
 	let { hit }: { hit: CatalogHitViewV1 } = $props();
 
@@ -27,6 +31,54 @@
 	const isBedroomMode = $derived(!selectedBundledId && !localLabel && hit.id.includes('bedroom'));
 	const isJesterLodMode = $derived(selectedBundledId.startsWith('jester-lod'));
 	const roomWidthMeters = $derived((2.2 * roomWidthScale).toFixed(2));
+	const activeTaxonomyRecipe = $derived.by((): TaxonomyPreviewRecipeV1 | null => {
+		if (selectedBundledId || localLabel) return null;
+		if (hit.kind !== 'ontology' && hit.kind !== 'environment') return null;
+		const r = buildTaxonomyPrimitiveRecipeV1(hit.id);
+		return r.status === 'not_geometric' ? null : r;
+	});
+
+	function materializeTaxonomyRecipe(recipe: TaxonomyPreviewRecipeV1): THREE.Group {
+		const grp = new THREE.Group();
+		for (const p of recipe.parts) {
+			let g: THREE.BufferGeometry;
+			if (p.shape === 'cylinder') {
+				g = new THREE.CylinderGeometry(p.size[0], p.size[1], p.size[2], 10);
+			} else if (p.shape === 'cone') {
+				g = new THREE.ConeGeometry(p.size[1], p.size[2], 10);
+			} else if (p.shape === 'sphere') {
+				g = new THREE.SphereGeometry(p.size[0], p.size[1] || 12, p.size[2] || 8);
+			} else if (p.shape === 'icosphere') {
+				g = new THREE.IcosahedronGeometry(p.size[0], p.size[1] || 0);
+			} else if (p.shape === 'plane') {
+				g = new THREE.PlaneGeometry(p.size[0], p.size[1]);
+			} else if (p.shape === 'torus') {
+				g = new THREE.TorusGeometry(p.size[0], p.size[1], 8, p.size[2] || 14);
+			} else if (p.shape === 'capsule') {
+				g = new THREE.CapsuleGeometry(p.size[0], p.size[1], 4, 10);
+			} else if (p.shape === 'wedge') {
+				g = buildRampGeometry();
+				g.scale(p.size[0] / 1.4, p.size[1] / 0.9, p.size[2] / 1.1);
+			} else if (p.shape === 'arch') {
+				g = buildArchGeometry();
+			} else {
+				g = new THREE.BoxGeometry(p.size[0], p.size[1], p.size[2]);
+			}
+			const mat = p.glass
+				? makeGlassMat()
+				: p.emissive
+					? makeEmissiveMat(p.emissive, 1.1)
+					: makeMat(p.color, Boolean(p.doubleSide));
+			if (p.wireframe && 'wireframe' in mat) {
+				(mat as THREE.MeshStandardMaterial).wireframe = true;
+			}
+			const mesh = new THREE.Mesh(g, mat);
+			mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
+			if (p.rot) mesh.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+			grp.add(mesh);
+		}
+		return grp;
+	}
 
 	let scene: THREE.Scene | null = null;
 	let camera: THREE.PerspectiveCamera | null = null;
@@ -512,6 +564,17 @@
 				}
 				return group;
 			}
+			const recipe = buildTaxonomyPrimitiveRecipeV1(id);
+			if (recipe.parts.length > 0) {
+				return materializeTaxonomyRecipe(recipe);
+			}
+		}
+
+		if (item.kind === 'environment') {
+			const recipe = buildTaxonomyPrimitiveRecipeV1(id);
+			if (recipe.parts.length > 0) {
+				return materializeTaxonomyRecipe(recipe);
+			}
 		}
 
 		if (item.kind === 'ontology') {
@@ -588,6 +651,17 @@
 					group.add(log);
 				}
 				return group;
+			}
+			const recipe = buildTaxonomyPrimitiveRecipeV1(id);
+			if (recipe.parts.length > 0) {
+				return materializeTaxonomyRecipe(recipe);
+			}
+		}
+
+		if (item.kind === 'environment') {
+			const recipe = buildTaxonomyPrimitiveRecipeV1(id);
+			if (recipe.parts.length > 0) {
+				return materializeTaxonomyRecipe(recipe);
 			}
 		}
 
@@ -837,7 +911,11 @@
 
 			localLabel = null;
 			selectedBundledId = '';
-			const defaultFx: FxMode = currentHit.id.includes('fire-pit') ? 'fire' : 'none';
+			const hintFx =
+				currentHit.kind === 'ontology' || currentHit.kind === 'environment'
+					? buildTaxonomyPrimitiveRecipeV1(currentHit.id).defaultFx
+					: 'none';
+			const defaultFx: FxMode = currentHit.id.includes('fire-pit') ? 'fire' : hintFx;
 			fitAndReplaceGroup(buildProceduralGroup(currentHit));
 			applyFxMode(defaultFx);
 			status = '';
@@ -977,6 +1055,15 @@
 		{/if}
 	</div>
 	<canvas bind:this={canvasEl} class="preview-canvas" width="520" height="240"></canvas>
+	{#if activeTaxonomyRecipe}
+		<div class="taxonomy-meta-strip">
+			<span class="tax-badge tax-{activeTaxonomyRecipe.status}">{activeTaxonomyRecipe.status}</span>
+			<span><code>{activeTaxonomyRecipe.family}</code> · ~{activeTaxonomyRecipe.estimatedTris} tris</span>
+			{#if activeTaxonomyRecipe.gapNote}
+				<span class="tax-gap">Gap: {activeTaxonomyRecipe.gapNote}</span>
+			{/if}
+		</div>
+	{/if}
 	{#if status}
 		<p class="viewer-status" role="status">{status}</p>
 	{/if}
@@ -1121,5 +1208,37 @@
 		color: #52100c;
 		font-family: 'Inter', system-ui, sans-serif;
 		font-size: 0.72rem;
+	}
+
+	.taxonomy-meta-strip {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.3rem 0.6rem;
+		background: #161412;
+		color: #e6dfd1;
+		border-top: 1px solid #3c3731;
+		font-family: ui-monospace, monospace;
+		font-size: 0.67rem;
+	}
+
+	.tax-badge {
+		padding: 0.08rem 0.35rem;
+		text-transform: uppercase;
+		font-weight: 700;
+		font-size: 0.62rem;
+		background: #2e4d34;
+		color: #eef7ef !important;
+	}
+
+	.tax-shared_family,
+	.tax-material_swatch {
+		background: #6b4b16;
+		color: #fdf2dc !important;
+	}
+
+	.tax-gap {
+		color: #e8b58a;
 	}
 </style>
