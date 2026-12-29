@@ -30,7 +30,8 @@ export interface CatalogSearchHitV1 {
 const QuerySchema = z.object({
 	q: z.string().max(200).default(''),
 	limit: z.coerce.number().int().min(1).max(200).default(40),
-	source: z.enum(['static', 'pg']).default('static')
+	source: z.enum(['static', 'pg']).default('static'),
+	kind: z.enum(['ontology', 'environment', 'parametric_primitive', 'blueprint', 'authoring_primitive', 'shader']).optional()
 });
 
 let cachedOntology: Array<{ id: string; label: string; category?: string; aliases?: string[] }> | null = null;
@@ -82,7 +83,8 @@ export const GET: RequestHandler = async ({ url }) => {
 	const parsed = QuerySchema.safeParse({
 		q: search.get('q') ?? '',
 		limit: search.get('limit') ?? undefined,
-		source: search.get('source') ?? undefined
+		source: search.get('source') ?? undefined,
+		kind: search.get('kind') || undefined
 	});
 	if (!parsed.success) {
 		return json(
@@ -99,7 +101,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		);
 	}
 
-	const { q, limit, source } = parsed.data;
+	const { q, limit, source, kind } = parsed.data;
 	const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
 	const hits: CatalogSearchHitV1[] = [];
 
@@ -264,13 +266,16 @@ export const GET: RequestHandler = async ({ url }) => {
 		const countsByKind: Record<string, number> = {};
 		for (const h of hits) countsByKind[h.kind] = (countsByKind[h.kind] ?? 0) + 1;
 
+		// countsByKind covers every match; `kind` only narrows which hits are returned.
+		const shown = kind ? hits.filter((h) => h.kind === kind) : hits;
+
 		return json({
 			ok: true,
 			query: q,
 			source,
-			total: hits.length,
+			total: shown.length,
 			countsByKind,
-			hits: hits.slice(0, limit),
+			hits: shown.slice(0, limit),
 			error: null
 		});
 	} catch (err) {

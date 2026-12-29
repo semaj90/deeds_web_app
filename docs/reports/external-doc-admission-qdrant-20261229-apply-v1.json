@@ -1,0 +1,21 @@
+{
+  "mode": "apply",
+  "pages": 300,
+  "chunks": 5108,
+  "alreadyAdmitted": 0,
+  "admitted": 300,
+  "readbackExact": 300,
+  "before": {
+    "pages": 71,
+    "chunks": 7760
+  },
+  "afterWrite": {
+    "pages": 371,
+    "chunks": 12868
+  },
+  "after": {
+    "pages": 371,
+    "chunks": 12868
+  },
+  "writesPerformed": true
+}

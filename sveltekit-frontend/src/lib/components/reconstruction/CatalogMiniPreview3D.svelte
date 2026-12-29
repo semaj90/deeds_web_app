@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import * as THREE from 'three';
 	import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 	import {
@@ -15,8 +16,23 @@
 		buildTaxonomyPrimitiveRecipeV1,
 		type TaxonomyPreviewRecipeV1
 	} from '$lib/reconstruction/taxonomy-primitive-builders-v1.js';
+	import {
+		defaultParamsForSpecV1,
+		findLegalDemonstrativePrimitiveV1,
+		type Fre107LayerTagV1,
+		type PrimitivePartV1,
+		type PrimitiveSpecV1
+	} from '$lib/reconstruction/legal-demonstrative-primitives-v1.js';
 
-	let { hit }: { hit: CatalogHitViewV1 } = $props();
+	let {
+		hit,
+		initialBundledId = '',
+		initialViewMode = '3d'
+	}: {
+		hit: CatalogHitViewV1;
+		initialBundledId?: string;
+		initialViewMode?: '3d' | '2d';
+	} = $props();
 
 	type FxMode = 'none' | 'snow' | 'rain' | 'fire' | 'ocean';
 
@@ -27,16 +43,130 @@
 	let selectedBundledId = $state('');
 	let fxMode = $state<FxMode>('none');
 	let roomWidthScale = $state(1.0);
+	let roomDepthScale = $state(1.0);
+	let roomHeightScale = $state(1.0);
 	let viewMode = $state<'3d' | '2d'>('3d');
-	const isBedroomMode = $derived(!selectedBundledId && !localLabel && hit.id.includes('bedroom'));
-	const isJesterLodMode = $derived(selectedBundledId.startsWith('jester-lod'));
-	const roomWidthMeters = $derived((2.2 * roomWidthScale).toFixed(2));
-	const activeTaxonomyRecipe = $derived.by((): TaxonomyPreviewRecipeV1 | null => {
+	let hideIllustrative = $state(false);
+	let legalParams = $state<Record<string, number>>({});
+	let metricAabb = $state<{ widthM: number; depthM: number; heightM: number; minY: number }>({
+		widthM: 0,
+		depthM: 0,
+		heightM: 0,
+		minY: 0
+	});
+
+	const activeLegalSpec = $derived.by((): PrimitiveSpecV1 | null => {
 		if (selectedBundledId || localLabel) return null;
+		return findLegalDemonstrativePrimitiveV1(hit.id);
+	});
+	const activeLodManifest = $derived(findBundledCatalogModelV1(selectedBundledId)?.lodManifest ?? []);
+	const isBedroomMode = $derived(!selectedBundledId && !localLabel && !activeLegalSpec && hit.id.includes('bedroom'));
+	const roomWidthMeters = $derived((2.2 * roomWidthScale).toFixed(2));
+	const roomDepthMeters = $derived((2.0 * roomDepthScale).toFixed(2));
+	const roomHeightMeters = $derived((1.35 * roomHeightScale).toFixed(2));
+
+	const activeFre107 = $derived.by((): Fre107LayerTagV1 => {
+		if (activeLegalSpec) return activeLegalSpec.fre107;
+		if (selectedBundledId.startsWith('jester-lod')) return 'MOVING';
+		if (hit.id.includes('oak') || hit.id.includes('tree') || hit.id.includes('fox')) return 'ILLUSTRATIVE';
+		return 'STATIC';
+	});
+
+	const activeTaxonomyRecipe = $derived.by((): TaxonomyPreviewRecipeV1 | null => {
+		if (selectedBundledId || localLabel || activeLegalSpec) return null;
 		if (hit.kind !== 'ontology' && hit.kind !== 'environment') return null;
 		const r = buildTaxonomyPrimitiveRecipeV1(hit.id);
 		return r.status === 'not_geometric' ? null : r;
 	});
+
+	function createPartGeometry(p: PrimitivePartV1): THREE.BufferGeometry {
+		switch (p.shape) {
+			case 'cylinder':
+				return new THREE.CylinderGeometry(p.size[0], p.size[1], p.size[2], 10);
+			case 'cone':
+				return new THREE.ConeGeometry(p.size[1], p.size[2], 10);
+			case 'sphere':
+				return new THREE.SphereGeometry(p.size[0], p.size[1] || 12, p.size[2] || 8);
+			case 'icosphere':
+				return new THREE.IcosahedronGeometry(p.size[0], p.size[1] || 0);
+			case 'plane':
+				return new THREE.PlaneGeometry(p.size[0], p.size[1]);
+			case 'capsule':
+				return new THREE.CapsuleGeometry(p.size[0], p.size[1], 4, 10);
+			case 'wedge': {
+				const g = buildRampGeometry();
+				g.scale(p.size[0] / 1.4, p.size[1] / 0.9, p.size[2] / 1.1);
+				return g;
+			}
+			case 'torus':
+				return new THREE.TorusGeometry(p.size[0], p.size[1], 8, p.size[2] || 14);
+			default:
+				return new THREE.BoxGeometry(p.size[0], p.size[1], p.size[2]);
+		}
+	}
+
+	function materializeLegalSpec(spec: PrimitiveSpecV1, params: Record<string, number>): THREE.Group {
+		const built = spec.build(params);
+		metricAabb = built.aabb;
+		const grp = new THREE.Group();
+		const leafTex = built.parts.some((pt) => pt.alphaCutout) ? createLeafClusterTexture() : null;
+		for (const p of built.parts) {
+			const g = createPartGeometry(p);
+			let mat: THREE.Material;
+			if (p.alphaCutout && leafTex) {
+				mat = new THREE.MeshStandardMaterial({
+					map: leafTex,
+					color: p.color,
+					alphaTest: 0.5,
+					transparent: false,
+					side: THREE.DoubleSide,
+					roughness: 0.85,
+					wireframe
+				});
+				activeMaterials.push(mat);
+			} else if (p.glass) {
+				mat = makeGlassMat();
+			} else if (p.emissive) {
+				mat = makeEmissiveMat(p.emissive, 1.05);
+			} else {
+				mat = makeMat(p.color, Boolean(p.doubleSide));
+			}
+			if (p.wireframe && 'wireframe' in mat) {
+				(mat as THREE.MeshStandardMaterial).wireframe = true;
+			}
+			const freTag = p.fre107 ?? spec.fre107;
+			if (p.instancedOffsets && p.instancedOffsets.length > 0) {
+				const im = new THREE.InstancedMesh(g, mat, p.instancedOffsets.length);
+				const dummy = new THREE.Object3D();
+				p.instancedOffsets.forEach((off, idx) => {
+					dummy.position.set(p.pos[0] + off[0], p.pos[1] + off[1], p.pos[2] + off[2]);
+					if (p.rot) dummy.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+					else dummy.rotation.set(0, 0, 0);
+					dummy.updateMatrix();
+					im.setMatrixAt(idx, dummy.matrix);
+				});
+				im.instanceMatrix.needsUpdate = true;
+				im.userData.fre107 = freTag;
+				im.visible = !(hideIllustrative && freTag === 'ILLUSTRATIVE');
+				grp.add(im);
+			} else {
+				const mesh = new THREE.Mesh(g, mat);
+				mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
+				if (p.rot) mesh.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+				mesh.userData.fre107 = freTag;
+				mesh.visible = !(hideIllustrative && freTag === 'ILLUSTRATIVE');
+				grp.add(mesh);
+			}
+			if (p.pointLight) {
+				const pl = new THREE.PointLight(p.pointLight.color, p.pointLight.intensity, p.pointLight.distance);
+				pl.position.set(p.pos[0], p.pos[1] - 0.15, p.pos[2]);
+				pl.castShadow = false;
+				pl.userData.fre107 = freTag;
+				grp.add(pl);
+			}
+		}
+		return grp;
+	}
 
 	function materializeTaxonomyRecipe(recipe: TaxonomyPreviewRecipeV1): THREE.Group {
 		const grp = new THREE.Group();
@@ -82,6 +212,7 @@
 
 	let scene: THREE.Scene | null = null;
 	let camera: THREE.PerspectiveCamera | null = null;
+	let orthoCamera: THREE.OrthographicCamera | null = null;
 	let controls: OrbitControls | null = null;
 	let currentGroup: THREE.Group | null = null;
 	let activeMaterials: THREE.Material[] = [];
@@ -89,6 +220,8 @@
 	let fxGroup: THREE.Group | null = null;
 	let fxDisposeFns: Array<() => void> = [];
 	let fxUpdateFn: ((dt: number, elapsed: number) => void) | null = null;
+	let groundGrid: THREE.GridHelper | null = null;
+	let pivotMarker: THREE.Group | null = null;
 
 	/** Tiny 32×32 RGBA diagonal sheen texture (4 KB uncompressed) for low-poly blue car glass. */
 	function createBlueGlassTexture(): THREE.CanvasTexture {
@@ -570,6 +703,12 @@
 			}
 		}
 
+		const legalSpec = findLegalDemonstrativePrimitiveV1(id);
+		if (legalSpec) {
+			const params = Object.keys(legalParams).length > 0 ? legalParams : defaultParamsForSpecV1(legalSpec);
+			return materializeLegalSpec(legalSpec, params);
+		}
+
 		if (item.kind === 'environment') {
 			const recipe = buildTaxonomyPrimitiveRecipeV1(id);
 			if (recipe.parts.length > 0) {
@@ -603,31 +742,36 @@
 			}
 			if (id.includes('bedroom')) {
 				const w = 2.2 * roomWidthScale;
+				const d = 2.0 * roomDepthScale;
+				const h = 1.35 * roomHeightScale;
 				const halfW = w / 2;
-				const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, 2.0), makeMat('#b39a7d'));
-				floor.position.y = -0.6;
-				const wallBack = new THREE.Mesh(new THREE.BoxGeometry(w, 1.35, 0.08), makeMat('#efe8dc'));
-				wallBack.position.set(0, 0.08, -0.96);
-				const wallSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.35, 2.0), makeMat('#e5ddce'));
-				wallSide.position.set(-halfW + 0.04, 0.08, 0);
-				const windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.48), makeGlassMat());
-				windowGlass.position.set(Math.min(halfW - 0.55, 0.35 + (w - 2.2) * 0.28), 0.3, -0.905);
-				const rug = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w - 0.9, 1.15 * roomWidthScale), 0.02, 0.9), makeMat('#7a322c'));
-				rug.position.set(Math.min(halfW - 0.65, 0.28 + (w - 2.2) * 0.22), -0.55, 0.22);
+				const halfD = d / 2;
+				metricAabb = { widthM: Number(w.toFixed(2)), depthM: Number(d.toFixed(2)), heightM: Number((h + 0.08).toFixed(2)), minY: 0 };
+				const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), makeMat('#b39a7d'));
+				floor.position.y = 0.04;
+				const wallBack = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), makeMat('#efe8dc'));
+				wallBack.position.set(0, 0.08 + h / 2, -halfD + 0.04);
+				const wallSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, h, d), makeMat('#e5ddce'));
+				wallSide.position.set(-halfW + 0.04, 0.08 + h / 2, 0);
+				const windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.62, Math.min(0.48, h * 0.4)), makeGlassMat());
+				windowGlass.position.set(Math.min(halfW - 0.55, 0.35 + (w - 2.2) * 0.28), 0.08 + h * 0.62, -halfD + 0.09);
+				const rug = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w - 0.9, 1.15 * roomWidthScale), 0.02, Math.min(d - 0.9, 0.9 * roomDepthScale)), makeMat('#7a322c'));
+				rug.position.set(Math.min(halfW - 0.65, 0.28 + (w - 2.2) * 0.22), 0.09, Math.min(halfD - 0.6, 0.22));
 				const bedX = -halfW + 0.64;
+				const bedZ = -halfD + 0.78;
 				const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 1.25), makeMat('#6b4f3a'));
-				bedFrame.position.set(bedX, -0.45, -0.18);
+				bedFrame.position.set(bedX, 0.19, bedZ);
 				const mattress = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 1.18), makeMat('#f7f3eb'));
-				mattress.position.set(bedX, -0.29, -0.18);
+				mattress.position.set(bedX, 0.35, bedZ);
 				const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.72), makeMat('#3a5f7d'));
-				blanket.position.set(bedX, -0.27, 0.06);
+				blanket.position.set(bedX, 0.37, bedZ + 0.24);
 				const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 0.26), makeMat('#faf8f3'));
-				pillow.position.set(bedX, -0.18, -0.60);
+				pillow.position.set(bedX, 0.46, bedZ - 0.42);
 				const standX = Math.max(bedX + 0.72, Math.min(halfW - 0.28, 0.32 + (w - 2.2) * 0.35));
 				const stand = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), makeMat('#6b4f3a'));
-				stand.position.set(standX, -0.4, -0.68);
+				stand.position.set(standX, 0.24, -halfD + 0.32);
 				const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.18, 8), makeEmissiveMat('#ffe3a3', 1.1));
-				lamp.position.set(standX, -0.14, -0.68);
+				lamp.position.set(standX, 0.5, -halfD + 0.32);
 				group.add(floor, wallBack, wallSide, windowGlass, rug, bedFrame, mattress, blanket, pillow, stand, lamp);
 				return group;
 			}
@@ -652,13 +796,6 @@
 				}
 				return group;
 			}
-			const recipe = buildTaxonomyPrimitiveRecipeV1(id);
-			if (recipe.parts.length > 0) {
-				return materializeTaxonomyRecipe(recipe);
-			}
-		}
-
-		if (item.kind === 'environment') {
 			const recipe = buildTaxonomyPrimitiveRecipeV1(id);
 			if (recipe.parts.length > 0) {
 				return materializeTaxonomyRecipe(recipe);
@@ -720,12 +857,24 @@
 		return group;
 	}
 
+	function applyIllustrativeVisibility() {
+		if (!currentGroup) return;
+		currentGroup.traverse((obj) => {
+			if (obj.userData?.fre107 === 'ILLUSTRATIVE') {
+				obj.visible = !hideIllustrative;
+			}
+		});
+	}
+
 	function disposeGroup(group: THREE.Group | null) {
 		if (!group) return;
 		group.traverse((obj) => {
-			if ((obj as THREE.Mesh).isMesh) {
+			if ((obj as THREE.Mesh).isMesh || (obj as THREE.InstancedMesh).isInstancedMesh) {
 				const mesh = obj as THREE.Mesh;
 				mesh.geometry?.dispose();
+			}
+			if ((obj as THREE.Light).isLight) {
+				(obj as THREE.Light).dispose?.();
 			}
 		});
 		for (const mat of activeMaterials) mat.dispose();
@@ -734,34 +883,67 @@
 		activeTextures = [];
 	}
 
-	function fitAndReplaceGroup(next: THREE.Group) {
-		if (!scene || !camera || !controls) return;
+	function syncCameraFrustum() {
+		if (!canvasEl || !camera || !orthoCamera) return;
+		const w = canvasEl.clientWidth || 520;
+		const h = canvasEl.clientHeight || 240;
+		const aspect = w / Math.max(1, h);
+		camera.aspect = aspect;
+		camera.updateProjectionMatrix();
+		const halfH = 1.25;
+		orthoCamera.left = -halfH * aspect;
+		orthoCamera.right = halfH * aspect;
+		orthoCamera.top = halfH;
+		orthoCamera.bottom = -halfH;
+		orthoCamera.updateProjectionMatrix();
+	}
+
+	function fitAndReplaceGroup(next: THREE.Group, preserveCamera = false) {
+		if (!scene || !camera || !orthoCamera || !controls) return;
 		if (currentGroup) {
 			scene.remove(currentGroup);
 			disposeGroup(currentGroup);
 		}
-		const box = new THREE.Box3().setFromObject(next);
+		const rawBox = new THREE.Box3().setFromObject(next);
+		const rawSize = new THREE.Vector3();
+		rawBox.getSize(rawSize);
+		if (!activeLegalSpec && !isBedroomMode) {
+			metricAabb = {
+				widthM: Number(rawSize.x.toFixed(2)),
+				depthM: Number(rawSize.z.toFixed(2)),
+				heightM: Number(rawSize.y.toFixed(2)),
+				minY: 0
+			};
+		}
 		const center = new THREE.Vector3();
-		const size = new THREE.Vector3();
-		box.getCenter(center);
-		box.getSize(size);
-		const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+		rawBox.getCenter(center);
+		const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.01);
 		const scale = 1.65 / maxDim;
 		next.scale.setScalar(scale);
-		next.position.sub(center.multiplyScalar(scale));
+		// Ground normalized object strictly at y === 0 so base-pivot ring aligns visually.
+		next.position.set(-center.x * scale, -rawBox.min.y * scale, -center.z * scale);
 		scene.add(next);
 		currentGroup = next;
-		resetCamera();
+		applyIllustrativeVisibility();
+		if (!preserveCamera) resetCamera();
 	}
 
 	function resetCamera() {
-		if (!camera || !controls) return;
+		if (!camera || !orthoCamera || !controls) return;
+		syncCameraFrustum();
 		if (viewMode === '2d') {
-			camera.position.set(0, 3.65, 0.01);
-			controls.target.set(0, -0.2, 0);
-		} else {
-			camera.position.set(2.1, 1.55, 2.35);
+			orthoCamera.up.set(0, 0, -1);
+			orthoCamera.position.set(0, 4.5, 0);
+			orthoCamera.lookAt(0, 0, 0);
+			controls.object = orthoCamera;
+			controls.enableRotate = false;
 			controls.target.set(0, 0, 0);
+		} else {
+			camera.up.set(0, 1, 0);
+			camera.position.set(2.2, 1.85, 2.55);
+			controls.object = camera;
+			controls.enableRotate = true;
+			controls.target.set(0, 0.45, 0);
 		}
 		controls.update();
 	}
@@ -771,23 +953,22 @@
 		resetCamera();
 	}
 
-	function setRoomWidth(scale: number) {
-		roomWidthScale = Math.max(0.7, Math.min(1.5, scale));
-		if (!scene || !currentGroup || !isBedroomMode) return;
-		const next = buildProceduralGroup(hit);
-		scene.remove(currentGroup);
-		disposeGroup(currentGroup);
-		const box = new THREE.Box3().setFromObject(next);
-		const center = new THREE.Vector3();
-		const size = new THREE.Vector3();
-		box.getCenter(center);
-		box.getSize(size);
-		const maxDim = Math.max(size.x, size.y, size.z, 0.01);
-		const s = 1.65 / maxDim;
-		next.scale.setScalar(s);
-		next.position.sub(center.multiplyScalar(s));
-		scene.add(next);
-		currentGroup = next;
+	function rebuildProcedural(preserveCamera = true) {
+		if (!scene || !currentGroup) return;
+		fitAndReplaceGroup(buildProceduralGroup(hit), preserveCamera);
+	}
+
+	function setBedroomParam(axis: 'w' | 'd' | 'h', scale: number) {
+		const clamped = Math.max(0.7, Math.min(1.5, scale));
+		if (axis === 'w') roomWidthScale = clamped;
+		else if (axis === 'd') roomDepthScale = clamped;
+		else roomHeightScale = clamped;
+		if (isBedroomMode) rebuildProcedural(true);
+	}
+
+	function setLegalParam(key: string, value: number) {
+		legalParams = { ...legalParams, [key]: value };
+		if (activeLegalSpec) rebuildProcedural(true);
 	}
 
 	function toggleWireframe() {
@@ -886,6 +1067,8 @@
 	$effect(() => {
 		const canvas = canvasEl;
 		const currentHit = hit;
+		const initBundled = initialBundledId;
+		const initView = initialViewMode;
 		if (!canvas) return;
 		let raf = 0;
 		let renderer: THREE.WebGLRenderer | null = null;
@@ -900,25 +1083,57 @@
 			const key = new THREE.DirectionalLight('#fff5e4', 1.8);
 			key.position.set(3, 5, 4);
 			scene.add(key);
-			const grid = new THREE.GridHelper(4, 8, '#6b6150', '#3d3730');
-			grid.position.y = -0.85;
+			const grid = new THREE.GridHelper(4, 16, '#8a7e68', '#3c362f');
+			grid.position.y = 0;
+			groundGrid = grid;
 			scene.add(grid);
 
-			camera = new THREE.PerspectiveCamera(42, (canvas.clientWidth || 520) / (canvas.clientHeight || 240), 0.1, 40);
+			// Base-pivot indicator at y = 0 (gold ring + crimson crosshair)
+			const pm = new THREE.Group();
+			const ring = new THREE.Mesh(
+				new THREE.RingGeometry(0.11, 0.14, 24),
+				new THREE.MeshBasicMaterial({ color: '#d4a64a', side: THREE.DoubleSide })
+			);
+			ring.rotation.x = -Math.PI / 2;
+			ring.position.y = 0.004;
+			const barX = new THREE.Mesh(
+				new THREE.PlaneGeometry(0.32, 0.018),
+				new THREE.MeshBasicMaterial({ color: '#b83c2c', side: THREE.DoubleSide })
+			);
+			barX.rotation.x = -Math.PI / 2;
+			barX.position.y = 0.005;
+			const barZ = barX.clone();
+			barZ.rotation.z = Math.PI / 2;
+			pm.add(ring, barX, barZ);
+			pivotMarker = pm;
+			scene.add(pm);
+
+			const aspect = (canvas.clientWidth || 520) / Math.max(1, canvas.clientHeight || 240);
+			camera = new THREE.PerspectiveCamera(42, aspect, 0.1, 40);
+			orthoCamera = new THREE.OrthographicCamera(-1.25 * aspect, 1.25 * aspect, 1.25, -1.25, 0.1, 40);
 			controls = new OrbitControls(camera, canvas);
 			controls.enableDamping = true;
 			controls.dampingFactor = 0.08;
 
-			localLabel = null;
-			selectedBundledId = '';
-			const hintFx =
-				currentHit.kind === 'ontology' || currentHit.kind === 'environment'
-					? buildTaxonomyPrimitiveRecipeV1(currentHit.id).defaultFx
-					: 'none';
-			const defaultFx: FxMode = currentHit.id.includes('fire-pit') ? 'fire' : hintFx;
-			fitAndReplaceGroup(buildProceduralGroup(currentHit));
-			applyFxMode(defaultFx);
-			status = '';
+			untrack(() => {
+				localLabel = null;
+				viewMode = initView;
+				const initLegal = findLegalDemonstrativePrimitiveV1(currentHit.id);
+				legalParams = initLegal ? defaultParamsForSpecV1(initLegal) : {};
+				selectedBundledId = initBundled;
+				if (initBundled) {
+					void loadBundledModel(initBundled);
+				} else {
+					const hintFx =
+						currentHit.kind === 'ontology' || currentHit.kind === 'environment'
+							? buildTaxonomyPrimitiveRecipeV1(currentHit.id).defaultFx
+							: 'none';
+					const defaultFx: FxMode = currentHit.id.includes('fire-pit') ? 'fire' : hintFx;
+					fitAndReplaceGroup(buildProceduralGroup(currentHit));
+					applyFxMode(defaultFx);
+				}
+				status = '';
+			});
 
 			let prevTime = performance.now();
 			const startTime = prevTime;
@@ -929,7 +1144,8 @@
 				prevTime = now;
 				fxUpdateFn?.(dt, (now - startTime) / 1000);
 				controls?.update();
-				if (renderer && scene && camera) renderer.render(scene, camera);
+				const activeCam = viewMode === '2d' && orthoCamera ? orthoCamera : camera;
+				if (renderer && scene && activeCam) renderer.render(scene, activeCam);
 			};
 			tick();
 		} catch (err) {
@@ -941,11 +1157,26 @@
 			disposeFx();
 			disposeGroup(currentGroup);
 			currentGroup = null;
+			if (pivotMarker) {
+				pivotMarker.traverse((o) => {
+					if ((o as THREE.Mesh).isMesh) {
+						(o as THREE.Mesh).geometry?.dispose();
+						((o as THREE.Mesh).material as THREE.Material)?.dispose();
+					}
+				});
+				pivotMarker = null;
+			}
+			if (groundGrid) {
+				groundGrid.geometry?.dispose();
+				(groundGrid.material as THREE.Material)?.dispose?.();
+				groundGrid = null;
+			}
 			controls?.dispose();
 			controls = null;
 			renderer?.dispose();
 			scene = null;
 			camera = null;
+			orthoCamera = null;
 		};
 	});
 </script>
@@ -1009,61 +1240,88 @@
 			</button>
 		</div>
 
-		<div class="lod-quick" role="group" aria-label="Blender 5.0.1 3-tier LOD preview">
-			<span class="sub-label">LOD:</span>
-			<button
-				type="button"
-				class="mini-btn"
-				class:active-pill={selectedBundledId === 'jester-lod0-near'}
-				onclick={() => void loadBundledModel('jester-lod0-near')}
-			>
-				NEAR 1,099t
-			</button>
-			<button
-				type="button"
-				class="mini-btn"
-				class:active-pill={selectedBundledId === 'jester-lod1-mid'}
-				onclick={() => void loadBundledModel('jester-lod1-mid')}
-			>
-				MID 400t
-			</button>
-			<button
-				type="button"
-				class="mini-btn"
-				class:active-pill={selectedBundledId === 'jester-lod2-far'}
-				onclick={() => void loadBundledModel('jester-lod2-far')}
-			>
-				FAR 86t
-			</button>
-			{#if isJesterLodMode}
-				<span class="lod-badge">GLB active</span>
-			{/if}
-		</div>
+		{#if activeLodManifest.length > 0}
+			<div class="lod-quick" role="group" aria-label="Active model LOD manifest">
+				<span class="sub-label">LOD:</span>
+				{#each activeLodManifest as tier (tier.id)}
+					<button
+						type="button"
+						class="mini-btn"
+						class:active-pill={selectedBundledId === tier.id}
+						onclick={() => void loadBundledModel(tier.id)}
+					>
+						{tier.tier} {tier.tris.toLocaleString()}t{tier.remeshVoxel ? ' ★' : ''}
+					</button>
+				{/each}
+				<span class="lod-badge">GLB manifest</span>
+			</div>
+		{/if}
+
+		<label class="fre-toggle">
+			<input
+				type="checkbox"
+				checked={hideIllustrative}
+				onchange={(e) => {
+					hideIllustrative = (e.currentTarget as HTMLInputElement).checked;
+					applyIllustrativeVisibility();
+				}}
+			/>
+			<span>Hide illustrative</span>
+		</label>
 
 		{#if isBedroomMode}
-			<label class="room-slider">
-				<span class="sub-label">Width: {roomWidthMeters} m</span>
-				<input
-					type="range"
-					min="0.7"
-					max="1.5"
-					step="0.05"
-					value={roomWidthScale}
-					oninput={(e) => setRoomWidth(Number((e.currentTarget as HTMLInputElement).value))}
-				/>
-			</label>
+			<div class="slider-strip">
+				<label class="room-slider">
+					<span class="sub-label">W: {roomWidthMeters}m</span>
+					<input type="range" min="0.7" max="1.5" step="0.05" value={roomWidthScale} oninput={(e) => setBedroomParam('w', Number((e.currentTarget as HTMLInputElement).value))} />
+				</label>
+				<label class="room-slider">
+					<span class="sub-label">D: {roomDepthMeters}m</span>
+					<input type="range" min="0.7" max="1.5" step="0.05" value={roomDepthScale} oninput={(e) => setBedroomParam('d', Number((e.currentTarget as HTMLInputElement).value))} />
+				</label>
+				<label class="room-slider">
+					<span class="sub-label">H: {roomHeightMeters}m</span>
+					<input type="range" min="0.7" max="1.5" step="0.05" value={roomHeightScale} oninput={(e) => setBedroomParam('h', Number((e.currentTarget as HTMLInputElement).value))} />
+				</label>
+			</div>
+		{:else if activeLegalSpec && activeLegalSpec.sliders.length > 0}
+			<div class="slider-strip">
+				{#each activeLegalSpec.sliders as s (s.key)}
+					<label class="room-slider">
+						<span class="sub-label">{s.label}: {(legalParams[s.key] ?? s.defaultValue).toFixed(s.step < 0.1 ? 2 : s.step < 1 ? 1 : 0)}{s.unit}</span>
+						<input
+							type="range"
+							min={s.min}
+							max={s.max}
+							step={s.step}
+							value={legalParams[s.key] ?? s.defaultValue}
+							oninput={(e) => setLegalParam(s.key, Number((e.currentTarget as HTMLInputElement).value))}
+						/>
+					</label>
+				{/each}
+			</div>
 		{/if}
 	</div>
 	<canvas bind:this={canvasEl} class="preview-canvas" width="520" height="240"></canvas>
-	{#if activeTaxonomyRecipe}
-		<div class="taxonomy-meta-strip">
+	<div class="taxonomy-meta-strip">
+		<span class="fre-badge fre-{activeFre107}">FRE 107: {activeFre107}</span>
+		<span class="aabb-readout">
+			AABB {metricAabb.widthM.toFixed(2)}×{metricAabb.depthM.toFixed(2)}×{metricAabb.heightM.toFixed(2)}m · y₀={metricAabb.minY.toFixed(2)}
+		</span>
+		<span class="proj-readout">{viewMode === '2d' ? 'OrthographicCamera' : 'PerspectiveCamera'}</span>
+		{#if activeLegalSpec}
+			<span><code>{activeLegalSpec.family}</code></span>
+			{#if activeLegalSpec.gapNote}
+				<span class="tax-gap">Gap: {activeLegalSpec.gapNote}</span>
+			{/if}
+		{:else if activeTaxonomyRecipe}
 			<span class="tax-badge tax-{activeTaxonomyRecipe.status}">{activeTaxonomyRecipe.status}</span>
 			<span><code>{activeTaxonomyRecipe.family}</code> · ~{activeTaxonomyRecipe.estimatedTris} tris</span>
 			{#if activeTaxonomyRecipe.gapNote}
 				<span class="tax-gap">Gap: {activeTaxonomyRecipe.gapNote}</span>
 			{/if}
-		</div>
-	{/if}
+		{/if}
+	</div>
 	{#if status}
 		<p class="viewer-status" role="status">{status}</p>
 	{/if}
@@ -1182,8 +1440,52 @@
 	}
 
 	.room-slider input[type='range'] {
-		width: 110px;
+		width: 82px;
 		accent-color: #67140f;
+	}
+
+	.slider-strip {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		align-items: center;
+		width: 100%;
+		padding-top: 0.25rem;
+		border-top: 1px dashed #c9c1b2;
+	}
+
+	.fre-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		margin-left: auto;
+		font-family: ui-monospace, monospace;
+		font-size: 0.66rem;
+		color: #2f2a24;
+		cursor: pointer;
+	}
+
+	.fre-badge {
+		padding: 0.08rem 0.35rem;
+		font-size: 0.62rem;
+		font-weight: 700;
+		background: #2e4d34;
+		color: #eef7ef !important;
+	}
+
+	.fre-MOVING {
+		background: #1d4e78;
+		color: #e8f3fc !important;
+	}
+
+	.fre-ILLUSTRATIVE {
+		background: #7c4a10;
+		color: #fdf2dc !important;
+	}
+
+	.aabb-readout,
+	.proj-readout {
+		color: #f4e6d8;
 	}
 
 	.file-btn input {

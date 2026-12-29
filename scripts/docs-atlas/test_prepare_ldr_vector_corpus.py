@@ -96,6 +96,45 @@ class PrepareLdrVectorCorpusTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "EG2_HEALTH_PIN_MISMATCH|EMBEDDING_VECTOR_INVALID"):
                 MODULE.embed_eg2_sidecar_768(["test"], base_url="http://127.0.0.1:8094", model="embeddinggemma2")
 
+    def test_embed_eg2_cpu_8094_batch_cap_and_endpoint_isolation(self):
+        import inspect
+
+        self.assertEqual(inspect.signature(MODULE.embed_eg2_sidecar_768).parameters["batch_size"].default, 4)
+        for bad_url, bad_batch in (
+            ("http://127.0.0.1:8094", 5),
+            ("http://127.0.0.1:8094", 0),
+            ("http://127.0.0.1:18094", 4),
+        ):
+            with self.assertRaisesRegex(ValueError, "EG2_CPU_ENDPOINT_OR_BATCH_INVALID"):
+                MODULE.embed_eg2_sidecar_768(["test"], base_url=bad_url, model="embeddinggemma2", batch_size=bad_batch)
+
+        health = dict(MODULE.CPU_PINS, instance_id="inst-1", provider_mode="cpu", providers=["CPUExecutionProvider"])
+        texts = [f"chunk-{i}" for i in range(5)]
+        seen_sizes = []
+
+        def _fake_urlopen(req, timeout=0):
+            url = req if isinstance(req, str) else req.full_url
+            if url.endswith("/health"):
+                return io.BytesIO(json.dumps(health).encode("utf-8"))
+            body = json.loads(req.data.decode("utf-8"))
+            batch = body["texts"]
+            seen_sizes.append(len(batch))
+            resp = dict(
+                health,
+                execution_providers=health["providers"],
+                tokenizer_sha256=MODULE.TOKENIZER,
+                truncated_count=0,
+                input_sha256=[MODULE._sha(t.encode("utf-8")) for t in batch],
+                embeddings={"768": [[1.0] + [0.0] * 767 for _ in batch]},
+            )
+            return io.BytesIO(json.dumps(resp).encode("utf-8"))
+
+        with patch.object(MODULE.urllib.request, "urlopen", side_effect=_fake_urlopen):
+            vecs, lineage = MODULE.embed_eg2_sidecar_768(texts, base_url="http://127.0.0.1:8094", model="embeddinggemma2")
+        self.assertEqual(seen_sizes, [4, 1])
+        self.assertEqual(len(vecs), 5)
+        self.assertEqual(lineage["representation_id"], "embeddinggemma2-q8-challenger")
+
 
 if __name__ == "__main__":
     unittest.main()

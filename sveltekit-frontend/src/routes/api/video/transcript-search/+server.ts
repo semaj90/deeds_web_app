@@ -48,6 +48,18 @@ export interface TranscriptSegmentRowV1 {
 	createdAt: string | null;
 }
 
+/** Coding and study video library text. Not case evidence: it has no evidence or case id. */
+export interface LibraryTranscriptChunkRowV1 {
+	segmentKey: string;
+	library: string;
+	title: string;
+	relativePath: string;
+	startMs: number;
+	endMs: number;
+	text: string;
+	rank: number;
+}
+
 export interface TranscriptSearchResponseV1 {
 	ok: boolean;
 	query: string;
@@ -57,6 +69,7 @@ export interface TranscriptSearchResponseV1 {
 	total: number;
 	transcripts: TranscriptRowV1[];
 	segments: TranscriptSegmentRowV1[];
+	libraryChunks: LibraryTranscriptChunkRowV1[];
 	error: string | null;
 }
 
@@ -82,6 +95,7 @@ function emptyResponse(
 		total: 0,
 		transcripts: [],
 		segments: [],
+		libraryChunks: [],
 		error
 	};
 }
@@ -93,9 +107,48 @@ function toIso(value: unknown): string | null {
 }
 
 /**
+ * Video library text. A failure here (for example a database without the table) leaves the list
+ * empty rather than failing the evidence search.
+ */
+async function searchLibraryChunks(
+	q: string,
+	library: string | null,
+	limit: number
+): Promise<LibraryTranscriptChunkRowV1[]> {
+	if (q.length === 0) return [];
+	const params: unknown[] = library === null ? [q, limit] : [q, limit, library];
+	try {
+		const result = await pool.query(
+			`SELECT segment_key AS "segmentKey", library, title, relative_path AS "relativePath",
+			        start_ms AS "startMs", end_ms AS "endMs", left(transcript_text, 600) AS text,
+			        ts_rank_cd(search_tsv, websearch_to_tsquery('english', $1)) AS rank
+			   FROM public.library_video_transcript_chunks_v1
+			  WHERE search_tsv @@ websearch_to_tsquery('english', $1)${library === null ? '' : ' AND library = $3'}
+			  ORDER BY rank DESC, title ASC, start_ms ASC
+			  LIMIT $2`,
+			params
+		);
+		return (result?.rows ?? []).map((r: Record<string, unknown>) => ({
+			segmentKey: String(r.segmentKey),
+			library: String(r.library),
+			title: String(r.title),
+			relativePath: String(r.relativePath),
+			startMs: Number(r.startMs),
+			endMs: Number(r.endMs),
+			text: String(r.text ?? ''),
+			rank: Number(r.rank ?? 0)
+		}));
+	} catch (err) {
+		console.warn('[transcript-search] library chunk search failed:', err instanceof Error ? err.message : err);
+		return [];
+	}
+}
+
+/**
  * CPU-only, read-only FTS + pinned EG2 projection-reference search over:
  *   - `public.audio_transcripts` (`search_tsv` + `metadata` `jsonb_path_ops` GIN)
  *   - `public.evidence_transcript_segments` (`search_tsv` + `metadata_json` `jsonb_path_ops` GIN)
+ *   - `public.library_video_transcript_chunks_v1` (video library text, only when `q` is given)
  *   - Optional `LEFT JOIN public.video_transcript_eg2_embeddings_v1` strictly when
  *     `representationId` is explicitly pinned (never mixes `:8094` Q8 and `:18094` TRT-RTX).
  *
@@ -124,7 +177,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	const rep = representationId ?? null;
 
 	try {
-		const { transcripts, segments } = await withCanonicalReadOnlyQueryBudget(3000, async () => {
+		const { transcripts, segments, libraryChunks } = await withCanonicalReadOnlyQueryBudget(3000, async () => {
 			const atParams: unknown[] = [];
 			const atWhere: string[] = [];
 			let atRankExpr = '0::real';
@@ -275,7 +328,9 @@ export const GET: RequestHandler = async ({ url }) => {
 				createdAt: toIso(r.createdAt)
 			}));
 
-			return { transcripts: mappedTranscripts, segments: mappedSegments };
+			const libraryRows = await searchLibraryChunks(q, lib, limit);
+
+			return { transcripts: mappedTranscripts, segments: mappedSegments, libraryChunks: libraryRows };
 		});
 
 		const body: TranscriptSearchResponseV1 = {
@@ -284,9 +339,10 @@ export const GET: RequestHandler = async ({ url }) => {
 			library: lib,
 			representationId: rep,
 			qdrantCollection: VIDEO_TRANSCRIPT_QDRANT_COLLECTION_V1,
-			total: transcripts.length + segments.length,
+			total: transcripts.length + segments.length + libraryChunks.length,
 			transcripts,
 			segments,
+			libraryChunks,
 			error: null
 		};
 		return json(body, { status: 200 });

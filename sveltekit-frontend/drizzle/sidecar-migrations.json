@@ -1607,6 +1607,14 @@
       "appliedBy": null,
       "appliedAt": null,
       "requiresJournalEntry": false
+    },
+    {
+      "file": "../../drizzle/manual/20261228_library_video_transcript_chunks_v1.sql",
+      "status": "applied",
+      "reason": "Video library transcript text with keyword search (not case evidence). Rehearsed in a rolled-back transaction, then applied to live PG18 legal_ai_db on 2026-12-28 with user approval. Independent readback: table, primary key, 3 indexes and 8 CHECK constraints present; first load by scripts/atlas/video_transcript_pg_load_v1.py read back 5326 rows from 312 videos with 0 checksum mismatches.",
+      "appliedBy": "user-approved-psql-single-transaction-2026-12-28",
+      "appliedAt": "2026-12-28",
+      "requiresJournalEntry": false
     }
   ]
 }

@@ -59,6 +59,12 @@ test('all existing ORF writers persist and update both lineage revisions', async
     assert.ok(source.includes(writer.registryBinding), `${writer.file} binds registry revision`);
     assert.ok(source.includes(writer.digestBinding), `${writer.file} binds feature digest`);
   }
+
+  const legacyCli = await read('scripts/atlas/materialize-observation-feature-rows.mjs');
+  assert.match(legacyCli, /SOURCE_RECEIPT_VERIFIER_WIRED\s*=\s*false/);
+  assert.match(legacyCli, /SOURCE_VERSION_RECEIPT_VERIFIER_UNAVAILABLE/);
+  assert.match(legacyCli, /'source_version_receipt_id',[\s\S]*?'row_ordinal',[\s\S]*?'row_identity_checksum'/);
+  assert.match(legacyCli, /ORF_STORAGE_LINEAGE_CONTRACT_INCOMPLETE/);
 });
 
 test('AST prefill reads packet source_revision without substituting content or workspace hashes', async () => {

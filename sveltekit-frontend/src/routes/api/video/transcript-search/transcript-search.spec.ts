@@ -164,4 +164,45 @@ describe('/api/video/transcript-search', () => {
 		});
 		expect(body.error).toContain('PG_TIMEOUT_SIMULATED');
 	});
+
+	it('returns video library chunks separately and filters them by library', async () => {
+		queryMock
+			.mockResolvedValueOnce({ rows: [] })
+			.mockResolvedValueOnce({ rows: [] })
+			.mockResolvedValueOnce({
+				rows: [
+					{
+						segmentKey: 'video:0123456789ab:0-60000',
+						library: 'database',
+						title: 'B-Trees',
+						relativePath: 'database/b-trees.webm',
+						startMs: 0,
+						endMs: 60000,
+						text: 'A database index...',
+						rank: 0.9
+					}
+				]
+			});
+
+		const url = new URL('http://localhost/api/video/transcript-search?q=index&library=database');
+		const body = await (await GET({ url } as Parameters<typeof GET>[0])).json();
+		expect(body).toMatchObject({ ok: true, total: 1, transcripts: [], segments: [] });
+		expect(body.libraryChunks[0]).toMatchObject({ library: 'database', startMs: 0 });
+
+		const [sql, params] = queryMock.mock.calls[2] as [string, unknown[]];
+		expect(sql).toContain('public.library_video_transcript_chunks_v1');
+		expect(sql).toContain('AND library = $3');
+		expect(params).toEqual(['index', 25, 'database']);
+	});
+
+	it('keeps evidence results when the library table query fails', async () => {
+		queryMock
+			.mockResolvedValueOnce({ rows: [] })
+			.mockResolvedValueOnce({ rows: [] })
+			.mockRejectedValueOnce(new Error('relation does not exist'));
+
+		const url = new URL('http://localhost/api/video/transcript-search?q=index');
+		const body = await (await GET({ url } as Parameters<typeof GET>[0])).json();
+		expect(body).toMatchObject({ ok: true, total: 0, libraryChunks: [], error: null });
+	});
 });

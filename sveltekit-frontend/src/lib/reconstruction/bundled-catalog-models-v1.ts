@@ -8,6 +8,17 @@ import { BUNDLED_ACTOR_MODEL_V1 } from './bundled-scene-model-v1.js';
 export type BundledCatalogModelFormatV1 = 'glb' | 'obj';
 export type BundledCatalogModelCategoryV1 = 'primitives' | 'characters' | 'faces' | 'courtroom' | 'demos' | 'lod';
 
+export interface BundledCatalogModelLodTierV1 {
+	readonly id: string;
+	readonly tier: 'NEAR' | 'MID' | 'FAR' | 'IMPOSTOR';
+	readonly tris: number;
+	readonly bytes: number;
+	readonly url: string;
+	readonly distanceM: number;
+	readonly hysteresis: number;
+	readonly remeshVoxel?: boolean;
+}
+
 export interface BundledCatalogModelV1 {
 	readonly id: string;
 	readonly label: string;
@@ -15,7 +26,39 @@ export interface BundledCatalogModelV1 {
 	readonly url: string;
 	readonly bytes: number;
 	readonly category: BundledCatalogModelCategoryV1;
+	readonly lodManifest?: readonly BundledCatalogModelLodTierV1[];
 }
+
+export const JESTER_LOD_MANIFEST_V1: readonly BundledCatalogModelLodTierV1[] = Object.freeze([
+	{
+		id: 'jester-lod0-near',
+		tier: 'NEAR',
+		tris: 1099,
+		bytes: 79784,
+		url: '/models/lod-demo/jester-lod0.glb',
+		distanceM: 0,
+		hysteresis: 0.1
+	},
+	{
+		id: 'jester-lod1-mid',
+		tier: 'MID',
+		tris: 400,
+		bytes: 37536,
+		url: '/models/lod-demo/jester-lod1.glb',
+		distanceM: 12,
+		hysteresis: 0.1
+	},
+	{
+		id: 'jester-lod2-far',
+		tier: 'FAR',
+		tris: 218,
+		bytes: 18096,
+		url: '/models/lod-demo/jester-lod2.glb',
+		distanceM: 28,
+		hysteresis: 0.1,
+		remeshVoxel: true
+	}
+]);
 
 export const BUNDLED_CATALOG_MODELS_V1: readonly BundledCatalogModelV1[] = Object.freeze([
 	{
@@ -120,7 +163,8 @@ export const BUNDLED_CATALOG_MODELS_V1: readonly BundledCatalogModelV1[] = Objec
 		format: 'glb',
 		url: '/models/lod-demo/jester-lod0.glb',
 		bytes: 79784,
-		category: 'lod'
+		category: 'lod',
+		lodManifest: JESTER_LOD_MANIFEST_V1
 	},
 	{
 		id: 'jester-lod1-mid',
@@ -128,15 +172,17 @@ export const BUNDLED_CATALOG_MODELS_V1: readonly BundledCatalogModelV1[] = Objec
 		format: 'glb',
 		url: '/models/lod-demo/jester-lod1.glb',
 		bytes: 37536,
-		category: 'lod'
+		category: 'lod',
+		lodManifest: JESTER_LOD_MANIFEST_V1
 	},
 	{
 		id: 'jester-lod2-far',
-		label: 'Jester LOD2 FAR (86t)',
+		label: 'Jester LOD2 FAR (218t Voxel)',
 		format: 'glb',
 		url: '/models/lod-demo/jester-lod2.glb',
-		bytes: 9304,
-		category: 'lod'
+		bytes: 18096,
+		category: 'lod',
+		lodManifest: JESTER_LOD_MANIFEST_V1
 	}
 ]);
 

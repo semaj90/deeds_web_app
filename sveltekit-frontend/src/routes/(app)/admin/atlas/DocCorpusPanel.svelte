@@ -61,6 +61,49 @@
 		if (cursor < chars.length) parts.push({ text: chars.slice(cursor).join(''), highlighted: false });
 		return parts;
 	};
+	let publicSearch = $state(false);
+	function downloadEvidence(){
+		if(!search)return;
+		const rows=search.hits.map(h=>({
+			query:search?.query,source:h.url,sourceClass:h.sourceClass,product:h.product,
+			version:h.productVersion,installed:h.product?search?.installedVersions?.[h.product]??null:null,
+			chunkId:h.chunkId,revision:h.chunkEvidenceRevision,domain:h.domainClass,
+			citation:verifiedCitation(h.chunkId)??null,reviewStatus:'PENDING',trainingEligible:false
+		}));
+		const link=document.createElement('a');
+		link.href=URL.createObjectURL(new Blob([rows.map(r=>JSON.stringify(r)).join('\n')+'\n'],{type:'application/x-ndjson'}));
+		link.download='domain-evidence.ndjson';
+		link.click();
+		setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+	}
+	let busy = $state(false);
+	type Sample = {domain:string;product:string;version:string;query:string;screenshot:string;citation:{id:string;url:string;quote:string;revision:string};hybrid:{metrics:{reciprocalRank:number}}};
+	let samples = $state<Sample[]>([]);
+	let selected = $state(0);
+	let sampleError = $state('');
+	const samplePath='/api/admin/atlas/docs-corpus/review/domain-';
+	async function loadSamples(){
+		try{
+			const r=await fetch(samplePath+'review.ndjson');
+			if(!r.ok)throw Error();
+			samples=(await r.text()).trim().split('\n').map(line=>JSON.parse(line));
+			sampleError='';
+		}catch{sampleError='The pinned review files are unavailable or failed verification.'}
+	}
+	let discovery = $state<{query:string;history:string;web:string;judge:{status:string;decision?:string;quote?:string;chunkId?:string;checksum?:string;reason?:string};nlp:{domain:string;candidate:string}|null;links:{title:string;url:string}[]}|null>(null);
+	$effect(()=>{ void query; publicSearch=false; discovery=null; message=''; });
+	let message = $state('');
+	async function discoverSources(){
+		busy=true;
+		discovery=null;
+		message='';
+		try {
+			const submitted=query;
+			const response=await fetch('/api/admin/atlas/docs-corpus/review/discover',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:submitted,discover:publicSearch,product,version})});
+			if(!response.ok) throw Error();
+			discovery={...await response.json(),query:submitted};
+		} catch {message='Discovery unavailable.'} finally {busy=false}
+	}
 </script>
 
 <!-- Documentation Intelligence: server-rendered from DocIntelligenceStudioSnapshotV1; every section is native <details> and the search form is a plain GET, so it all works without JS. -->
@@ -72,12 +115,33 @@
 		</div>
 		<div class="flex flex-wrap items-center gap-2 shrink-0">
 			<a data-sveltekit-reload href="/admin/atlas#docs-corpus" class="text-[0.62rem] text-[#d8b26a] underline whitespace-nowrap">Refresh inventory</a>
+			<a href="/api/admin/atlas/docs-corpus/review/review.html" target="_blank" rel="noopener" class="text-xs underline text-[#d8b26a]">Review WebGPU screenshots and citations ↗</a>
+			<a href="/api/admin/atlas/docs-corpus/review/review.ndjson" download class="text-xs underline">Download dataset</a>
 			<span class="px-2 py-1 border border-[#5c594c] bg-[#1c1b18] text-[0.6rem] font-bold uppercase tracking-wider text-[#d1cdb8] whitespace-nowrap" data-testid="docs-corpus-status">
 				{snapshot ? `${snapshot.validation.status} · PG ${snapshot.canonicalCorpus.status}` : 'SNAPSHOT_UNAVAILABLE'}
 			</span>
 		</div>
 	</div>
 
+	<details class="mt-3 p-3 border border-[#5c594c] text-xs">
+		<summary class="cursor-pointer text-[#d8b26a]">Domain ranking review · 40 domains · 57 known-item queries</summary>
+		<p class="my-2">Queries reuse source words. Recall@5 on 114 sampled chunks was 100% for BM25, 98.25% for CPU EG2 and 100% for hybrid. Human review pending.</p>
+		<a href={samplePath+'review.ndjson'} download="domain-review.ndjson" class="underline">Download review dataset</a>
+		{#if samples.length}
+			{@const item=samples[selected]}
+			<select aria-label="Domain and product" class="block max-w-full my-2 bg-[#1c1b18]" bind:value={selected}>
+				{#each samples as row,i}<option value={i}>{row.domain} · {row.product} {row.version}</option>{/each}
+			</select>
+			<p>Query “{item.query}” · hybrid rank {item.hybrid.metrics.reciprocalRank ? Math.round(1/item.hybrid.metrics.reciprocalRank) : 'outside top five'}</p>
+			<img class="my-2 w-full max-w-2xl" src={samplePath+item.screenshot} alt={'Rendered chunk excerpt for '+item.product}/>
+			<p>Rendered excerpt · chunk-relative citation · <code>{item.citation.id}</code></p>
+			{#if /^https?:\/\//i.test(item.citation.url)}<a class="underline break-all" href={item.citation.url} target="_blank" rel="noopener noreferrer">{item.citation.url}</a>{/if}
+			<p class="break-all">{item.citation.revision}</p>
+		{:else}
+			<button type="button" class="ml-4 underline" onclick={loadSamples}>Browse screenshots and citations</button>
+			{sampleError}
+		{/if}
+	</details>
 	{#if snapshot}
 		<details open class="text-[0.62rem]" data-testid="docs-overview">
 			<summary class="cursor-pointer text-[#a39f90] font-bold uppercase">Overview</summary>
@@ -238,6 +302,19 @@
 	</form>
 
 	{#if search}
+		{#key query}
+			<div class="flex flex-wrap gap-3 text-xs">
+				<button type="button" disabled={!search.hits.length} onclick={downloadEvidence}>Export current evidence</button>
+				<label><input type="checkbox" bind:checked={publicSearch}/> Send this query to SearXNG for public web search</label>
+				<button type="button" disabled={busy || query.length>240} onclick={discoverSources}>{busy?'Checking…':'Classify query and check LDR history'}</button>
+				{#if message}<span>{message}</span>{/if}
+				{#if discovery && discovery.query===query}
+					<p class="break-all">Ornith review · {discovery.judge.status} {discovery.judge.reason??''} {discovery.judge.decision??''} {discovery.judge.chunkId??''} {discovery.judge.quote??''} {discovery.judge.checksum??''}</p>
+					<p>Discovery only · {discovery.nlp?.candidate ?? discovery.nlp?.domain ?? 'Classifier unavailable'} · LDR {discovery.history} · SearXNG {discovery.web}</p>
+					{#each discovery.links as link}<a target="_blank" rel="noopener noreferrer" href={link.url}>{link.title}</a>{:else}<span>No discovery links returned.</span>{/each}
+				{/if}
+			</div>
+		{/key}
 		<p class="text-[0.6rem] text-[#a39f90]" data-testid="docs-search-mode">
 			{documents.length} result{documents.length === 1 ? '' : 's'} · {search.hits.length} matching excerpts for “{search.query}” · {search.mode}{search.postgresNote ? ` · ${search.postgresNote}` : ''}{search.mode === 'LOCAL_LEXICAL' ? ' · NONCANONICAL (local reference fallback, not canonical Postgres results)' : ' · SOURCE CANONICAL'}{search.filters?.product || search.filters?.productVersion ? ` · filter ${search.filters?.product ?? '*'}${search.filters?.productVersion ? ` @ ${search.filters.productVersion}` : ''}` : ''}
 		</p>
@@ -247,9 +324,11 @@
 		<ul class="space-y-2" data-testid="docs-search-results">
 			{#each documents as group}
 				{@const first = group[0]!}
+					{@const installed = first.product ? search?.installedVersions?.[first.product] : null}
 				<li class="border border-[#3f3e37] bg-[#23221c] px-3 py-2 text-[0.62rem]">
 					<div class="flex flex-wrap items-center gap-2">
 						<strong class="text-[#efede4]">{first.title}</strong>
+						{#if installed}<span>Installed {installed} · {first.productVersion === installed ? 'Exact version' : 'Version match unverified'}</span>{/if}
 						<span class="px-1.5 py-0.5 border text-[0.55rem] font-bold uppercase {badgeClass(first.badge)}" data-source-class={first.sourceClass}>{first.sourceClass}</span>
 						<span class="text-[#a39f90] font-mono">{first.provider ?? '—'} / {first.product ?? first.sourceId}{first.productVersion ? ` @ ${first.productVersion}` : ''} · {first.authorityClass}{first.revision && !first.chunkEvidenceRevision ? ` · ${first.revision}` : ''}</span>
 					</div>

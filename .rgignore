@@ -118,3 +118,7 @@
 !docs/reports/openspec-file-labels-v1.json
 # re-include the >100 MB gitignored OpenSpec census so plain rg and DuckDB/cuDF/simdjson tooling find it (searchable != authoritative; regenerate before citing)
 !docs/reports/openspec-evidence/20261015193714990-cd8858b116da/census-v1.json
+
+# Video-library catalog (2026-12-28): small text receipts, packets and keyframe metadata (~4 MB, 101 files). Re-included so plain rg finds them. Other .tmp/ trees stay hidden (42 GB, 357k files).
+!.tmp/video-catalog/
+!.tmp/video-catalog/**

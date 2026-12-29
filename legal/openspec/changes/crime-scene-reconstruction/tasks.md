@@ -132,7 +132,7 @@ Live `scene_markers` (legal_ai_db) has the anchor columns: `anchor_kind` (IMAGE_
 - [~] E2E-01 Upload accepted: `POST /api/evidence/upload` with `gemini_generated_video_58d7bdc2.mp4` (1,237,047 bytes, H.264 + AAC, 10.000 s) returned HTTP 201. Evidence `4fb1e374-ab27-489c-857b-6dd3618d1acb`, job `ee38e5b9-ca6e-40de-af55-ba1fa6dbe50e`. A 400 "No file provided" test confirmed the route was reachable first. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_
 - [~] E2E-02 Storage readback: `seaweed://legal-evidence/evidence/b8fbe1be-…/2026-11-17T03-01-54-027Z-3fcc3629.mp4` read back from the filer (HTTP 200, 1,237,047 bytes). SHA-256 `02c24d3b…64742` matches the source and the stored `evidence.hash`. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_
 - [~] E2E-03 Job reached `completed` (progress 100); evidence status `complete`. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_
-- [ ] E2E-04 FAILED: transcription. `ai_analysis.videoAnalysis.transcriptionStatus` = `FAILED` with no error text recorded, and the analysis status is `PARTIAL`. The file has an AAC audio stream, so this is not a silent video. Zero `audio_transcripts` and zero `whisper_segments` rows for this evidence. _(2026-12-25 code read: both video paths now record `transcription.error`; only a live run is missing.)_ _(2026-12-25 live run 9fc5a982: transcription COMPLETED on a test tone; a real speech file has not been re-run.)_
+- [ ] E2E-04 FAILED: transcription. `ai_analysis.videoAnalysis.transcriptionStatus` = `FAILED` with no error text recorded, and the analysis status is `PARTIAL`. The file has an AAC audio stream, so this is not a silent video. Zero `audio_transcripts` and zero `whisper_segments` rows for this evidence. _(2026-12-25 code read: both video paths now record `transcription.error`; only a live run is missing.)_ _(2026-12-25 live run 9fc5a982: transcription COMPLETED on a test tone; a real speech file has not been re-run.)_ _(2026-12-28 receipt: read-only checks found no `analysis_jobs` row or events for job `11990fe2`, no `audio_transcripts` row for this evidence, and the stored event cites transcript `bba9744d`, which does not exist. Logs for that job were not found in 23 containers or the repo. Rerun BLOCKED before any evidence or job write: (1) dev server has no `ATLAS_VIDEO_VAULT_ROOT`, which must be an absolute `D:` path (upload returned 503 `ATLAS_VIDEO_VAULT_ROOT_REQUIRED`); (2) no `ffmpeg`/`ffprobe` found, and `ENV.FFMPEG_PATH` unconfirmed. Speech file for the rerun: `sveltekit-frontend/temp/media/mp4-diag/upload.mp4`. Scratch case `8b2b2737-7477-4ffd-baec-d5367ffaa63f` created, no evidence attached.)_
 - [ ] TRANSCRIPT-UI-01 (2026-11-18) The transcript panel polls the authorized transcript read route with bounded backoff (2 seconds for the first 3 checks, 5 seconds through check 8, then 15 seconds) for up to 50 checks, covering about 11 minutes of processing, and stops when closed, complete, or unmounted. The authorized response now exposes only the active in-process job owned by this user; the panel shows its current stage, coarse overall progress, and elapsed time. ETA remains unavailable because ASR reports duration only after completion and the global stage percentage stalls during transcription. This does not retry a terminal ASR failure or prove the worker/database path. Verify against an authorized scratch upload and retain worker, PostgreSQL, and SeaweedFS receipts before closing E2E-04.
 - [ ] E2E-05 FAILED: frames. Zero `evidence_frames` rows for this evidence. The job still reports completed. _(2026-12-25: the durable upload path reports 9 keyframes and 9 video_frame vectors but does not write `evidence_frames`; only the older ingest and vision services reference that table. Needs a decision: write rows there, or retire this check.)_
 - [~] E2E-06 Gap in the job status: a job can be `completed` while transcription and frame extraction have failed. Make the job record the stage failures, and add the failure reason that is currently missing. — PARTIAL 2026-12-25: Failed stages recorded in job result and error; case evidence page lists them; status stays `completed`. Open: live upload, SSE and browser readback.
@@ -1267,3 +1267,44 @@ Next steps:
   - Receipt 2026-12-27: no click test run in this pass.
 - [x] Check the video-frame 404/400 responses for evidence e01988a0 on the TEST ONLY case.
   - Receipt 2026-12-27: frame 30 = 404 VIDEO_FRAME_NOT_FOUND, 60 and 90 = 400 INVALID_FRAME_INDEX. The route indexes analysis samples (max 60); this synthetic video has one sample labelled 30, and the numbers come from test annotations. No code change.
+
+## Gaps from the local-first 3D workstation guide (added 2026-12-28)
+
+Source: a guide pasted into a Claude Code session; only its summary and the start of section 1 were seen. Its size and memory figures are the guide's own estimates, not measured here. Repo state below comes from code search; nothing was run.
+
+Already present, no new task: `three-mesh-bvh` picking (including `CrimeSceneViewer3D`), `nes-lod-budget-v1`, SPZ loader and decoder. Not checked: SOG splats, portal culling, instancing in the case viewer.
+
+- [ ] GUIDE3D-01 (do first; continues REG-OPT-11 and SCENE-NEED-05) Test whether TRELLIS.2 image-to-3D runs on the 8 GB RTX 3060 Ti. Start after video transcription and indexing finish and VRAM is free. Installing tools and downloading weights needs explicit approval. Microsoft's README requires at least 24 GB and says it is tested only on Linux; trellis.cpp states no minimum (it mentions a 16 GB card for its 1024 mode). Try the 512 resolution on one non-case test photo. Record tool version, weight checksum, peak VRAM, time and triangle count, or the failure. Output is illustrative only, never evidence.
+  - Note 2026-12-28: `docs/reference/trellis/README.md` has a Windows ComfyUI route seen in a tutorial (Task Manager reads about 3.9 GB in use on a 12 GB card; snapshots, not a measured peak, so it is promising for 8 GB but unproven here) and the licence texts. nvdiffrast is non-commercial only, so check whether the chosen route installs it.
+- [ ] GUIDE3D-02 Before TRELLIS.2 output is used in paid work, record the licence terms: TRELLIS.2 (MIT), nvdiffrast and nvdiffrec (their own licences), and DINOv3 (Meta licence; from a web-search summary of the model card, confirm it).
+- [ ] GUIDE3D-03 Meshopt and KTX2: `lib/splat/scene-gltf-ktx2-loader-v1.ts` is used only by `/demos/spz-renderer`, and no `MeshoptDecoder` use was found. Measure file size and GPU memory on one real GLB before and after; wire into the case viewer only if it helps.
+- [ ] GUIDE3D-04 Reproducible video export: no export code was found; `courtroom-studio` records with `MediaRecorder`. Add an FFmpeg export with a pinned build, fixed settings and thread count, the "Demonstrative reconstruction — not original footage" label in the frames, and a recorded SHA-256. Check: two runs of one scene revision give the same hash. Reuse `lib/courtroom/courtroom-video-project-v1.ts`; do not add a second owner.
+- [ ] GUIDE3D-05 Optional, after GUIDE3D-04: faster browser export with WebCodecs and Mediabunny (not installed; needs a dependency note first). Not the archival path.
+- [ ] GUIDE3D-06 `lib/client/video-editor/opfs-video-cache.ts` has no importer. Decide whether to wire it; do not delete it.
+- [ ] GUIDE3D-07 TAAU upscaling is used only by `/demos/taau-resolve`. Decide whether case playback should use it. The evidence record is never upscaled.
+- [ ] GUIDE3D-08 Before any court-facing text cites Federal Rule of Evidence 107: it governs federal courts, so find the California authority for demonstrative aids. Treat the guide's STATIC/MOVING split as its own scheme until checked against the rule text.
+
+## HANDOFF for 2026-12-28 (written 2026-12-27; no checkbox changed)
+
+**State:** `main` includes the move/turn/resize work and everything committed on 12-27 (`8a24f6df380`). This file: 185 open, 88 done.
+
+**Task board rows** (priority as shown on the board; line numbers below are current, the board's are 3 lines low from line 400 on, and its rows show only the proposal title):
+
+| P | Line | Task | What it is |
+|---|---|---|---|
+| 10 | 663 | ACE-EXEC-05 | Verify the worker's interpreter before enabling a typed Python feature batch |
+| 20 | 22 | SCENE-09 | Typed 3D asset loading: GLB/glTF, FBX/OBJ, SPZ as distinct manifest types |
+| 30 | 51 | SCENE-22 | Zone clustering over evidence embeddings (optional) |
+| 30 | 857 | CASE-SCENE-E2E-02c-3 | Event runtime and timeline lanes |
+| 40 | 830 | CASE-SCENE-E2E-02c | Complete browser reconstruction experience in SvelteKit + Three.js |
+| 40 | 884 | CASE-SCENE-E2E-06 | Blockout edit path without evidence first |
+| 40 | 403 | MAP-06 | Renderer and rasterizer choice (keep Three.js/WebGL2) |
+| 50 | 502 | SYN-05 | Acceptance against ground truth for detections, masks and keyframes |
+| 60 | 471 | SWEEP-TRIAGE-06 | Cover the 38 parameterised routes with seeded IDs (partly done) |
+| 70 | 135 | E2E-04 | **FAILED**: video transcription, no error text recorded |
+| 70 | 1136 | SCENE-NEED-02 | Metric scale calibration; check `lib/splat/calibration.ts` first |
+| 70 | 1176 | BREG-03 | Pick a behaviour model, only after data exists |
+
+**Suggested first step (not a task-board order):** E2E-04. It is a recorded failure and can be diagnosed read-only by rerunning transcription and capturing the error.
+
+**Also open from 12-26:** a dragged or resized object has never been saved for real (writes a scene revision; needs approval). See the 12-26 section above and its next steps.

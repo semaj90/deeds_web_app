@@ -125,7 +125,11 @@ const PERSISTED_LINEAGE_FIELDS = new Set([
   'feature_revision', 'source_revision', 'registry_revision', 'workspace_revision', 'source_version_receipt_id',
   'producer_revision', 'input_digest', 'evidence_refs',
 ]);
-const REQUIRED_LINEAGE_FIELDS = ['source_revision', 'registry_revision'];
+const REQUIRED_LINEAGE_FIELDS = [
+  'source_revision', 'registry_revision', 'source_version_receipt_id',
+  'row_ordinal', 'row_identity_checksum',
+];
+const SOURCE_RECEIPT_VERIFIER_WIRED = false;
 const isAdmittedSourceRevision = (value) => {
   const normalized = typeof value === 'string' ? value.trim() : '';
   return Boolean(normalized) && normalized !== 'workspace:0' && !normalized.endsWith('_PENDING');
@@ -138,6 +142,14 @@ async function main() {
   }
   if (APPLY && !WORKSPACE_REVISION) {
     console.error('Refusing --apply without --workspace-revision=<admitted revision>.');
+    process.exit(1);
+  }
+  if (APPLY && !SOURCE_RECEIPT_VERIFIER_WIRED) {
+    console.error(JSON.stringify({
+      error: 'Refusing --apply because this legacy direct-SQL writer has no canonical source-receipt verifier.',
+      blocker: 'SOURCE_VERSION_RECEIPT_VERIFIER_UNAVAILABLE',
+      writesPerformed: false,
+    }, null, 2));
     process.exit(1);
   }
 

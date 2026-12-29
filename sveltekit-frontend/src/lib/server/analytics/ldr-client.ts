@@ -22,8 +22,22 @@ import { ENV } from '$lib/server/env.server.js';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const LDR_BASE_URL = (ENV as unknown as Record<string, string>).LDR_BASE_URL ?? null;
-const LDR_ENABLED = (ENV as unknown as Record<string, string>).LDR_ENABLED !== 'false';
+import { readFileSync } from 'node:fs';
+import { parse } from 'dotenv';
+function localHistoryConfig(){
+  if (ENV.NODE_ENV!=='development'||ENV.LDR_BASE_URL) return {};
+  try {
+    const config=parse(readFileSync('.env.ldr.local'));
+    if (!/^http:\/\/(localhost|127\.0\.0\.1):5000\/?$/.test(config.LDR_BASE_URL??'')) return {};
+    return config;
+  }catch{return {}}
+}
+const historyConfig:Record<string,string>=localHistoryConfig();
+const LDR_BASE_URL = ENV.LDR_BASE_URL || historyConfig.LDR_BASE_URL?.replace(/\/$/,'');
+const LDR_ENABLED = ((ENV as unknown as Record<string,string>).LDR_ENABLED ?? historyConfig.LDR_ENABLED) !== 'false';
+const username=ENV.LDR_BASE_URL?ENV.LDR_USERNAME:historyConfig.LDR_USERNAME;
+const password=ENV.LDR_BASE_URL?ENV.LDR_PASSWORD:historyConfig.LDR_PASSWORD;
+export const historyConfigured=!!(LDR_ENABLED && LDR_BASE_URL && username && password);
 const TASK_TTL = 24 * 60 * 60; // 24h
 const RESULT_TTL = 4 * 60 * 60; // 4h
 const TIMEOUT_MS = 15_000;
@@ -74,7 +88,7 @@ let ldrLogin: Promise<NonNullable<typeof ldrSession>> | null = null;
 async function authenticatedLdrSession(): Promise<{ cookie: string; csrf: string; expires: number }> {
   if (ldrSession && ldrSession.expires > Date.now()) return ldrSession;
   if (ldrLogin) return ldrLogin;
-  if (!LDR_BASE_URL || !ENV.LDR_USERNAME || !ENV.LDR_PASSWORD) throw new Error('LDR_AUTH_NOT_CONFIGURED');
+  if (!historyConfigured || !LDR_BASE_URL) throw new Error('LDR_AUTH_NOT_CONFIGURED');
   const base = LDR_BASE_URL;
   ldrLogin = (async () => {
     const signal = () => AbortSignal.timeout(15000);
@@ -86,7 +100,7 @@ async function authenticatedLdrSession(): Promise<{ cookie: string; csrf: string
     const login = await fetch(`${base}/auth/login`, {
       method: 'POST', redirect: 'manual', signal: signal(),
       headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ username: ENV.LDR_USERNAME!, password: ENV.LDR_PASSWORD!, csrf_token: token.csrf_token }),
+      body: new URLSearchParams({ username: username!, password: password!, csrf_token: token.csrf_token }),
     });
     cookie = cookieFrom(login) ?? cookie;
     const check = await fetch(`${base}/api/v1/`, { headers: { Cookie: cookie }, signal: signal(), redirect: 'manual' });
@@ -100,6 +114,7 @@ async function authenticatedLdrSession(): Promise<{ cookie: string; csrf: string
 }
 
 async function ldrFetch(path: string, init?: RequestInit): Promise<Response> {
+  if (!ENV.LDR_BASE_URL && path !== '/history/api?limit=20') throw new Error('LDR_HISTORY_ONLY');
   if (!LDR_BASE_URL) throw new Error('LDR_BASE_URL not configured');
   const session = await authenticatedLdrSession();
   const response = await fetch(`${LDR_BASE_URL}${path}`, {
@@ -219,8 +234,9 @@ export async function pollLdrTask(taskId: string): Promise<LdrResearchResult | n
 /**
  * Search LDR history for a matching query. Returns cached result if found.
  */
-export async function searchLdrHistory(query: string): Promise<LdrResearchResult | null> {
+export async function searchLdrHistory(query: string, options: {historyOnly?:boolean} = {}): Promise<LdrResearchResult | null> {
   if (!LDR_ENABLED) return null;
+  if (options.historyOnly) return lookupCompletedHistory(query,true);
 
   const qHash = fnv1a8(query);
   const redis = getRedis();
@@ -243,10 +259,13 @@ export async function searchLdrHistory(query: string): Promise<LdrResearchResult
     }
   } catch { /* ignore */ }
 
-  // 3. Hit LDR history API for matching past research
+  return lookupCompletedHistory(query);
+}
+
+async function lookupCompletedHistory(query: string, strict=false): Promise<LdrResearchResult | null> {
   try {
     const res = await ldrFetch(`/history/api?limit=20`);
-    if (!res.ok) return null;
+    if (!res.ok) throw Error('LDR_HISTORY_UNAVAILABLE');
     const data = await res.json() as { items?: Array<{
       id?: string;
       research_id?: string;
@@ -256,10 +275,10 @@ export async function searchLdrHistory(query: string): Promise<LdrResearchResult
       sources?: LdrSource[];
     }> };
 
-    // Find closest query match (simple lowercase includes)
+    if(strict&&!Array.isArray(data.items)) throw Error('LDR_HISTORY_SHAPE');
     const ql = query.toLowerCase();
     const match = (Array.isArray(data.items) ? data.items : []).find(r =>
-      r.status === 'completed' &&
+      r.status === 'completed' && !!r.query?.trim() &&
       (r.query?.toLowerCase().includes(ql) || ql.includes(r.query?.toLowerCase() ?? ''))
     );
 
@@ -275,7 +294,8 @@ export async function searchLdrHistory(query: string): Promise<LdrResearchResult
       sources:     Array.isArray(match.sources) ? match.sources : [],
       completedAt: new Date().toISOString(),
     };
-  } catch {
+  } catch (err) {
+    if(strict) throw err;
     return null;
   }
 }

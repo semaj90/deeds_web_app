@@ -428,4 +428,4 @@ Traps learned (read before working): Git Bash rewrites `/home/...` arguments, so
 | Human labels | `.tmp/legal-ci/label_sheet_v2.csv` (100 rows, local only). A model must not fill them |
 | Unanswered question | Should the `/chat/[id]` page load read history from Postgres with an ownership check (no writes, no schema change)? |
 
-**Left out of the commit, still on disk:** files over 10 MB, `.archive/`, regenerated `docs/reports/`, captured `docs/.okf/` chunks, `.okf/corpora` workboard, graph fixtures under `sveltekit-frontend/docs/reports/`, `.claude/settings.local.json`, submodule pointers, native build output.
+**Committed 2026-12-27 in two pushes (`7712df3d7ee`, `8a24f6df380`). Still only on disk:** 16 files over 10 MB (`.archive/`, a PDF, large `docs/reports/` JSON), `.claude/settings.local.json`, and edits inside the `claude-mem`, `granite-docling-258M` and `turbovec` submodules.

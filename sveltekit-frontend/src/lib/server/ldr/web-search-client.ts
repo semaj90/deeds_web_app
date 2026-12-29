@@ -32,8 +32,9 @@ const SEARXNG_URL = ENV.SEARXNG_URL?.replace(/\/+$/, '');
 const FIRECRAWL_API_KEY = ENV.FIRECRAWL_API_KEY;
 const WEB_SEARCH_TIMEOUT = 10000;
 
-export async function searchViaSearXNG(query: string, limit: number = 10): Promise<WebSearchResult[]> {
-  if (!SEARXNG_URL) {
+export async function searchViaSearXNG(query: string, limit: number = 10, scope?: 'doc-review'): Promise<WebSearchResult[]> {
+  const endpoint = scope === 'doc-review' ? ENV.DOC_REVIEW_SEARXNG_URL?.replace(/\/+$/, '') : SEARXNG_URL;
+  if (!endpoint) {
     console.warn('SearXNG search skipped: SEARXNG_URL is not configured');
     return [];
   }
@@ -50,7 +51,7 @@ export async function searchViaSearXNG(query: string, limit: number = 10): Promi
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), WEB_SEARCH_TIMEOUT);
 
-    const res = await fetch(`${SEARXNG_URL}/search?${params}`, {
+    const res = await fetch(`${endpoint}/search?${params}`, {
       method: 'GET',
       headers: { 'User-Agent': 'Mozilla/5.0 (Legal AI Research Bot)' },
       signal: controller.signal

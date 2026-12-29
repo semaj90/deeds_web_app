@@ -27,7 +27,7 @@ describe('asset-budget-router-v1', () => {
 		expect(hero.assetClass).toBe('character');
 		expect(hero.lodNearTris).toBe(1100);
 		expect(hero.lodMidTris).toBe(400);
-		expect(hero.lodFarTris).toBe(136);
+		expect(hero.lodFarTris).toBe(260);
 
 		const room = classifyAssetBudgetV1({ prompt: 'bedroom cutaway with bed and staircase' });
 		expect(room.assetClass).toBe('room_interior');

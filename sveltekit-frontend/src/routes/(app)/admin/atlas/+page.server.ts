@@ -1,5 +1,24 @@
 import { loadOkfWorkboardSummaryV1 } from '$lib/server/atlas/docs/local-doc-captures-v1.js';
 import type { PageServerLoad } from './$types';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { findRepoRoot } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
+
+async function installedDocsVersions(hits: Array<{product?:string|null}>) {
+	const root = findRepoRoot();
+	const result: Record<string,string> = {};
+	for (const base of [join(root,'sveltekit-frontend'),root]) {
+		const pkg = await readFile(join(base,'package.json'),'utf8').then(JSON.parse).catch(()=>null);
+		for (const product of new Set(hits.map(h=>h.product))) {
+			if (!product || !/^(?:@[\w-]+\/)?[\w-]+$/.test(product) || result[product]) continue;
+			const name = product==='sveltekit'?'@sveltejs/kit':product;
+			if (!Object.hasOwn({...pkg?.dependencies,...pkg?.devDependencies},name)) continue;
+			const installed = await readFile(join(base,'node_modules',name,'package.json'),'utf8').then(JSON.parse).catch(()=>null);
+			if (installed?.name===name && typeof installed.version==='string') result[product]=installed.version;
+		}
+	}
+	return result;
+}
 import { redirect } from '@sveltejs/kit';
 import { ENV } from '$lib/server/env.server.js';
 import { LLM_MODEL_ID } from '$lib/server/llm/runtime-contract.js';
@@ -90,7 +109,7 @@ export const load: PageServerLoad = async ({ locals, fetch, url }) => {
 		cacheStats,
 		docsCorpus,
 		okfWorkboard: docsCorpus ? await loadOkfWorkboardSummaryV1() : null,
-		docsSearch,
+		docsSearch: docsSearch ? {...docsSearch,installedVersions:await installedDocsVersions(docsSearch.hits??[])} : null,
 		localDocsSnapshot,
 		docsQuery,
 		localDocsQuery,

@@ -30,6 +30,13 @@ def compute_decimate_ratio(tris_before: int, target_tris: int) -> float:
     return max(0.005, min(1.0, float(target_tris) / float(tris_before)))
 
 
+def compute_voxel_size(diag: float, voxel_size_ratio: float = 0.015) -> float:
+    """Pure helper: return object-space voxel size relative to bounding-box diagonal."""
+    if diag <= 0.0 or voxel_size_ratio <= 0.0:
+        raise ValueError("Bounding-box diagonal and voxel_size_ratio must be positive")
+    return max(1e-4, float(diag) * float(voxel_size_ratio))
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Headless Blender 5.0.1 decimation to GLB")
     parser.add_argument("--input", required=True, type=Path)
@@ -38,6 +45,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--target-tris", required=True, type=int)
     parser.add_argument("--planar-deg", type=float, default=0.0)
     parser.add_argument("--merge-dist", type=float, default=0.0)
+    parser.add_argument("--remesh-voxel", action="store_true", help="Destructive voxel remesh (strips UVs/weights) before collapse decimate — use for static multi-shell FAR LODs")
+    parser.add_argument("--voxel-size-ratio", type=float, default=0.015, help="Voxel size relative to bounding-box diagonal when --remesh-voxel is enabled")
     parser.add_argument("--box-uv", action="store_true")
     parser.add_argument("--tolerance", type=float, default=1.10)
     return parser.parse_args(argv)
@@ -118,13 +127,32 @@ def main() -> int:
 
     _, tris_before, verts_before, uvs_before = _scene_mesh_stats(bpy)
 
-    if args.merge_dist > 0.0:
+    if args.merge_dist > 0.0 and not args.remesh_voxel:
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.mesh.remove_doubles(threshold=args.merge_dist)
         bpy.ops.object.mode_set(mode="OBJECT")
 
-    if args.planar_deg > 0.0:
+    voxel_size_used = 0.0
+    if args.remesh_voxel:
+        # Ensure object scale is baked (transform_apply already ran above) so voxel_size is true world scale.
+        dims = target_obj.dimensions
+        diag = math.sqrt(dims.x * dims.x + dims.y * dims.y + dims.z * dims.z)
+        voxel_size_used = compute_voxel_size(diag, args.voxel_size_ratio)
+        rem_mod = target_obj.modifiers.new(name="AtlasVoxelRemesh", type="REMESH")
+        rem_mod.mode = "VOXEL"
+        rem_mod.voxel_size = voxel_size_used
+        rem_mod.adaptivity = 0.0
+        rem_mod.use_smooth_shade = False
+        bpy.ops.object.modifier_apply(modifier=rem_mod.name)
+        # Assign a clean solid proxy material since Voxel Remesh is destructive (strips UVs & weights).
+        proxy_mat = bpy.data.materials.new(name="AtlasLodProxyMat")
+        if hasattr(proxy_mat, "diffuse_color"):
+            proxy_mat.diffuse_color = (0.72, 0.67, 0.59, 1.0)
+        target_obj.data.materials.clear()
+        target_obj.data.materials.append(proxy_mat)
+
+    if args.planar_deg > 0.0 and not args.remesh_voxel:
         plan_mod = target_obj.modifiers.new(name="AtlasPlanarDissolve", type="DECIMATE")
         plan_mod.decimate_type = "DISSOLVE"
         plan_mod.angle_limit = math.radians(args.planar_deg)
@@ -173,6 +201,10 @@ def main() -> int:
         "tolerance": args.tolerance,
         "planarDeg": args.planar_deg,
         "mergeDist": args.merge_dist,
+        "remeshVoxel": bool(args.remesh_voxel),
+        "voxelSizeRatio": args.voxel_size_ratio if args.remesh_voxel else None,
+        "voxelSizeUsed": round(voxel_size_used, 6) if args.remesh_voxel else 0.0,
+        "uvsAndWeightsStripped": bool(args.remesh_voxel),
         "decimateRatio": round(ratio, 6),
         "trisBefore": tris_before,
         "vertsBefore": verts_before,

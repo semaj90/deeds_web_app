@@ -13,7 +13,16 @@ $ErrorActionPreference = 'Stop'
 $control = Join-Path (Split-Path -Parent $PSScriptRoot) 'atlas/llama-server-control.ps1'
 
 if (-not $Restore) {
-  $names = @(ollama ps | Select-Object -Skip 1 | ForEach-Object { ($_ -split '\s+')[0] } | Where-Object { $_ })
+  # Ask over HTTP first: with Ollama closed, `ollama ps` starts the app and this script then waits on it forever.
+  $names = @()
+  if (-not (Get-NetTCPConnection -LocalPort 11434 -State Listen -ErrorAction SilentlyContinue)) {
+    Write-Host 'Ollama is already closed: its VRAM is already free.'
+  } else {
+    try {
+      $names = @((Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/ps' -TimeoutSec 5).models.name | Where-Object { $_ })
+      if ($names.Count -eq 0) { Write-Host 'Ollama has no models loaded: its VRAM is already free.' }
+    } catch { Write-Host 'WARNING: Ollama is running but did not answer, so its models were not unloaded.' }
+  }
   foreach ($name in $names) { Write-Host "Unloading Ollama model $name"; ollama stop $name }
 }
 

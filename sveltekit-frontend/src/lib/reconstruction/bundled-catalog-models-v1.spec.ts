@@ -23,6 +23,10 @@ describe('bundled-catalog-models-v1', () => {
 		expect(BUNDLED_CATALOG_MODELS_V1).toHaveLength(15);
 		expect(BUNDLED_CATALOG_MODELS_V1.filter((m) => m.format === 'obj')).toHaveLength(2);
 		expect(BUNDLED_CATALOG_MODELS_V1.filter((m) => m.format === 'glb')).toHaveLength(13);
+		const jesterFar = findBundledCatalogModelV1('jester-lod2-far');
+		expect(jesterFar?.bytes).toBe(18096);
+		expect(jesterFar?.lodManifest?.map((t) => t.tris)).toEqual([1099, 400, 218]);
+		expect(jesterFar?.lodManifest?.find((t) => t.tier === 'FAR')?.remeshVoxel).toBe(true);
 	});
 
 	it('finds entries by id and formats byte sizes cleanly', () => {

@@ -10,7 +10,10 @@ from urllib.parse import urldefrag, urljoin
 from bs4 import BeautifulSoup
 from markdownify import markdownify
 
-SITES = {'oaklib': 'https://incatools.github.io/ontology-access-kit/'}
+SITES = {'oaklib': 'https://incatools.github.io/ontology-access-kit/',
+         'qdrant': 'https://qdrant.tech/documentation/'}
+# (first page under the base, link ending to follow): Sphinx sites link *.html, Hugo sites link directories.
+SHAPE = {'oaklib': ('index.html', '.html'), 'qdrant': ('', '/')}
 ROOT = Path(__file__).resolve().parents[2]
 MAX_BYTES = 5_000_000
 sha = lambda b: 'sha256:' + hashlib.sha256(b).hexdigest()
@@ -88,7 +91,8 @@ def main():
     delay = max(args.delay, float(robots.crawl_delay(AGENT) or 0))
     out = ROOT / '.okf' / 'docs' / args.site / 'snapshots' / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     (out / 'pages').mkdir(parents=True, exist_ok=False)
-    queue, seen, pages, failures = deque([base + 'index.html']), {base + 'index.html'}, [], []
+    start, suffix = SHAPE[args.site]
+    queue, seen, pages, failures = deque([base + start]), {base + start}, [], []
     while queue and len(pages) < cap:
         url = queue.popleft()
         try:
@@ -102,7 +106,7 @@ def main():
             soup = BeautifulSoup(body, 'html.parser')
             for a in soup.find_all('a', href=True):
                 link = urldefrag(urljoin(final, a['href']))[0].split('?')[0]
-                if link.startswith(base) and link.endswith('.html') and '/_' not in link[len(base) - 1:] and link not in seen:
+                if link.startswith(base) and link.endswith(suffix) and '/_' not in link[len(base) - 1:] and link not in seen:
                     seen.add(link)
                     queue.append(link)
             main_el = soup.select_one('[role=main]') or soup.find('article') or soup.body or soup

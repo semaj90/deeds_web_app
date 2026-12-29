@@ -67,7 +67,7 @@ export const ASSET_BUDGET_PROFILES_V1: Readonly<Record<AssetBudgetClassV1, Asset
 			assetClass: 'character',
 			lodNearTris: 1100,
 			lodMidTris: 400,
-			lodFarTris: 136,
+			lodFarTris: 260,
 			texturePx: 128,
 			renderer: 'webgl2',
 			alphaCutout: false,

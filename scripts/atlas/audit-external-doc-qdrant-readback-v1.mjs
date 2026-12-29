@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { compareExternalDocReadbackV1 } from './lib/external-doc-projection-readback-v1.mjs';
+import { compareExternalDocReadbackV1, externalDocFrozenCohortChecksumV1 } from './lib/external-doc-projection-readback-v1.mjs';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
 const connectionString = resolveDatabaseUrl(loadRepoEnv(process.env));
@@ -29,12 +29,6 @@ try {
     JOIN public.atlas_external_doc_pages p ON p.id = c.page_id
     ORDER BY c.evidence_revision
   `)).rows;
-  const cohortHash = createHash('sha256');
-  const embedded = rows.filter(row => row.vector_literal != null);
-  for (const row of embedded) cohortHash.update(`${row.evidence_revision}\n${row.vector_literal}\n`, 'utf8');
-  const cohortChecksum = cohortHash.digest('hex');
-  if (embedded.length !== manifest.chunkCount || cohortChecksum !== manifest.cohortChecksum)
-    throw new Error('FROZEN_COHORT_DRIFT');
   const byChunk = new Map(rows.map(row => [row.chunk_id, row]));
   if (byChunk.size !== rows.length) throw new Error('DUPLICATE_CANONICAL_CHUNK');
   do {
@@ -68,12 +62,22 @@ try {
     }
     offset = page.next_page_offset;
   } while (offset != null);
+  const projectedRows = [...seenChunks].map(chunkId => byChunk.get(chunkId)).filter(Boolean);
+  const frozenCohort = externalDocFrozenCohortChecksumV1(projectedRows);
+  const cohortChecksum = frozenCohort.checksum;
+  if (count !== manifest.chunkCount || seenChunks.size !== manifest.chunkCount ||
+      projectedRows.length !== manifest.chunkCount || frozenCohort.embeddedRows !== manifest.chunkCount ||
+      cohortChecksum !== manifest.cohortChecksum) {
+    counts.FROZEN_COHORT_DRIFT = 1;
+  }
   const embeddedWithoutPoint = rows.filter(row => row.vector_literal != null && !seenChunks.has(row.chunk_id)).length;
   await client.query('ROLLBACK');
   console.log(JSON.stringify({
     schema: 'atlas.external-doc-qdrant-readback.v1', identity, collection,
     canonicalRows: rows.length, pointsRead: count, uniqueChunks: seenChunks.size,
-    frozenRepresentation: manifest.representationRevision, cohortChecksum,
+    frozenRepresentation: manifest.representationRevision,
+    manifestCohortChecksum: manifest.cohortChecksum, projectedCohortChecksum: cohortChecksum,
+    projectedCohortRows: frozenCohort.embeddedRows,
     canonicalRowsWithoutPoint: rows.filter(row => !seenChunks.has(row.chunk_id)).length,
     embeddedWithoutPoint,
     storedPointIds: rows.filter(row => row.qdrant_point_id).length,
@@ -82,11 +86,15 @@ try {
     issueCounts: counts, payloadRepresentationCounts: representations,
     cosine: { count: cosineCount, min: cosineCount ? cosineMin : null, mean: cosineCount ? cosineSum / cosineCount : null },
     readbackSha256: checksum.digest('hex'), writesPerformed: false,
-    qualification: Object.keys(counts).length || count === 0 || embeddedWithoutPoint
-      ? 'READBACK_FAILED' : 'IDENTITY_AND_VECTOR_READBACK_ONLY',
-    limitations: ['No inference precision or model-revision admission established', 'Qdrant scroll and PostgreSQL snapshot are not atomic'],
+    qualification: Object.keys(counts).length || count === 0
+      ? 'READBACK_FAILED' : embeddedWithoutPoint
+        ? 'FROZEN_COHORT_IDENTITY_AND_VECTOR_READBACK_ONLY_UNPROJECTED_ROWS_PRESENT'
+        : 'FROZEN_COHORT_IDENTITY_AND_VECTOR_READBACK_ONLY',
+    canonicalAuthority: false,
+    productionAdmission: false,
+    limitations: ['No inference precision or model-revision admission established for rows outside the frozen cohort', 'Qdrant scroll and PostgreSQL snapshot are not atomic'],
   }, null, 2));
-  if (Object.keys(counts).length || count === 0 || embeddedWithoutPoint) process.exitCode = 1;
+  if (Object.keys(counts).length || count === 0) process.exitCode = 1;
 } catch (error) {
   try { await client.query('ROLLBACK'); } catch {}
   throw error;

@@ -35,6 +35,7 @@ function writeFileSyncSafe(destPath, content, encoding = 'utf8') {
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { acquireStartupLock, releaseStartupLock } from './lib/graphify-startup-lock.mjs';
+import { checkDailyLdr } from './lib/ldr-daily-check-v1.mjs';
 import { resolveCompletedGraphifyRunV1 } from '../atlas/lib/graphify-run-source-readback-v1.mjs';
 import { applySnapshotRetentionV1, planSnapshotRetentionV1 } from '../atlas/lib/workspace-snapshot-retention-v1.mjs';
 import { assertGraphifyWorkflowRevisionMatchesAdmissionV1 } from './lib/graphify-workflow-revision-guard-v1.mjs';
@@ -42,6 +43,11 @@ import { closeFailedGraphifyExecutionV1 } from './lib/graphify-execution-failure
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
+if (process.argv.includes('--ldr-check-only')) {
+  const check = await checkDailyLdr(ROOT);
+  console.log(JSON.stringify(check));
+  process.exit(check.status === 'DEGRADED' ? 1 : 0);
+}
 const FRONTEND = path.resolve(ROOT, 'sveltekit-frontend');
 const PARENT_ATLAS = path.resolve(ROOT, 'packages/parent-atlas');
 const DAILY_CHAIN_APPLY_SCRIPT = 'npm run graphify:daily:chain';
@@ -338,6 +344,16 @@ function closeFailedExecution() {
 
 try {
   if (!quiet) console.log('[graphify:daily] Starting...');
+  // Advisory only. Independent of the source and projection admission gates.
+  if (process.env.GRAPHIFY_LDR_CHECK !== '0') {
+    try {
+      const check = await checkDailyLdr(ROOT);
+      const dir = path.resolve(ROOT, '.tmp/atlas/graphify-ldr');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, sha256(check).replace('sha256:', '') + '.json'), JSON.stringify(check), {flag:'wx'});
+      if (!quiet || check.status === 'DEGRADED') console.log('[graphify:daily] LDR', check.status);
+    } catch { console.warn('[graphify:daily] LDR preflight receipt unavailable'); }
+  }
 
   const admittedSnapshotBinding = readAdmittedSnapshotBinding();
   process.env.ATLAS_GRAPHIFY_EXPECTED_WORKSPACE_REVISION = admittedSnapshotBinding.admission.workspaceRevision;

@@ -9,6 +9,15 @@ export function externalDocProjectionPointIdV1(chunkId) {
   return createHash('md5').update(chunkId, 'utf8').digest().readUInt32BE(0) % 2147483648;
 }
 
+export function externalDocFrozenCohortChecksumV1(rows) {
+  const ordered = [...rows]
+    .filter(row => row.vector_literal != null)
+    .sort((left, right) => String(left.evidence_revision).localeCompare(String(right.evidence_revision)));
+  const checksum = createHash('sha256');
+  for (const row of ordered) checksum.update(`${row.evidence_revision}\n${row.vector_literal}\n`, 'utf8');
+  return { checksum: checksum.digest('hex'), embeddedRows: ordered.length };
+}
+
 // Qdrant cosine collections may normalize vectors on ingestion. Compare direction.
 export function cosineReadbackV1(pgLiteral, vector) {
   if (typeof pgLiteral !== 'string' || !pgLiteral.startsWith('[') || !pgLiteral.endsWith(']') ||

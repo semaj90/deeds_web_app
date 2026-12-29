@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import BspTraversalCard from './BspTraversalCard.svelte';
+	import LegalDemonstrativesShowcase from './LegalDemonstrativesShowcase.svelte';
 	import {
 		classifyAssetBudgetV1,
 		packTileIndexGridV1,
@@ -365,6 +366,8 @@
 			</div>
 
 			<BspTraversalCard />
+
+			<LegalDemonstrativesShowcase />
 
 			<!-- Bottom: PG18 kind filter strip + indexed entry ledger -->
 			<div class="card ledger-card">

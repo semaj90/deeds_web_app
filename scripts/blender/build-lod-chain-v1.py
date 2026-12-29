@@ -50,10 +50,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--blender", type=Path, default=DEFAULT_BLENDER)
     p.add_argument("--near", type=int, default=1100)
     p.add_argument("--mid", type=int, default=400)
-    p.add_argument("--far", type=int, default=136)
+    p.add_argument("--far", type=int, default=260)
     p.add_argument("--planar-deg", type=float, default=3.0)
     p.add_argument("--mid-merge-dist", type=float, default=0.0, help="Optional vertex weld distance for MID (lod1) only")
     p.add_argument("--far-merge-dist", type=float, default=0.0, help="Optional vertex weld distance for FAR (lod2) only")
+    p.add_argument("--far-remesh-voxel", action="store_true", help="Fuse multi-shell meshes into one watertight silhouette for FAR (lod2) via VOXEL Remesh before collapse decimate (strips UVs/weights)")
+    p.add_argument("--far-voxel-size-ratio", type=float, default=0.015, help="Voxel size relative to bbox diagonal for FAR (lod2)")
     p.add_argument("--box-uv", action="store_true")
     return p.parse_args(argv)
 
@@ -102,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
             "--merge-dist", str(tier_merge_dist),
             "--receipt", str(receipt_path),
         ]
+        if tier == "lod2" and args.far_remesh_voxel:
+            cmd.extend(["--remesh-voxel", "--voxel-size-ratio", str(args.far_voxel_size_ratio)])
         if args.box_uv:
             cmd.append("--box-uv")
         proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
@@ -118,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
             "uvLayersAfter": receipt["uvLayersAfter"],
             "reductionPct": receipt["reductionPct"],
             "withinBudget": receipt["withinBudget"],
+            "remeshVoxel": bool(receipt.get("remeshVoxel", False)),
+            "uvsAndWeightsStripped": bool(receipt.get("uvsAndWeightsStripped", False)),
             "pass": receipt["pass"],
             "receiptPath": str(receipt_path),
         })

@@ -11,45 +11,51 @@
       "label": "NEAR",
       "targetTris": 1100,
       "switchDistanceM": 0.0,
-      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod0.glb",
+      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-voxel\\half_angel_half_demon_jester-lod0.glb",
       "glbSha256": "8a74bbf91930231876a6793b2dcc11b8395ab03aab66d0ea19713c27b5775ee7",
       "glbBytes": 79784,
       "reimportedTris": 1099,
       "uvLayersAfter": 1,
       "reductionPct": 80.73,
       "withinBudget": true,
+      "remeshVoxel": false,
+      "uvsAndWeightsStripped": false,
       "pass": true,
-      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod0-receipt.json"
+      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-voxel\\half_angel_half_demon_jester-lod0-receipt.json"
     },
     {
       "tier": "lod1",
       "label": "MID",
       "targetTris": 400,
       "switchDistanceM": 12.0,
-      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod1.glb",
+      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-voxel\\half_angel_half_demon_jester-lod1.glb",
       "glbSha256": "b621016869e21c3fc1931cde0fa8c51cf4bac7a56bceb0ab9362e53b5188172d",
       "glbBytes": 37536,
       "reimportedTris": 400,
       "uvLayersAfter": 1,
       "reductionPct": 92.99,
       "withinBudget": true,
+      "remeshVoxel": false,
+      "uvsAndWeightsStripped": false,
       "pass": true,
-      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod1-receipt.json"
+      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-voxel\\half_angel_half_demon_jester-lod1-receipt.json"
     },
     {
       "tier": "lod2",
       "label": "FAR",
-      "targetTris": 136,
+      "targetTris": 260,
       "switchDistanceM": 28.0,
-      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod2.glb",
-      "glbSha256": "212126a34830b7399945b7f479cba83a3e617bab73c5a56c75b5c6770001dbf7",
-      "glbBytes": 9304,
-      "reimportedTris": 86,
-      "uvLayersAfter": 1,
-      "reductionPct": 98.49,
+      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-voxel\\half_angel_half_demon_jester-lod2.glb",
+      "glbSha256": "4142a0d95124a2fe4f0d224a08830e385c67985dc0c0f2aa1a27226d58c188b1",
+      "glbBytes": 18096,
+      "reimportedTris": 218,
+      "uvLayersAfter": 0,
+      "reductionPct": 96.18,
       "withinBudget": true,
+      "remeshVoxel": true,
+      "uvsAndWeightsStripped": true,
       "pass": true,
-      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod2-receipt.json"
+      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-voxel\\half_angel_half_demon_jester-lod2-receipt.json"
     }
   ]
 }

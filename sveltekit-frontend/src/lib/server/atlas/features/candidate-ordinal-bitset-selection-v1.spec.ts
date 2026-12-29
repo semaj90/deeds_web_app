@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 
 import { materializeCandidateOrdinalMap } from './canonical-candidate-v1.js';
 import { materializeCandidateFeatureSnapshot } from './candidate-feature-snapshot-v1.js';
@@ -17,15 +18,15 @@ import {
 
 const revision = (char: string) => `sha256:${char.repeat(64)}`;
 
-function makeMap(snapshotRevision = revision('b')) {
+function makeMap(snapshotRevision = revision('b'), suffixes = ['a', 'c', 'd']) {
   return materializeCandidateOrdinalMap({
-    candidates: ['a', 'c', 'd'].map((suffix) => ({
+    candidates: suffixes.map((suffix) => ({
       canonicalId: `canonical:${suffix}`,
       packetKey: `packet:${suffix}`,
       treeNodeId: null,
       symbolVersionId: null,
       workspaceRevision: revision('a'),
-      sourceRevision: revision(suffix),
+      sourceRevision: suffix.length === 1 ? revision(suffix) : `sha256:${createHash('sha256').update(suffix).digest('hex')}`,
       graphRevision: null,
       semanticRevision: null,
       degradedIdentity: false,
@@ -76,6 +77,18 @@ function makeFeatureSnapshot(ordinalMap: ReturnType<typeof makeMap>) {
 }
 
 describe('CandidateOrdinalBitsetSelectionV1', () => {
+  it('preserves boundary ordinals across bytes and rejects the unused Valkey tail', () => {
+    const ordinalMap = makeMap(revision('b'), [...'0123456789abcdef', 'a0', 'a1', 'a2']);
+    const selectedOrdinals = [0, 1, 7, 8, 15, 16, ordinalMap.rowCount - 1];
+    const selection = buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals });
+    const bytes = encodeCandidateValkeyBitmapV1({ ordinalMap, selection });
+    expect([...bytes]).toEqual([0xc1, 0x81, 0xa0]);
+    expect(decodeCandidateValkeyBitmapV1({ ordinalMap, manifest: selection.manifest, bytes })).toEqual(selection);
+    const invalidTail = Buffer.from(bytes);
+    invalidTail[2] |= 1;
+    expect(() => decodeCandidateValkeyBitmapV1({ ordinalMap, manifest: selection.manifest, bytes: invalidTail }))
+      .toThrow('VALKEY_BITMAP_NONZERO_TAIL');
+  });
   it('round trips Valkey MSB-first payloads and rejects changed bits or tail padding', () => {
     const ordinalMap = makeMap();
     const selection = buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals: [0, 2] });

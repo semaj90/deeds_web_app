@@ -50,6 +50,15 @@ describe('/api/reconstruction/catalog-search', () => {
 		expect(shaderBody.hits.some((h) => h.id === 'shader:retro-n64')).toBe(true);
 	});
 
+	it('narrows hits by ?kind= without changing countsByKind', async () => {
+		const url = new URL('http://localhost/api/reconstruction/catalog-search?kind=blueprint');
+		const res = await GET({ url } as Parameters<typeof GET>[0]);
+		const body = (await res.json()) as { total: number; countsByKind: Record<string, number>; hits: Array<{ kind: string }> };
+		expect(body.total).toBe(3);
+		expect(body.hits.map((h) => h.kind)).toEqual(['blueprint', 'blueprint', 'blueprint']);
+		expect(body.countsByKind.environment).toBe(6);
+	});
+
 	it('supports ?source=pg against mocked PG18 rows', async () => {
 		queryMock
 			.mockResolvedValueOnce({

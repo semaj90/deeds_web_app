@@ -36,8 +36,9 @@ async function fetchOne(source, fetcher) {
 }
 
 async function main() {
-  if (!process.env.FIRECRAWL_API_KEY) throw new Error('FIRECRAWL_API_KEY_REQUIRED');
-  await mkdir(resolve(output, 'raw'), { recursive: true });
+  if (selectedFetchers.includes('firecrawl') && !process.env.FIRECRAWL_API_KEY) throw new Error('FIRECRAWL_API_KEY_REQUIRED');
+  const runFolder = resolve(output, 'raw', runId);
+  await mkdir(runFolder, { recursive: true });
   const manifest = {
     schema: 'atlas.okf.ldr.documentation-capture.v1', runId,
     createdAt: new Date().toISOString(), upstream: 'LearningCircuit/local-deep-research',
@@ -51,8 +52,8 @@ async function main() {
     for (const fetcher of selectedFetchers) {
       try {
         const result = await fetchOne(source, fetcher);
-        const markdownPath = resolve(output, 'raw', `${source.id}.${fetcher}.md`);
-        const metadataPath = resolve(output, 'raw', `${source.id}.${fetcher}.json`);
+        const markdownPath = resolve(runFolder, `${source.id}.${fetcher}.md`);
+        const metadataPath = resolve(runFolder, `${source.id}.${fetcher}.json`);
         await writeFile(markdownPath, result.markdown, { flag: 'wx' });
         const metadata = { schema: 'atlas.okf.ldr.capture.v1', runId, sourceId: source.id, requestedUrl: source.url, resolvedUrl: result.resolved_url, title: result.title, fetcher: result.fetcher, rawChecksum: result.raw_checksum, normalizedChecksum: result.normalized_checksum, capturedMarkdownSha256: digest(result.markdown), capturedAt: new Date().toISOString(), parser: result.metadata?.parser ?? null, parserVersion: result.metadata?.parserVersion ?? null, canonicalAuthority: false };
         await writeFile(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, { flag: 'wx' });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { compareExternalDocReadbackV1, cosineReadbackV1, externalDocProjectionPointIdV1 } from './external-doc-projection-readback-v1.mjs';
+import { compareExternalDocReadbackV1, cosineReadbackV1, externalDocFrozenCohortChecksumV1, externalDocProjectionPointIdV1 } from './external-doc-projection-readback-v1.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
 function fixture() {
@@ -73,4 +73,21 @@ test('requires the frozen representation identity when supplied', () => {
   assert.deepEqual(compareExternalDocReadbackV1(row, point, manifest).issues, []);
   point.payload.representation_revision = 'other-cohort';
   assert.deepEqual(compareExternalDocReadbackV1(row, point, manifest).issues, ['REPRESENTATION_REVISION_MISMATCH']);
+});
+
+test('frozen cohort checksum is row-order stable and excludes rows outside the selected cohort', () => {
+  const rows = [
+    { evidence_revision: 'b', vector_literal: '[0,1]' },
+    { evidence_revision: 'a', vector_literal: '[1,0]' },
+  ];
+  const first = externalDocFrozenCohortChecksumV1(rows);
+  const reversed = externalDocFrozenCohortChecksumV1([...rows].reverse());
+  assert.deepEqual(first, reversed);
+  assert.equal(first.embeddedRows, 2);
+  assert.notEqual(first.checksum, externalDocFrozenCohortChecksumV1([
+    ...rows, { evidence_revision: 'outside-cohort', vector_literal: '[0,0]' },
+  ]).checksum);
+  assert.equal(externalDocFrozenCohortChecksumV1([
+    { evidence_revision: 'a', vector_literal: null },
+  ]).embeddedRows, 0);
 });

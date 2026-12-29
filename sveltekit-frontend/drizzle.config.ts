@@ -80,5 +80,11 @@ export default {
     '!atlas_algorithm_execution_receipts',
     '!atlas_stable_file_identity', '!atlas_stable_file_revision_binding', '!atlas_stable_file_alias',
     '!atlas_workspace_source_bindings',
+
+    // Video library transcript text (not case evidence). DDL, generated tsvector and GIN index:
+    // ../drizzle/manual/20261228_library_video_transcript_chunks_v1.sql
+    '!library_video_transcript_chunks_v1',
+    // Transcript vectors (library and evidence), same reason: no Drizzle declaration.
+    '!video_transcript_eg2_embeddings_v1',
   ],
 } satisfies Config;

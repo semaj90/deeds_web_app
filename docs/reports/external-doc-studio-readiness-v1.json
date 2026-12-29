@@ -1,9 +1,9 @@
 {
   "schema": "atlas.external-doc-studio-readiness.v1",
-  "generatedAt": "2026-11-25T06:23:37.794Z",
+  "generatedAt": "2026-12-29T00:05:52.289Z",
   "runtimeVersions": {
-    "postgres": "18.4 (Debian 18.4-1.pgdg12+1)",
-    "pgvector": "0.8.3",
+    "postgres": "18.7 (Debian 18.7-1.pgdg12+2)",
+    "pgvector": "0.8.7",
     "drizzleOrm": "0.45.2",
     "drizzleKit": "0.31.10",
     "pg": "8.16.3",
@@ -76,7 +76,7 @@
       "sourceId": "postgresql-18",
       "provider": "postgresql",
       "product": "postgresql",
-      "runtimeVersion": "18.4",
+      "runtimeVersion": "18.7",
       "capturedDocVersion": "18",
       "qualification": "MAJOR_VERSION",
       "status": "DOC_STALE",
@@ -88,7 +88,7 @@
       "sourceId": "pgvector",
       "provider": "pgvector",
       "product": "pgvector",
-      "runtimeVersion": "0.8.3",
+      "runtimeVersion": "0.8.7",
       "capturedDocVersion": null,
       "qualification": "CURRENT_UPSTREAM",
       "status": "DOC_STALE",
@@ -1474,8 +1474,8 @@
   "canonicalCorpus": {
     "authority": "CANONICAL_POSTGRES",
     "status": "PRESENT",
-    "pageCount": 31,
-    "chunkCount": 864,
+    "pageCount": 71,
+    "chunkCount": 7760,
     "constraints": [
       "atlas_external_doc_chunks.atlas_external_doc_chunks_chunk_id_uq[u]",
       "atlas_external_doc_chunks.atlas_external_doc_chunks_evidence_revision_uq[u]",
@@ -2256,13 +2256,25 @@
           "mode": "POSTGRES_FTS",
           "rowsMatched": 3,
           "top": [
-            "postgresql@18",
-            "drizzle-kit@CURRENT_UPSTREAM@2026-09-23",
-            "drizzle-kit@CURRENT_UPSTREAM@2026-09-23"
+            "PostgreSQL@18.4",
+            "PostgreSQL@18.4",
+            "PostgreSQL@18.4"
           ]
         }
       ]
     }
+  },
+  "databaseIdentity": {
+    "database": "legal_ai_db",
+    "port": "5432",
+    "readOnly": true
+  },
+  "externalDocCounts": {
+    "totalChunks": 7760,
+    "embeddedChunks": 1700,
+    "qdrantPointIds": 0,
+    "checksummedChunks": 7760,
+    "qualifiedEvidenceRevisions": 1879
   },
   "localSearchSmoke": {
     "query": "io_method",
@@ -2287,6 +2299,12 @@
   },
   "fsInputs": {
     "requiredInputs": [
+      ".okf/docs/dspy/snapshots/20260928T203954Z-1d0dffe4ef63/manifest.json",
+      ".okf/docs/dspy/snapshots/20260928T205007Z-9bd30a9471d9/manifest.json",
+      ".okf/docs/dspy/snapshots/20261218T045258Z-053564a1211d/manifest.json",
+      ".okf/docs/oaklib/snapshots/20261223T173315Z/manifest.json",
+      ".okf/docs/oaklib/snapshots/20261223T173350Z/manifest.json",
+      ".okf/docs/oaklib/snapshots/20261223T173449Z/manifest.json",
       "docs/.okf/dev/.publications/20261011T194437578Z-b51cff2ae704ad26/corpus.jsonl",
       "docs/.okf/dev/.publications/20261011T194437578Z-b51cff2ae704ad26/index.md",
       "docs/.okf/dev/.publications/20261011T194437578Z-b51cff2ae704ad26/manifest.json",
@@ -2454,6 +2472,12 @@
       "sveltekit-frontend/src/lib/server/db/schema-postgres.ts"
     ],
     "trackedInputs": [
+      ".okf/docs/dspy/snapshots/20260928T203954Z-1d0dffe4ef63/manifest.json",
+      ".okf/docs/dspy/snapshots/20260928T205007Z-9bd30a9471d9/manifest.json",
+      ".okf/docs/dspy/snapshots/20261218T045258Z-053564a1211d/manifest.json",
+      ".okf/docs/oaklib/snapshots/20261223T173315Z/manifest.json",
+      ".okf/docs/oaklib/snapshots/20261223T173350Z/manifest.json",
+      ".okf/docs/oaklib/snapshots/20261223T173449Z/manifest.json",
       "docs/.okf/dev/.publications/20261011T194437578Z-b51cff2ae704ad26/index.md",
       "docs/.okf/dev/.publications/20261011T194437578Z-b51cff2ae704ad26/manifest.json",
       "docs/.okf/dev/.publications/20261011T194437578Z-b51cff2ae704ad26/summary.json",
@@ -2627,9 +2651,15 @@
     "optionalRebuildableInputs": [],
     "environmentInputs": [
       ".env",
-      ".env.local"
+      ".env.local",
+      "sveltekit-frontend/.env",
+      "sveltekit-frontend/.env.development",
+      "sveltekit-frontend/.env.development.local",
+      "sveltekit-frontend/.env.local"
     ],
     "directoriesListed": [
+      ".okf/docs/dspy/snapshots",
+      ".okf/docs/oaklib/snapshots",
       "docs/.okf",
       "docs/.okf/dev/raw",
       "docs/.okf/dev/raw/a2a-protocol",

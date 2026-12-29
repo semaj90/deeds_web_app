@@ -1,0 +1,36 @@
+schema: atlas.okf.doc-admitted-index.v1
+authority: PROPOSAL_ONLY
+writes: files_under_tmp_only   # no PostgreSQL, Qdrant, Neo4j or Valkey writes
+event:
+  type: atlas.document-admitted.v1
+  transport: rabbitmq_exclusive_autodelete_queue
+input:
+  envelopes: atlas external-doc admission envelopes.json with page.md beside it
+  requireChunkChecksum: true
+  requireExactByteSpan: true
+services:
+  nlp: http://127.0.0.1:8095
+  embed: http://127.0.0.1:8094
+  chat: http://127.0.0.1:8090
+limits:
+  maxChunks: 200
+  embedBatch: 4
+  extractChunks: 8
+  parseCodeBlocks: 8
+  topK: 5
+  graphRecursion: 120
+  agentRecursion: 16
+embedding:
+  modelId: google/embeddinggemma-2
+  dimensions: 768
+  documentPrompt: "title: {title} | text: {text}"
+  queryPrompt: "task: search result | query: {text}"
+ranking:
+  metric: cosine
+  method: exact_scan_radix_sort_float32_desc_then_ordinal
+  oracle: comparison_sort
+queries:
+  - How do I send a scrape request to the API?
+  - What authorization header does the request need?
+queue:
+  port: 5673   # host port of legal-ai-rabbitmq; credentials come from the repo env

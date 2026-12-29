@@ -146,6 +146,7 @@ export interface DocSearchHit {
 }
 
 export interface DocSearchResult {
+	installedVersions?: Record<string,string>;
 	query: string;
 	mode: 'POSTGRES_FTS' | 'POSTGRES_DENSE' | 'LOCAL_LEXICAL';
 	hits: DocSearchHit[];

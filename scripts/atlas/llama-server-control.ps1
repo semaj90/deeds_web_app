@@ -59,7 +59,8 @@ function Get-RuntimeSnapshot {
             $reportedVision = (Invoke-RestMethod -Uri "$baseUrl/props" -TimeoutSec 3).modalities.vision
             if ($reportedVision -is [bool]) { $vision = $reportedVision }
         } catch { }
-        try { $slots = @(Invoke-RestMethod -Uri "$baseUrl/slots" -TimeoutSec 3) } catch { }
+        # Assign first: @(Invoke-RestMethod ...) nests the slot array, so two idle slots read as busy.
+        try { $slotReply = Invoke-RestMethod -Uri "$baseUrl/slots" -TimeoutSec 3; $slots = @($slotReply) } catch { }
     }
     $modelFile = $null
     if ($processes.Count -eq 1 -and $processes[0].CommandLine -match '(?:^|\s)(?:-m|--model)(?:=|\s+)(?:"([^"]+)"|(\S+))') {

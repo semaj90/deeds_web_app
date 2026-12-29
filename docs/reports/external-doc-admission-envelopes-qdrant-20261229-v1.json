@@ -1,0 +1,243 @@
+{
+  "schema": "atlas.external-doc-admission-envelopes.v1",
+  "generatedAt": "2026-12-29T03:45:35.091144+00:00",
+  "manifestRevision": "doc-site:qdrant:20261229T031510Z",
+  "priorManifestRevision": null,
+  "recrawlPlan": null,
+  "acquired": false,
+  "nlp8095Stamped": 0,
+  "acquisitionFailures": [],
+  "exactCaptureReadback": true,
+  "pages": 300,
+  "chunks": 5108,
+  "envelopesDigest": "sha256:9efcfb451a48c6cb91dcaff4fdc7a67bc9d28cfd0fcc1ff1a070535a7f6a3682",
+  "envelopesFile": "docs/.okf/qdrant/admission/20261229T031510Z/envelopes.json",
+  "native": {
+    "nativeChunks": 5108,
+    "nativeChunksWithoutDocCoordinate": 0,
+    "pageNormalizationDiffersFromStoredText": 300,
+    "uniquePageEvidenceRevisionCount": 300,
+    "duplicatePageEvidenceRevision": {
+      "groups": 0,
+      "rows": 0
+    },
+    "uniqueChunkEvidenceRevisionCount": 5108,
+    "duplicateChunkEvidenceRevision": {
+      "groups": 0,
+      "rows": 0
+    }
+  },
+  "coordinateSource": "manifest fields (provider/product/product_version/version_qualification/...) via atlas_okf_docs_pipeline.build_page_coordinate; sidecar mirrors and is checked for drift",
+  "sampleEnvelopes": [
+    {
+      "manifestRevision": "doc-site:qdrant:20261229T031510Z",
+      "sourceRevision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+      "sourceId": "doc-site:qdrant",
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "versionQualification": "CURRENT_UPSTREAM",
+      "page": {
+        "provider": "qdrant",
+        "product": "qdrant",
+        "productVersion": "CURRENT_UPSTREAM@2026-12-29",
+        "architecture": null,
+        "language": "en",
+        "url": "https://qdrant.tech/documentation/",
+        "title": "Documentation - Qdrant",
+        "publisher": "Qdrant",
+        "sourceAuthority": "OFFICIAL",
+        "fetcher": "BEAUTIFULSOUP_HTTP",
+        "crawlRevision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+        "parserRevision": "beautifulsoup4==unknown/html.parser",
+        "contentHash": "10c847c1a720977f47658fa812f3511655b373641207bc5ec9de56e35acc2799",
+        "evidenceRevision": "sha256:66eb31cc74644a2796abb4e65d1c879f436c0fe9ab95878940f0c0ad63eeddc0",
+        "retrievedAt": "2026-12-29T03:20:02.863631+00:00"
+      },
+      "chunks": [
+        {
+          "chunkId": "doc:doc-site:qdrant:10c847c1a720977f:0",
+          "ordinal": 0,
+          "headingPath": [],
+          "sectionAnchor": null,
+          "startChar": 0,
+          "endChar": 805,
+          "startByte": 0,
+          "endByte": 805,
+          "text": "<!-- source: https://qdrant.tech/documentation/ -->\n\n[![logo](https://qdrant.tech/img/qdrant-logo.svg)](https://qdrant.tech/)\n\n* [Develop](https://qdrant.tech/documentation/)\n* [Deploy](https://qdrant.tech/documentation/deploy-intro/)\n* [Ecosystem](https://qdrant.tech/documentation/ecosystem/)\n* [Learn](https://qdrant.tech/learn/)\n* [API Reference](https://api.qdrant.tech/api-reference)\n\nSearch\n\n[Log in](https://cloud.qdrant.io/login)\n[Start Free](https://cloud.qdrant.io/signup)\n\n![logo](https://qdrant.tech/img/qdrant-logo.svg)\n\nSearch\n\n* [Develop](https://qdrant.tech/documentation/)\n* [Deploy](https://qdrant.tech/documentation/deploy-intro/)\n* [Ecosystem](https://qdrant.tech/documentation/ecosystem/)\n* [Learn](https://qdrant.tech/learn/)\n* [API Reference](https://api.qdrant.tech/api-reference)",
+          "domainClass": "retrieval",
+          "ontologyClasses": [
+            "API",
+            "RETRIEVAL",
+            "STORAGE"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "03f9d4948c77753f7ed21c609319fe8765fd1f95dfcbdaa56f523f84908b7b80",
+          "evidenceRevision": "sha256:b90ac98ff16d0cc2fb13de79e0ef58f9afda16eee4200c0971f9e0391f5c58ee"
+        },
+        {
+          "chunkId": "doc:doc-site:qdrant:10c847c1a720977f:1",
+          "ordinal": 1,
+          "headingPath": [
+            "Getting Started"
+          ],
+          "sectionAnchor": "Getting Started",
+          "startChar": 828,
+          "endChar": 1205,
+          "startByte": 828,
+          "endByte": 1205,
+          "text": "[Overview](https://qdrant.tech/documentation/overview/)\n\n* [What is Qdrant?](https://qdrant.tech/documentation/overview/what-is-qdrant/)\n* [Understanding Vector Search in Qdrant](https://qdrant.tech/documentation/overview/vector-search/)\n\n[Cloud Quickstart](https://qdrant.tech/documentation/cloud-quickstart/)\n\n[Local Quickstart](https://qdrant.tech/documentation/quickstart/)",
+          "domainClass": "retrieval",
+          "ontologyClasses": [
+            "RETRIEVAL",
+            "STORAGE"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "6ac5493536db0fccca2e7ebb9d749f547b92fe5fa78c5eed3720b6867ca2a76d",
+          "evidenceRevision": "sha256:6fbf5b6417802bd556ea7b8f5ef9f9044a1d1eb499d43090c8626a190e640e73"
+        }
+      ]
+    },
+    {
+      "manifestRevision": "doc-site:qdrant:20261229T031510Z",
+      "sourceRevision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+      "sourceId": "doc-site:qdrant",
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "versionQualification": "CURRENT_UPSTREAM",
+      "page": {
+        "provider": "qdrant",
+        "product": "qdrant",
+        "productVersion": "CURRENT_UPSTREAM@2026-12-29",
+        "architecture": null,
+        "language": "en",
+        "url": "https://qdrant.tech/documentation/agentic-tools/",
+        "title": "Agentic Tools - Qdrant",
+        "publisher": "Qdrant",
+        "sourceAuthority": "OFFICIAL",
+        "fetcher": "BEAUTIFULSOUP_HTTP",
+        "crawlRevision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+        "parserRevision": "beautifulsoup4==unknown/html.parser",
+        "contentHash": "3ea2def90b7668391615f2325f77113e6ab8717f339a037258741575fb1b714e",
+        "evidenceRevision": "sha256:6b93f17aac0bdc1f930fd3211ebcdcd2190aa44da446d5b290b62e99fc5c2e59",
+        "retrievedAt": "2026-12-29T03:20:02.863631+00:00"
+      },
+      "chunks": [
+        {
+          "chunkId": "doc:doc-site:qdrant:3ea2def90b766839:0",
+          "ordinal": 0,
+          "headingPath": [],
+          "sectionAnchor": null,
+          "startChar": 0,
+          "endChar": 65,
+          "startByte": 0,
+          "endByte": 65,
+          "text": "<!-- source: https://qdrant.tech/documentation/agentic-tools/ -->",
+          "domainClass": "retrieval",
+          "ontologyClasses": [
+            "STORAGE"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "4fe441d20bf4f404967c3ae6ef7453dda6fc7ae01f5fdd92fee369ebc7660eda",
+          "evidenceRevision": "sha256:9de03f0da868b8275b10d9f40be29e64968a69ee3ab62fbbae532472b00f0308"
+        },
+        {
+          "chunkId": "doc:doc-site:qdrant:3ea2def90b766839:1",
+          "ordinal": 1,
+          "headingPath": [
+            "Agentic Tools"
+          ],
+          "sectionAnchor": "Agentic Tools",
+          "startChar": 84,
+          "endChar": 356,
+          "startByte": 84,
+          "endByte": 356,
+          "text": "Qdrant provides tools and resources that help AI agents work with Qdrant more effectively. Use them to give your agent task-specific guidance, troubleshoot existing deployments, design and evaluate search systems, and apply Qdrant best practices to your specific use case.",
+          "domainClass": "retrieval",
+          "ontologyClasses": [
+            "RETRIEVAL",
+            "STORAGE"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "a355a2c41c17089cd2584e096e10a973142d857107b29ce0ada43b645b09e73f",
+          "evidenceRevision": "sha256:1a72ce21593cd6359f46069da52152ec9f2a956faf36fc581b08f2403adfd49f"
+        }
+      ]
+    },
+    {
+      "manifestRevision": "doc-site:qdrant:20261229T031510Z",
+      "sourceRevision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+      "sourceId": "doc-site:qdrant",
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "versionQualification": "CURRENT_UPSTREAM",
+      "page": {
+        "provider": "qdrant",
+        "product": "qdrant",
+        "productVersion": "CURRENT_UPSTREAM@2026-12-29",
+        "architecture": null,
+        "language": "en",
+        "url": "https://qdrant.tech/documentation/agentic-tools/prompts/",
+        "title": "Prompts in the Docs - Qdrant",
+        "publisher": "Qdrant",
+        "sourceAuthority": "OFFICIAL",
+        "fetcher": "BEAUTIFULSOUP_HTTP",
+        "crawlRevision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+        "parserRevision": "beautifulsoup4==unknown/html.parser",
+        "contentHash": "e9c92218e8bf293cccab779a2ce2d7c00b2d169b72d47b42421c22cd96205fdb",
+        "evidenceRevision": "sha256:fa03ba50471386172868e0202d76f2dfdec986480b4c136128e6621391c32de4",
+        "retrievedAt": "2026-12-29T03:20:02.863631+00:00"
+      },
+      "chunks": [
+        {
+          "chunkId": "doc:doc-site:qdrant:e9c92218e8bf293c:0",
+          "ordinal": 0,
+          "headingPath": [],
+          "sectionAnchor": null,
+          "startChar": 0,
+          "endChar": 73,
+          "startByte": 0,
+          "endByte": 73,
+          "text": "<!-- source: https://qdrant.tech/documentation/agentic-tools/prompts/ -->",
+          "domainClass": "retrieval",
+          "ontologyClasses": [
+            "STORAGE"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "abcf8777d897bd2b5e4d1b21bb942c8cdeba70da102f2d3a475f5ca55120846b",
+          "evidenceRevision": "sha256:4106b75d27c0a60007b286efdacf8a0fc2f733503c2cb80e364ad93e0c72a6bb"
+        },
+        {
+          "chunkId": "doc:doc-site:qdrant:e9c92218e8bf293c:1",
+          "ordinal": 1,
+          "headingPath": [
+            "Prompts in the Docs"
+          ],
+          "sectionAnchor": "Prompts in the Docs",
+          "startChar": 98,
+          "endChar": 1661,
+          "startByte": 98,
+          "endByte": 1661,
+          "text": "Qdrant documentation includes short, ready-to-use prompts on the pages where they are relevant: setting up monitoring on the monitoring page, diagnosing memory issues on the optimization page, and so on.\n\nEach prompt is collapsed by default, requires no additional input, and tells your assistant which [agent skill](https://qdrant.tech/documentation/agentic-tools/skills/) to load. The prompt defines the task; the skill provides the Qdrant-specific guidance needed to complete it.\n\nThis page lists all available prompts. Follow a link to jump to the prompt on the page that provides its context.\n\n| Prompt | Page | Agent skills |\n| --- | --- | --- |\n| [Choose a multimodal model](https://qdrant.tech/documentation/tutorials-basics/multimodal-search/#prompt-choose-a-multimodal-model) | [Multimodal Search over Images and Text with Cohere Embed 4](https://qdrant.tech/documentation/tutorials-basics/multimodal-search/) | [`qdrant-search-quality/diagnosis`](https://skills.qdrant.tech/qdrant-search-quality/diagnosis/SKILL.md) |\n| [Decide whether to rerank](https://qdrant.tech/documentation/search-tuning/when-a-reranker-is-worth-it/#prompt-decide-whether-to-rerank) | [When Is a Reranker Worth It?](https://qdrant.tech/documentation/search-tuning/when-a-reranker-is-worth-it/) | [`qdrant-search-quality/search-strategies`](https://skills.qdrant.tech/qdrant-search-quality/search-strategies/SKILL.md), [`qdrant-search-quality/search-strategies/relevance-feedback`](https://skills.qdrant.tech/qdrant-search-quality/search-strategies/relevance-feedback/SKILL.md) |",
+          "domainClass": "retrieval",
+          "ontologyClasses": [
+            "MODEL",
+            "RETRIEVAL",
+            "STORAGE"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "89afff82a8b46e1863912562677fd2ccf9616000e7c4263a44e8d9d5ecd4a46f",
+          "evidenceRevision": "sha256:2ae92042c177d52e45bf627e9a0ca5f27dc7a559175ff195006dc28a9306066c"
+        }
+      ]
+    }
+  ],
+  "writes": {
+    "postgres": 0,
+    "qdrant": 0,
+    "valkey": 0,
+    "neo4j": 0
+  }
+}

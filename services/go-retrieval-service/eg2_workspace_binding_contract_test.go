@@ -69,6 +69,7 @@ func TestCanonicalChunkLineageRequiresExactPacketMembership(t *testing.T) {
 		"p.lineage_binding_checksum = c.lineage_binding_checksum",
 		"l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')",
 		"coalesce(l.lineage_producer_revision, '') <> ''",
+		"COUNT(b.canonical_source_ref)::int",
 	} {
 		if !strings.Contains(query, fragment) {
 			t.Fatalf("missing canonical lineage guard %q", fragment)
