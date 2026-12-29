@@ -1147,7 +1147,7 @@
 				const activeCam = viewMode === '2d' && orthoCamera ? orthoCamera : camera;
 				if (renderer && scene && activeCam) renderer.render(scene, activeCam);
 			};
-			tick();
+			raf = requestAnimationFrame(tick);
 		} catch (err) {
 			status = err instanceof Error ? err.message : 'WebGL preview unavailable.';
 		}
