@@ -36,6 +36,14 @@
 		detectRendererBackendV1,
 		type ActualRendererBackendV1,
 	} from '$lib/spatial/scene-variant-manifest-v1.js';
+	import {
+		LEGACY_CHR_BANK_RGBA_BYTES_V1,
+		SHARED_WINDOW_TEXTURE_BYTES_V1,
+		acquireSharedWindowTextureV1,
+		buildBuildingWindowInstancesV1,
+		createSharedWindowMaterialV1,
+		type BuildingWindowBoxV1,
+	} from '$lib/spatial/shared-window-asset-v1.js';
 
 	const demoSnapshot = createSceneImportSnapshotV1({
 		snapshotId: 'snap-psw10-canary',
@@ -54,7 +62,9 @@
 
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let toonEnabled = $state(true);
+	let facadeMode = $state<'glass' | 'chr'>('glass');
 	let buildingCount = $state(100);
+	let windowPaneCount = $state(0);
 	let selectedInfo = $state<string>('Click a building to inspect (BVH raycast)');
 	let queryText = $state('small living room with gray sofa, coffee table and wooden floor');
 	let fps = $state<number>(0);
@@ -64,6 +74,10 @@
 	let renderError = $state<string | null>(null);
 
 	const packetPct = $derived(((packetBytes / WORLD_PACKET_TARGET_BYTES_V1) * 100).toFixed(2));
+	const windowSavingsPct = (
+		(1 - SHARED_WINDOW_TEXTURE_BYTES_V1 / LEGACY_CHR_BANK_RGBA_BYTES_V1) *
+		100
+	).toFixed(1);
 
 	const assetMatches = $derived.by(() => {
 		const q = queryText.toLowerCase();
@@ -78,19 +92,33 @@
 	});
 
 	let instancedMeshRef: THREE.InstancedMesh | null = null;
+	let windowMeshRef: THREE.InstancedMesh | null = null;
 	let stdMatRef: THREE.MeshStandardMaterial | null = null;
 	let toonMatRef: THREE.MeshToonMaterial | null = null;
+	let chrToonMatRef: THREE.MeshToonMaterial | null = null;
 	let bvhRef: ReturnType<typeof buildFlatBvhV1> | null = null;
 	let descriptorsRef: BuildingDescriptorV1[] = [];
 	let cameraRef: THREE.PerspectiveCamera | null = null;
 
 	function rebuildMaterial() {
-		if (!instancedMeshRef || !stdMatRef || !toonMatRef) return;
-		instancedMeshRef.material = toonEnabled ? toonMatRef : stdMatRef;
+		if (!instancedMeshRef || !stdMatRef || !toonMatRef || !chrToonMatRef) return;
+		if (!toonEnabled) {
+			instancedMeshRef.material = stdMatRef;
+		} else {
+			instancedMeshRef.material = facadeMode === 'chr' ? chrToonMatRef : toonMatRef;
+		}
+		if (windowMeshRef) {
+			windowMeshRef.visible = facadeMode === 'glass';
+		}
 	}
 
 	function handleToggleToon() {
 		toonEnabled = !toonEnabled;
+		rebuildMaterial();
+	}
+
+	function handleToggleFacade() {
+		facadeMode = facadeMode === 'glass' ? 'chr' : 'glass';
 		rebuildMaterial();
 	}
 
@@ -186,11 +214,16 @@
 		chrTex.magFilter = THREE.NearestFilter;
 		chrTex.generateMipmaps = false;
 		chrTex.needsUpdate = true;
-		toonMatRef = createToonMaterialV1({ bands: 4, color: 0xffffff, map: chrTex });
+		toonMatRef = createToonMaterialV1({ bands: 4, color: 0xffffff });
+		chrToonMatRef = createToonMaterialV1({ bands: 4, color: 0xffffff, map: chrTex });
 
 		const cols = 10;
 		const rows = Math.ceil(buildingCount / cols);
-		const mesh = new THREE.InstancedMesh(geo, toonEnabled ? toonMatRef : stdMatRef, buildingCount);
+		const mesh = new THREE.InstancedMesh(
+			geo,
+			toonEnabled ? (facadeMode === 'chr' ? chrToonMatRef : toonMatRef) : stdMatRef,
+			buildingCount
+		);
 		instancedMeshRef = mesh;
 
 		const dummy = new THREE.Object3D();
@@ -204,6 +237,7 @@
 		];
 		const aabbs: Aabb3V1[] = [];
 		const descriptors: BuildingDescriptorV1[] = [];
+		const windowBoxes: BuildingWindowBoxV1[] = [];
 		let totalDescBytes = 0;
 
 		for (let i = 0; i < buildingCount; i++) {
@@ -238,12 +272,42 @@
 				seed: 829145 + i,
 			};
 			descriptors.push(desc);
+			windowBoxes.push({ x, z, width: w, depth: d, height: h, floors: desc.floors });
 			totalDescBytes += packBuildingDescriptor32bV1(desc).byteLength;
 			aabbs.push({ id: i, minX: x - w / 2, minY: 0, minZ: z - d / 2, maxX: x + w / 2, maxY: h, maxZ: z + d / 2 });
 		}
 		mesh.instanceMatrix.needsUpdate = true;
 		if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 		scene.add(mesh);
+
+		// Shared 4,096 B blue-glass window asset (reused with CatalogMiniPreview3D.svelte sedan windows)
+		// rendered in ONE single InstancedMesh draw call across all 100 buildings.
+		const windowTexHandle = acquireSharedWindowTextureV1();
+		const windowGeo = new THREE.PlaneGeometry(1, 1);
+		const windowMat = createSharedWindowMaterialV1(windowTexHandle.texture, {
+			opacity: 0.84,
+			polygonOffset: true
+		});
+		const windowTransforms = buildBuildingWindowInstancesV1(windowBoxes, {
+			maxRowsPerBuilding: 5,
+			colsPerFace: 2,
+			faceOffsetM: 0.05
+		});
+		windowPaneCount = windowTransforms.length;
+		const windowMesh = new THREE.InstancedMesh(windowGeo, windowMat, windowTransforms.length);
+		windowMesh.visible = facadeMode === 'glass';
+		const winDummy = new THREE.Object3D();
+		for (let i = 0; i < windowTransforms.length; i++) {
+			const wt = windowTransforms[i]!;
+			winDummy.position.set(wt.x, wt.y, wt.z);
+			winDummy.rotation.set(0, wt.rotY, 0);
+			winDummy.scale.set(wt.scaleX, wt.scaleY, 1);
+			winDummy.updateMatrix();
+			windowMesh.setMatrixAt(i, winDummy.matrix);
+		}
+		windowMesh.instanceMatrix.needsUpdate = true;
+		windowMeshRef = windowMesh;
+		scene.add(windowMesh);
 
 		descriptorsRef = descriptors;
 		bvhRef = buildFlatBvhV1(aabbs);
@@ -271,10 +335,15 @@
 		return () => {
 			cancelAnimationFrame(raf);
 			geo.dispose();
+			windowGeo.dispose();
+			windowMat.dispose();
+			windowTexHandle.release();
 			stdMatRef?.dispose();
 			chrTex.dispose();
 			toonMatRef?.gradientMap?.dispose();
 			toonMatRef?.dispose();
+			chrToonMatRef?.gradientMap?.dispose();
+			chrToonMatRef?.dispose();
 			renderer.dispose();
 		};
 	});
@@ -298,21 +367,36 @@
 			>
 				Toon: {toonEnabled ? 'ON' : 'OFF'}
 			</button>
+			<button
+				type="button"
+				onclick={handleToggleFacade}
+				class="rounded border border-emerald-400 bg-emerald-950 px-3 py-1 text-emerald-100 hover:bg-emerald-900"
+			>
+				Facade: {facadeMode === 'glass' ? 'Shared Glass (4 KB)' : 'CHR Bank (128 KB)'}
+			</button>
 		</div>
 	</header>
 
 	<section class="mb-4 grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
 		<div class="rounded border border-slate-700 bg-slate-900 p-3">
-			<div class="text-slate-400">Serialized Packet</div>
+			<div class="text-slate-400">Serialized Packet ({buildingCount} × {BUILDING_DESCRIPTOR_BYTES_V1} B)</div>
 			<div class="mt-1 text-base font-bold text-emerald-300">{packetBytes.toLocaleString()} B ({packetPct}%)</div>
 		</div>
 		<div class="rounded border border-slate-700 bg-slate-900 p-3">
-			<div class="text-slate-400">Shared A1DM Archetype</div>
-			<div class="mt-1 text-base font-bold text-sky-300">{a1dmBytes} B (1 draw call)</div>
+			<div class="text-slate-400">Window Texture Asset</div>
+			<div class="mt-1 text-base font-bold text-sky-300">
+				{#if facadeMode === 'glass'}
+					{SHARED_WINDOW_TEXTURE_BYTES_V1.toLocaleString()} B (-{windowSavingsPct}%) · {windowPaneCount} panes
+				{:else}
+					{LEGACY_CHR_BANK_RGBA_BYTES_V1.toLocaleString()} B (CHR 256×128)
+				{/if}
+			</div>
 		</div>
 		<div class="rounded border border-slate-700 bg-slate-900 p-3">
-			<div class="text-slate-400">Descriptors</div>
-			<div class="mt-1 text-base font-bold text-slate-100">{buildingCount} × {BUILDING_DESCRIPTOR_BYTES_V1} B</div>
+			<div class="text-slate-400">Draw Calls & Archetype</div>
+			<div class="mt-1 text-base font-bold text-slate-100">
+				{facadeMode === 'glass' ? '2 draws' : '1 draw'} · A1DM {a1dmBytes} B
+			</div>
 		</div>
 		<div class="rounded border border-slate-700 bg-slate-900 p-3">
 			<div class="text-slate-400">Live Frame Rate</div>

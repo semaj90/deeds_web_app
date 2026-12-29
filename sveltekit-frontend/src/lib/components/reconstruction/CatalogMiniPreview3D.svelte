@@ -23,6 +23,10 @@
 		type PrimitivePartV1,
 		type PrimitiveSpecV1
 	} from '$lib/reconstruction/legal-demonstrative-primitives-v1.js';
+	import {
+		acquireSharedWindowTextureV1,
+		createSharedWindowMaterialV1
+	} from '$lib/spatial/shared-window-asset-v1.js';
 
 	let {
 		hit,
@@ -217,49 +221,20 @@
 	let currentGroup: THREE.Group | null = null;
 	let activeMaterials: THREE.Material[] = [];
 	let activeTextures: THREE.Texture[] = [];
+	let sharedAssetReleases: Array<() => void> = [];
 	let fxGroup: THREE.Group | null = null;
 	let fxDisposeFns: Array<() => void> = [];
 	let fxUpdateFn: ((dt: number, elapsed: number) => void) | null = null;
 	let groundGrid: THREE.GridHelper | null = null;
 	let pivotMarker: THREE.Group | null = null;
 
-	/** Tiny 32×32 RGBA diagonal sheen texture (4 KB uncompressed) for low-poly blue car glass. */
-	function createBlueGlassTexture(): THREE.CanvasTexture {
-		const size = 32;
-		const c = document.createElement('canvas');
-		c.width = size;
-		c.height = size;
-		const ctx = c.getContext('2d');
-		if (ctx) {
-			const grad = ctx.createLinearGradient(0, 0, size, size);
-			grad.addColorStop(0.0, 'rgba(72, 148, 214, 0.72)');
-			grad.addColorStop(0.38, 'rgba(128, 198, 245, 0.80)');
-			grad.addColorStop(0.46, 'rgba(228, 246, 255, 0.92)');
-			grad.addColorStop(0.56, 'rgba(110, 184, 238, 0.76)');
-			grad.addColorStop(1.0, 'rgba(34, 88, 148, 0.78)');
-			ctx.fillStyle = grad;
-			ctx.fillRect(0, 0, size, size);
-		}
-		const tex = new THREE.CanvasTexture(c);
-		tex.colorSpace = THREE.SRGBColorSpace;
-		tex.generateMipmaps = false;
-		tex.minFilter = THREE.LinearFilter;
-		tex.magFilter = THREE.LinearFilter;
-		activeTextures.push(tex);
-		return tex;
-	}
-
 	function makeGlassMat(): THREE.MeshStandardMaterial {
-		const m = new THREE.MeshStandardMaterial({
-			color: '#7cc4fa',
-			map: createBlueGlassTexture(),
-			transparent: true,
+		// Shared ref-counted 32×32 RGBA blue-glass sheen (4,096 B) reused across vehicles & buildings.
+		const handle = acquireSharedWindowTextureV1();
+		sharedAssetReleases.push(handle.release);
+		const m = createSharedWindowMaterialV1(handle.texture, {
 			opacity: 0.72,
-			roughness: 0.14,
-			metalness: 0.45,
-			depthWrite: false,
-			wireframe,
-			side: THREE.DoubleSide
+			wireframe
 		});
 		activeMaterials.push(m);
 		return m;
@@ -881,6 +856,8 @@
 		activeMaterials = [];
 		for (const tex of activeTextures) tex.dispose();
 		activeTextures = [];
+		for (const release of sharedAssetReleases) release();
+		sharedAssetReleases = [];
 	}
 
 	function syncCameraFrustum() {
