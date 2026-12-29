@@ -86,13 +86,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     // Stage 4: ACE Assembly
     const aceAssembly = await orchestrator.assembleACE(policyScores, candidatesWithFeatures);
 
-    // Stage 5: Gemma4 Synthesis
+    // Stage 5: Ornith 1.5 Synthesis
     // The active orchestrator does not expose a synthesis method here yet.
     const synthesis = null;
 
     // Stage 6: RLM Logging
-    const traceId = `trace-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    // TODO: Wire orchestrator.logRLMTrace() when Postgres/Redis backend available
+    // Deferred: Gemma4PolicyOrchestrator.storeRLMTrace() currently only logs to console (no durable PG/Redis sink).
+    const traceId = `trace-${crypto.randomUUID()}`;
 
     // Return full ACE + Synthesis + trace info
     return json(

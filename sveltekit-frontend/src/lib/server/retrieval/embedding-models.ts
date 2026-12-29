@@ -42,6 +42,22 @@ export class EmbeddingGemmaModel implements EmbeddingModel {
   }
 
   async embedSingle(input: string): Promise<number[]> {
+    return (await this.embedSingleWithMetadata(input)).vector;
+  }
+
+  async embedSingleWithMetadata(input: string): Promise<{
+    vector: number[];
+    metadata: {
+      modelId: string | null;
+      artifactManifestSha256: string | null;
+      tokenizerSha256: string | null;
+      workerSourceSha256: string | null;
+      inputSha256: string | null;
+      executionProviders: string[];
+      truncatedCount: number | null;
+      textOnlyExecution: boolean | null;
+    };
+  }> {
     try {
       const response = await fetch(`${this.workerUrl}/embed`, {
         method: 'POST',
@@ -59,6 +75,14 @@ export class EmbeddingGemmaModel implements EmbeddingModel {
       const data = (await response.json()) as {
         embeddings?: Record<string, number[][]> | number[][];
         embedding?: number[];
+        model_id?: string;
+        artifact_manifest_sha256?: string;
+        tokenizer_sha256?: string;
+        worker_source_sha256?: string;
+        input_sha256?: string;
+        execution_providers?: string[];
+        truncated_count?: number;
+        text_only_execution?: boolean;
       };
       const vec = Array.isArray(data.embedding)
         ? data.embedding
@@ -72,7 +96,19 @@ export class EmbeddingGemmaModel implements EmbeddingModel {
         );
       }
 
-      return vec;
+      return {
+        vector: vec,
+        metadata: {
+          modelId: typeof data.model_id === 'string' ? data.model_id : null,
+          artifactManifestSha256: typeof data.artifact_manifest_sha256 === 'string' ? data.artifact_manifest_sha256 : null,
+          tokenizerSha256: typeof data.tokenizer_sha256 === 'string' ? data.tokenizer_sha256 : null,
+          workerSourceSha256: typeof data.worker_source_sha256 === 'string' ? data.worker_source_sha256 : null,
+          inputSha256: typeof data.input_sha256 === 'string' ? data.input_sha256 : null,
+          executionProviders: Array.isArray(data.execution_providers) ? data.execution_providers.map(String) : [],
+          truncatedCount: typeof data.truncated_count === 'number' ? data.truncated_count : null,
+          textOnlyExecution: typeof data.text_only_execution === 'boolean' ? data.text_only_execution : null,
+        },
+      };
     } catch (error) {
       logger.error('[EmbeddingGemma2] Embedding failed', {
         input: input.slice(0, 100),

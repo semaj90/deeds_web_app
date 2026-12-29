@@ -153,14 +153,32 @@ describe('embedQueryForLane — fail-closed dimension guard (dense_768)', () => 
 
     fetchSpy.mockResolvedValueOnce(
       new Response(
-        JSON.stringify({ embeddings: { '768': [new Array(768).fill(1 / Math.sqrt(768))] } }),
+        JSON.stringify({
+          model_id: 'onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx',
+          artifact_manifest_sha256: 'ddb23431',
+          tokenizer_sha256: '4d777ef5',
+          worker_source_sha256: '7d7a1006',
+          input_sha256: 'abcd1234',
+          execution_providers: ['CPUExecutionProvider'],
+          truncated_count: 0,
+          text_only_execution: true,
+          embeddings: { '768': [new Array(768).fill(1 / Math.sqrt(768))] },
+        }),
         { status: 200 },
       ),
     );
-    const { embedQueryViaEg2Worker } = await import('../embedding-service.js');
+    const { DEFAULT_EMBEDDING_PROVIDER, embedQueryViaEg2Worker } = await import('../embedding-service.js');
+    expect(DEFAULT_EMBEDDING_PROVIDER).toBe('eg2');
     const ok = await embedQueryViaEg2Worker('eg2 query', workerUrl);
     expect(ok.dimension).toBe(768);
     expect(ok.vector.length).toBe(768);
+    expect(ok.model).toBe('onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx');
+    expect(ok.eg2WorkerMetadata).toMatchObject({
+      artifactManifestSha256: 'ddb23431',
+      tokenizerSha256: '4d777ef5',
+      executionProviders: ['CPUExecutionProvider'],
+      textOnlyExecution: true,
+    });
     expect(String(fetchSpy.mock.calls[0]?.[0])).toBe('http://127.0.0.1:8094/embed');
     expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
       texts: ['eg2 query'],

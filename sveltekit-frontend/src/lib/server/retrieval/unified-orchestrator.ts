@@ -1056,8 +1056,8 @@ Provide a 1-2 sentence summary of the relevant code structure and functionality.
 
     return {
       summary,
-      extracted_entities: [], // TODO: wire LangExtract
-      key_relations: [], // TODO: wire LangExtract
+      extracted_entities: [], // Not wired: caller must invoke :8095/extract (LangExtract) separately
+      key_relations: [], // Not wired: caller must invoke :8095/extract (LangExtract) separately
       confidence: 0.85,
       model: LLM_MODEL_ID,
       timing: Date.now() - startTime

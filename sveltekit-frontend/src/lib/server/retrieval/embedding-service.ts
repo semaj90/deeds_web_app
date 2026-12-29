@@ -46,7 +46,22 @@ export interface EmbeddingResult {
 
   /** Diagnostic execution metadata; representationRevision remains null until independently frozen. */
   semantic768ExecutionEvidence?: Semantic768QueryExecutionEvidence;
+
+  /** Provenance fields returned directly by the :8094 EG2 FastAPI worker. */
+  eg2WorkerMetadata?: {
+    modelId: string | null;
+    artifactManifestSha256: string | null;
+    tokenizerSha256: string | null;
+    workerSourceSha256: string | null;
+    inputSha256: string | null;
+    executionProviders: string[];
+    truncatedCount: number | null;
+    textOnlyExecution: boolean | null;
+  };
 }
+
+/** Active non-Ollama embedding provider; legacy Ollama remains isolated for EG1/tests only. */
+export const DEFAULT_EMBEDDING_PROVIDER = 'eg2' as const;
 
 /**
  * Embedding service configuration
@@ -431,14 +446,15 @@ export async function embedQueryViaEg2Worker(
   const start = performance.now();
   const { EmbeddingGemmaModel } = await import('./embedding-models.js');
   const model = new EmbeddingGemmaModel(workerUrl);
-  const raw = await model.embedSingle(queryStr);
+  const { vector: raw, metadata } = await model.embedSingleWithMetadata(queryStr);
   assertSemantic768(raw);
   return {
     vector: Float32Array.from(raw),
-    model: model.name,
+    model: metadata.modelId ?? model.name,
     dimension: 768,
     cached: false,
     exec_ms: performance.now() - start,
+    eg2WorkerMetadata: metadata,
   };
 }
 
