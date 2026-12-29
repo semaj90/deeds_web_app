@@ -58,16 +58,7 @@ export async function getHistoricalSuccessRateAsync(
   queryIntent?: string
 ): Promise<number> {
   try {
-    // TODO: Query telemetry store (proposed_tool_calls + tool_call_events + outcome_ledger)
-    // SELECT
-    //   COUNT(*) as total_attempts,
-    //   COUNT(CASE WHEN result_ok = true THEN 1 END) as success_count,
-    //   AVG(latency_ms) as avg_latency
-    // FROM tool_call_events
-    // WHERE tool_name = $1
-    //   AND (SELECT initial_state FROM agent_traces WHERE trace_id = tool_call_events.trace_id) = $2
-    //   AND called_at > NOW() - INTERVAL '90 days'
-
+    // Queries live tool_call_events (per-tool, state-unconditioned) via loadHistoricalMetrics().
     const metrics = await loadHistoricalMetrics(previousState, toolName, queryIntent);
 
     if (metrics.totalAttempts === 0) {
@@ -109,14 +100,7 @@ export async function getStateTransitionPriors(
   targetState: string
 ): Promise<number> {
   try {
-    // TODO: Query telemetry for outcome_ledger
-    // SELECT
-    //   COUNT(CASE WHEN final_state = $2 THEN 1 END) as target_count,
-    //   COUNT(*) as total_count
-    // FROM outcome_ledger
-    // WHERE (SELECT initial_state FROM ...) = $1
-    //   AND recorded_at > NOW() - INTERVAL '90 days'
-
+    // State-to-state transitions are not persisted in the live schema (see loadTransitionCounts).
     const { targetCount, totalCount } = await loadTransitionCounts(currentState, targetState);
 
     if (totalCount === 0) {

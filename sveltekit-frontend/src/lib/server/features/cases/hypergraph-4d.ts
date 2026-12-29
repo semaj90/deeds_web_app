@@ -428,17 +428,16 @@ async function fetchCodebaseNodes(): Promise<SummaryRow[]> {
     if (seen.size >= MAX_ROWS) break;
   } while (offset !== null);
 
-  // Hydrate CouchDB PageRank scores from Redis (written by runCouchDbPageRank).
+  // Hydrate CouchDB PageRank scores from Redis via the single owner (JSON string key, not Hash).
   // Keys are relative file paths; values are normalised 0–1 floats.
   try {
-    const { getRedis } = await import('$lib/server/redis.js');
-    const redis = getRedis();
-    const rawScores = await redis.hgetall('couchdb:pagerank_scores').catch(() => ({}));
-    if (rawScores && Object.keys(rawScores).length > 0) {
+    const { getCachedPageRankScores } = await import('$lib/server/graph/couchdb-pagerank.js');
+    const scores = await getCachedPageRankScores();
+    if (scores && scores.size > 0) {
       for (const [filePath, row] of seen) {
-        const score = rawScores[filePath];
-        if (score !== undefined) {
-          row.relevance_score = parseFloat(score);
+        const score = scores.get(filePath);
+        if (typeof score === 'number' && Number.isFinite(score)) {
+          row.relevance_score = score;
         }
       }
     }

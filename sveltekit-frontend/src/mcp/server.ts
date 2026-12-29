@@ -16,7 +16,7 @@ import { expandNotecardNeighbors, getNotecardById, getNotecardBySourcePath, sear
 import { runRgSearchAtlas } from '$lib/server/rg-atlas/run.js';
 import type { RgSearchAtlasOptions } from '$lib/server/rg-atlas/types.js';
 // import { REPAIR_TOOLS_SCHEMAS, handleRepairToolCall } from './tools/repair_tools.js';
-// TODO: fix broken retrieval module dependencies (rrf-fuse, noun-reranker not found)
+// Deferred: rrf-fuse.ts and noun-reranker.ts both exist on disk; re-enable repair_tools.ts only after MCP startup smoke test and tool-exposure review.
 import { DISPATCHER_TOOLS_SCHEMAS } from './dispatcher-tools-schemas.js';
 import { toolIdentityRecover, toolEnvelopeValidate, toolMirrorSyncQdrant, toolMirrorSyncNeo4j, toolRetrievalRerank, toolAnswerSynthesize, toolEscalationRoute, toolIdentityQuarantine } from '$lib/server/dispatch/mcp-tool-implementations.js';
 import { getWikiStatus, searchWiki, explainWikiPage, refreshDirectory } from '$lib/server/kb/wiki-logic.js';
@@ -2120,7 +2120,7 @@ export function setupToolHandlers() {
           required: ['path'],
         },
       },
-      // ...REPAIR_TOOLS_SCHEMAS as any[], // disabled: broken retrieval module deps
+      // ...REPAIR_TOOLS_SCHEMAS as any[], // deferred: verify MCP startup & tool-exposure policy before re-enabling
       ...DISPATCHER_TOOLS_SCHEMAS as any[],
       // ─────────────────────────────────────────────────────────────────────
       // Phase 109A Semantic Signal Lifecycle Management
@@ -2245,7 +2245,7 @@ export function setupToolHandlers() {
   }
 
   async function _handleToolCallInner(name: string, args: Record<string, any>): Promise<any> {
-    // const repairResult = await handleRepairToolCall(name, args); // disabled: broken retrieval module deps
+    // const repairResult = await handleRepairToolCall(name, args); // deferred: verify MCP startup & tool-exposure policy before re-enabling
     // if (repairResult) return repairResult;
 
     switch (name) {

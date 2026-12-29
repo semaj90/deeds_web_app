@@ -416,6 +416,33 @@ async function embedViaOllama(
 }
 
 /**
+ * Embed a query via the live EG2 FastAPI worker (`POST ${ENV.EG2_VERIFIED_QUERY_WORKER_ORIGIN}/embed`).
+ * Explicit opt-in only: never silently substitutes EG2 vectors for legacy EG1 stored rows
+ * (see legacy-embedding-retired-v1.ts). Zero Ollama calls.
+ */
+export async function embedQueryViaEg2Worker(
+  query: string,
+  workerUrl: string = ENV.EG2_VERIFIED_QUERY_WORKER_ORIGIN ?? 'http://127.0.0.1:8094',
+): Promise<EmbeddingResult> {
+  const queryStr = String(query).trim();
+  if (!queryStr) {
+    throw new Error('embedQueryViaEg2Worker: query is empty');
+  }
+  const start = performance.now();
+  const { EmbeddingGemmaModel } = await import('./embedding-models.js');
+  const model = new EmbeddingGemmaModel(workerUrl);
+  const raw = await model.embedSingle(queryStr);
+  assertSemantic768(raw);
+  return {
+    vector: Float32Array.from(raw),
+    model: model.name,
+    dimension: 768,
+    cached: false,
+    exec_ms: performance.now() - start,
+  };
+}
+
+/**
  * Hash query for cache key (SHA-256 hex).
  */
 function hashQuery(query: string): string {

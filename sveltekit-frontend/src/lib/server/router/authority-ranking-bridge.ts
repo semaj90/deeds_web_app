@@ -117,12 +117,14 @@ async function computeAuthorityScore(
  */
 export async function getPageRankScore(nodeName: string): Promise<number> {
   try {
-    // TODO: Implement cache + Neo4j lookup
-    // 1. Check Redis: redis.hget('couchdb:pagerank_scores', nodeName)
-    // 2. If miss, query Neo4j: MATCH (n) WHERE n.name = $nodeName RETURN n.graphPageRank
-    // 3. If miss, fall back to 0.5 (neutral; GDS computation is async)
-
-    // Placeholder: return 0.5
+    // Reuse couchdb-pagerank.ts single owner (couchdb:pagerank_scores is a JSON string, not a Hash).
+    const { getCachedPageRankScores } = await import('$lib/server/graph/couchdb-pagerank.js');
+    const scores = await getCachedPageRankScores();
+    const cached = scores?.get(nodeName);
+    if (typeof cached === 'number' && Number.isFinite(cached)) {
+      return Math.min(1, Math.max(0, cached));
+    }
+    // Cache cold or node absent → neutral default (GDS/Neo4j live lookup remains separate).
     return 0.5;
   } catch (err) {
     console.warn('[getPageRankScore] error:', err);
@@ -276,17 +278,17 @@ export async function checkAuthorityGraphHealth(): Promise<{
   reasoning: string;
 }> {
   try {
-    // TODO: Implement health checks
-    // 1. Check Neo4j connection
-    // 2. Check Redis cache key count (couchdb:pagerank_scores)
-    // 3. Check GDS projections exist
-    // 4. Count SIMILAR_TOPOLOGY edges
-
+    const { getCachedPageRankScores } = await import('$lib/server/graph/couchdb-pagerank.js');
+    const scores = await getCachedPageRankScores();
+    const pageRankCacheHits = scores?.size ?? 0;
+    const isHealthy = pageRankCacheHits > 0;
     return {
-      isHealthy: false,
-      pageRankCacheHits: 0,
+      isHealthy,
+      pageRankCacheHits,
       projectionsActive: false,
-      reasoning: 'TODO: Implement health checks'
+      reasoning: isHealthy
+        ? `Redis couchdb:pagerank_scores populated (${pageRankCacheHits} entries); Neo4j GDS projection check not yet wired.`
+        : 'Redis couchdb:pagerank_scores cache is empty or unavailable; Neo4j GDS projection check not yet wired.'
     };
   } catch (err) {
     return {

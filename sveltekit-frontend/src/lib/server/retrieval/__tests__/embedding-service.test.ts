@@ -145,4 +145,34 @@ describe('embedQueryForLane — fail-closed dimension guard (dense_768)', () => 
       }
     }
   });
+
+  it('embedQueryViaEg2Worker posts to :8094/embed without Ollama and rejects short vectors', async () => {
+    const { isOllamaEmbeddingRequest } = await import('../../embedding/legacy-embedding-retired-v1.js');
+    const workerUrl = 'http://127.0.0.1:8094';
+    expect(isOllamaEmbeddingRequest(`${workerUrl}/embed`)).toBe(false);
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ embeddings: { '768': [new Array(768).fill(1 / Math.sqrt(768))] } }),
+        { status: 200 },
+      ),
+    );
+    const { embedQueryViaEg2Worker } = await import('../embedding-service.js');
+    const ok = await embedQueryViaEg2Worker('eg2 query', workerUrl);
+    expect(ok.dimension).toBe(768);
+    expect(ok.vector.length).toBe(768);
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toBe('http://127.0.0.1:8094/embed');
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+      texts: ['eg2 query'],
+      dims: [768],
+    });
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ embeddings: { '768': [new Array(384).fill(0.1)] } }),
+        { status: 200 },
+      ),
+    );
+    await expect(embedQueryViaEg2Worker('bad dim', workerUrl)).rejects.toThrow(/Invalid embedding dimension/);
+  });
 });
