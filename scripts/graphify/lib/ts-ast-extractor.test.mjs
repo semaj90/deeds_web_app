@@ -64,6 +64,30 @@ test('interface, enum, and type_alias declarations are all captured', () => {
   assert.ok(symbols.some((s) => s.kind === 'type_alias' && s.name === 'Point'));
 });
 
+test('top-level exported const/let/var declarations are captured using constant/variable kinds', () => {
+  const source = [
+    'const internalOnly = 0;',
+    'export const pool = { max: 10 };',
+    'export let activeCount = 1;',
+    'export const A = 1, B = 2;',
+    'export const { x } = { x: 1 };',
+    'export function fn() { const local = 2; return local; }',
+  ].join('\n');
+  const symbols = extractSymbolsFromSource(source, 'fixture.ts');
+
+  const poolSym = symbols.find((s) => s.kind === 'constant' && s.name === 'pool');
+  assert.ok(poolSym, 'expected constant symbol pool');
+  assert.equal(source.slice(poolSym.start_byte, poolSym.end_byte), 'pool = { max: 10 }');
+  assert.equal(poolSym.parent_chain.length, 0);
+
+  assert.ok(symbols.some((s) => s.kind === 'variable' && s.name === 'activeCount'));
+  assert.ok(symbols.some((s) => s.kind === 'constant' && s.name === 'A'));
+  assert.ok(symbols.some((s) => s.kind === 'constant' && s.name === 'B'));
+  assert.ok(!symbols.some((s) => s.name === 'internalOnly'));
+  assert.ok(!symbols.some((s) => s.name === 'local'));
+  assert.ok(!symbols.some((s) => s.name === 'x'));
+});
+
 test('two structurally different symbols never collide on ast_fingerprint', () => {
   const source = `function a() { return 1; }\nfunction b() { return 2; }\n`;
   const symbols = extractSymbolsFromSource(source, 'fixture.ts');

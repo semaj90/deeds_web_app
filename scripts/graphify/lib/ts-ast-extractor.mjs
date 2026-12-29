@@ -131,6 +131,20 @@ export function extractSymbolsFromSource(content, filePath) {
     } else if (node.kind === TypeScript.SyntaxKind.TypeAliasDeclaration) {
       kind = 'type_alias';
       name = node.name?.text || 'anonymous';
+    } else if (
+      node.kind === TypeScript.SyntaxKind.VariableStatement &&
+      parentStack.length === 0 &&
+      node.parent === sourceFile &&
+      TypeScript.canHaveModifiers(node) &&
+      TypeScript.getModifiers(node)?.some((m) => m.kind === TypeScript.SyntaxKind.ExportKeyword)
+    ) {
+      const declKind = (node.declarationList.flags & TypeScript.NodeFlags.Const) !== 0 ? 'constant' : 'variable';
+      for (const decl of node.declarationList.declarations) {
+        if (!TypeScript.isIdentifier(decl.name)) continue;
+        const declStartLine = sourceFile.getLineAndCharacterOfPosition(decl.getStart()).line + 1;
+        const declEndLine = sourceFile.getLineAndCharacterOfPosition(decl.getEnd()).line + 1;
+        pushSymbol(declKind, decl.name.text, decl, declStartLine, declEndLine);
+      }
     }
 
     if (kind) {
