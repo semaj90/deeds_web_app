@@ -1,0 +1,115 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import {
+	buildCatalogExportPayloadV1,
+	buildCatalogSearchUrlV1,
+	computeOverallCatalogCountV1,
+	formatCodePreviewLinesV1,
+	resolveCatalogShaderSpecV1,
+	sortCatalogHitsV1,
+	summarizeMetaChipsV1,
+	type CatalogHitViewV1
+} from './catalog-search-view-v1.js';
+
+const SAMPLE_HITS: CatalogHitViewV1[] = [
+	{
+		id: 'pa:prop.vehicle.sedan',
+		kind: 'ontology',
+		label: 'Sedan',
+		summary: 'prop',
+		source: 'scene-ontology-catalog-v1',
+		score: 4,
+		meta: { category: 'prop' }
+	},
+	{
+		id: 'shader:cosine_similarity',
+		kind: 'shader',
+		label: 'Cosine Similarity',
+		summary: 'Batch cosine similarity',
+		source: 'shader-registry',
+		score: 6,
+		meta: { workgroupSize: [256], vectorDim: 768 }
+	},
+	{
+		id: 'blueprint:sedan_140t',
+		kind: 'blueprint',
+		label: 'sedan_140t',
+		summary: 'car',
+		source: 'asset-factory-static',
+		score: 6,
+		meta: { estimatedTris: 136, triBudget: 140 }
+	}
+];
+
+describe('catalog-search-view-v1', () => {
+	it('builds API URLs omitting empty q and kind=all', () => {
+		expect(buildCatalogSearchUrlV1({ q: '  ', kind: 'all', source: 'static', limit: 40 })).toBe(
+			'/api/reconstruction/catalog-search?source=static&limit=40'
+		);
+		expect(buildCatalogSearchUrlV1({ q: 'cosine', kind: 'shader', source: 'pg', limit: 100 })).toBe(
+			'/api/reconstruction/catalog-search?q=cosine&source=pg&limit=100&kind=shader'
+		);
+	});
+
+	it('sorts deterministically by relevance, id, and kind order without mutating input', () => {
+		const byRel = sortCatalogHitsV1(SAMPLE_HITS, 'relevance');
+		expect(byRel.map((h) => h.id)).toEqual([
+			'blueprint:sedan_140t',
+			'shader:cosine_similarity',
+			'pa:prop.vehicle.sedan'
+		]);
+		expect(sortCatalogHitsV1(SAMPLE_HITS, 'id').map((h) => h.id)).toEqual([
+			'blueprint:sedan_140t',
+			'pa:prop.vehicle.sedan',
+			'shader:cosine_similarity'
+		]);
+		expect(sortCatalogHitsV1(SAMPLE_HITS, 'kind').map((h) => h.kind)).toEqual([
+			'shader',
+			'blueprint',
+			'ontology'
+		]);
+		expect(SAMPLE_HITS[0]!.id).toBe('pa:prop.vehicle.sedan');
+	});
+
+	it('resolves real WGSL ShaderSpec entries from SHADER_REGISTRY and returns null for presets', () => {
+		const cosine = resolveCatalogShaderSpecV1('shader:cosine_similarity');
+		expect(cosine).not.toBeNull();
+		expect(cosine?.source).toContain('@workgroup_size(256)');
+		expect(resolveCatalogShaderSpecV1('shader:retro-n64')).toBeNull();
+		expect(resolveCatalogShaderSpecV1('blueprint:sedan_140t')).toBeNull();
+	});
+
+	it('formats code preview lines, overall counts, meta chips, and export payloads cleanly', () => {
+		const preview = formatCodePreviewLinesV1('a\nb\nc\nd\ne\nf\ng', 3);
+		expect(preview).toBe('a\nb\nc\n...');
+
+		expect(computeOverallCatalogCountV1({ shader: 10, blueprint: 3, ontology: 506 })).toBe(519);
+
+		expect(summarizeMetaChipsV1({ workgroupSize: [16, 16], empty: null, nested: { a: 'x'.repeat(50) }, vectorDim: 768 })).toEqual([
+			{ key: 'workgroupSize', value: '16×16' },
+			{ key: 'vectorDim', value: '768' }
+		]);
+
+		const payload = buildCatalogExportPayloadV1({
+			query: 'cosine',
+			kind: 'shader',
+			source: 'static',
+			sortBy: 'relevance',
+			latencyMs: 12.4,
+			total: 1,
+			countsByKind: { shader: 1 },
+			results: [SAMPLE_HITS[1]!],
+			exportedAt: '2026-12-29T00:00:00.000Z'
+		});
+		expect(payload).toMatchObject({
+			schema: 'atlas.catalog-search-export.v1',
+			exportedAt: '2026-12-29T00:00:00.000Z',
+			query: 'cosine',
+			kind: 'shader',
+			source: 'static',
+			totalMatching: 1
+		});
+		expect(payload.results).toHaveLength(1);
+		expect(payload.results[0]!.score).toBe(6);
+	});
+});
