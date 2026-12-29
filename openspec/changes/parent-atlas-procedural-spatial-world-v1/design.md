@@ -14,9 +14,12 @@
 
 Footprint polygons are a separate variable-length stream.
 
-## Byte budget
+## Byte budget & PSW-02 frozen decisions (2026-12-28)
 
-Target 1,000,000 bytes (`WORLD_PACKET_TARGET_BYTES_V1`); hard limit 1,048,576 bytes (`WORLD_PACKET_MAX_BYTES_V1`).
+- **Target / hard budget:** Target `1,000,000` bytes (`WORLD_PACKET_TARGET_BYTES_V1`); hard limit `1,048,576` bytes (`WORLD_PACKET_MAX_BYTES_V1`). Assembled `PSW1` packets fail closed above hard limit (`world-packet-v1.ts`).
+- **Coordinate signedness:** Tile indices `(tileX, tileY)` are **signed `i16`** relative to world origin `(0, 0)`. Intra-tile quantized offsets `(localXMm, localZMm, heightCm)` are **unsigned `u16`** from the tile's SW corner (matching `BuildingDescriptor32B_v1` and `scene-tile-quantization-v1.ts`).
+- **Source class storage:** Byte `@19` inside every `BuildingDescriptor32B_v1` record (`0` synthetic, `1` inferred, `2` observed). Every `observed` (`2`) record must bind a valid packet-local `evidenceOrdinal` in the `PSW1` evidence dictionary (`u16`, `0xFFFF` reserved for unbound).
+- **Footprint simplification tolerance:** Ramer–Douglas–Peucker default `0.05 m` (`5 cm`), `>= 3` vertices per ring.
 
 ## Open questions
 

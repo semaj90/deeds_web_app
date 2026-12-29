@@ -18,7 +18,11 @@ function rotr(value: number, shift: number): number {
 }
 
 export function sha256HexSync(input: string): string {
-	const bytes = new TextEncoder().encode(input);
+	return sha256BytesHexSync(new TextEncoder().encode(input));
+}
+
+/** Browser-safe synchronous SHA-256 hex digest over raw bytes. */
+export function sha256BytesHexSync(bytes: Uint8Array): string {
 	const bitLen = bytes.length * 8;
 	const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
 	const padded = new Uint8Array(paddedLen);

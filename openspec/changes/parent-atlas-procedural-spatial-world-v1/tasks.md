@@ -5,22 +5,27 @@
   - `py -3.13 -m pytest python/tests/test_chr3d_world_tile_codec_v1.py -q` -> 7 passed (`0.92s`)
   - in `sveltekit-frontend/`, `npx vitest run src/lib/server/scene/source-to-map-contract-v1.spec.ts src/lib/server/scene/map-verification-v1.spec.ts src/lib/splat/scene-coordinate-frame-v1.spec.ts` -> 3 files, 26 passed
   - Full spatial sweep (2026-12-26): 6 files, 31/31 Vitest passed (`394ms`) + 9/9 pytest passed + 4/4 `node:test` passed (`0` skipped).
-- [ ] 1.2 PSW-02: decide byte budget, coordinate signedness and where source class is stored
+- [x] 1.2 PSW-02: decide byte budget, coordinate signedness and where source class is stored
+  - Frozen 2026-12-28 in `design.md` and `PSW02_DECISIONS_V1` (`sveltekit-frontend/src/lib/spatial/world-packet-v1.ts`): target `1,000,000 B` / hard limit `1,048,576 B` (`1 MiB`), signed `i16` tile indices `(tileX, tileY)`, unsigned `u16` intra-tile offsets `(localXMm, localZMm, heightCm)` from SW corner, and `sourceClass` at byte `@19` of `BuildingDescriptor32B_v1` (`0=synthetic, 1=inferred, 2=observed`).
 - [ ] 1.3 PSW-03: agree with `MAP-02` which footprint fields the packet consumes
 
 ## 2. Packet
 
-- [ ] 2.1 PSW-04: coordinate conversion (WGS84 anchor to local ENU to quantized offsets) with error-bound tests
+- [x] 2.1 PSW-04: coordinate conversion (WGS84 anchor to local ENU to quantized offsets) with error-bound tests
   - Partial 2026-12-26: tile quantization added (`sveltekit-frontend/src/lib/splat/scene-tile-quantization-v1.ts`, spec 4/4 passed; `npx svelte-check-native --workspace .` 2207 files, 0 errors). Unsigned offsets from the tile's lower corner, provisional until PSW-02.
   - WGS84 to local metres stays in `source-to-map-contract-v1.ts`; scene axes stay in `scene-coordinate-frame-v1.ts`.
   - 2026-12-26: end-to-end test `scene-tile-quantization-chain-v1.spec.ts` 1/1 passed (WGS84 -> local metres -> 16-bit offset -> scene axes).
-  - Open: PSW-02 (offset signedness).
+  - Resolved 2026-12-28: `PSW-02` froze unsigned `u16` intra-tile offsets (`localOffsetSigned: false`) and signed `i16` tile indices (`tileIndexSigned: true`). Re-verified `scene-tile-quantization-chain-v1.spec.ts` 1/1 passed (`40ms`).
 - [x] 2.2 PSW-05: object record encode/decode in TypeScript and Python with a frozen parity fixture
   - Verified 2026-12-26 (commits `af500b4aaa7`, `f2910158304`, `6420e6e0472`, `249b655c2f6`): exact 32-byte little-endian `BuildingDescriptor32B_v1` (`<IhhHHHBBHBBHHII`) and `XYZ10` (`c07803ff`) byte parity across Python, TypeScript, C++17/C++20 (`g++ -std=c++17/-std=c++20 -Wall -Wextra -Werror`), MSVC, and clang.
   - Tests: `chr3d-world-tile-codec-v1.spec.ts` 12/12 passed; `test_chr3d_world_tile_codec_v1.py` 7/7 passed.
-- [ ] 2.3 PSW-06: footprint polygon stream with a documented simplification tolerance
-- [ ] 2.4 PSW-07: evidence dictionary and fail-closed decoding
-- [ ] 2.5 PSW-08: assemble the packet around CHR3D grids; enforce the budget
+- [x] 2.3 PSW-06: footprint polygon stream with a documented simplification tolerance
+  - Verified 2026-12-28 in `sveltekit-frontend/src/lib/spatial/world-packet-v1.ts`: Ramer–Douglas–Peucker `simplifyFootprintRingV1` (`DEFAULT_FOOTPRINT_TOLERANCE_M_V1 = 0.05 m`, `>= 3` vertices) + little-endian binary `encodeFootprintStreamV1` / `decodeFootprintStreamV1` failing closed on truncation, non-finite coordinates, `< 3` vertices, and trailing bytes.
+- [x] 2.4 PSW-07: evidence dictionary and fail-closed decoding
+  - Verified 2026-12-28 in `sveltekit-frontend/src/lib/spatial/world-packet-v1.ts`: `encodeEvidenceDictV1` / `decodeEvidenceDictV1` (`u16` packet-local ordinals, `0xFFFF` reserved unbound, 64-hex SHA-256). Rejects duplicate ordinals, empty fields, invalid SHA-256, trailing bytes, and `observed` (`sourceClass === 2`) records lacking a valid ordinal.
+- [x] 2.5 PSW-08: assemble the packet around CHR3D grids; enforce the budget
+  - Verified 2026-12-28 in `sveltekit-frontend/src/lib/spatial/world-packet-v1.ts`: `assembleWorldPacketV1` / `decodeWorldPacketV1` (`80`-byte `PSW1` header, zeroed reserved bytes `@44..47`, raw binary SHA-256 via `sha256BytesHexSync`, reuses `packSpatialMatrixV1` & `packBuildingDescriptor32bV1`, enforces `<= 1,048,576 B` hard budget and reports `withinTargetBudget <= 1,000,000 B`).
+  - Tests: `world-packet-v1.spec.ts` 3/3 passed (`54ms`); `chr3d-world-tile-codec-v1.spec.ts` 12/12 passed (`815ms`). Python/C++ `PSW1` wrapper parity remains a future follow-on.
 
 ## 3. Canary (fixtures only, no database)
 
