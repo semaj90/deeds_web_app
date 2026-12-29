@@ -6114,5 +6114,19 @@
     "sha256": "c9a90d26c35c196c0b20b0e61de8eff5c79ad2da62892a6a54135955caa2aacc",
     "archived": "2026-12-29T19:27:21.844Z",
     "reason": "14.3b T0 exact domain resolution; pre-image of resolution_state/resolved_concept_id/evidence retained. Recover by restoring those columns by id."
+  },
+  {
+    "path": "public.atlas_concept_tie_v2 (6527 Nov-7 DRY_SEED_NOT_CANONICAL rows, pre-wave66)",
+    "archive_path": "deeds_labs/archive/2026-12-29/atlas-concept-tie-v2-pre-wave66-v1.json",
+    "sha256": "814b4845840ba757a14b1d05d957f161bc1d7073625711fecec9d4467c0a3270",
+    "archived": "2026-12-29T19:39:04.058Z",
+    "reason": "Wave 66 refresh with tightened Wave 65 concept-tie-v2 (db7cca80f2c) and widened 5-lane CHECK constraint including COARSE_DOMAIN_LEXICAL."
+  },
+  {
+    "path": "public.graphify_files (4 hub UNPROCESSED rows pre-wave62c workspace_revision align)",
+    "archive_path": "deeds_labs/archive/2026-12-29/graphify-files-4-hubs-pre-wave62c-v1.json",
+    "sha256": "cbaeb80ac260e78d050f12e9242197588cfc5227a8f73a43d369c79416906d1a",
+    "archived": "2026-12-29T19:39:14.547Z",
+    "reason": "Wave 62C CAS alignment of 4 top module-level hubs (db/client.ts, env-ports.ts, runtime-contract.ts, qdrant-semantic-projection.ts) from workspace_revision sha256:f5f859b0... to admitted sha256:93181392... (code_source_revision already matched disk 4/4)."
   }
 ]
