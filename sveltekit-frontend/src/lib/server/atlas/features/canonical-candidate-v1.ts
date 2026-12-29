@@ -637,11 +637,14 @@ export function assertCandidateOrdinalMapIntegrityV1(map: CandidateOrdinalMapV1)
   }
 }
 
-export function resolveCanonicalCandidateByOrdinal(
-  mapInput: z.input<typeof candidateOrdinalMapV1Schema>,
+/**
+ * O(1) lookup over a CandidateOrdinalMapV1 that has ALREADY been Zod-parsed and integrity-checked.
+ * Prefer this inside loops/batches to avoid O(N^2) re-parsing (ALIGN-GEMM-GAP-10).
+ */
+export function resolveParsedCandidateByOrdinal(
+  map: CandidateOrdinalMapV1,
   candidateOrdinal: number,
 ): CanonicalCandidateV1 {
-  const map = candidateOrdinalMapV1Schema.parse(mapInput);
   if (!Number.isInteger(candidateOrdinal) || candidateOrdinal < 0 || candidateOrdinal >= map.rowCount) {
     throw new Error(`CANDIDATE_ORDINAL_OUT_OF_RANGE:${candidateOrdinal}`);
   }
@@ -650,6 +653,13 @@ export function resolveCanonicalCandidateByOrdinal(
     throw new Error(`CANDIDATE_ORDINAL_MAP_CORRUPT:${candidateOrdinal}`);
   }
   return candidate;
+}
+
+export function resolveCanonicalCandidateByOrdinal(
+  mapInput: z.input<typeof candidateOrdinalMapV1Schema>,
+  candidateOrdinal: number,
+): CanonicalCandidateV1 {
+  return resolveParsedCandidateByOrdinal(candidateOrdinalMapV1Schema.parse(mapInput), candidateOrdinal);
 }
 
 export function assertExecutorIdIsNotCanonicalIdentity(input: {

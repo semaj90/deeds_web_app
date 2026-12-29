@@ -16,6 +16,7 @@ import {
   assertOpenSpecTaskOrdinalMapReadbackV1,
   assertCandidateOrdinalMapIntegrityV1,
   resolveCanonicalCandidateByOrdinal,
+  resolveParsedCandidateByOrdinal,
   buildCandidateReverseIndexV1,
   type CanonicalCandidateIdentityInput,
 } from './canonical-candidate-v1.js';
@@ -458,5 +459,18 @@ describe('buildCandidateReverseIndexV1 — inverse retrieval LUT', () => {
   it('rejects a tampered map', () => {
     const map = build([{ canonicalId: 'c:a', packetKey: 'p:a', sourceRef: 'src/a.ts' }]);
     expect(() => buildCandidateReverseIndexV1({ ...map, ordinalMapChecksum: 'f'.repeat(64) })).toThrow(/CHECKSUM_MISMATCH/);
+  });
+
+  it('resolveParsedCandidateByOrdinal resolves in O(1) and rejects invalid/corrupt ordinals', () => {
+    const map = build([
+      { canonicalId: 'c:a', packetKey: 'p:a', sourceRef: 'src/a.ts' },
+      { canonicalId: 'c:b', packetKey: 'p:b', sourceRef: 'src/b.ts' },
+    ]);
+    expect(resolveParsedCandidateByOrdinal(map, 1).canonicalId).toBe('c:b');
+    expect(() => resolveParsedCandidateByOrdinal(map, -1)).toThrow(/OUT_OF_RANGE/);
+    expect(() => resolveParsedCandidateByOrdinal(map, 2)).toThrow(/OUT_OF_RANGE/);
+    expect(() => resolveParsedCandidateByOrdinal(map, 0.5)).toThrow(/OUT_OF_RANGE/);
+    const corrupt = { ...map, candidates: [{ ...map.candidates[0]!, candidateOrdinal: 9 }, map.candidates[1]!] };
+    expect(() => resolveParsedCandidateByOrdinal(corrupt, 0)).toThrow(/CORRUPT/);
   });
 });

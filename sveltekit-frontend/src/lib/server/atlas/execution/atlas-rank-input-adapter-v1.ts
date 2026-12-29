@@ -3,8 +3,8 @@ import { z } from 'zod';
 import {
   assertCandidateOrdinalMapIntegrityV1,
   candidateOrdinalMapV1Schema,
+  resolveParsedCandidateByOrdinal,
   type CandidateOrdinalMapV1,
-  type CanonicalCandidateV1,
 } from '../features/canonical-candidate-v1.js';
 import {
   CANDIDATE_SCALAR_FEATURES,
@@ -109,19 +109,7 @@ function bytesOf(view: Float32Array | Uint8Array): Uint8Array {
   return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
 }
 
-/**
- * Same contract as features/canonical-candidate-v1.ts resolveCanonicalCandidateByOrdinal (range check +
- * ordinal equality) but over a map that was ALREADY parsed and integrity-checked once. The owner function
- * re-parses the whole map on every call (O(N) per ordinal, O(N^2) for a 4,096 batch); see ALIGN-GEMM-GAP-10.
- */
-function resolveParsedOrdinal(map: CandidateOrdinalMapV1, ordinal: number): CanonicalCandidateV1 {
-  if (!Number.isInteger(ordinal) || ordinal < 0 || ordinal >= map.rowCount) {
-    throw new Error(`CANDIDATE_ORDINAL_OUT_OF_RANGE:${ordinal}`);
-  }
-  const candidate = map.candidates[ordinal];
-  if (!candidate || candidate.candidateOrdinal !== ordinal) throw new Error(`CANDIDATE_ORDINAL_MAP_CORRUPT:${ordinal}`);
-  return candidate;
-}
+/** Reuse the canonical O(1) parsed-map resolver (ALIGN-GEMM-GAP-10; no duplicate helper). */
 
 export function candidateOrderDigestV1(ordinalMapChecksum: string, candidateOrdinals: readonly number[]): string {
   return sha256Hex(JSON.stringify({ ordinalMapChecksum, candidateOrdinals }));
@@ -160,7 +148,7 @@ function gatherCandidates(
   const width = columnar.featureCount;
 
   return candidateOrdinals.map((ordinal) => {
-    const resolved = resolveParsedOrdinal(map, ordinal);
+    const resolved = resolveParsedCandidateByOrdinal(map, ordinal);
     if (resolved.graphRevision !== graphRevision) throw new Error(`CANDIDATE_GRAPH_REVISION_MISMATCH:${ordinal}`);
     const row = rowByOrdinal.get(ordinal);
     if (row === undefined) throw new Error(`CANDIDATE_NOT_IN_COLUMNAR:${ordinal}`);
@@ -242,7 +230,7 @@ export function validateAtlasRankInputV1(
     if (input.sourceRevisions.length !== ordinals.length) return { valid: false, error: 'SOURCE_REVISION_COUNT_MISMATCH' };
 
     for (const [index, ordinal] of ordinals.entries()) {
-      const candidate = resolveParsedOrdinal(map, ordinal);
+      const candidate = resolveParsedCandidateByOrdinal(map, ordinal);
       if (candidate.graphRevision !== input.graphRevision) return { valid: false, error: `CANDIDATE_GRAPH_REVISION_MISMATCH:${ordinal}` };
       if (candidate.sourceRevision !== input.sourceRevisions[index]) return { valid: false, error: `CANDIDATE_SOURCE_REVISION_MISMATCH:${ordinal}` };
     }
@@ -264,7 +252,7 @@ export function validateAtlasRankInputV1(
     if (input.evidenceRefs.length === 0 || input.evidenceRefs.some((ref) => !ref.trim())) {
       return { valid: false, error: 'EVIDENCE_REFERENCES_REQUIRED' };
     }
-    const resolvedEvidence = new Set(ordinals.flatMap((ordinal) => resolveParsedOrdinal(map, ordinal).evidenceRefs));
+    const resolvedEvidence = new Set(ordinals.flatMap((ordinal) => resolveParsedCandidateByOrdinal(map, ordinal).evidenceRefs));
     if (input.evidenceRefs.some((ref) => !resolvedEvidence.has(ref))) return { valid: false, error: 'EVIDENCE_REFERENCE_NOT_IN_SEALED_MAP' };
     return { valid: true };
   } catch (error) {
