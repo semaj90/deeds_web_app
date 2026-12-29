@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { classifyGraphPacketPath } from './graph-packet-key-resolver.js';
-import { buildLouvainPersistenceReceipt } from './graph-dispatcher-proof.js';
+import { buildLouvainPersistenceReceipt } from './louvain-persistence-receipt.js';
 
 export interface LouvainResolutionSeedRow {
 	graphNodeKey: string;

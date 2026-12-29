@@ -50,7 +50,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	try {
 		if (opts.dryRun) {
 			// Just validate CouchDB is reachable and design doc is in place
-			const couchUrl = process.env.COUCHDB_URL ?? 'http://localhost:5984';
+			const couchUrl = ENV.COUCHDB_URL;
 			const checkRes = await fetch(
 				`${couchUrl}/codebase_graph/_design/codebase_graph/_view/link_matrix?reduce=false&limit=5`,
 				{ headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5_000) }
