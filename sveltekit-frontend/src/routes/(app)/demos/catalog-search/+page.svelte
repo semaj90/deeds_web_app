@@ -111,6 +111,18 @@
 		detailDialog?.showModal();
 	}
 
+	function openBundledModelViewer() {
+		openDetail({
+			id: 'blueprint:sedan_140t',
+			kind: 'blueprint',
+			label: 'Bundled 3D Model Viewer',
+			summary: 'Pick any of the 12 verified static .glb / .obj models from the dropdown or load a local .glb / .gltf / .obj / .fbx file.',
+			source: 'static',
+			score: 0,
+			meta: {}
+		});
+	}
+
 	function closeDetail() {
 		detailDialog?.close();
 		selectedHit = null;
@@ -174,6 +186,7 @@
 			</p>
 		</div>
 		<div class="masthead-actions">
+			<button type="button" class="nav-btn" onclick={openBundledModelViewer}>3D Viewer (12)</button>
 			<a class="nav-btn" href="/demos/shader-lab">Shader Lab</a>
 			<a class="nav-btn" href="/demos/scene-encoder">Scene Encoder</a>
 			<button

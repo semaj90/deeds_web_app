@@ -1,0 +1,125 @@
+/**
+ * Verified read-only manifest of compact bundled `.glb` and `.obj` models under
+ * `sveltekit-frontend/static/` for quick inspection in `CatalogMiniPreview3D.svelte`.
+ * All entries are illustrative/demo meshes — never case evidence or measured scene data.
+ */
+import { BUNDLED_ACTOR_MODEL_V1 } from './bundled-scene-model-v1.js';
+
+export type BundledCatalogModelFormatV1 = 'glb' | 'obj';
+export type BundledCatalogModelCategoryV1 = 'primitives' | 'characters' | 'faces' | 'courtroom' | 'demos';
+
+export interface BundledCatalogModelV1 {
+	readonly id: string;
+	readonly label: string;
+	readonly format: BundledCatalogModelFormatV1;
+	readonly url: string;
+	readonly bytes: number;
+	readonly category: BundledCatalogModelCategoryV1;
+}
+
+export const BUNDLED_CATALOG_MODELS_V1: readonly BundledCatalogModelV1[] = Object.freeze([
+	{
+		id: 'crime-scene-primitives-v1',
+		label: 'Crime Scene Primitives',
+		format: 'glb',
+		url: '/models/crime-scene-primitives-v1.glb',
+		bytes: 16044,
+		category: 'primitives'
+	},
+	{
+		id: 'detective-actor-v1',
+		label: 'Detective Actor v1',
+		format: 'glb',
+		url: BUNDLED_ACTOR_MODEL_V1.url,
+		bytes: 167084,
+		category: 'characters'
+	},
+	{
+		id: 'n64-toy',
+		label: 'N64 Toy',
+		format: 'glb',
+		url: '/models/n64-toy.glb',
+		bytes: 37652,
+		category: 'characters'
+	},
+	{
+		id: 'retro-scout',
+		label: 'Retro Scout',
+		format: 'glb',
+		url: '/models/retro-scout.glb',
+		bytes: 115408,
+		category: 'characters'
+	},
+	{
+		id: 'rubber-hose-actor-v1',
+		label: 'Rubber Hose Actor v1',
+		format: 'glb',
+		url: '/models/rubber-hose-actor-v1.glb',
+		bytes: 344252,
+		category: 'characters'
+	},
+	{
+		id: 'face-primitive-neutral',
+		label: 'Face Primitive (Neutral)',
+		format: 'glb',
+		url: '/models/parent-atlas-face-primitives/neutral.glb',
+		bytes: 22588,
+		category: 'faces'
+	},
+	{
+		id: 'face-primitive-feminine',
+		label: 'Face Primitive (Feminine)',
+		format: 'glb',
+		url: '/models/parent-atlas-face-primitives/feminine.glb',
+		bytes: 22588,
+		category: 'faces'
+	},
+	{
+		id: 'face-primitive-masculine',
+		label: 'Face Primitive (Masculine)',
+		format: 'glb',
+		url: '/models/parent-atlas-face-primitives/masculine.glb',
+		bytes: 22588,
+		category: 'faces'
+	},
+	{
+		id: 'half-angel-half-demon-jester-obj',
+		label: 'Courtroom Jester (.obj)',
+		format: 'obj',
+		url: '/models/courtroom/half_angel_half_demon_jester.obj',
+		bytes: 1012860,
+		category: 'courtroom'
+	},
+	{
+		id: 'jester-accessories-v1-obj',
+		label: 'Jester Accessories (.obj)',
+		format: 'obj',
+		url: '/models/courtroom/jester_accessories_v1.obj',
+		bytes: 1034856,
+		category: 'courtroom'
+	},
+	{
+		id: 'detective-lowpoly-sample',
+		label: 'Detective Lowpoly Sample',
+		format: 'glb',
+		url: '/demos/east-quay-bank-case-v1/examples/detective-lowpoly-sample.glb',
+		bytes: 42096,
+		category: 'demos'
+	},
+	{
+		id: 'neutral-contour-placeholder',
+		label: 'Neutral Contour Placeholder',
+		format: 'glb',
+		url: '/demos/morrow-bay-case-scene-e2e-01b/assets/neutral-contour-placeholder.glb',
+		bytes: 6476,
+		category: 'demos'
+	}
+]);
+
+export function findBundledCatalogModelV1(id: string): BundledCatalogModelV1 | null {
+	return BUNDLED_CATALOG_MODELS_V1.find((m) => m.id === id) ?? null;
+}
+
+export function formatBundledModelSizeV1(bytes: number): string {
+	return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(2)} MB` : `${Math.round(bytes / 1024)} KB`;
+}

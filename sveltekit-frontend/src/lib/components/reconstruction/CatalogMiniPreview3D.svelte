@@ -6,6 +6,11 @@
 		makeRetroMaterial
 	} from '$lib/courtroom/n64/retro-shader.js';
 	import type { CatalogHitViewV1 } from '$lib/reconstruction/catalog-search-view-v1.js';
+	import {
+		BUNDLED_CATALOG_MODELS_V1,
+		findBundledCatalogModelV1,
+		formatBundledModelSizeV1
+	} from '$lib/reconstruction/bundled-catalog-models-v1.js';
 
 	let { hit }: { hit: CatalogHitViewV1 } = $props();
 
@@ -13,6 +18,7 @@
 	let wireframe = $state(false);
 	let status = $state('');
 	let localLabel = $state<string | null>(null);
+	let selectedBundledId = $state('');
 
 	let scene: THREE.Scene | null = null;
 	let camera: THREE.PerspectiveCamera | null = null;
@@ -216,6 +222,57 @@
 		}
 	}
 
+	function registerLoadedMaterials(root: THREE.Group) {
+		root.traverse((obj) => {
+			if ((obj as THREE.Mesh).isMesh) {
+				const m = obj as THREE.Mesh;
+				if (!m.material) {
+					m.material = makeMat('#b8ab96');
+					return;
+				}
+				const mats = Array.isArray(m.material) ? m.material : [m.material];
+				for (const mat of mats) {
+					if (mat && 'wireframe' in mat) (mat as THREE.MeshStandardMaterial).wireframe = wireframe;
+					if (mat) activeMaterials.push(mat);
+				}
+			}
+		});
+	}
+
+	async function loadBundledModel(id: string) {
+		selectedBundledId = id;
+		if (!scene) return;
+		if (!id) {
+			localLabel = null;
+			status = '';
+			fitAndReplaceGroup(buildProceduralGroup(hit));
+			return;
+		}
+		const entry = findBundledCatalogModelV1(id);
+		if (!entry) return;
+		status = `Loading ${entry.label}...`;
+		try {
+			const res = await fetch(entry.url, { credentials: 'same-origin' });
+			if (!res.ok) throw new Error(`HTTP ${res.status} loading ${entry.url}`);
+			const buffer = await res.arrayBuffer();
+			let loaded: THREE.Group;
+			if (entry.format === 'obj') {
+				const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
+				loaded = new OBJLoader().parse(new TextDecoder().decode(buffer));
+			} else {
+				const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+				const gltf = await new GLTFLoader().parseAsync(buffer, '');
+				loaded = gltf.scene;
+			}
+			registerLoadedMaterials(loaded);
+			fitAndReplaceGroup(loaded);
+			localLabel = `${entry.label} (${formatBundledModelSizeV1(entry.bytes)})`;
+			status = '';
+		} catch (err) {
+			status = err instanceof Error ? err.message : 'Failed to load bundled 3D model.';
+		}
+	}
+
 	async function handleLocalModel(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -239,17 +296,9 @@
 				status = 'Unsupported format — use .glb, .gltf, .obj, or .fbx.';
 				return;
 			}
-			loaded.traverse((obj) => {
-				if ((obj as THREE.Mesh).isMesh) {
-					const m = obj as THREE.Mesh;
-					const mats = Array.isArray(m.material) ? m.material : [m.material];
-					for (const mat of mats) {
-						if (mat && 'wireframe' in mat) (mat as THREE.MeshStandardMaterial).wireframe = wireframe;
-						if (mat) activeMaterials.push(mat);
-					}
-				}
-			});
+			registerLoadedMaterials(loaded);
 			fitAndReplaceGroup(loaded);
+			selectedBundledId = '';
 			localLabel = file.name;
 			status = '';
 		} catch (err) {
@@ -286,6 +335,7 @@
 			controls.dampingFactor = 0.08;
 
 			localLabel = null;
+			selectedBundledId = '';
 			fitAndReplaceGroup(buildProceduralGroup(currentHit));
 			status = '';
 
@@ -318,6 +368,17 @@
 			{localLabel ? `Local Preview: ${localLabel}` : 'Interactive 3D Preview (drag to orbit, scroll to zoom)'}
 		</span>
 		<div class="viewer-actions">
+			<select
+				class="mini-select"
+				aria-label="Bundled static 3D model"
+				value={selectedBundledId}
+				onchange={(e) => void loadBundledModel((e.currentTarget as HTMLSelectElement).value)}
+			>
+				<option value="">Procedural preview</option>
+				{#each BUNDLED_CATALOG_MODELS_V1 as model (model.id)}
+					<option value={model.id}>{model.label} ({model.format.toUpperCase()} · {formatBundledModelSizeV1(model.bytes)})</option>
+				{/each}
+			</select>
 			<button type="button" class="mini-btn" onclick={toggleWireframe}>
 				{wireframe ? 'Solid' : 'Wireframe'}
 			</button>
@@ -364,6 +425,17 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.35rem;
+	}
+
+	.mini-select {
+		max-width: 210px;
+		padding: 0.2rem 0.4rem;
+		border: 1px solid #1a1917;
+		border-radius: 2px;
+		background: #ffffff;
+		color: #141312;
+		font-family: 'Inter', system-ui, sans-serif;
+		font-size: 0.68rem;
 	}
 
 	.mini-btn {
