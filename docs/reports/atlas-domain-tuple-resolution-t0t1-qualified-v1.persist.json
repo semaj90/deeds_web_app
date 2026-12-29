@@ -1,0 +1,49 @@
+{
+  "schema": "atlas.domain-tuple-resolution-t0t1-qualified.v1",
+  "generatedAt": "2026-12-29T19:23:51.208Z",
+  "mode": "PERSIST_QUALIFIED_COHORT_ONLY",
+  "resolver": {
+    "id": "atlas-domain-ontology-exact-ci-plus-alias-t1",
+    "version": "v2"
+  },
+  "cohort": "wave61b_qualified_packet_revisions_v1",
+  "qualifiedDomainScanned": 5200,
+  "updated": 2272,
+  "t0": 2054,
+  "t1": 218,
+  "unmatchedQualified": 2928,
+  "unmatchedQualifiedByKey": {
+    "tool": 1832,
+    "documentation": 420,
+    "agent": 328,
+    "Library": 132,
+    "Other": 98,
+    "infrastructure": 44,
+    "agent_orchestration": 20,
+    "backend": 18,
+    "embedding_indexing": 10,
+    "memory_optimization": 8,
+    "cluster_analysis": 8,
+    "repair_workflow": 6,
+    "trace_mcp": 2,
+    "evidence_upload_storage": 2
+  },
+  "archive": {
+    "path": "deeds_labs/archive/2026-12-29/feature-ontology-tuples-t0t1-qualified-pre-resolution-v1.json",
+    "sha256": "sha256:ac1438549a6857fcac86b7e2ce3cc1c36e8c271b8b68581f71990fea17182c93",
+    "rows": 2272,
+    "manifestEntryWritten": true
+  },
+  "verify": {
+    "resolved": 2272,
+    "unresolved": 536852,
+    "non_domain_touched": 0,
+    "bad_evidence": 0,
+    "bad_concept": 0
+  },
+  "remainingQualifiedTarget": 0,
+  "canonicalAuthority": false,
+  "writesPersisted": true,
+  "note": "Strictly scoped to the 2,272 T0+T1 domain tuples joined to atlas_packets with valid sha256 source_revision and workspace_revision_key. The remaining 78,832 unbound T0+T1 rows were NOT modified.",
+  "sha256": "sha256:4aebc9dbbbd082ab5af32dc6c2fea1438909ad8847fd7323f74f613f5b9870ed"
+}

@@ -1,0 +1,205 @@
+{
+  "schema": "atlas.domain-tuple-resolution-t0.v1",
+  "generatedAt": "2026-12-29T19:27:15.853Z",
+  "mode": "PERSIST",
+  "resolver": {
+    "id": "atlas-domain-ontology-exact-ci-plus-alias-t1",
+    "version": "v2"
+  },
+  "steps": {
+    "before": {
+      "ontologyDomains": 17,
+      "distinctUnresolvedDomainKeys": 41,
+      "byState": [
+        {
+          "resolution_state": "RESOLVED",
+          "n": 2272
+        },
+        {
+          "resolution_state": "UNRESOLVED",
+          "n": 536852
+        }
+      ]
+    },
+    "plan": {
+      "resolvableKeys": 18,
+      "resolvableTuples": 78832,
+      "ambiguousKeys": [],
+      "unmatchedKeys": 23,
+      "unmatchedTuples": 42330,
+      "keys": [
+        {
+          "tier": "T0",
+          "key": "Graph",
+          "groupId": "graph",
+          "matchedOn": "group_id",
+          "expected": 15432
+        },
+        {
+          "key": "UI",
+          "groupId": "frontend",
+          "matchedOn": "alias_t1",
+          "tier": "T1",
+          "expected": 8728
+        },
+        {
+          "tier": "T0",
+          "key": "test",
+          "groupId": "test",
+          "matchedOn": "group_id",
+          "expected": 8188
+        },
+        {
+          "tier": "T0",
+          "key": "gpu",
+          "groupId": "gpu",
+          "matchedOn": "group_id",
+          "expected": 7542
+        },
+        {
+          "tier": "T0",
+          "key": "compiler",
+          "groupId": "compiler",
+          "matchedOn": "group_id",
+          "expected": 7464
+        },
+        {
+          "tier": "T0",
+          "key": "frontend",
+          "groupId": "frontend",
+          "matchedOn": "group_id",
+          "expected": 6374
+        },
+        {
+          "tier": "T0",
+          "key": "database",
+          "groupId": "database",
+          "matchedOn": "group_id",
+          "expected": 4668
+        },
+        {
+          "key": "MachineLearning",
+          "groupId": "machine-learning",
+          "matchedOn": "alias_t1",
+          "tier": "T1",
+          "expected": 4666
+        },
+        {
+          "tier": "T0",
+          "key": "graph",
+          "groupId": "graph",
+          "matchedOn": "group_id",
+          "expected": 4320
+        },
+        {
+          "tier": "T0",
+          "key": "retrieval",
+          "groupId": "retrieval",
+          "matchedOn": "group_id",
+          "expected": 4136
+        },
+        {
+          "key": "rag_retrieval",
+          "groupId": "retrieval",
+          "matchedOn": "alias_t1",
+          "tier": "T1",
+          "expected": 3510
+        },
+        {
+          "tier": "T0",
+          "key": "cache",
+          "groupId": "cache",
+          "matchedOn": "group_id",
+          "expected": 2556
+        },
+        {
+          "tier": "T0",
+          "key": "Database",
+          "groupId": "database",
+          "matchedOn": "group_id",
+          "expected": 360
+        },
+        {
+          "tier": "T0",
+          "key": "API",
+          "groupId": "api",
+          "matchedOn": "group_id",
+          "expected": 258
+        },
+        {
+          "key": "graph_topology",
+          "groupId": "graph",
+          "matchedOn": "alias_t1",
+          "tier": "T1",
+          "expected": 222
+        },
+        {
+          "key": "cache_layer",
+          "groupId": "cache",
+          "matchedOn": "alias_t1",
+          "tier": "T1",
+          "expected": 212
+        },
+        {
+          "key": "Authentication",
+          "groupId": "auth",
+          "matchedOn": "alias_t1",
+          "tier": "T1",
+          "expected": 100
+        },
+        {
+          "key": "auth_login_register",
+          "groupId": "auth",
+          "matchedOn": "alias_t1",
+          "tier": "T1",
+          "expected": 96
+        }
+      ]
+    },
+    "archive": {
+      "path": "deeds_labs/archive/2026-12-29/feature-ontology-tuples-t0-pre-resolution-v1.json",
+      "sha256": "sha256:c9a90d26c35c196c0b20b0e61de8eff5c79ad2da62892a6a54135955caa2aacc",
+      "rows": 78832,
+      "manifestEntryWritten": true
+    },
+    "update": {
+      "updated": 78832,
+      "expectedTotal": 78832,
+      "perKeyMismatches": []
+    },
+    "verify": {
+      "byStateAfter": [
+        {
+          "resolution_state": "RESOLVED",
+          "n": 81104
+        },
+        {
+          "resolution_state": "UNRESOLVED",
+          "n": 458020
+        }
+      ],
+      "resolvedOutsideDomainTuples": 0,
+      "resolvedRowsMissingEvidenceKeys": 0,
+      "resolvedValuesNotInOntology": 0,
+      "nonDomainTuplesTouched": 0,
+      "remainingUnresolvedTargetsAfterUpdate": 0
+    },
+    "after": {
+      "byState": [
+        {
+          "resolution_state": "RESOLVED",
+          "n": 81104
+        },
+        {
+          "resolution_state": "UNRESOLVED",
+          "n": 458020
+        }
+      ],
+      "persisted": true,
+      "expectedResolved": 81104,
+      "gotResolved": 81104
+    }
+  },
+  "errors": [],
+  "status": "RESOLUTION_PROVEN"
+}

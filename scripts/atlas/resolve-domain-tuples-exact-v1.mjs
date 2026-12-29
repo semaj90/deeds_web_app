@@ -106,7 +106,7 @@ try {
     await client.query('COMMIT');
   } else { await client.query('ROLLBACK'); }
   const final = (await client.query(`SELECT resolution_state, count(*)::int AS n FROM feature_ontology_tuples GROUP BY 1 ORDER BY 1`)).rows;
-  const expectedResolved = PERSIST ? expectedTotal : 0;
+  const expectedResolved = (before.find((r) => r.resolution_state === 'RESOLVED')?.n ?? 0) + (PERSIST ? expectedTotal : 0);
   const gotResolved = final.find((r) => r.resolution_state === 'RESOLVED')?.n ?? 0;
   receipt.steps.after = { byState: final, persisted: PERSIST, expectedResolved, gotResolved };
   if (gotResolved !== expectedResolved) throw new Error('POST_TXN_STATE_MISMATCH');
