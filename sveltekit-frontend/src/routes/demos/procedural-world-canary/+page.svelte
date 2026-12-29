@@ -18,6 +18,7 @@
 	} from '$lib/spatial/procedural-world-bvh-v1.js';
 	import { encodeCompactMeshV1 } from '$lib/spatial/mesh-delta-codec-v1.js';
 	import { createToonMaterialV1, sanitizeNormalsV1 } from '$lib/splat/toon-material-three-v1.js';
+	import { NES_PALETTE } from '$lib/config/retro-console-palettes.js';
 	import {
 		addSceneVariantV1,
 		createSceneImportSnapshotV1,
@@ -154,7 +155,13 @@
 
 		const dummy = new THREE.Object3D();
 		const color = new THREE.Color();
-		const palette = [0x60a5fa, 0x93c5fd, 0x34d399, 0xfbbf24, 0x94a3b8, 0xc084fc];
+		const palette = [
+			NES_PALETTE.colors.secondary,
+			NES_PALETTE.colors.tertiary,
+			NES_PALETTE.colors.warning,
+			NES_PALETTE.colors.primary,
+			...NES_PALETTE.colors.accent.slice(0, 4)
+		];
 		const aabbs: Aabb3V1[] = [];
 		const descriptors: BuildingDescriptorV1[] = [];
 		let totalDescBytes = 0;
@@ -171,7 +178,7 @@
 			dummy.scale.set(w, h, d);
 			dummy.updateMatrix();
 			mesh.setMatrixAt(i, dummy.matrix);
-			color.setHex(palette[i % palette.length]);
+			color.set(palette[i % palette.length]!);
 			mesh.setColorAt(i, color);
 
 			const desc: BuildingDescriptorV1 = {

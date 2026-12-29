@@ -32,7 +32,9 @@ const DISPLAY: Readonly<Record<ScenePrimitiveKindV1, { label: string; terms: rea
 	torus: { label: 'Torus / ring', terms: ['donut', 'loop', 'blockout'] },
 	circle: { label: 'Circle / disc', terms: ['flat round', 'marker', 'blockout'] },
 	hexagon: { label: 'Hexagon (placeholder shape)', terms: ['six sided', 'polygon', 'blockout'] },
-	rectangle: { label: 'Rectangle / plane', terms: ['flat panel', 'plane', 'blockout'] }
+	rectangle: { label: 'Rectangle / plane', terms: ['flat panel', 'plane', 'blockout'] },
+	wedge: { label: 'Wedge / ramp', terms: ['slope', 'roof', 'ramp', 'triangle', 'blockout'] },
+	stairs: { label: 'Stairs (stepped flight)', terms: ['steps', 'staircase', 'rise', 'run', 'blockout'] }
 };
 
 export const SCENE_AUTHORING_CATALOG_V1: readonly SceneAuthoringCatalogEntryV1[] = Object.freeze(

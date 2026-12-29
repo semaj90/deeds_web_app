@@ -32,11 +32,17 @@
 - [x] 3.3 PSW-11: measure size, decode time and frame rate at a declared resolution and object count
   - Verified 2026-12-26 (commit `0c4167e4503`, receipt `.tmp/review/psw-qualification-v1.json`, `reportSha256: sha256:34691d2845de3b3caeea918baef876e31332b8d93074834135a2e26c4bedfd2b`):
   - Frozen 10k canary: `432,768 B` raw / `165,459 B` gzip-6; shared 10k neighborhood: `321,728 B` (`32.17%` of strict `1,000,000 B`); 10k BVH build `35.698 ms` (`349.65×` fewer AABB tests, `0` parity mismatches); 9 primitives generated in `4.565 ms`; headless software WebGL canary `2–14 FPS` at `1166×460` (`100` buildings).
-- [ ] 3.4 PSW-12: compare compressors (Zstandard, LZ4, LZMA) on size and total time
-- [ ] 3.5 PSW-17: add `wedge` geometry to `scene-primitive-registry-v1.ts` and its Three.js adapter (roofs, ramps), with dimension tests; needed by PSW-09
-  - Generator already exists: `generateWedgeMeshV1` in `sveltekit-frontend/src/lib/spatial/procedural-world-primitives-v1.ts` (commit f07bbf2691a). Do not write a second one; open work is deciding whether the registry calls it.
-- [ ] 3.6 PSW-18: add `stairs` (rise, run, step count) to the same registry and adapter, with dimension tests; needed by PSW-09
-  - Generator already exists: `generateStairsMeshV1` in `sveltekit-frontend/src/lib/spatial/procedural-world-primitives-v1.ts` (commit f07bbf2691a). Do not write a second one; open work is deciding whether the registry calls it.
+- [x] 3.4 PSW-12: compare compressors (Zstandard, LZ4, LZMA) on size and total time
+  - Verified 2026-12-28 (CPU-only, receipt `.tmp/review/psw-12-compressor-bench-v1.json`, `roundTripSha256Match: true` for all 12 runs across `gzip-6`, `zstd-3`, `lz4-frame`, `lzma-6`):
+  - `buildings_10k_32b` (`320,000 B`): `lzma-6` `14,356 B` (`4.49%`, `188.696 ms`) | `zstd-3` `77,822 B` (`24.32%`, `4.359 ms` — `5.2×` faster than `gzip-6`) | `gzip-6` `79,108 B` (`24.72%`, `22.882 ms`) | `lz4-frame` `191,389 B` (`59.81%`, `1.873 ms`).
+  - `jester_lod0_glb` (`79,784 B`): `lzma-6` `27,768 B` (`34.8%`, `29.558 ms`) | `gzip-6` `32,530 B` (`40.77%`, `4.411 ms`) | `zstd-3` `33,912 B` (`42.5%`, `2.594 ms`) | `lz4-frame` `39,289 B` (`49.24%`, `0.594 ms`).
+  - `jester_lod2_voxel_glb` (`18,096 B`): `lzma-6` `6,832 B` (`37.75%`, `9.567 ms`) | `zstd-3` `7,464 B` (`41.25%`, `0.457 ms`) | `gzip-6` `7,573 B` (`41.85%`, `0.719 ms`) | `lz4-frame` `8,762 B` (`48.42%`, `0.178 ms`).
+- [x] 3.5 PSW-17: add `wedge` geometry to `scene-primitive-registry-v1.ts` and its Three.js adapter (roofs, ramps), with dimension tests; needed by PSW-09
+  - Wired 2026-12-28 directly to existing `generateWedgeMeshV1` (no duplicate generator) in `sveltekit-frontend/src/lib/splat/scene-primitive-registry-v1.ts` and `sveltekit-frontend/src/lib/splat/scene-primitive-three-v1.ts`.
+  - Dimension & triangle check (`scene-primitive-three-v1.spec.ts` 4/4 passed): `1.0×0.6×1.0 m`, `min.y = 0`, `8` triangles.
+- [x] 3.6 PSW-18: add `stairs` (rise, run, step count) to the same registry and adapter, with dimension tests; needed by PSW-09
+  - Wired 2026-12-28 directly to existing `generateStairsMeshV1` (no duplicate generator) in `sveltekit-frontend/src/lib/splat/scene-primitive-registry-v1.ts` and `sveltekit-frontend/src/lib/splat/scene-primitive-three-v1.ts`.
+  - Dimension & triangle check (`scene-primitive-three-v1.spec.ts` 4/4 passed): `1.0×2.0×3.0 m`, `min.y = 0`, `8` steps (`balanced`) = `32` triangles.
 
 ## 4. Toon rendering
 
@@ -44,8 +50,15 @@
   - 2026-12-26: `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` (MeshToonMaterial gradient map, normal guard, CHR index-to-RGBA), spec 3/3 passed; native type check 2207 files, 0 errors.
   - 2026-12-26 EGM reconciliation: `createToonMaterialV1({ bands: 4 })` and `sanitizeNormalsV1` from `sveltekit-frontend/src/lib/splat/toon-material-three-v1.ts` ARE wired into `sveltekit-frontend/src/routes/demos/procedural-world-canary/+page.svelte` (commit `17c2f351fe6`, browser verified `final_step_22.png`, Toon ON/OFF/ON, `backend=webgl2`, 0 console errors). Remains `[ ]` only pending formal independent receipt/case-viewer adoption.
   - 2026-12-26: 4.1 stays open. The canary picks building colours from its own six-colour list, not from the CHR palette banks the task asks for.
+  - 2026-12-28: `procedural-world-canary/+page.svelte` now reads building colors from `NES_PALETTE` (`$lib/config/retro-console-palettes.ts`) rather than the hardcoded 6-hex array (`toon-material-three-v1.spec.ts` 3/3 passed). Stays `[ ]` pending formal independent receipt / case-viewer adoption and direct `chrBankToIndexPixelsV1` texture binding.
 - [ ] 4.2 PSW-15: before any video code, agree with the legal crime-scene change (`SCENE-25`, `VR-00`, `VR-01`) who owns derived video and what it records
-- [ ] 4.3 PSW-16: CPU FFmpeg cartoon filter on a synthetic test clip; record source SHA-256, command, FFmpeg version and output SHA-256; label the output as a derivative
+- [x] 4.3 PSW-16: CPU FFmpeg cartoon filter on a synthetic test clip; record source SHA-256, command, FFmpeg version and output SHA-256; label the output as a derivative
+  - Verified 2026-12-28 (CPU-only, synthetic `testsrc2` only, `caseDataUsed: false`, `derivative: true`, receipt `.tmp/review/psw-16-ffmpeg-cartoon-receipt-v1.json`):
+  - FFmpeg: `N-124462-ga327bc0561-20260514` (`C:\Users\james\.stacher\ffmpeg.exe`)
+  - Filter graph: `smartblur=lr=2.5:ls=-0.8,eq=saturation=1.45:contrast=1.15,edgedetect=low=0.12:high=0.32:mode=colormix`
+  - Source `.tmp/review/psw-16-src.mp4`: `128,009 B`, `sha256:d7dc39ebdf9217dc192e0159d9ffe5775398a08dc58609946f26daf34b32dbcb`
+  - Derivative `.tmp/review/psw-16-cartoon-derivative.mp4`: `198,471 B`, `sha256:621663b4054bdcb75d10d31abf3ad3e88586d8fa6a3f1dec043af8308aaa5362`
+  - Note: Do NOT process real case videos until `PSW-15` ownership agreement closes.
 
 ## 5. Deferred (needs a separate approval)
 
@@ -73,4 +86,13 @@
 | PHYS-01..03 | XPBD distance constraints | rigid-body collision, cloth, soft body |
 | BVH-01 | flat AABB BVH | shared BLAS and scene TLAS |
 | MEM-01 | byte estimate functions | measured resident memory |
-| VIDEO-01 | covered by PSW-15/16 | all of it |
+| VIDEO-01 | covered by PSW-15/16 | PSW-16 synthetic CPU receipt verified; PSW-15 agreement still open |
+
+## 8. Legal demonstrative taxonomy, BSP portals, and voxel-remesh LOD (2026-12-28)
+
+Verified locally on `session/2026-12-16-eg2-convergence` (100% CPU-only, zero GPU / Qdrant writes, no push):
+- `b8a28580882`: Headless Blender `5.0.1` 3-tier LOD chain (`scripts/blender/build-lod-chain-v1.py`), Naive Bayes asset budget router & NES-style tile-atlas hex codec (`asset-budget-router-v1.ts`), live PG 18.7 `BinAtlasRegistryPanel.svelte` (`45` entries over `GET /api/reconstruction/asset-registry`), runtime `+server.ts` export fix (`asset-registry-types-v1.ts`).
+- `e351779e504`: Doom-style XZ BSP visualizer (`bsp-viz-v1.ts`, `BspTraversalCard.svelte`, `64 B`/node, `L1D_FIT`), cutaway bedroom controls, initial 3-tier Jester LOD GLB staging.
+- `4f8a82c023c`: `taxonomy-primitive-builders-v1.ts` covering `225 / 508` (`44.3%`) visualizable `pa:*` concepts (`127` dedicated, `82` shared_family, `16` material_swatch, `283` non-geometric fail-closed, `0` unhandled) + `6 / 6` world environments.
+- `bf6eaf0f256` & `c1ba47a58c9`: `--remesh-voxel` / `--far-remesh-voxel` in Blender `5.0.1` (`jester-lod2.glb` regenerated watertight at `218`t / `18,096 B`, `allPass: true`, `character` FAR floor raised `136` → `260`t), true `THREE.OrthographicCamera` `2D Plan` mode (fixed `tick()` inside `$effect` tracking `viewMode`), dynamic `lodManifest` buttons (zero bleed on procedural primitives), 3-axis bedroom sliders (`W/D/H`), `y = 0` pivot marker + `AABB` + `FRE 107` badges + `Hide illustrative` toggle, `12` grounded `PrimitiveSpecV1` specs across all `8` legal families (`legal-demonstrative-primitives-v1.ts`), and dynamic BSP cells + doorway portals (`Living/Kitchen`, `Hallway`, `Gas Station`).
+- Open gaps recorded honestly: `jester-lod2.glb` voxel-remesh strips UVs/weights (static proxy only; slight accessory stragglers on far decimate), `material.surface.*` lack baked PBR maps, `vehicle`/`actor`/`tree` still need discrete voxel-remeshed GLB LODs and `SkinnedMeshBVH` rigs, `evidence` splat collision proxies remain un-wired, and `PSW-15` agreement stays open.

@@ -6,7 +6,7 @@
 
 export const SCENE_PRIMITIVE_REGISTRY_REVISION_V1 = 'scene-primitive-registry-v1' as const;
 
-export const SCENE_PRIMITIVE_KINDS_V1 = ['box', 'sphere', 'cylinder', 'cone', 'torus', 'circle', 'hexagon', 'rectangle'] as const;
+export const SCENE_PRIMITIVE_KINDS_V1 = ['box', 'sphere', 'cylinder', 'cone', 'torus', 'circle', 'hexagon', 'rectangle', 'wedge', 'stairs'] as const;
 export type ScenePrimitiveKindV1 = (typeof SCENE_PRIMITIVE_KINDS_V1)[number];
 
 export const SCENE_ASSEMBLY_KINDS_V1 = ['sword', 'justice-scales'] as const;
@@ -26,7 +26,9 @@ export type ScenePrimitiveGeometryV1 =
 	| { readonly kind: 'torus'; readonly radius: number; readonly tube: number; readonly radialSegments: number; readonly tubularSegments: number }
 	| { readonly kind: 'circle'; readonly radius: number; readonly segments: number }
 	| { readonly kind: 'rectangle'; readonly width: number; readonly height: number }
-	| { readonly kind: 'polygon-prism'; readonly points: readonly (readonly [number, number])[]; readonly depth: number };
+	| { readonly kind: 'polygon-prism'; readonly points: readonly (readonly [number, number])[]; readonly depth: number }
+	| { readonly kind: 'wedge'; readonly width: number; readonly height: number; readonly depth: number }
+	| { readonly kind: 'stairs'; readonly width: number; readonly height: number; readonly depth: number; readonly steps: number };
 
 export interface ScenePrimitiveDefinitionV1 {
 	readonly kind: ScenePrimitiveKindV1;
@@ -78,7 +80,9 @@ export const SCENE_PRIMITIVE_REGISTRY_V1: Readonly<Record<ScenePrimitiveKindV1, 
 	torus: def({ kind: 'torus', dimensionsMeters: [0.76, 0.16, 0.76] as const, collider: { shape: 'convex-hull', fidelity: 'approximate' } as const }),
 	circle: def({ kind: 'circle', dimensionsMeters: [0.5, 0, 0.5] as const, collider: { shape: 'none', fidelity: 'exact' } as const }),
 	hexagon: def({ kind: 'hexagon', dimensionsMeters: [0.5, 0.433, 0.08] as const, collider: { shape: 'convex-hull', fidelity: 'approximate' } as const }),
-	rectangle: def({ kind: 'rectangle', dimensionsMeters: [0.6, 0.4, 0] as const, collider: { shape: 'none', fidelity: 'exact' } as const })
+	rectangle: def({ kind: 'rectangle', dimensionsMeters: [0.6, 0.4, 0] as const, collider: { shape: 'none', fidelity: 'exact' } as const }),
+	wedge: def({ kind: 'wedge', dimensionsMeters: [1.0, 0.6, 1.0] as const, collider: { shape: 'convex-hull', fidelity: 'approximate' } as const }),
+	stairs: def({ kind: 'stairs', dimensionsMeters: [1.0, 2.0, 3.0] as const, collider: { shape: 'convex-hull', fidelity: 'approximate' } as const })
 });
 
 /** Palette lookup table for mesh appearance; it does not encode geometry. */
@@ -112,6 +116,8 @@ function triangleEstimate(kind: ScenePrimitiveKindV1, segments: { radial: number
 		case 'circle': return segments.radial;
 		case 'hexagon': return 20;
 		case 'rectangle': return 2;
+		case 'wedge': return 8;
+		case 'stairs': return 4 * (segments.radial <= 8 ? 6 : segments.radial <= 16 ? 8 : 12);
 	}
 }
 
@@ -136,7 +142,11 @@ export function resolveScenePrimitiveV1(kind: ScenePrimitiveKindV1, detail: Prim
 							? { kind: 'circle', radius: 0.25, segments: segments.radial }
 							: kind === 'hexagon'
 								? { kind: 'polygon-prism', points: [[0.25, 0], [0.125, 0.2165], [-0.125, 0.2165], [-0.25, 0], [-0.125, -0.2165], [0.125, -0.2165]] as const, depth: 0.08 }
-								: { kind: 'rectangle', width: 0.6, height: 0.4 };
+								: kind === 'wedge'
+									? { kind: 'wedge', width: 1.0, height: 0.6, depth: 1.0 }
+									: kind === 'stairs'
+										? { kind: 'stairs', width: 1.0, height: 2.0, depth: 3.0, steps: segments.radial <= 8 ? 6 : segments.radial <= 16 ? 8 : 12 }
+										: { kind: 'rectangle', width: 0.6, height: 0.4 };
 
 	return Object.freeze({
 		...definition,

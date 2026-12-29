@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, PlaneGeometry, SphereGeometry, TorusGeometry } from 'three';
+import { BoxGeometry, BufferGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, PlaneGeometry, SphereGeometry, TorusGeometry } from 'three';
 import { createIllustrativeRoomBlockoutV1, createScenePrimitiveMeshV1 } from './scene-primitive-three-v1.js';
 
 describe('scene primitive Three.js adapter', () => {
@@ -31,5 +31,26 @@ describe('scene primitive Three.js adapter', () => {
 		const hexagon = createScenePrimitiveMeshV1('hexagon');
 		expect(hexagon.geometry).toBeInstanceOf(ExtrudeGeometry);
 		expect(hexagon.userData.primitiveKind).toBe('hexagon');
+	});
+
+	it('wires PSW-17 wedge and PSW-18 stairs to procedural-world-primitives-v1 with exact dimensions', () => {
+		const wedge = createScenePrimitiveMeshV1('wedge', { detail: 'retro' });
+		expect(wedge.geometry).toBeInstanceOf(BufferGeometry);
+		const wb = wedge.geometry.boundingBox!;
+		expect(wb.max.x - wb.min.x).toBeCloseTo(1.0, 4);
+		expect(wb.max.y - wb.min.y).toBeCloseTo(0.6, 4);
+		expect(wb.max.z - wb.min.z).toBeCloseTo(1.0, 4);
+		expect(wb.min.y).toBeCloseTo(0, 4);
+		expect(wedge.geometry.index!.count / 3).toBe(8);
+
+		const stairs = createScenePrimitiveMeshV1('stairs', { detail: 'balanced' });
+		expect(stairs.geometry).toBeInstanceOf(BufferGeometry);
+		const sb = stairs.geometry.boundingBox!;
+		expect(sb.max.x - sb.min.x).toBeCloseTo(1.0, 4);
+		expect(sb.max.y - sb.min.y).toBeCloseTo(2.0, 4);
+		expect(sb.max.z - sb.min.z).toBeCloseTo(3.0, 4);
+		expect(sb.min.y).toBeCloseTo(0, 4);
+		// 8 steps × 2 quads (tread + riser) × 2 triangles = 32 triangles
+		expect(stairs.geometry.index!.count / 3).toBe(32);
 	});
 });

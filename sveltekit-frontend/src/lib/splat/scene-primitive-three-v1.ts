@@ -6,6 +6,22 @@ import {
 } from './scene-primitive-registry-v1.js';
 import { triangulateSimplePolygonV1 } from './polygon-prism-validation-v1.js';
 import { applyLook, makeRetroMaterial, LOOKS } from '../courtroom/n64/retro-shader.js';
+import {
+	generateStairsMeshV1,
+	generateWedgeMeshV1,
+	type ProceduralMeshV1
+} from '../spatial/procedural-world-primitives-v1.js';
+
+function bufferGeometryFromProceduralMesh(mesh: ProceduralMeshV1): THREE.BufferGeometry {
+	const g = new THREE.BufferGeometry();
+	g.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+	g.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
+	g.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2));
+	g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+	g.computeBoundingBox();
+	g.computeBoundingSphere();
+	return g;
+}
 
 function geometryFromRecipe(recipe: ScenePrimitiveGeometryV1): THREE.BufferGeometry {
 	switch (recipe.kind) {
@@ -22,6 +38,10 @@ function geometryFromRecipe(recipe: ScenePrimitiveGeometryV1): THREE.BufferGeome
 			// ExtrudeGeometry uses the same bounded source points and supplies closed side walls.
 			return new THREE.ExtrudeGeometry(new THREE.Shape(recipe.points.map(([x, y]) => new THREE.Vector2(x, y))), { depth: recipe.depth, bevelEnabled: false, curveSegments: 1 });
 		}
+		case 'wedge':
+			return bufferGeometryFromProceduralMesh(generateWedgeMeshV1(recipe.width, recipe.height, recipe.depth));
+		case 'stairs':
+			return bufferGeometryFromProceduralMesh(generateStairsMeshV1(recipe.width, recipe.height, recipe.depth, recipe.steps));
 	}
 }
 
