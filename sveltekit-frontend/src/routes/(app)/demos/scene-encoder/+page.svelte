@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import * as THREE from 'three';
+	import AssetFactoryPacketPanel from '$lib/components/reconstruction/AssetFactoryPacketPanel.svelte';
 	import { applySceneCameraPoseV1 } from '$lib/reconstruction/scene-camera-cue-v1.js';
 	import { buildEncoderSceneV1, ENCODER_LAYERS_V1, type EncoderLayerIdV1 } from '$lib/reconstruction/scene-encoder-scene-three-v1.js';
 	import type { PromptBlockoutPlanV1 } from '$lib/reconstruction/prompt-blockout-v1.js';
@@ -444,6 +445,8 @@
 					<p class="se-small">64-byte stride per node (JS ArrayBuffer; physical base alignment belongs to native C++ AlignedSlabArena).</p>
 				</section>
 			{/if}
+
+			<AssetFactoryPacketPanel />
 		</aside>
 	</div>
 </div>
