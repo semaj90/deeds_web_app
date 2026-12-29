@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "aee9732041a52c03ceb6cc4daae309c7e49e3de57473652589f3aa948717bc5f",
+  "outgoing_urls": [],
+  "raw_checksum": "d89bfb9fdf1047286b8b26560350f9ac50f0459721bd39af4c4a5c29e509c4b2",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/langchain4j/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/langchain4j/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "LangChain4j - Qdrant"
+}

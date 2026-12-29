@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f9d2b39a7f789f4d702e26bfb0ce460b69fa0af9d81a195429ff51410622fc66",
+  "outgoing_urls": [],
+  "raw_checksum": "134e6f901fed8e60567a87b5e5557017a0e0e4f79356bb8a67efd0551ac0ffae",
+  "requested_url": "https://qdrant.tech/documentation/examples/multitenancy/",
+  "resolved_url": "https://qdrant.tech/documentation/examples/multitenancy/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Multitenancy with Qdrant"
+}

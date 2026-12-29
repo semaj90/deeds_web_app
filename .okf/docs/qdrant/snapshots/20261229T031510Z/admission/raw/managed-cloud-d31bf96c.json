@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e03329c23979b868bed72f581c8f9c4acda8016f3f99c91f6a23e9a18f760b26",
+  "outgoing_urls": [],
+  "raw_checksum": "6fbd867380e2ac4897166df9b4064f63083d2dafdc22eecd334270c5390164a6",
+  "requested_url": "https://qdrant.tech/documentation/managed-cloud/",
+  "resolved_url": "https://qdrant.tech/documentation/managed-cloud/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Overview - Qdrant"
+}

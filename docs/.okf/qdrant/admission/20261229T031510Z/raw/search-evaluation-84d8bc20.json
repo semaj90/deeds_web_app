@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "ae745d749f396f47ee51e2672b1468104fe6660c3707c8059aea7e9301e74b54",
+  "outgoing_urls": [],
+  "raw_checksum": "b74d0da011c34b11be5e97239c50895d4e8330023a4e68904e144b772065e260",
+  "requested_url": "https://qdrant.tech/documentation/search-evaluation/",
+  "resolved_url": "https://qdrant.tech/documentation/search-evaluation/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Search Evaluation - Qdrant"
+}

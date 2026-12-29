@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "cbef22af1b14754819c8dfbba97594b429e8c067bce465333c87bd50eae766ff",
+  "outgoing_urls": [],
+  "raw_checksum": "2fae4098b55f4e3559eb03aa63790047d6d911a4e6a30e5ac59b4d9c9a98bf37",
+  "requested_url": "https://qdrant.tech/documentation/cloud-automation/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-automation/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Automation - Qdrant"
+}

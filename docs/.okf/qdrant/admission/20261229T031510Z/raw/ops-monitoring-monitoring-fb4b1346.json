@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "4417b475d4884d358120529553ff3f8ac2e899ddc06b57587ac4a1f84c380907",
+  "outgoing_urls": [],
+  "raw_checksum": "380950d6ec7817c6c6e4eed697e0065abd1ee51007ae525b51d4d11b2890827b",
+  "requested_url": "https://qdrant.tech/documentation/ops-monitoring/monitoring/",
+  "resolved_url": "https://qdrant.tech/documentation/ops-monitoring/monitoring/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Monitoring & Telemetry - Qdrant"
+}

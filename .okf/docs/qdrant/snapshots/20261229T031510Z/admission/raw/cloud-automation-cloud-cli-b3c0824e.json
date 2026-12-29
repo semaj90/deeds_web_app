@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c7796880a13042fc8a96d2926df1ba140d5b6f9cb9e38fe5ea8eb65d53bc050a",
+  "outgoing_urls": [],
+  "raw_checksum": "daa37dde3097864114e98ff3be74959443a09937d2d0b65465486a0528ad8536",
+  "requested_url": "https://qdrant.tech/documentation/cloud-automation/cloud-cli/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-automation/cloud-cli/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Qdrant Cloud CLI"
+}

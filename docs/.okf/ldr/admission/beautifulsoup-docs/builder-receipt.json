@@ -1,0 +1,105 @@
+{
+  "schema": "atlas.external-doc-admission-envelopes.v1",
+  "generatedAt": "2026-12-28T23:19:44.616083+00:00",
+  "manifestRevision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:beautifulsoup-docs",
+  "priorManifestRevision": null,
+  "recrawlPlan": null,
+  "acquired": false,
+  "nlp8095Stamped": 0,
+  "acquisitionFailures": [],
+  "exactCaptureReadback": true,
+  "pages": 1,
+  "chunks": 127,
+  "envelopesDigest": "sha256:66023572a2ce8b9804dbfb3ce7f47e49fb70d7072fdf7fcdeda4fd0380f5eb68",
+  "envelopesFile": "docs/.okf/ldr/admission/beautifulsoup-docs/envelopes.json",
+  "native": {
+    "nativeChunks": 127,
+    "nativeChunksWithoutDocCoordinate": 0,
+    "pageNormalizationDiffersFromStoredText": 0,
+    "uniquePageEvidenceRevisionCount": 1,
+    "duplicatePageEvidenceRevision": {
+      "groups": 0,
+      "rows": 0
+    },
+    "uniqueChunkEvidenceRevisionCount": 127,
+    "duplicateChunkEvidenceRevision": {
+      "groups": 0,
+      "rows": 0
+    }
+  },
+  "coordinateSource": "manifest fields (provider/product/product_version/version_qualification/...) via atlas_okf_docs_pipeline.build_page_coordinate; sidecar mirrors and is checked for drift",
+  "sampleEnvelopes": [
+    {
+      "manifestRevision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:beautifulsoup-docs",
+      "sourceRevision": "sha256:efe14ef69c770b412534619d8c3b645848ac204cb1a20e97358669f6198a9627",
+      "sourceId": "ldr:beautifulsoup-docs",
+      "authorityClass": "COMMUNITY_MIRROR",
+      "versionQualification": "EXACT_VERSION",
+      "page": {
+        "provider": "beautifulsoup",
+        "product": "beautifulsoup4",
+        "productVersion": "4.8.1",
+        "architecture": null,
+        "language": "python",
+        "url": "https://beautiful-soup-4.readthedocs.io/en/latest/",
+        "title": "Beautiful Soup Documentation — Beautiful Soup 4.4.0 documentation",
+        "publisher": "Read the Docs copy",
+        "sourceAuthority": "COMMUNITY",
+        "fetcher": "FIRECRAWL_V2",
+        "crawlRevision": "sha256:efe14ef69c770b412534619d8c3b645848ac204cb1a20e97358669f6198a9627",
+        "parserRevision": "firecrawl-v2-markdown/ldr-capture-to-admission.v1",
+        "contentHash": "efe14ef69c770b412534619d8c3b645848ac204cb1a20e97358669f6198a9627",
+        "evidenceRevision": "sha256:a1fa17ee9a98077362047081eac6cac5667a40996a51e0b0b6770de3eee19188",
+        "retrievedAt": "2026-10-18T00:50:31.849Z"
+      },
+      "chunks": [
+        {
+          "chunkId": "doc:ldr:beautifulsoup-docs:efe14ef69c770b41:0",
+          "ordinal": 0,
+          "headingPath": [],
+          "sectionAnchor": null,
+          "startChar": 0,
+          "endChar": 196,
+          "startByte": 0,
+          "endByte": 197,
+          "text": "- [Docs](https://beautiful-soup-4.readthedocs.io/en/latest/#) »\n- Beautiful Soup Documentation\n- [View page source](https://beautiful-soup-4.readthedocs.io/en/latest/_sources/index.rst.txt)\n\n* * *",
+          "domainClass": "api",
+          "ontologyClasses": [
+            "CONCEPT"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "0700f5ae43cc96ccfcc38f19a59d525bc052534c3b48eddf3698b0e724efc643",
+          "evidenceRevision": "sha256:e0c3795ad9d49fd1e958d8eaaa356c4760d030e8dc7d178c2f5d9da5807a28a8"
+        },
+        {
+          "chunkId": "doc:ldr:beautifulsoup-docs:efe14ef69c770b41:1",
+          "ordinal": 1,
+          "headingPath": [
+            "Beautiful Soup Documentation [¶](https://beautiful-soup-4.readthedocs.io/en/latest/\\#beautiful-soup-documentation \"Permalink to this headline\")"
+          ],
+          "sectionAnchor": "Beautiful Soup Documentation [¶](https://beautiful-soup-4.readthedocs.io/en/latest/\\#beautiful-soup-documentation \"Permalink to this headline\")",
+          "startChar": 345,
+          "endChar": 1883,
+          "startByte": 347,
+          "endByte": 1949,
+          "text": "![\"The Fish-Footman began by producing from under his arm a great letter, nearly as large as himself.\"](https://beautiful-soup-4.readthedocs.io/en/latest/_images/6.1.jpg)\n\n[Beautiful Soup](http://www.crummy.com/software/BeautifulSoup/) is a\nPython library for pulling data out of HTML and XML files. It works\nwith your favorite parser to provide idiomatic ways of navigating,\nsearching, and modifying the parse tree. It commonly saves programmers\nhours or days of work.\n\nThese instructions illustrate all major features of Beautiful Soup 4,\nwith examples. I show you what the library is good for, how it works,\nhow to use it, how to make it do what you want, and what to do when it\nviolates your expectations.\n\nThis document covers Beautiful Soup version 4.8.1. The examples in\nthis documentation should work the same way in Python 2.7 and Python\n3.2.\n\nYou might be looking for the documentation for [Beautiful Soup 3](http://www.crummy.com/software/BeautifulSoup/bs3/documentation.html).\nIf so, you should know that Beautiful Soup 3 is no longer being\ndeveloped and that support for it will be dropped on or after December\n31, 2020. If you want to learn about the differences between Beautiful\nSoup 3 and Beautiful Soup 4, see [Porting code to BS4](https://beautiful-soup-4.readthedocs.io/en/latest/#porting-code-to-bs4).\n\nThis documentation has been translated into other languages by\nBeautiful Soup users:\n\n- [这篇文档当然还有中文版.](https://www.crummy.com/software/BeautifulSoup/bs4/doc.zh/)\n- このページは日本語で利用できます( [外部リンク](http://kondou.com/BS4/))",
+          "domainClass": "api",
+          "ontologyClasses": [
+            "TOOL"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "4ee1a3cc5266559172343f2f41c038ad9c25d3229f90b7c03d26be663339d560",
+          "evidenceRevision": "sha256:0defe19c09c81003497afbd1b05f1b436df4f77b9025a437c8105fc3f310ee34"
+        }
+      ]
+    }
+  ],
+  "writes": {
+    "postgres": 0,
+    "qdrant": 0,
+    "valkey": 0,
+    "neo4j": 0
+  }
+}

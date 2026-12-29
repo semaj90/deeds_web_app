@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "711093bd431fa1ac8dba65df9efc310ba80cdcbb2b11e362e8f7f997f13a7a73",
+  "outgoing_urls": [],
+  "raw_checksum": "8c1246ff7ddc9c69988a605ea4ada15b86f8c1f64629b849774efa06049d7c9b",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/google-adk/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/google-adk/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Google ADK - Qdrant"
+}

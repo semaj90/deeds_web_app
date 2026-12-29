@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "64b200203516c0e5efc0b653daffffe18b413086ec278223b242dec38fe14b5b",
+  "outgoing_urls": [],
+  "raw_checksum": "d95ccc453edd11a8edb5c03c8d249868ebb52324b44859fe6d048d185cc05da7",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-recommendations/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-recommendations/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Recommendations - Qdrant"
+}

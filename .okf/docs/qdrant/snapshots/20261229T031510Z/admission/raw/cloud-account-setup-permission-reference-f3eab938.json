@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "a17fef80c136a2b66d03be3a0642ed934646fb4a8837a93f88d111bd58e23b58",
+  "outgoing_urls": [],
+  "raw_checksum": "ecec42e997551e81cecda7e32cc034b05f2a2ac79a1275e3a34fa76376df808a",
+  "requested_url": "https://qdrant.tech/documentation/cloud-account-setup/permission-reference/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-account-setup/permission-reference/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Permission Reference - Qdrant"
+}

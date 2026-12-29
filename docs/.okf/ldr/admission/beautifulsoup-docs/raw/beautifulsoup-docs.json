@@ -1,0 +1,17 @@
+{
+  "fetched_at": "2026-10-18T00:50:31.849Z",
+  "fetcher": "FIRECRAWL_V2",
+  "metadata": {
+    "canonicalAuthority": false,
+    "capturedMarkdownSha256": "efe14ef69c770b412534619d8c3b645848ac204cb1a20e97358669f6198a9627",
+    "ldrRunId": "ebab0307-97e2-4026-ab7e-6d08db44499b"
+  },
+  "normalized_checksum": "efe14ef69c770b412534619d8c3b645848ac204cb1a20e97358669f6198a9627",
+  "outgoing_urls": [],
+  "raw_checksum": "55e9ff7b9314ce796b0915b4dabd0939874d80f8507c9e752ddca6ad46771b2c",
+  "requested_url": "https://beautiful-soup-4.readthedocs.io/en/latest/",
+  "resolved_url": "https://beautiful-soup-4.readthedocs.io/en/latest/",
+  "source_id": "ldr:beautifulsoup-docs",
+  "source_revision": "sha256:efe14ef69c770b412534619d8c3b645848ac204cb1a20e97358669f6198a9627",
+  "title": "Beautiful Soup Documentation — Beautiful Soup 4.4.0 documentation"
+}

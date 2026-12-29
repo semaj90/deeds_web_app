@@ -1,0 +1,13 @@
+{
+  "schema": "atlas.external-doc-coordinates.v1",
+  "sources": {
+    "doc-site:qdrant": {
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "language": "en",
+      "product": "qdrant",
+      "provider": "qdrant",
+      "publisher": "Qdrant",
+      "versionQualification": "CURRENT_UPSTREAM"
+    }
+  }
+}

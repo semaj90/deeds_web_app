@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "298654802785a71e4dd067d4c31862d3eab3302112fdbfb625c97ae7a645dcd0",
+  "outgoing_urls": [],
+  "raw_checksum": "cac4114efce1fdb64119787d66be7e86d8cb1de7afb7f4165a8f67180cf1cf05",
+  "requested_url": "https://qdrant.tech/documentation/fastembed/fastembed-postprocessing/",
+  "resolved_url": "https://qdrant.tech/documentation/fastembed/fastembed-postprocessing/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Multi-Vector Postprocessing - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b5f938b68a9055154732f94a76d988cd1c48d93fd503f85a35e3f553d04dece4",
+  "outgoing_urls": [],
+  "raw_checksum": "c2fba420e621afcf8e7f9e9bc6391f117e6cb03229042d62332ed4b268ee110b",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-dynamodb/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-dynamodb/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From Amazon DynamoDB - Qdrant"
+}

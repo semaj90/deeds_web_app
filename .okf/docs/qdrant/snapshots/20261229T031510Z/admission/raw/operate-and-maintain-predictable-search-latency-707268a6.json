@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "4a52d742cb368f0005e4c08a7111fe4f77969a2747d244c585a14b7645c2e4dc",
+  "outgoing_urls": [],
+  "raw_checksum": "ddb7c5d5b0cdc43270ab3df0e56add471891d58bf25665a2682d2e53ef31eaf8",
+  "requested_url": "https://qdrant.tech/documentation/operate-and-maintain/predictable-search-latency/",
+  "resolved_url": "https://qdrant.tech/documentation/operate-and-maintain/predictable-search-latency/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Configure Qdrant's Optimizer for Predictable Search Latency"
+}

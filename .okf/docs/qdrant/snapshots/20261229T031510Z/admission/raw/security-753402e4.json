@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b0cfa012a638ea1187b3dfd3af7f08ee299597113e3b100d2c967cd44b05f4ac",
+  "outgoing_urls": [],
+  "raw_checksum": "9b9556177e44e2bbb409820f538d020cb7ae4d2a0b9d35aa9275b06476ad51ba",
+  "requested_url": "https://qdrant.tech/documentation/security/",
+  "resolved_url": "https://qdrant.tech/documentation/security/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Security - Qdrant"
+}

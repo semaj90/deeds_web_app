@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "3c594710bab765b0afaeb3689d10f67e98283a7dee35957219f110f580b65090",
+  "outgoing_urls": [],
+  "raw_checksum": "6e141e09ad3b2435566370c72d1de5b9c13096466ff180a110da6b659fe0a494",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-basics/reranking-hybrid-search/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-basics/reranking-hybrid-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Hybrid Search with Reranking - Qdrant"
+}

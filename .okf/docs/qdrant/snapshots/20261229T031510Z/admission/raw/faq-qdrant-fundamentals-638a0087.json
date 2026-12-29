@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "8c292d08710b3ebcf5aefa392f34264ef0567f4e741a03c3544649cb4fa31f20",
+  "outgoing_urls": [],
+  "raw_checksum": "9d44d31411df4ecd40207b851972d5b6cb87792de27672c445dfe31b61c8356c",
+  "requested_url": "https://qdrant.tech/documentation/faq/qdrant-fundamentals/",
+  "resolved_url": "https://qdrant.tech/documentation/faq/qdrant-fundamentals/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Qdrant Fundamentals"
+}

@@ -1,0 +1,106 @@
+{
+  "schema": "atlas.external-doc-admission-envelopes.v1",
+  "generatedAt": "2026-12-28T23:19:42.932321+00:00",
+  "manifestRevision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:ldr-mcp-server",
+  "priorManifestRevision": null,
+  "recrawlPlan": null,
+  "acquired": false,
+  "nlp8095Stamped": 0,
+  "acquisitionFailures": [],
+  "exactCaptureReadback": true,
+  "pages": 1,
+  "chunks": 39,
+  "envelopesDigest": "sha256:78d8660980b0fdd9ec4d50d57dc324881452ce40be0475597509530d713b94b0",
+  "envelopesFile": "docs/.okf/ldr/admission/ldr-mcp-server/envelopes.json",
+  "native": {
+    "nativeChunks": 39,
+    "nativeChunksWithoutDocCoordinate": 0,
+    "pageNormalizationDiffersFromStoredText": 0,
+    "uniquePageEvidenceRevisionCount": 1,
+    "duplicatePageEvidenceRevision": {
+      "groups": 0,
+      "rows": 0
+    },
+    "uniqueChunkEvidenceRevisionCount": 39,
+    "duplicateChunkEvidenceRevision": {
+      "groups": 0,
+      "rows": 0
+    }
+  },
+  "coordinateSource": "manifest fields (provider/product/product_version/version_qualification/...) via atlas_okf_docs_pipeline.build_page_coordinate; sidecar mirrors and is checked for drift",
+  "sampleEnvelopes": [
+    {
+      "manifestRevision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:ldr-mcp-server",
+      "sourceRevision": "sha256:e0fbeacddb90e34b2327678d31f1b18ff265a5f589c01360af8cc1ca1ca5369f",
+      "sourceId": "ldr:ldr-mcp-server",
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "versionQualification": "EXACT_VERSION",
+      "page": {
+        "provider": "LearningCircuit",
+        "product": "local-deep-research",
+        "productVersion": "8239c688206976926752ddfda8a76d9362a3e021",
+        "architecture": null,
+        "language": "python",
+        "url": "https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md",
+        "title": "local-deep-research/docs/mcp-server.md at 8239c688206976926752ddfda8a76d9362a3e021 · LearningCircuit/local-deep-research · GitHub",
+        "publisher": "LearningCircuit",
+        "sourceAuthority": "OFFICIAL",
+        "fetcher": "FIRECRAWL_V2",
+        "crawlRevision": "sha256:e0fbeacddb90e34b2327678d31f1b18ff265a5f589c01360af8cc1ca1ca5369f",
+        "parserRevision": "firecrawl-v2-markdown/ldr-capture-to-admission.v1",
+        "contentHash": "e0fbeacddb90e34b2327678d31f1b18ff265a5f589c01360af8cc1ca1ca5369f",
+        "evidenceRevision": "sha256:93a0ae98edb6ca0ef852d66245732afccfcb66d8a0460d5b1c5aa0c68cca5e44",
+        "retrievedAt": "2026-10-18T00:50:27.392Z"
+      },
+      "chunks": [
+        {
+          "chunkId": "doc:ldr:ldr-mcp-server:e0fbeacddb90e34b:0",
+          "ordinal": 0,
+          "headingPath": [],
+          "sectionAnchor": null,
+          "startChar": 0,
+          "endChar": 646,
+          "startByte": 0,
+          "endByte": 646,
+          "text": "[Skip to content](https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md#start-of-content)\n\nYou signed in with another tab or window. [Reload](https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md) to refresh your session.You signed out in another tab or window. [Reload](https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md) to refresh your session.You switched accounts on another tab or window. [Reload](https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md) to refresh your session.Dismiss alert\n\n{{ message }}",
+          "domainClass": "protocol",
+          "ontologyClasses": [
+            "PROTOCOL"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "f2b053084598dc426892c8d5c7a746e20b126d132dd1cd4ef18378179ece2db7",
+          "evidenceRevision": "sha256:b01b7fea95db19fe3d6e18231d06eba15d4f1379bff3f043cc2bb8e45c665449"
+        },
+        {
+          "chunkId": "doc:ldr:ldr-mcp-server:e0fbeacddb90e34b:1",
+          "ordinal": 1,
+          "headingPath": [
+            "Collapse file tree",
+            "Files"
+          ],
+          "sectionAnchor": "Collapse file tree/Files",
+          "startChar": 681,
+          "endChar": 776,
+          "startByte": 681,
+          "endByte": 776,
+          "text": "View file on default branch\n\n8239c68\n\nSearch this repository(forward slash)` forward slash/`\n\n/",
+          "domainClass": "protocol",
+          "ontologyClasses": [
+            "RETRIEVAL"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "c3c3a64e188943167212a5c1ac926ab748eb2fbbaff0393751688c54d591af40",
+          "evidenceRevision": "sha256:b64f60e9bd06c6dc0e608cde0a03eb868d95858fe4f1eaf84bd9f43a581cc196"
+        }
+      ]
+    }
+  ],
+  "writes": {
+    "postgres": 0,
+    "qdrant": 0,
+    "valkey": 0,
+    "neo4j": 0
+  }
+}

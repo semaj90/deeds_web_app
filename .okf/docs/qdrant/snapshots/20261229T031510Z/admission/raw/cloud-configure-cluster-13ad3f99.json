@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "368e7b19663404b89caf253ffeca2272fb8251343ae62a27dfe80d13231cde16",
+  "outgoing_urls": [],
+  "raw_checksum": "fb933b0fdfe4cdf01ca47b15ecd5b9a27f3f79fd00fdd6dce0e29e48fbf2cd11",
+  "requested_url": "https://qdrant.tech/documentation/cloud/configure-cluster/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud/configure-cluster/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Configure Clusters - Qdrant"
+}

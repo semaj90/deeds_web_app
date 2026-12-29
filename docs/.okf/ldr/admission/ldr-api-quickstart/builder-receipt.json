@@ -1,0 +1,106 @@
+{
+  "schema": "atlas.external-doc-admission-envelopes.v1",
+  "generatedAt": "2026-12-28T23:19:42.244429+00:00",
+  "manifestRevision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:ldr-api-quickstart",
+  "priorManifestRevision": null,
+  "recrawlPlan": null,
+  "acquired": false,
+  "nlp8095Stamped": 0,
+  "acquisitionFailures": [],
+  "exactCaptureReadback": true,
+  "pages": 1,
+  "chunks": 24,
+  "envelopesDigest": "sha256:9e996f860ee8156a382a8594d4e59ec57f5ee8f863131aa8418fd3600f7e03e0",
+  "envelopesFile": "docs/.okf/ldr/admission/ldr-api-quickstart/envelopes.json",
+  "native": {
+    "nativeChunks": 24,
+    "nativeChunksWithoutDocCoordinate": 0,
+    "pageNormalizationDiffersFromStoredText": 0,
+    "uniquePageEvidenceRevisionCount": 1,
+    "duplicatePageEvidenceRevision": {
+      "groups": 0,
+      "rows": 0
+    },
+    "uniqueChunkEvidenceRevisionCount": 24,
+    "duplicateChunkEvidenceRevision": {
+      "groups": 0,
+      "rows": 0
+    }
+  },
+  "coordinateSource": "manifest fields (provider/product/product_version/version_qualification/...) via atlas_okf_docs_pipeline.build_page_coordinate; sidecar mirrors and is checked for drift",
+  "sampleEnvelopes": [
+    {
+      "manifestRevision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:ldr-api-quickstart",
+      "sourceRevision": "sha256:09d1ac4684da84b290f8664a781c4d4601decd8ba3d198f81692814407e40399",
+      "sourceId": "ldr:ldr-api-quickstart",
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "versionQualification": "EXACT_VERSION",
+      "page": {
+        "provider": "LearningCircuit",
+        "product": "local-deep-research",
+        "productVersion": "8239c688206976926752ddfda8a76d9362a3e021",
+        "architecture": null,
+        "language": "python",
+        "url": "https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/api-quickstart.md",
+        "title": "local-deep-research/docs/api-quickstart.md at 8239c688206976926752ddfda8a76d9362a3e021 · LearningCircuit/local-deep-research · GitHub",
+        "publisher": "LearningCircuit",
+        "sourceAuthority": "OFFICIAL",
+        "fetcher": "FIRECRAWL_V2",
+        "crawlRevision": "sha256:09d1ac4684da84b290f8664a781c4d4601decd8ba3d198f81692814407e40399",
+        "parserRevision": "firecrawl-v2-markdown/ldr-capture-to-admission.v1",
+        "contentHash": "09d1ac4684da84b290f8664a781c4d4601decd8ba3d198f81692814407e40399",
+        "evidenceRevision": "sha256:7a398035b75a1c7028a19ad19d10c5b8ae86914288904f1c30dd845a9514fdea",
+        "retrievedAt": "2026-10-18T00:50:23.719Z"
+      },
+      "chunks": [
+        {
+          "chunkId": "doc:ldr:ldr-api-quickstart:09d1ac4684da84b2:0",
+          "ordinal": 0,
+          "headingPath": [],
+          "sectionAnchor": null,
+          "startChar": 0,
+          "endChar": 662,
+          "startByte": 0,
+          "endByte": 662,
+          "text": "[Skip to content](https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/api-quickstart.md#start-of-content)\n\nYou signed in with another tab or window. [Reload](https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/api-quickstart.md) to refresh your session.You signed out in another tab or window. [Reload](https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/api-quickstart.md) to refresh your session.You switched accounts on another tab or window. [Reload](https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/api-quickstart.md) to refresh your session.Dismiss alert\n\n{{ message }}",
+          "domainClass": "api",
+          "ontologyClasses": [
+            "API"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "7e84cbc79aabbaa6c5e9a22d6f975095e5a37bc1e2e79516a0fc35b6636e6c3d",
+          "evidenceRevision": "sha256:b526b2ea78be84c9620958b9190646f41916187003d5eefef335e7449113f951"
+        },
+        {
+          "chunkId": "doc:ldr:ldr-api-quickstart:09d1ac4684da84b2:1",
+          "ordinal": 1,
+          "headingPath": [
+            "Collapse file tree",
+            "Files"
+          ],
+          "sectionAnchor": "Collapse file tree/Files",
+          "startChar": 697,
+          "endChar": 792,
+          "startByte": 697,
+          "endByte": 792,
+          "text": "View file on default branch\n\n8239c68\n\nSearch this repository(forward slash)` forward slash/`\n\n/",
+          "domainClass": "api",
+          "ontologyClasses": [
+            "RETRIEVAL"
+          ],
+          "codeBlocks": [],
+          "apiSignatures": [],
+          "chunkChecksum": "c3c3a64e188943167212a5c1ac926ab748eb2fbbaff0393751688c54d591af40",
+          "evidenceRevision": "sha256:a8ece63e01e1c96ed7f05839423bbaf09bef217b89a4e034e94af0e3ba1580d2"
+        }
+      ]
+    }
+  ],
+  "writes": {
+    "postgres": 0,
+    "qdrant": 0,
+    "valkey": 0,
+    "neo4j": 0
+  }
+}

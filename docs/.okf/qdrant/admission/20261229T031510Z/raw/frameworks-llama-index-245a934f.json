@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "8b6a542cfc5abe5736c6368c425904697618f70cf77d1b1972cc1713d5f18382",
+  "outgoing_urls": [],
+  "raw_checksum": "b45afa2d4c54ec6c7a1404d1d36fd9624796238e8b00001f23f57f6deecf041d",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/llama-index/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/llama-index/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "LlamaIndex Vector Store with Qdrant"
+}

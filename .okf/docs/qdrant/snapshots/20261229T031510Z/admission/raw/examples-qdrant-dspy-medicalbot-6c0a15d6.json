@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "0a5095a400a25f9dd1b957ff4edca5cbf8d8e19ea3a79326f69e2400337e0f80",
+  "outgoing_urls": [],
+  "raw_checksum": "c275ef111b772a175601da6c0e4699cd36ce6b82a8f2521beabc915953177a02",
+  "requested_url": "https://qdrant.tech/documentation/examples/qdrant-dspy-medicalbot/",
+  "resolved_url": "https://qdrant.tech/documentation/examples/qdrant-dspy-medicalbot/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Building a Chain-of-Thought Medical Chatbot with Qdrant and DSPy"
+}

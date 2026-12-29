@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "1c079b9e5565662f2c45241f83f19f60efdccd2820fff69b6e6a2d65724ef8fb",
+  "outgoing_urls": [],
+  "raw_checksum": "2913fdce404c727013c2ca3f1bddb3e150930ba02eef75dcecfe7670821115fa",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-milvus/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-milvus/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From Milvus - Qdrant"
+}

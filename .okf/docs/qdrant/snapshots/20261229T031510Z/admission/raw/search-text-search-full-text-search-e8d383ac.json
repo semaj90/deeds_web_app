@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b2c2a020035c8b3903fb6f353ed47dfaba2dd4b7c5b509ccbc6af18549a2838f",
+  "outgoing_urls": [],
+  "raw_checksum": "ec348fab00b6ff3e33d5cf84b49bbb27ec17a3a9adbb70b74a4b0e99e2c33863",
+  "requested_url": "https://qdrant.tech/documentation/search/text-search/full-text-search/",
+  "resolved_url": "https://qdrant.tech/documentation/search/text-search/full-text-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Full-Text Search - Qdrant"
+}

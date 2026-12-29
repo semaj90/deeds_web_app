@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f65951b3d644bbc1a49333d094157f9d3092243b8efb5e7af7d2c297ebeac44f",
+  "outgoing_urls": [],
+  "raw_checksum": "f50ebb25c5e0cf788590c6af342feb6822480f4ee8b7513eabae05f6fed7c30a",
+  "requested_url": "https://qdrant.tech/documentation/data-management/fluvio/",
+  "resolved_url": "https://qdrant.tech/documentation/data-management/fluvio/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "InfinyOn Fluvio - Qdrant"
+}

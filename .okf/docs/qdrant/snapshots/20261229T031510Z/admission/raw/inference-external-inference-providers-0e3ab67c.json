@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "2b067500cb38f77186851ef374a58fc170bb9aaa448f4e1d8f027deb6b8a2364",
+  "outgoing_urls": [],
+  "raw_checksum": "b8622a84c35c77af58ec8ddd12f54532b29c612f779d06c9a463b9592895113a",
+  "requested_url": "https://qdrant.tech/documentation/inference/external-inference-providers/",
+  "resolved_url": "https://qdrant.tech/documentation/inference/external-inference-providers/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "External Providers - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f1e1b757ca0e921f1e2ca9c2fd81cd9b42eeabdec5b68f03712e82df92c7ceb5",
+  "outgoing_urls": [],
+  "raw_checksum": "601be37abdcad06eeac7f5e714aec3855c480daccfac9128b0e9b723e9d60a22",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/cognee/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/cognee/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Cognee - Qdrant"
+}

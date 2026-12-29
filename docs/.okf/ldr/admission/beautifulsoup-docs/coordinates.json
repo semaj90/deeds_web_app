@@ -1,0 +1,14 @@
+{
+  "schema": "atlas.external-doc-coordinates.v1",
+  "sources": {
+    "ldr:beautifulsoup-docs": {
+      "authorityClass": "COMMUNITY_MIRROR",
+      "language": "python",
+      "product": "beautifulsoup4",
+      "productVersion": "4.8.1",
+      "provider": "beautifulsoup",
+      "publisher": "Read the Docs copy",
+      "versionQualification": "EXACT_VERSION"
+    }
+  }
+}

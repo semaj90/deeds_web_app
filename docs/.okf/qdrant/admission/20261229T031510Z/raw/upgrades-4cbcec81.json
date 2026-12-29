@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "49faac8d78c47e2f316ce42c694478b363e6a9ddc160b4b1a2fdc993ea28952a",
+  "outgoing_urls": [],
+  "raw_checksum": "4f2a575dc0e7eb8353ba1e32863e39d00400fbe9d2fbbef608a726a51f106d70",
+  "requested_url": "https://qdrant.tech/documentation/upgrades/",
+  "resolved_url": "https://qdrant.tech/documentation/upgrades/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Upgrades - Qdrant"
+}

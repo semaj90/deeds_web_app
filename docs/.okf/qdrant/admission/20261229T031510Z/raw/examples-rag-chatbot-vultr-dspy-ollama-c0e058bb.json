@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "ccfdc0629e80aae68e5c4d07e64d337c3169eae1bb3734b7e0dda0d988347ed0",
+  "outgoing_urls": [],
+  "raw_checksum": "5132f58647b56f04e49f83a8b1bcb1e391c31b0069233b772d1d669fd8382b5b",
+  "requested_url": "https://qdrant.tech/documentation/examples/rag-chatbot-vultr-dspy-ollama/",
+  "resolved_url": "https://qdrant.tech/documentation/examples/rag-chatbot-vultr-dspy-ollama/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Private RAG Information Extraction Engine - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "13768f17a4fe1b3429af9a831c3791dd4ce9324904033344f1bf70b50792ee8b",
+  "outgoing_urls": [],
+  "raw_checksum": "8ce817959565bf84ff211a7ffcbe7cad6cb58be7ad4e351e423670f30a6f4bff",
+  "requested_url": "https://qdrant.tech/documentation/search-design/vector-search-filtering/",
+  "resolved_url": "https://qdrant.tech/documentation/search-design/vector-search-filtering/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Filtering in Vector Search: When to Use What - Qdrant"
+}

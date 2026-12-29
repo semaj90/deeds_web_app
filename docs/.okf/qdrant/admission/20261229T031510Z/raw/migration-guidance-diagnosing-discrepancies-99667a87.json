@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "037c679533e78a657082249811e402093a83f6f2a13948050db25459e7a3649f",
+  "outgoing_urls": [],
+  "raw_checksum": "d8cd445b8928e277d7fb90a6a2f3c5a6d74289e649b55d3ecb23862b51584e99",
+  "requested_url": "https://qdrant.tech/documentation/migration-guidance/diagnosing-discrepancies/",
+  "resolved_url": "https://qdrant.tech/documentation/migration-guidance/diagnosing-discrepancies/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Diagnosing Discrepancies - Qdrant"
+}

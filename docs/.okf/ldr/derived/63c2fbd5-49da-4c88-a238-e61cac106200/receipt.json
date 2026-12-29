@@ -1,0 +1,27 @@
+{
+  "schema": "atlas.ldr.vector-corpus-stage-receipt.v1",
+  "runId": "63c2fbd5-49da-4c88-a238-e61cac106200",
+  "createdAt": "2026-12-28T20:11:13.126559+00:00",
+  "fetcher": "FIRECRAWL_V2",
+  "sourceCount": 4,
+  "chunkCount": 217,
+  "sourceChecksums": {
+    "beautifulsoup-docs": "efe14ef69c770b412534619d8c3b645848ac204cb1a20e97358669f6198a9627",
+    "firecrawl-scrape-api": "9ffa7406ddad3b2c9fe8c8f0a394d831387dc85332ab0f1a3896644b22f74354",
+    "ldr-api-quickstart": "09d1ac4684da84b290f8664a781c4d4601decd8ba3d198f81692814407e40399",
+    "ldr-mcp-server": "e0fbeacddb90e34b2327678d31f1b18ff265a5f589c01360af8cc1ca1ca5369f"
+  },
+  "embedding": {
+    "status": "NOT_REQUESTED",
+    "count": 0
+  },
+  "canonicalAuthority": false,
+  "localArtifactsWritten": true,
+  "postgresWrites": false,
+  "qdrantWrites": false,
+  "acePacketsCreated": false,
+  "chunksJsonl": "docs/.okf/ldr/derived/63c2fbd5-49da-4c88-a238-e61cac106200/chunks.jsonl",
+  "chunksJsonlSha256": "fec7f019138b144f7f00324244bd471dde3ed7734fd8540da7489de1e4ebcacc",
+  "receiptPath": "docs/.okf/ldr/derived/63c2fbd5-49da-4c88-a238-e61cac106200/receipt.json",
+  "receiptChecksum": "sha256:e102cf59ba426651010dbd227f7b7122c79394f815717d9c2117e65b787c6b90"
+}

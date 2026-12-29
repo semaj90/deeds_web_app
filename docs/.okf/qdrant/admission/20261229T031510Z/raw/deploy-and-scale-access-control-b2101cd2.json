@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "31842b7f005a0ee073fed64548cc220d3c9d2829db27e2812a68cbf22fe0f6c8",
+  "outgoing_urls": [],
+  "raw_checksum": "699db97a19a2eaad1e041739e51ba0aa1d1922735c514113f0b151e4b0f1c44d",
+  "requested_url": "https://qdrant.tech/documentation/deploy-and-scale/access-control/",
+  "resolved_url": "https://qdrant.tech/documentation/deploy-and-scale/access-control/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Data Privacy with Qdrant's Role-Based Access Control (RBAC)"
+}

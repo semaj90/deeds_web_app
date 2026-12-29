@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "aa8c25d599292e4bcd553735520136325a8027a355afe8d72adea68c7fc1c7e7",
+  "outgoing_urls": [],
+  "raw_checksum": "fe4c9afdff0c67a64fa85ef51849b7c70b75f5b81d9db9399fe19d114fd54381",
+  "requested_url": "https://qdrant.tech/documentation/search-design/",
+  "resolved_url": "https://qdrant.tech/documentation/search-design/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Search Design - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c119fa89e80d8f0da724e27b58a102814b909bad9cc4d09c652c2a077b35975e",
+  "outgoing_urls": [],
+  "raw_checksum": "b0e3411f8ccfdeaab457e196d6f72efb06c00ba3896008709ad512b4d949ba4a",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-engineering/pdf-retrieval-at-scale/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-engineering/pdf-retrieval-at-scale/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "PDF Retrieval with ColPali and ColQwen - Qdrant"
+}

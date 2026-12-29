@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f3669352a03e6ff168be58eac18e6cea12f3033b7dc4b780fbf92a5a15979cf1",
+  "outgoing_urls": [],
+  "raw_checksum": "64217e06c8609bbc067cd568b18de8ad9880e91b7f31fa970d84a2771c596735",
+  "requested_url": "https://qdrant.tech/documentation/cloud/getting-started/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud/getting-started/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Getting Started - Qdrant"
+}

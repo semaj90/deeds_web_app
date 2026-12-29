@@ -1,0 +1,14 @@
+{
+  "schema": "atlas.external-doc-coordinates.v1",
+  "sources": {
+    "ldr:ldr-mcp-server": {
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "language": "python",
+      "product": "local-deep-research",
+      "productVersion": "8239c688206976926752ddfda8a76d9362a3e021",
+      "provider": "LearningCircuit",
+      "publisher": "LearningCircuit",
+      "versionQualification": "EXACT_VERSION"
+    }
+  }
+}

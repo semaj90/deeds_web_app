@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "9140137db970d914fba9e82d7a9cf2c828956c799f0a384a9738098ae7963e88",
+  "outgoing_urls": [],
+  "raw_checksum": "7a366d40f3ae950dfd3f8afd912b5dd2e8a2f6e40ab73658f00ed297530f50f5",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-operations/time-based-sharding/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-operations/time-based-sharding/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Time-Based Sharding - Qdrant"
+}

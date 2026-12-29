@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "4fcbcb440885cd0aef6773a85c5caae6fceb93219598b882a26f3f4014f8f5d0",
+  "outgoing_urls": [],
+  "raw_checksum": "1e769618e62c586b13e8105d2f4515ea39839d2d921aaa676e318b86ada5b1cd",
+  "requested_url": "https://qdrant.tech/documentation/edge/edge-api/shard-lifecycle/",
+  "resolved_url": "https://qdrant.tech/documentation/edge/edge-api/shard-lifecycle/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Shard Lifecycle - Qdrant"
+}

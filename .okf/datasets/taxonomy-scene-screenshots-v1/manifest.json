@@ -1,0 +1,83 @@
+{
+  "schema": "atlas.scene-screenshot-symbol-pairs.v1",
+  "canonicalAuthority": false,
+  "items": [
+    {
+      "image": "17-env-courtroom.png",
+      "imageSha256": "sha256:66ec88d397d6b397b66af194a9c6626da55468b9523d9cb3b16158a9ae262a4b",
+      "concept": "environment:courtroom",
+      "conceptSource": "file name",
+      "symbols": [
+        {
+          "sourceRef": "sveltekit-frontend/src/lib/reconstruction/taxonomy-primitive-builders-v1.ts",
+          "symbolName": "buildTaxonomyPrimitiveRecipeV1"
+        }
+      ],
+      "captureState": "PARTIAL_CAPTURE",
+      "note": "Partial dialog scroll capture (other session's report; image not reviewed).",
+      "sourceRevisionAtCapture": null,
+      "sourceRevisionAtFiling": "sha256:706606e9e2e1a601354dc028fb1de69dc7649195f5f91340259373b2bcf1f545",
+      "labelStatus": "UNREVIEWED",
+      "trainingEligible": false
+    },
+    {
+      "image": "18-pa-sofa.png",
+      "imageSha256": "sha256:88687d4013a295c822ad6bad760ed554f56f12663553d435622c5307be10b09c",
+      "concept": "pa:sofa",
+      "conceptSource": "file name",
+      "symbols": [
+        {
+          "sourceRef": "sveltekit-frontend/src/lib/reconstruction/taxonomy-primitive-builders-v1.ts",
+          "symbolName": "buildTaxonomyPrimitiveRecipeV1"
+        },
+        {
+          "sourceRef": "sveltekit-frontend/src/lib/reconstruction/taxonomy-primitive-builders-v1.ts",
+          "symbolName": "makeSofaParts"
+        }
+      ],
+      "captureState": "UNREVIEWED_RENDER",
+      "note": "Other session reports dedicated, ~48 tris (image not reviewed).",
+      "sourceRevisionAtCapture": null,
+      "sourceRevisionAtFiling": "sha256:706606e9e2e1a601354dc028fb1de69dc7649195f5f91340259373b2bcf1f545",
+      "labelStatus": "UNREVIEWED",
+      "trainingEligible": false
+    },
+    {
+      "image": "19-pa-trajectory.png",
+      "imageSha256": "sha256:2c2390e7de0a8e698c7df6cc986d18039bad56fb77b6019273b782548f77915a",
+      "concept": "pa:trajectory",
+      "conceptSource": "file name",
+      "symbols": [
+        {
+          "sourceRef": "sveltekit-frontend/src/lib/reconstruction/taxonomy-primitive-builders-v1.ts",
+          "symbolName": "buildTaxonomyPrimitiveRecipeV1"
+        }
+      ],
+      "captureState": "KNOWN_DEFECT",
+      "note": "Arrowhead detached from the line, before the rotation fix. Badge shows object.evidence-proxy, DEDICATED, ~64 tris.",
+      "sourceRevisionAtCapture": null,
+      "sourceRevisionAtFiling": "sha256:706606e9e2e1a601354dc028fb1de69dc7649195f5f91340259373b2bcf1f545",
+      "labelStatus": "UNREVIEWED",
+      "trainingEligible": false
+    },
+    {
+      "image": "20-pa-boat-gap.png",
+      "imageSha256": "sha256:4c8a45f7b8ae726721c80b25ac32e620aead6d0c506533c1d74c1a6d596c344d",
+      "concept": "pa:boat",
+      "conceptSource": "file name",
+      "symbols": [
+        {
+          "sourceRef": "sveltekit-frontend/src/lib/reconstruction/taxonomy-primitive-builders-v1.ts",
+          "symbolName": "buildTaxonomyPrimitiveRecipeV1"
+        }
+      ],
+      "captureState": "UNREVIEWED_RENDER",
+      "note": "Other session reports shared_family, ~56 tris and a gap strip (image not reviewed).",
+      "sourceRevisionAtCapture": null,
+      "sourceRevisionAtFiling": "sha256:706606e9e2e1a601354dc028fb1de69dc7649195f5f91340259373b2bcf1f545",
+      "labelStatus": "UNREVIEWED",
+      "trainingEligible": false
+    }
+  ],
+  "captureTool": "playwright"
+}

@@ -1,0 +1,34 @@
+{
+  "manifest_revision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:firecrawl-scrape-api",
+  "output_root": ".",
+  "producer_revision": "ldr-capture-to-admission.v1",
+  "source_snapshot_revision": "ldr-run:ebab0307-97e2-4026-ab7e-6d08db44499b",
+  "sources": [
+    {
+      "allowed_domains": [
+        "docs.firecrawl.dev"
+      ],
+      "authority_class": "OFFICIAL_PRIMARY",
+      "base_urls": [
+        "https://docs.firecrawl.dev/api-reference/endpoint/scrape"
+      ],
+      "default_fetcher": "FIRECRAWL_V2",
+      "follow_sitemap": false,
+      "language": "http",
+      "maximum_depth": 0,
+      "maximum_pages": 1,
+      "output_namespace": "docs/.okf/ldr/admission/firecrawl-scrape-api",
+      "pages": [
+        "https://docs.firecrawl.dev/api-reference/endpoint/scrape"
+      ],
+      "product": "firecrawl",
+      "provider": "firecrawl",
+      "publisher": "Firecrawl",
+      "source_id": "ldr:firecrawl-scrape-api",
+      "source_revision": "sha256:9ffa7406ddad3b2c9fe8c8f0a394d831387dc85332ab0f1a3896644b22f74354",
+      "title": "Scrape - Firecrawl Docs",
+      "version_qualification": "CURRENT_UPSTREAM"
+    }
+  ],
+  "workspace_revision": "NOT_ADMITTED"
+}

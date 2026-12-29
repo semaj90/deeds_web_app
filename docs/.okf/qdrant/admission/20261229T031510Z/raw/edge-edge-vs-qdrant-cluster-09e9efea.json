@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "db47fd3f2e56d82e8bf95054a537df784df6746e369a88b386ff303d0c432ecf",
+  "outgoing_urls": [],
+  "raw_checksum": "24cb8ebabdd05c9be239ee294722735235a871e1f5f2e4e2a52e5265bb378047",
+  "requested_url": "https://qdrant.tech/documentation/edge/edge-vs-qdrant-cluster/",
+  "resolved_url": "https://qdrant.tech/documentation/edge/edge-vs-qdrant-cluster/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Edge vs. Qdrant Cluster"
+}

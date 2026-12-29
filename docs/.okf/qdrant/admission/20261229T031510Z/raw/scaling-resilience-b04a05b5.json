@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "4104688ea9e620278ed6ef9014b8f16cff3e0ed0222283c5c3ca461a3a96412e",
+  "outgoing_urls": [],
+  "raw_checksum": "b0906789a45efe7fa8242af73fe751599acfdab46350dc44910a30142fea0b83",
+  "requested_url": "https://qdrant.tech/documentation/scaling/resilience/",
+  "resolved_url": "https://qdrant.tech/documentation/scaling/resilience/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Resilience - Qdrant"
+}

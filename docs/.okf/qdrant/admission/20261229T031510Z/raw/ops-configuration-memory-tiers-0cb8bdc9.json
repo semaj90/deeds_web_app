@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "2c4906c9ffadd0c40e31b6bc853249b2033315f8f4fea5b7e72557db8e86828d",
+  "outgoing_urls": [],
+  "raw_checksum": "4f857191244233356659714f26b504e3c2f95cb8280aa52cdeea65cc8d0028d1",
+  "requested_url": "https://qdrant.tech/documentation/ops-configuration/memory-tiers/",
+  "resolved_url": "https://qdrant.tech/documentation/ops-configuration/memory-tiers/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Memory Tiers - Qdrant"
+}

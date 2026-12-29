@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "96707aca0f4c5008e943e2dc258762f8135935b98e32f36a1d93227e4bc5f5a2",
+  "outgoing_urls": [],
+  "raw_checksum": "a02df18d7d9a6918001940fe53263677c139bb69ab7f16c0c5eede30153940bf",
+  "requested_url": "https://qdrant.tech/documentation/edge/edge-quickstart/",
+  "resolved_url": "https://qdrant.tech/documentation/edge/edge-quickstart/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Quickstart - Qdrant"
+}

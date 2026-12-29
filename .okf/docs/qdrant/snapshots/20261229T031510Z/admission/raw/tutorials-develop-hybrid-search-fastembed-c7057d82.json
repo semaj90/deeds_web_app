@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e2547686b079166a34c8d7ba1d5d074179e24cf34d8a80f50580c61ba906688b",
+  "outgoing_urls": [],
+  "raw_checksum": "c8a3eba663702de3c9a956221ff7b92fe81dbb2758b91995602d93e2305294fd",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-develop/hybrid-search-fastembed/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-develop/hybrid-search-fastembed/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Build a Hybrid Search API with FastAPI and FastEmbed - Qdrant"
+}

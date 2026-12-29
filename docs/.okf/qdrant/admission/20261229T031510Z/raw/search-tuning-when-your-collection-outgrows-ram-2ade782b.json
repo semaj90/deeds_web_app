@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "017a593e2084a25be0cc6f2f39f2d45cc288bae8e38f39e529dfa0fca1f96324",
+  "outgoing_urls": [],
+  "raw_checksum": "de4e18e06846c85c535a94169aa7554960253ed0c2f1e3ba49479a8187aed073",
+  "requested_url": "https://qdrant.tech/documentation/search-tuning/when-your-collection-outgrows-ram/",
+  "resolved_url": "https://qdrant.tech/documentation/search-tuning/when-your-collection-outgrows-ram/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "When Your Collection Outgrows RAM - Qdrant"
+}

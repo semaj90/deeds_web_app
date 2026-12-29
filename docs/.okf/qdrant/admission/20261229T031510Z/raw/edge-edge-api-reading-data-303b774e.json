@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "73f666156b1bd6673ce80e3f0fd26da1a8eb587303a98e77b324e7a928dc37de",
+  "outgoing_urls": [],
+  "raw_checksum": "7b2e25be88942119ce8063f1a1f46e29bfb68b1bc1a843c1e5f3e6013e3debcc",
+  "requested_url": "https://qdrant.tech/documentation/edge/edge-api/reading-data/",
+  "resolved_url": "https://qdrant.tech/documentation/edge/edge-api/reading-data/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Reading Data - Qdrant"
+}

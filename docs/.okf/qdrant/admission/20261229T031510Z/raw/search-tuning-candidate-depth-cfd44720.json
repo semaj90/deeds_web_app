@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "db8c644e8ad7fe02153ff4e1df1835d023c0a39975f3688edcdf0e8a5e5efc45",
+  "outgoing_urls": [],
+  "raw_checksum": "4b792512733be21caec80436c55a5f0bed8fb8888f29844faa69d8bd545f8e45",
+  "requested_url": "https://qdrant.tech/documentation/search-tuning/candidate-depth/",
+  "resolved_url": "https://qdrant.tech/documentation/search-tuning/candidate-depth/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Candidate Depth: How Much Retrieval Is Enough? - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "109111e8545bbce5b38ef2abd0f9a0fcb4d9afb61c4f372523d9ab9b454de561",
+  "outgoing_urls": [],
+  "raw_checksum": "dbee5c5d38c76f7dfe10841aa5e149e48c38b2773cfbeeb3541861957bf1b71f",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/langgraph/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/langgraph/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "LangGraph - Qdrant"
+}

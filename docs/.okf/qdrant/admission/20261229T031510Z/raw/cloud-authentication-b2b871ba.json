@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "36b404170ff1f90d90d79eb8d072381288eb7854bde356c3799ef0e30742eb22",
+  "outgoing_urls": [],
+  "raw_checksum": "6badfc53fc587319cf31f0742c51a74996b4fd7bbd1586b8766e97aeb6a44a37",
+  "requested_url": "https://qdrant.tech/documentation/cloud/authentication/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud/authentication/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Authentication - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "00faa28b094526a159a2e9a813dc33d5f7df57f53e422f5b7ed64893818239fd",
+  "outgoing_urls": [],
+  "raw_checksum": "1838f43dfdc5d826420b85ef64a2002d5bd186a8be0340d40073f0a81cbe6363",
+  "requested_url": "https://qdrant.tech/documentation/ops-optimization/read-write-contention/",
+  "resolved_url": "https://qdrant.tech/documentation/ops-optimization/read-write-contention/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Read-Write Contention - Qdrant"
+}

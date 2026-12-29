@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b809465c4e51f320608d4f81076e5de7b73123f654dea3d4b916a4d621e0cf28",
+  "outgoing_urls": [],
+  "raw_checksum": "570b409076529a19bc5940f54e92c12c645d75c87449c0a18ae9b57bd1888463",
+  "requested_url": "https://qdrant.tech/documentation/cloud-pricing-payments/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-pricing-payments/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Billing - Qdrant"
+}

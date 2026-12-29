@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "2ee47077c7f630bf7d9892fc5511d67a7a6d00b90e966dcbd907221bbfd32ce2",
+  "outgoing_urls": [],
+  "raw_checksum": "d4e6af156aa6fec04e84cc1af7679be10327d9f68152687646a6123d16bd2de4",
+  "requested_url": "https://qdrant.tech/documentation/scaling/vertical-scaling/",
+  "resolved_url": "https://qdrant.tech/documentation/scaling/vertical-scaling/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Vertical Scaling - Qdrant"
+}

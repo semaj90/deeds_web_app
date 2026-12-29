@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "7c2f4eb5871f57b70d03606e0b17c1a60efe6646646017939ddf009b80e4edd0",
+  "outgoing_urls": [],
+  "raw_checksum": "f090ce51ccb604c8941c4eaa46f10df18e0bb2a53a019b7325cbf0137d26de9e",
+  "requested_url": "https://qdrant.tech/documentation/inference/inference-api/",
+  "resolved_url": "https://qdrant.tech/documentation/inference/inference-api/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Inference API - Qdrant"
+}

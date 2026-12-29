@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "2e3e802ba1a395dbe83836618595a63254b37c68b053dfb2c813f0be93e1ddbc",
+  "outgoing_urls": [],
+  "raw_checksum": "43e1b9e541312de810d2be3750d8145dbf463e412c9c8c1c024bfa9c8f6f3481",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/autogen/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/autogen/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "AutoGen - Qdrant"
+}

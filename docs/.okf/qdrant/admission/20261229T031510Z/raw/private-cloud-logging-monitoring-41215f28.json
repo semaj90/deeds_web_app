@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "9cbb6b184517ef27653eb60e6dbd3ef0e6cf7569d47c941fc126e594dd5110b0",
+  "outgoing_urls": [],
+  "raw_checksum": "2a3a090815de348d2c4979190cb3e603292dbd058220da7f6b05483d19ae0548",
+  "requested_url": "https://qdrant.tech/documentation/private-cloud/logging-monitoring/",
+  "resolved_url": "https://qdrant.tech/documentation/private-cloud/logging-monitoring/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Logging & Monitoring - Qdrant"
+}

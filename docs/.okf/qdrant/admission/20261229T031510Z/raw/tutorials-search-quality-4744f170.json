@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "01ed5d1c150d66ec955d8842bae175f99386a42cb057544393d9cd6ab9624b16",
+  "outgoing_urls": [],
+  "raw_checksum": "8dcad8cbc4805b0b8cc09b345271b811e5f9f8d24c5698cb5ecc625dc521a662",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-quality/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-quality/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Search Quality - Qdrant"
+}

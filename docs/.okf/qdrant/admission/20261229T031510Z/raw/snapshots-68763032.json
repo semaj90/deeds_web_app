@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "3bcfc4167fa3000910d33d9e537ebfa0763542722e0f421eeac38b65b176c7fd",
+  "outgoing_urls": [],
+  "raw_checksum": "a11cc37a1d7ef141548700871ae52a5adcc73d69c3a252b9cccfd18411d02722",
+  "requested_url": "https://qdrant.tech/documentation/snapshots/",
+  "resolved_url": "https://qdrant.tech/documentation/snapshots/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Snapshots - Qdrant"
+}

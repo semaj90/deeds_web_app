@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e2230ef740abe8d2e78903d1b27e77ec47c7af182fa1b272b0c2ad88705c7c27",
+  "outgoing_urls": [],
+  "raw_checksum": "3ac2bf9bd060f68e67ba7ec019739642fb4cbd6bc58d6b04c54033e2ca0e6540",
+  "requested_url": "https://qdrant.tech/documentation/edge/edge-fastembed-embeddings/",
+  "resolved_url": "https://qdrant.tech/documentation/edge/edge-fastembed-embeddings/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "On-Device Embeddings - Qdrant"
+}

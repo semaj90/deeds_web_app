@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "6a474bd801e98b15f5244596d58cc86aef1031317d3dd7b96ed0902def151b4c",
+  "outgoing_urls": [],
+  "raw_checksum": "58bc9dce7f717882e52be99fea14b04dee96d3aa9c873a15b98fc5b4bce02685",
+  "requested_url": "https://qdrant.tech/documentation/cloud-account-setup/role-management/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-account-setup/role-management/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Role Management - Qdrant"
+}

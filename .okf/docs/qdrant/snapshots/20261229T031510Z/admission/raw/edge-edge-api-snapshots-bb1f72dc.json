@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "3e417d77425cc6b04941af8d561ebcac64c0ca0e4bf4c0038f4665d5f2102b5d",
+  "outgoing_urls": [],
+  "raw_checksum": "6032a47d6028601f6de465ae8951bb1aef929e3076722b47109722ecd03a7380",
+  "requested_url": "https://qdrant.tech/documentation/edge/edge-api/snapshots/",
+  "resolved_url": "https://qdrant.tech/documentation/edge/edge-api/snapshots/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Snapshots - Qdrant"
+}

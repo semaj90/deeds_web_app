@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "fcba6571904c1564929b3287a52f2450e6f9c6be523426e6efdc87d025ed0c36",
+  "outgoing_urls": [],
+  "raw_checksum": "99c39fe9975882893a27c920233b3d10a67d178eba0628f93ab983e4aa4d8166",
+  "requested_url": "https://qdrant.tech/documentation/cloud-premium/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-premium/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Premium Tier - Qdrant"
+}

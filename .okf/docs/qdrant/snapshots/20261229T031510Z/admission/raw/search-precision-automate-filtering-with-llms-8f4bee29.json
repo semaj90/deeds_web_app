@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "6b2cfa40155653a66102915c0f1a8f7e68e29aa05e17b55126d6741f0dca1043",
+  "outgoing_urls": [],
+  "raw_checksum": "133d4bf5b4150f6636c9da927f3ac6c5bbd96ce75919927493200d45ef295c62",
+  "requested_url": "https://qdrant.tech/documentation/search-precision/automate-filtering-with-llms/",
+  "resolved_url": "https://qdrant.tech/documentation/search-precision/automate-filtering-with-llms/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "LLM-Powered Filter Automation - Qdrant"
+}

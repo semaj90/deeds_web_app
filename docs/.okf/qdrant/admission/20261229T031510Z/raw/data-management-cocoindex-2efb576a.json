@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "3d29d19091a467597ec389748739352056ce43f38612b57a75b4526ccd4039a0",
+  "outgoing_urls": [],
+  "raw_checksum": "7d9d34ec706c1ef8fc0ab2c86b78757fc5e0769416ed1a827b243d81af4c19cf",
+  "requested_url": "https://qdrant.tech/documentation/data-management/cocoindex/",
+  "resolved_url": "https://qdrant.tech/documentation/data-management/cocoindex/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "CocoIndex Integration with Qdrant"
+}

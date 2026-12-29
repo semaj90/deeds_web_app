@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "09f4fca0e749eb17f7a8b7f17d8dce9df27395795921f8a93806227b0268f28d",
+  "outgoing_urls": [],
+  "raw_checksum": "4292f2231dbdb979309df9e70c99239c962868ed7646d7269900b969f24b0f8d",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-engineering/branch-aware-search/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-engineering/branch-aware-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Branch-Aware Search - Qdrant"
+}

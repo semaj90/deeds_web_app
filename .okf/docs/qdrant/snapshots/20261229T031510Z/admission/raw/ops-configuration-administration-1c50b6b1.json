@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c60a6ea3ab9cb650c202a263c9a3260cd47fa4248eb2b6a10ccea1d880981580",
+  "outgoing_urls": [],
+  "raw_checksum": "2bf6e8193515a93168e75d9aa2a9b4163182f4fa649ab36b53fe3ad909283bef",
+  "requested_url": "https://qdrant.tech/documentation/ops-configuration/administration/",
+  "resolved_url": "https://qdrant.tech/documentation/ops-configuration/administration/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Administration - Qdrant"
+}

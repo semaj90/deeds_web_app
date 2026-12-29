@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c7775df592574e7064b521a47dff7eece60301f6160f1c49151ee9060c41086a",
+  "outgoing_urls": [],
+  "raw_checksum": "17e2cb9237084784f4ca7c6924a9bce05f7548538012e05ab0bfd9816d315e8c",
+  "requested_url": "https://qdrant.tech/documentation/embeddings/",
+  "resolved_url": "https://qdrant.tech/documentation/embeddings/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Embeddings - Qdrant"
+}

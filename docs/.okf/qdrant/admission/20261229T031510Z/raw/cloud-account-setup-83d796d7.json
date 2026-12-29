@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "82dd6f534b317b4081153dcfabd74fcebfd4490df7acbd4a54d8e42f857a13d4",
+  "outgoing_urls": [],
+  "raw_checksum": "41bd64abcd3734420461cd4aced12b032ce7c7afbf992ffd78e2a3b3a2fe918e",
+  "requested_url": "https://qdrant.tech/documentation/cloud-account-setup/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-account-setup/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Account & Access - Qdrant"
+}

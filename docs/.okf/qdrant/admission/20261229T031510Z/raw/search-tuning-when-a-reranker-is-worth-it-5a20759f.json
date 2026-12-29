@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "3153240d274f984d423c73d1cd3d7309cfa9d8c6befafbd230261842d8e643be",
+  "outgoing_urls": [],
+  "raw_checksum": "b41eea31f4f5b5bf3cd3dcb6c031a17491cc93ca43443f2f0f19fd418a776e31",
+  "requested_url": "https://qdrant.tech/documentation/search-tuning/when-a-reranker-is-worth-it/",
+  "resolved_url": "https://qdrant.tech/documentation/search-tuning/when-a-reranker-is-worth-it/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "When Is a Reranker Worth It? - Qdrant"
+}

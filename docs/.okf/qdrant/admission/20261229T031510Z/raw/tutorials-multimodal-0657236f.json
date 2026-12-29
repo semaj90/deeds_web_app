@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "522ede552c5385ccc9d005c4568d5d88fa66cc0b959f072fff21736c56384594",
+  "outgoing_urls": [],
+  "raw_checksum": "32e20e2c5431a6400af2f5bf5265f3a66e450479e1a170d960b0c48ef247fb33",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-multimodal/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-multimodal/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Multimodal Search - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "66be6e2a6646ee45cc38924834beeac75bcd45e2825187460fd31c38dbed7388",
+  "outgoing_urls": [],
+  "raw_checksum": "a341a7033999ea360bdb17947acc88133a515d2f2654b467b811756f15b3fe48",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/fifty-one/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/fifty-one/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "FiftyOne - Qdrant"
+}

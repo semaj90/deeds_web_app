@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "574bf5ce5a035554b40d24c2244e2cf6ec12f0e3cc1d639715d7dc9a90d32a66",
+  "outgoing_urls": [],
+  "raw_checksum": "9e325c4cfcb3faba5911054fc844a97f755e2a562aa4e99b5492c8d235370260",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-azure-search/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-azure-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From Azure AI Search - Qdrant"
+}

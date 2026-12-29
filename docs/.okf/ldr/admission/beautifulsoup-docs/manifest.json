@@ -1,0 +1,35 @@
+{
+  "manifest_revision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:beautifulsoup-docs",
+  "output_root": ".",
+  "producer_revision": "ldr-capture-to-admission.v1",
+  "source_snapshot_revision": "ldr-run:ebab0307-97e2-4026-ab7e-6d08db44499b",
+  "sources": [
+    {
+      "allowed_domains": [
+        "beautiful-soup-4.readthedocs.io"
+      ],
+      "authority_class": "COMMUNITY_MIRROR",
+      "base_urls": [
+        "https://beautiful-soup-4.readthedocs.io/en/latest/"
+      ],
+      "default_fetcher": "FIRECRAWL_V2",
+      "follow_sitemap": false,
+      "language": "python",
+      "maximum_depth": 0,
+      "maximum_pages": 1,
+      "output_namespace": "docs/.okf/ldr/admission/beautifulsoup-docs",
+      "pages": [
+        "https://beautiful-soup-4.readthedocs.io/en/latest/"
+      ],
+      "product": "beautifulsoup4",
+      "product_version": "4.8.1",
+      "provider": "beautifulsoup",
+      "publisher": "Read the Docs copy",
+      "source_id": "ldr:beautifulsoup-docs",
+      "source_revision": "sha256:efe14ef69c770b412534619d8c3b645848ac204cb1a20e97358669f6198a9627",
+      "title": "Beautiful Soup Documentation — Beautiful Soup 4.4.0 documentation",
+      "version_qualification": "EXACT_VERSION"
+    }
+  ],
+  "workspace_revision": "NOT_ADMITTED"
+}

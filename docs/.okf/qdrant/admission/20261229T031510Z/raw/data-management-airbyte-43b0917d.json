@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "19788872e832d49f5b00327083fca83ff617d3c35db61ac4ec0fb3c9dfa69646",
+  "outgoing_urls": [],
+  "raw_checksum": "9c53ef1223645c32c7c1de268454aabe9cef3f9f023c27dc62f26687d476c07d",
+  "requested_url": "https://qdrant.tech/documentation/data-management/airbyte/",
+  "resolved_url": "https://qdrant.tech/documentation/data-management/airbyte/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Airbyte - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "fd74d4975a03750e76795ed9f07ecbde523c578ff3f57092c949392590c21250",
+  "outgoing_urls": [],
+  "raw_checksum": "8db8e2b01c7c87060a5ef5822437be0bde85092c71dfaa134bfcc0ba2d39e017",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-engineering/using-relevance-feedback/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-engineering/using-relevance-feedback/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Relevance Feedback Retrieval in Qdrant"
+}

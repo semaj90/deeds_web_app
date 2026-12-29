@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c05c515bb22c3217310fb6393c2e2bc9ebb85d0e8406d95385a6b897626971c7",
+  "outgoing_urls": [],
+  "raw_checksum": "549bb7d91dea5e3ff8a04ab4b9804b5b59012152f768b44aa20337377c9a655f",
+  "requested_url": "https://qdrant.tech/documentation/search-evaluation/retrieval-relevance/",
+  "resolved_url": "https://qdrant.tech/documentation/search-evaluation/retrieval-relevance/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Measuring Retrieval Relevance - Qdrant"
+}

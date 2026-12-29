@@ -1,0 +1,819 @@
+<!-- source: https://qdrant.tech/documentation/ops-configuration/configuration/ -->
+
+# Configuration
+
+How you configure Qdrant depends on how you deploy it. This page summarizes the options for Managed Cloud, Hybrid Cloud, Private Cloud, and self-hosted deployments.
+
+## Managed Cloud
+
+Qdrant Cloud exposes a selection of options that you can configure and set on the Cluster Details page in the Cloud Console. Refer to [Configure Qdrant Cloud Clusters](https://qdrant.tech/documentation/cloud/configure-cluster/) for all of them.
+
+| Option | What it controls | Details |
+| --- | --- | --- |
+| Collection defaults | The default replication factor, write consistency factor, and whether vectors are stored on disk for new collections | [Collection Defaults](https://qdrant.tech/documentation/cloud/configure-cluster/#collection-defaults) |
+| Advanced optimizations | The optimizer CPU budget. | [Advanced Optimizations](https://qdrant.tech/documentation/cloud/configure-cluster/#advanced-optimizations) |
+| Client IP restrictions | Which IP ranges can reach the cluster | [Client IP Restrictions](https://qdrant.tech/documentation/cloud/configure-cluster/#client-ip-restrictions) |
+| Restart mode | How the nodes restart when a change needs a restart | [Restarts and Downtime](https://qdrant.tech/documentation/cloud/configure-cluster/#restarts-and-downtime) |
+| Shard rebalance strategy | How shards are balanced across the nodes | [Shard Rebalancing](https://qdrant.tech/documentation/cloud/configure-cluster/#shard-rebalancing) |
+| Audit logging | The rotation and retention of audit logs on paid clusters | [Audit Logging](https://qdrant.tech/documentation/cloud/configure-cluster/#audit-logging) |
+
+Qdrant Cloud also configures some settings for you. Strict mode is on for new collections, a cluster can have a maximum of 1000 collections, and a collection can have a maximum of 100 payload indices. Cluster mode is enabled, which enables you to scale horizontally. From v1.20.0, [quotas](https://qdrant.tech/documentation/ops-configuration/quotas/#quotas-on-qdrant-cloud) are on by default with 90% memory and disk limits.
+
+## Hybrid Cloud
+
+Hybrid Cloud clusters run in your own Kubernetes cluster, and you manage them in the Cloud Console. They have the settings of a Managed Cloud cluster, such as the collection defaults and strict mode. Refer to [Configure Qdrant Cloud Clusters](https://qdrant.tech/documentation/cloud/configure-cluster/). They also have settings that control how the pods run in your Kubernetes cluster:
+
+| Option | Details |
+| --- | --- |
+| Node selectors, tolerations, and topology spread constraints | [Scheduling Configuration](https://qdrant.tech/documentation/hybrid-cloud/hybrid-cloud-cluster-creation/#scheduling-configuration) |
+| API key and read-only API key from a Kubernetes secret | [Authentication](https://qdrant.tech/documentation/hybrid-cloud/hybrid-cloud-cluster-creation/#authentication-to-your-qdrant-clusters) |
+| Service type, service annotations, and load balancer source ranges | [Exposing Qdrant clusters](https://qdrant.tech/documentation/hybrid-cloud/hybrid-cloud-cluster-creation/#exposing-qdrant-clusters-to-your-client-applications) |
+| TLS | [Configuring TLS](https://qdrant.tech/documentation/hybrid-cloud/hybrid-cloud-cluster-creation/#configuring-tls) |
+| CPU and memory reservation | [Resource reservations](https://qdrant.tech/documentation/hybrid-cloud/hybrid-cloud-cluster-creation/#configuring-cpu-and-memory-resource-reservations) |
+| Storage class, snapshot storage class, and volume snapshot class | [Create a Cluster](https://qdrant.tech/documentation/hybrid-cloud/hybrid-cloud-cluster-creation/) |
+
+On Hybrid Cloud, you can also set the log level and, from Qdrant v1.20.0, choose where audit log entries are written. Refer to [Configure, Scale & Update Qdrant Hybrid Cloud Clusters](https://qdrant.tech/documentation/hybrid-cloud/configure-scale-upgrade/) for which changes restart the pods. To configure the Qdrant Operator itself, refer to [Configure the Qdrant Operator](https://qdrant.tech/documentation/hybrid-cloud/operator-configuration/).
+
+## Private Cloud
+
+Qdrant Private Cloud runs the same Qdrant Operator as Managed Cloud and Hybrid Cloud, without a connection to the Qdrant Cloud Management Console. You configure it with Kubernetes resources, on two levels.
+
+| Level | What it configures | Details |
+| --- | --- | --- |
+| Helm chart | The Operator and the defaults it applies to every database it manages, such as images, namespaces, storage classes, network policies, ingress, backups, log levels, and shard rebalancing | [Private Cloud Configuration](https://qdrant.tech/documentation/private-cloud/configuration/) |
+| `QdrantCluster` resource | A single cluster: scheduling, CPU, memory, disk, Qdrant version, exposure, API keys, TLS, audit logging, GPU indexing, snapshot storage, and shard rebalancing | [Configuring a Cluster](https://qdrant.tech/documentation/private-cloud/qdrant-cluster-management/#configuring-a-cluster) |
+
+For every other field of the `QdrantCluster` resource, refer to the [Qdrant Private Cloud API Reference](https://qdrant.tech/documentation/private-cloud/api-reference/).
+
+## Self-Hosted
+
+Qdrant ships with sensible defaults for collection and network settings that are suitable for most use cases. You can view these defaults in the [Qdrant source](https://github.com/qdrant/qdrant/blob/master/config/config.yaml). If you need to customize the settings, you can do so using configuration files and environment variables.
+
+### Configuration Files
+
+To customize Qdrant, you can mount your configuration file in any of the following locations. This guide uses `.yaml` files, but Qdrant also supports other formats such as `.toml`, `.json`, and `.ini`.
+
+1. **Main Configuration: `qdrant/config/config.yaml`**
+
+   Mount your custom `config.yaml` file to override default settings:
+
+   ```
+   docker run -p 6333:6333 \
+       -v $(pwd)/config.yaml:/qdrant/config/config.yaml \
+       qdrant/qdrant
+
+   ```
+2. **Environment-Specific Configuration: `config/{RUN_MODE}.yaml`**
+
+   Qdrant looks for an environment-specific configuration file based on the `RUN_MODE` variable. By default, the [official Docker image](https://hub.docker.com/r/qdrant/qdrant) uses `RUN_MODE=production`, meaning it will look for `config/production.yaml`.
+
+   You can override this by setting `RUN_MODE` to another value (e.g., `dev`), and providing the corresponding file:
+
+   ```
+   docker run -p 6333:6333 \
+       -v $(pwd)/dev.yaml:/qdrant/config/dev.yaml \
+       -e RUN_MODE=dev \
+       qdrant/qdrant
+
+   ```
+3. **Local Configuration: `config/local.yaml`**
+
+   The `local.yaml` file is typically used for machine-specific settings that are not tracked in version control:
+
+   ```
+   docker run -p 6333:6333 \
+       -v $(pwd)/local.yaml:/qdrant/config/local.yaml \
+       qdrant/qdrant
+
+   ```
+4. **Custom Configuration via `--config-path`**
+
+   You can specify a custom configuration file path using the `--config-path` argument. This will override other configuration files:
+
+   ```
+   docker run -p 6333:6333 \
+       -v $(pwd)/config.yaml:/path/to/config.yaml \
+       qdrant/qdrant \
+       ./qdrant --config-path /path/to/config.yaml
+
+   ```
+
+For details on how these configurations are loaded and merged, see the [loading order and priority](#loading-order-and-priority). The full list of available configuration options can be found [below](#configuration-options).
+
+### Environment Variables
+
+You can also configure Qdrant using environment variables, which always take the highest priority and override any file-based settings.
+
+Environment variables follow this format: they should be prefixed with `QDRANT__`, and nested properties should be separated by double underscores (`__`). For example:
+
+```
+docker run -p 6333:6333 \
+    -e QDRANT__LOG_LEVEL=INFO \
+    -e QDRANT__SERVICE__API_KEY=<MY_SECRET_KEY> \
+    -e QDRANT__SERVICE__ENABLE_TLS=true \
+    -e QDRANT__TLS__CERT=./tls/cert.pem \
+    qdrant/qdrant
+
+```
+
+This results in the following configuration:
+
+```
+log_level: INFO
+service:
+  enable_tls: true
+  api_key: <MY_SECRET_KEY>
+tls:
+  cert: ./tls/cert.pem
+
+```
+
+### Loading Order and Priority
+
+During startup, Qdrant merges multiple configuration sources into a single effective configuration. The loading order is as follows (from least to most significant):
+
+1. Embedded default configuration
+2. `config/config.yaml`
+3. `config/{RUN_MODE}.yaml`
+4. `config/local.yaml`
+5. Custom configuration file
+6. Environment variables
+
+#### Overriding Behavior
+
+Settings from later sources in the list override those from earlier sources:
+
+* Settings in `config/{RUN_MODE}.yaml` (3) will override those in `config/config.yaml` (2).
+* A custom configuration file provided via `--config-path` (5) will override all other file-based settings.
+* Environment variables (6) have the highest priority and will override any settings from files.
+
+### Configuration Validation
+
+Qdrant validates the configuration during startup. If any issues are found, the server will terminate immediately, providing information about the error. For example:
+
+```
+Error: invalid type: 64-bit integer `-1`, expected an unsigned 64-bit or smaller integer for key `storage.hnsw_index.max_indexing_threads` in config/production.yaml
+
+```
+
+This ensures that misconfigurations are caught early, preventing Qdrant from running with invalid settings.
+
+### Configuration Options
+
+The following YAML example describes the available configuration options.
+
+See [Memory Tiers](https://qdrant.tech/documentation/ops-configuration/memory-tiers/) for details on the `memory` options shown below.
+
+```
+log_level: INFO
+
+# Logging configuration
+# Qdrant logs to stdout. You may configure to also write logs to a file on disk.
+# Be aware that this file may grow indefinitely.
+# Log timestamps are in UTC, set the `TZ` environment variable to use a different timezone.
+# logger:
+#   # Logging format, supports `text` and `json`
+#   format: text
+#   on_disk:
+#     enabled: true
+#     log_file: path/to/log/file.log
+#     log_level: INFO
+#     # Logging format, supports `text` and `json`
+#     format: text
+#     buffer_size_bytes: 1024
+
+storage:
+  # Where to store all the data
+  storage_path: ./storage
+
+  # Where to store snapshots
+  snapshots_path: ./snapshots
+
+  snapshots_config:
+    # Where to store snapshots: "local", "s3", "gcs" or "azure"
+    snapshots_storage: local
+
+    # Amazon S3 or any S3-compatible storage. Fields left unset are resolved
+    # from the AWS_* environment and the default credential chain.
+    # s3_config:
+    #   bucket: ""
+    #   # Optional key prefix, objects become <prefix>/snapshots/...
+    #   prefix: ""
+    #   region: ""
+    #   access_key: ""
+    #   secret_key: ""
+    #   # Custom endpoint, for MinIO and similar
+    #   endpoint_url: ""
+
+    # Google Cloud Storage. Without credential fields, Application Default
+    # Credentials are used: GOOGLE_* environment, gcloud config or the
+    # metadata server on GCE and GKE.
+    # gcs_config:
+    #   bucket: ""
+    #   # Optional object name prefix, objects become <prefix>/snapshots/...
+    #   prefix: ""
+    #   # Use at most one of the following
+    #   service_account_path: ""
+    #   service_account_key: ""
+    #   application_credentials_path: ""
+    #   # Custom endpoint, for fake-gcs-server and similar
+    #   endpoint_url: ""
+
+    # Azure Blob Storage. Without credential fields, the default chain is
+    # used: AZURE_* environment, managed identity or the Azure CLI.
+    # azure_config:
+    #   account: ""
+    #   container: ""
+    #   # Optional blob name prefix, blobs become <prefix>/snapshots/...
+    #   prefix: ""
+    #   # Use one authentication method
+    #   access_key: ""
+    #   sas_token: ""
+    #   client_id: ""
+    #   client_secret: ""
+    #   tenant_id: ""
+    #   # Custom endpoint, for Azurite and similar
+    #   endpoint_url: ""
+
+  # Where to store temporary files
+  # If null, temporary snapshots are stored in: storage/snapshots_temp/
+  temp_path: null
+
+  # Deprecated: use `payload.memory` instead.
+  # If true - point payloads will not be stored in memory.
+  # It will be read from the disk every time it is requested.
+  # This setting saves RAM by (slightly) increasing the response time.
+  # Note: those payload values that are involved in filtering and are indexed - remain in RAM.
+  #
+  # Default: true
+  on_disk_payload: true
+
+  # Default payload storage configuration for newly created collections.
+  # Overrides the deprecated `on_disk_payload` flag if both are set.
+  # payload:
+  #   # Memory placement of the payload storage: cold or cached.
+  #   memory: cold
+
+  # Load-time memory mode. Only affects how segments are loaded on startup;
+  # does not modify any persisted configuration. Intended as a recovery knob
+  # when a node crash-loops on out-of-memory.
+  #
+  # Options:
+  # - disabled (default): load segments as persisted.
+  # - no_resident: downgrade components to their on-disk variants where
+  #   possible — quantization loads as if always_ram=false, payload field
+  #   indexes as if on_disk=true, payload storage as mmap (not populated).
+  # - no_populate: same as no_resident, plus skip mmap prefault on load for
+  #   vectors, HNSW graph and payload storage.
+  #low_memory_mode: disabled
+
+  # Maximum number of concurrent updates to shard replicas
+  # If `null` - maximum concurrency is used.
+  update_concurrency: null
+
+  # Write-ahead-log related configuration
+  wal:
+    # Size of a single WAL segment
+    wal_capacity_mb: 32
+
+    # Number of WAL segments to create ahead of actual data requirement
+    wal_segments_ahead: 0
+
+    # Number of closed WAL segments to keep
+    wal_retain_closed: 1
+
+  # Normal node - receives all updates and answers all queries
+  node_type: "Normal"
+
+  # Listener node - receives all updates, but does not answer search/read queries
+  # Useful for setting up a dedicated backup node
+  # node_type: "Listener"
+
+  performance:
+    # Number of parallel threads used for search operations. If 0 - auto selection.
+    max_search_threads: 0
+
+    # CPU budget, how many CPUs (threads) to allocate for an optimization job.
+    # If 0 - auto selection, keep 1 or more CPUs unallocated depending on CPU size
+    # If negative - subtract this number of CPUs from the available CPUs.
+    # If positive - use this exact number of CPUs.
+    optimizer_cpu_budget: 0
+
+    # Prevent DDoS of too many concurrent updates in distributed mode.
+    # One external update usually triggers multiple internal updates, which breaks internal
+    # timings. For example, the health check timing and consensus timing.
+    # If null - auto selection.
+    update_rate_limit: null
+
+    # Limit for number of incoming automatic shard transfers per collection on this node, does not affect user-requested transfers.
+    # The same value should be used on all nodes in a cluster.
+    # Default is to allow 1 transfer.
+    # If null - allow unlimited transfers.
+    #incoming_shard_transfers_limit: 1
+
+    # Limit for number of outgoing automatic shard transfers per collection on this node, does not affect user-requested transfers.
+    # The same value should be used on all nodes in a cluster.
+    # Default is to allow 1 transfer.
+    # If null - allow unlimited transfers.
+    #outgoing_shard_transfers_limit: 1
+
+    # Enable async scorer which uses io_uring when rescoring.
+    # Only supported on Linux, must be enabled in your kernel.
+    # See: <https://qdrant.tech/articles/io_uring/#and-what-about-qdrant>
+    #async_scorer: false
+
+    # Whether components readable through either a memory mapping or io_uring should use
+    # io_uring. Only has an effect on Linux.
+    #
+    # - unset (default): the immutable vector storages follow `async_scorer`, nothing else
+    #   uses io_uring.
+    # - "disabled": no component uses io_uring.
+    # - "auto": use io_uring for components with a `cold` memory placement, where reads hit
+    #   the disk. Components meant to sit in RAM keep using mmap, which is faster there.
+    #io_uring: disabled
+
+    # Maximum number of collections to load concurrently.
+    #max_concurrent_collection_loads: 1
+    # Maximum number of local shards to load concurrently when loading a collection.
+    #max_concurrent_shard_loads: 1
+    # Maximum number of segments to load concurrently when loading a local shard.
+    #max_concurrent_segment_loads: 8
+
+    # Points written while a shard snapshot is taken go into a temporary segment.
+    # If it holds at most this many points when the snapshot is done, they are moved
+    # into an existing appendable segment and the temporary segment is removed,
+    # unless that would take the appendable segment to the indexing threshold.
+    # Otherwise it is kept as a regular segment. 0 always keeps it.
+    # The shard blocks reads and writes while the points are moved, so keep this small.
+    #temp_segment_absorb_max_points: 512
+
+  optimizers:
+    # The minimal fraction of deleted vectors in a segment, required to perform segment optimization
+    deleted_threshold: 0.2
+
+    # The minimal number of vectors in a segment, required to perform segment optimization
+    vacuum_min_vector_number: 1000
+
+    # Target amount of segments optimizer will try to keep.
+    # Real amount of segments may vary depending on multiple parameters:
+    #  - Amount of stored points
+    #  - Current write RPS
+    #
+    # It is recommended to select default number of segments as a factor of the number of search threads,
+    # so that each segment would be handled evenly by one of the threads.
+    # If `default_segment_number = 0`, will be automatically selected by the number of available CPUs
+    default_segment_number: 0
+
+    # Do not create segments larger than this size (in KiloBytes).
+    # Large segments might require disproportionately long indexation times,
+    # therefore it makes sense to limit the size of segments.
+    #
+    # If indexation speed have more priority for your - make this parameter lower.
+    # If search speed is more important - make this parameter higher.
+    # Note: 1Kb = 1 vector of size 256
+    # If not set, will be automatically selected considering the number of available CPUs.
+    max_segment_size_kb: null
+
+    # Maximum size (in KiloBytes) of vectors allowed for plain index.
+    # Default value based on experiments and observations.
+    # Note: 1Kb = 1 vector of size 256
+    # To explicitly disable vector indexing, set to `0`.
+    # If not set, the default value will be used.
+    indexing_threshold_kb: 10000
+
+    # Interval between forced flushes.
+    flush_interval_sec: 5
+
+    # Max number of threads (jobs) for running optimizations per shard.
+    # Note: each optimization job will also use `max_indexing_threads` threads by itself for index building.
+    # If null - have no limit and choose dynamically to saturate CPU.
+    # If 0 - no optimization threads, optimizations will be disabled.
+    max_optimization_threads: null
+
+  # This section has the same options as 'optimizers' above. All values specified here will overwrite the collections
+  # optimizers configs regardless of the config above and the options specified at collection creation.
+  #optimizers_overwrite:
+  #  deleted_threshold: 0.2
+  #  vacuum_min_vector_number: 1000
+  #  default_segment_number: 0
+  #  max_segment_size_kb: null
+  #  indexing_threshold_kb: 10000
+  #  flush_interval_sec: 5
+  #  max_optimization_threads: null
+
+  # Default parameters of HNSW Index. Could be overridden for each collection or named vector individually
+  hnsw_index:
+    # Number of edges per node in the index graph. Larger the value - more accurate the search, more space required.
+    # Set to 0 to disable the main HNSW graph. Additional payload-aware links
+    # may still be built when the effective payload M is positive (see payload_m).
+    # This setting alone does not guarantee exact search.
+    m: 16
+
+    # Number of neighbours to consider during the index building. Larger the value - more accurate the search, more time required to build index.
+    # If unset, derived from `indexing_effort`: 64 for `low`, 100 for `medium` (the default), 200 for `high`,
+    # 400 for `xhigh`.
+    # Setting it here makes it explicit for every new collection, so that `indexing_effort` no longer changes it.
+    # ef_construct: 100
+
+    # Minimal size threshold (in KiloBytes) below which full-scan is preferred over HNSW search.
+    # This measures the total size of vectors being queried against.
+    # When the maximum estimated amount of points that a condition satisfies is smaller than
+    # `full_scan_threshold_kb`, the query planner will use full-scan search instead of HNSW index
+    # traversal for better performance.
+    # Note: 1Kb = 1 vector of size 256
+    full_scan_threshold_kb: 10000
+
+    # Number of parallel threads used for background index building.
+    # If 0 - automatically select.
+    # Best to keep between 8 and 16 to prevent likelihood of building broken/inefficient HNSW graphs.
+    # On small CPUs, less threads are used.
+    max_indexing_threads: 0
+
+    # Deprecated: use `memory` instead.
+    # Store HNSW index on disk. If set to false, index will be stored in RAM. Default: false
+    on_disk: false
+
+    # Memory placement of the HNSW index: cold, cached or pinned.
+    # Overrides the deprecated `on_disk` flag if both are set.
+    # memory: cached
+
+    # Number of additional payload-aware links per node. If unset, the value of m is used.
+    # An effective value of 0 disables these additional links. A positive value allows
+    # them for indexed payload fields with HNSW enabled, even when m is 0.
+    payload_m: null
+
+  # Default shard transfer method to use if none is defined.
+  # If null - don't have a shard transfer preference, choose automatically.
+  # If stream_records, snapshot or wal_delta - prefer this specific method.
+  # More info: https://qdrant.tech/documentation/scaling/distributed_deployment/#shard-transfer-method
+  shard_transfer_method: null
+
+  # Default parameters for collections
+  collection:
+    # Number of replicas of each shard that network tries to maintain
+    replication_factor: 1
+
+    # How many replicas should apply the operation for us to consider it successful
+    write_consistency_factor: 1
+
+    # Default parameters for vectors.
+    vectors:
+      # Deprecated: use `memory` instead.
+      # Whether vectors should be stored in memory or on disk.
+      on_disk: null
+
+      # Memory placement of the vector storage: cold or cached.
+      # Overrides the deprecated `on_disk` flag if both are set.
+      # memory: null
+
+    # shard_number_per_node: 1
+
+    # Default quantization configuration.
+    # More info: https://qdrant.tech/documentation/manage-data/quantization
+    quantization: null
+
+    # Default strict mode parameters for newly created collections.
+    #strict_mode:
+      # Whether strict mode is enabled for a collection or not.
+      #enabled: false
+
+      # Max allowed `limit` parameter for all APIs that don't have their own max limit.
+      #max_query_limit: null
+
+      # Max allowed `timeout` parameter.
+      #max_timeout: null
+
+      # Allow usage of unindexed fields in retrieval based (eg. search) filters.
+      #unindexed_filtering_retrieve: null
+
+      # Allow usage of unindexed fields in filtered updates (eg. delete by payload).
+      #unindexed_filtering_update: null
+
+      # Require filter-based reads (eg. search, scroll) to have a top-level `must` match condition
+      # on a tenant key, if the collection has a payload index with `is_tenant: true`.
+      #require_tenant_filter: null
+
+      # Max HNSW value allowed in search parameters.
+      #search_max_hnsw_ef: null
+
+      # Whether exact search is allowed or not.
+      #search_allow_exact: null
+
+      # Max oversampling value allowed in search.
+      #search_max_oversampling: null
+
+  # Maximum number of collections allowed to be created
+  # If null - no limit.
+  max_collections: null
+
+  # Limits on what a single request may create.
+  limits:
+    # Maximum number of shards a single request may create: the `shard_number` of a new
+    # collection, or the number of shards of a new shard key. Creating shards holds up all other
+    # collection operations until it is done, and after a restart the API only opens once it is
+    # done.
+    # If null - no limit.
+    max_shard_number: 1000
+
+    # Maximum number of vectors in a collection, dense and sparse together. Every vector has its
+    # own storage in each segment of each shard, which a new collection creates before other
+    # collection operations can continue.
+    # If null - no limit.
+    max_named_vectors: 1000
+
+  # Cluster-wide resource quotas.
+  #
+  # Memory and disk are node-wide resources, so their limits are configured once for the whole
+  # cluster instead of per collection. Quotas reject updates that would consume more of a resource,
+  # regardless of whether strict mode is enabled for the collection being written to. The deprecated
+  # `max_resident_memory_percent` in a collection's strict mode config can tighten the memory limit
+  # for that collection, but never lift it.
+  #
+  # A limit that is reached has to be cleared by `release_margin_percent` before the node accepts
+  # writes again. Without that margin a resource resting on its limit would put the node in and out
+  # of service on the noise between two readings, restarting a shard recovery every time.
+  #
+  # These values only seed the quota manager on the first start. Afterwards the quota config is read
+  # from (and written to) `quota.json` in the storage directory, which is kept in sync across the
+  # cluster through consensus and can be changed with the `PUT /quotas` API.
+  #
+  # If this section is absent - no quota is enforced.
+  #quotas:
+    # Whether the limits below are enforced.
+    #enabled: false
+
+    # Reject memory-consuming updates once process resident memory reaches this percentage of total
+    # system memory (or of the cgroup limit, if one applies).
+    # If null - resident memory is not capped.
+    #max_resident_memory_percent: null
+
+    # Reject disk-consuming updates once the filesystem hosting the storage directory is filled to
+    # this percentage of its capacity.
+    # If null - disk usage is not capped.
+    #max_disk_usage_percent: null
+
+    # How many percentage points below its limit a resource has to fall before this node starts
+    # accepting work again. Raise it where usage is volatile; 0 releases as soon as usage is back
+    # under the limit.
+    # If null - the built-in default of 5 applies.
+    #release_margin_percent: null
+
+service:
+  # Maximum size of POST data in a single request in megabytes
+  max_request_size_mb: 32
+
+  # Number of parallel workers used for serving the api.
+  # If 0 - available cores minus one, with a minimum of 1.
+  # If missing - Same as storage.max_search_threads
+  max_workers: 0
+
+  # Host to bind the service on
+  host: 0.0.0.0
+
+  # HTTP(S) port to bind the service on
+  http_port: 6333
+
+  # Keep-alive timeout for incoming HTTP connections in seconds.
+  # Default: 5
+  # http_keep_alive_timeout_sec: 5
+
+  # Timeout for reading HTTP request data from clients in seconds.
+  # Default: 5
+  # http_client_request_timeout_sec: 5
+
+  # Timeout for client disconnect handling in seconds.
+  # Default: 5
+  # http_client_disconnect_timeout_sec: 5
+
+  # gRPC port to bind the service on.
+  # If `null` - gRPC is disabled. Default: 6334
+  # Commenting this key in an overlay does not disable gRPC; the base config
+  # still supplies 6334. Set `null` to disable.
+  grpc_port: 6334
+
+  # Enable CORS headers in REST API.
+  # If enabled, browsers would be allowed to query REST endpoints regardless of query origin.
+  # More info: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+  # Default: true
+  enable_cors: true
+
+  # Enable HTTPS for the REST and gRPC API
+  enable_tls: false
+
+  # Check user HTTPS client certificate against CA file specified in tls config
+  verify_https_client_certificate: false
+
+  # Set an api-key.
+  # If set, all requests must include a header with the api-key.
+  # example header: `api-key: <API-KEY>`
+  #
+  # If you enable this you should also enable TLS.
+  # (Either above or via an external service like nginx.)
+  # Sending an api-key over an unencrypted channel is insecure.
+  #
+  # Uncomment to enable.
+  # api_key: your_secret_api_key_here
+
+  # Set an api-key for read-only operations.
+  # If set, all requests must include a header with the api-key.
+  # example header: `api-key: <API-KEY>`
+  #
+  # If you enable this you should also enable TLS.
+  # (Either above or via an external service like nginx.)
+  # Sending an api-key over an unencrypted channel is insecure.
+  #
+  # Uncomment to enable.
+  # read_only_api_key: your_secret_read_only_api_key_here
+
+  # Uncomment to enable JWT Role Based Access Control (RBAC).
+  # If enabled, you can generate JWT tokens with fine-grained rules for access control.
+  # Use generated token instead of API key.
+  #
+  # jwt_rbac: true
+
+  # Reject JWT tokens that have no `access` claim.
+  # By default, a token without an `access` claim gets manage access.
+  #
+  # Uncomment to enable.
+  # jwt_require_access_claim: true
+
+  # Secret to sign JWT tokens with, instead of `api_key`.
+  # If set, tokens signed with `api_key` or `alt_api_key` are no longer valid,
+  # and the Web UI hides its token generator.
+  # To rotate it, first set the new secret as `alt_jwt_secret` on every node,
+  # then swap the two. To keep existing tokens working while you replace them,
+  # set `alt_jwt_secret` to the API key they were signed with.
+  #
+  # Uncomment to enable.
+  # jwt_secret: your_secret_jwt_signing_key_here
+  # alt_jwt_secret: your_other_secret_jwt_signing_key_here
+
+  # Enforce API key authentication on the internal (p2p) gRPC API.
+  # Only `api_key` and `alt_api_key` are accepted there; the read-only key
+  # and JWT tokens are rejected, since peers joining consensus and moving
+  # shards must hold the read-write key.
+  # Peers forward `api_key` (or `alt_api_key` if `api_key` is unset) on
+  # internal requests, so every node must accept the key the others send.
+  # To rotate it, first set the new key as `alt_api_key` on every node, then
+  # swap the two.
+  # Enabled by default, has no effect without an API key.
+  #
+  # Uncomment to disable.
+  # enforce_internal_auth: false
+
+  # Hardware reporting adds information to the API responses with a
+  # hint on how many resources were used to execute the request.
+  #
+  # Warning: experimental, this feature is still under development and is not supported yet.
+  #
+  # Uncomment to enable.
+  # hardware_reporting: true
+  #
+  # Uncomment to enable.
+  # Prefix for the names of metrics in the /metrics API.
+  # metrics_prefix: qdrant_
+
+  # Allow snapshot recovery from remote HTTP/HTTPS URLs.
+  # If disabled, snapshot recovery will only work with local files and uploads.
+  # Disabling this can mitigate SSRF risks in environments where the Qdrant node
+  # has access to internal resources that should not be reachable by users.
+  # Snapshot shard transfers between cluster peers keep working.
+  # Default: true
+  # enable_snapshot_url_recovery: true
+
+  # Restrict snapshot recovery from remote HTTP/HTTPS URLs to a list of allowed targets.
+  # Use this if untrusted users can call the snapshot recovery API, and the Qdrant node
+  # can reach resources they should not be able to reach.
+  #
+  # Each entry has the format `scheme://host[:port][/path/prefix]`. A URL is allowed if
+  # it matches at least one entry, all of these must be the same:
+  # - scheme: `http` or `https`
+  # - host: exact match, case insensitive. Subdomains do not match.
+  #   Host names are not resolved, a host name does not match its IP address.
+  # - port: if not set, the default port of the scheme (80 or 443)
+  # - path: the URL path must be the path of the entry or below it, `/snapshots` matches
+  #   `/snapshots` and `/snapshots/a.snapshot` but not `/snapshots-other`. Case sensitive.
+  #   Without a path all paths are allowed. With a path, URLs with an encoded slash or
+  #   backslash (`%2F`, `%5C`) in their path are rejected.
+  # Credentials (`user:password@`), query string and fragment of a URL are ignored.
+  #
+  # The host and the path may contain `*` as wildcard, the scheme and the port may not:
+  # - in a host it matches any number of characters, including dots. `*.example.com`
+  #   matches `a.example.com` and `a.b.example.com`, but not `example.com`.
+  #   Be careful with a wildcard that is not next to a dot: `*example.com` also matches
+  #   `other-example.com`, and `example.*` also matches `example.com.other.net`.
+  # - a host with wildcards that otherwise has only digits and dots, like `10.0.*`, only
+  #   matches IPv4 addresses. Any other host with wildcards only matches host names.
+  #   Wildcards are not supported in IPv6 addresses.
+  # - in a path it matches any number of characters within one path segment, not a `/`.
+  #
+  # Redirects are only followed to URLs that also match an entry.
+  # An empty list allows no remote URLs at all.
+  # Snapshot shard transfers between cluster peers keep working. Recovering a partial
+  # snapshot from a peer through the REST API requires the REST URL of that peer in this list.
+  # Recovery from local files (`file://`) is not affected.
+  #
+  # Can be set as comma separated list in an environment variable:
+  # QDRANT__SERVICE__SNAPSHOT_URL_RECOVERY_ALLOWLIST=https://a.example.com,https://b.example.com
+  #
+  # Default: not set, all remote URLs are allowed
+  # snapshot_url_recovery_allowlist:
+  #   - https://snapshots.example.com
+  #   - https://storage.example.com:9000/my-bucket/snapshots
+  #   - https://*.storage.example.com/snapshots-*
+
+cluster:
+  # Use `enabled: true` to run Qdrant in distributed deployment mode
+  enabled: false
+
+  # Configuration of the inter-cluster communication
+  p2p:
+    # Port for internal communication between peers
+    port: 6335
+
+    # IP address to bind the internal (p2p) gRPC listener to.
+    # Defaults to `service.host` when unset. Set this to an internal
+    # interface to keep the internal port off the interface that serves
+    # the public API. Must be an IP address, not a hostname.
+    # When set, the node's peer URI (`--uri`) must point to the same address.
+    # host: <internal IP of this node>
+
+    # Use TLS for communication between peers
+    enable_tls: false
+
+  # Configuration related to distributed consensus algorithm
+  consensus:
+    # How frequently peers should ping each other.
+    # Setting this parameter to lower value will allow consensus
+    # to detect disconnected nodes earlier, but too frequent
+    # tick period may create significant network and CPU overhead.
+    # We encourage you NOT to change this parameter unless you know what you are doing.
+    tick_period_ms: 100
+
+    # Compact consensus operations once we have this amount of applied
+    # operations. Allows peers to join quickly with a consensus snapshot without
+    # replaying a huge amount of operations.
+    # If 0 - disable compaction
+    compact_wal_entries: 128
+
+# Wait this many seconds after startup, before loading any data.
+# For debugging: gives time to inspect the storage of a node that fails on startup.
+# startup_delay_sec: 0
+
+# Process resource limits (like `ulimit`) applied at startup. Unix only.
+# resource_limits:
+#   # Raise the soft limit on open files (RLIMIT_NOFILE) to the hard limit,
+#   # like `ulimit -n $(ulimit -Hn)` does.
+#   raise_open_files_limit: false
+
+# Set to true to prevent service from sending usage statistics to the developers.
+# Read more: https://qdrant.tech/documentation/ops-configuration/usage-statistics
+telemetry_disabled: false
+
+# TLS configuration.
+# Required if either service.enable_tls or cluster.p2p.enable_tls is true.
+tls:
+  # Server certificate chain file
+  cert: ./tls/cert.pem
+
+  # Server private key file
+  key: ./tls/key.pem
+
+  # Certificate authority certificate file.
+  # This certificate will be used to validate the certificates
+  # presented by other nodes during inter-cluster communication.
+  #
+  # If verify_https_client_certificate is true, it will verify
+  # HTTPS client certificate
+  #
+  # Required if cluster.p2p.enable_tls is true.
+  ca_cert: ./tls/cacert.pem
+
+  # TTL in seconds to reload certificate from disk, useful for certificate rotations.
+  # Only works for HTTPS endpoints. Does not support gRPC (and intra-cluster communication).
+  # If `null` - TTL is disabled.
+  cert_ttl: 3600
+
+# Audit logging configuration.
+# When enabled, Qdrant writes structured JSON audit log entries for every
+# access-checked API request.
+#
+# audit:
+#   enabled: false
+#   dir: ./storage/audit
+#   rotation: daily
+#   max_log_files: 7
+#   # If true, use X-Forwarded-For header to determine client IP in audit logs.
+#   # Only enable this when running behind a trusted reverse proxy or load balancer.
+#   # WARNING: Enabling this without a trusted proxy allows clients to spoof their IP.
+#   # Default: false
+#   trust_forwarded_headers: false
+#   # Where to write audit log entries:
+#   #   file            - rolling log files in `dir`
+#   #   stdout / stderr - only the given stream, nothing is written to `dir`
+#   #   file_and_stdout / file_and_stderr - both
+#   # Each entry is a JSON line with `"kind": "audit"`, to tell it apart from regular logs.
+#   # Default: file
+#   output: file
+
+```

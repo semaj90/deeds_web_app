@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b1e3710e2dfed3e2c4b3e69d812d9c6f19bafe9e3aabe170f5518104668c3181",
+  "outgoing_urls": [],
+  "raw_checksum": "ff3d177e7932b9a6393289df144b3d2a7104cbfa64fef3f47ba202079df2201a",
+  "requested_url": "https://qdrant.tech/documentation/cloud/cluster-monitoring/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud/cluster-monitoring/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Monitor Clusters - Qdrant"
+}

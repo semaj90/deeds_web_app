@@ -1,0 +1,17 @@
+{
+  "fetched_at": "2026-10-18T00:50:29.617Z",
+  "fetcher": "FIRECRAWL_V2",
+  "metadata": {
+    "canonicalAuthority": false,
+    "capturedMarkdownSha256": "9ffa7406ddad3b2c9fe8c8f0a394d831387dc85332ab0f1a3896644b22f74354",
+    "ldrRunId": "ebab0307-97e2-4026-ab7e-6d08db44499b"
+  },
+  "normalized_checksum": "9ffa7406ddad3b2c9fe8c8f0a394d831387dc85332ab0f1a3896644b22f74354",
+  "outgoing_urls": [],
+  "raw_checksum": "e7fa7a924209fa143c973dcc0d9660300bbc5b10a232eab46d656ebae89afdf2",
+  "requested_url": "https://docs.firecrawl.dev/api-reference/endpoint/scrape",
+  "resolved_url": "https://docs.firecrawl.dev/api-reference/endpoint/scrape",
+  "source_id": "ldr:firecrawl-scrape-api",
+  "source_revision": "sha256:9ffa7406ddad3b2c9fe8c8f0a394d831387dc85332ab0f1a3896644b22f74354",
+  "title": "Scrape - Firecrawl Docs"
+}

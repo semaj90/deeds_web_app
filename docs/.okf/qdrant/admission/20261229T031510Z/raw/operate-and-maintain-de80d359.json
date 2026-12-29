@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c36c14c4f0f689967035d5502bca37e640c035da6ffac37e0c7722e7bdf52df8",
+  "outgoing_urls": [],
+  "raw_checksum": "c8f7072c787eff9a8e4f50d527dd48ef3e7806a992ad159f33eeabf445b2f53f",
+  "requested_url": "https://qdrant.tech/documentation/operate-and-maintain/",
+  "resolved_url": "https://qdrant.tech/documentation/operate-and-maintain/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Operate and Maintain - Qdrant"
+}

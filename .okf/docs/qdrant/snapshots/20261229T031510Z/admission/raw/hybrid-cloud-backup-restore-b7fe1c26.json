@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c891bb8cbbb169b4aeff99621191d8b27994ed5857d19e6793437ac4bb25d4ca",
+  "outgoing_urls": [],
+  "raw_checksum": "003bb86574da974f01cfe59f1453cfc3189fe80cafff53f82f6fae05616767b2",
+  "requested_url": "https://qdrant.tech/documentation/hybrid-cloud/backup-restore/",
+  "resolved_url": "https://qdrant.tech/documentation/hybrid-cloud/backup-restore/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Backup & Restore - Qdrant"
+}

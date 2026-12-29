@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "3f85fea33ee635f3ecd5fbc6289de26a4f7908745fc1fd9b5e95413c4cea7325",
+  "outgoing_urls": [],
+  "raw_checksum": "859d6c5796b1ca64b3310dfb96a33e1ab6f6e1a4f7b22f6cf5cf4d2e0af164d3",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-s3-vectors/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-s3-vectors/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From Amazon S3 Vectors - Qdrant"
+}

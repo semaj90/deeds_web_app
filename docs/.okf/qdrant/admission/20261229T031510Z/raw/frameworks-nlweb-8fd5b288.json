@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "6cbe8058bb688c7fd2b62e51d8a8b43733c3eba6d5034aa4a82dedf919c374c9",
+  "outgoing_urls": [],
+  "raw_checksum": "ff72a9eb61814ebb1a2e43a1f9bbaad147adefee8b2772efb07fa501fdb7aa7a",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/nlweb/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/nlweb/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Microsoft NLWeb - Qdrant"
+}

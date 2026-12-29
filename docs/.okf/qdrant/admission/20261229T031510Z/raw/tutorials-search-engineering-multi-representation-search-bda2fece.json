@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "d2cb379c467b1d5732279da2502c0c7d9bf17ca49ff087667ac4b1564a0d1e34",
+  "outgoing_urls": [],
+  "raw_checksum": "bd64cbf25f7f44a7688738aa669e0894908598ad14306de83d55d752ecab3007",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-engineering/multi-representation-search/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-engineering/multi-representation-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Multi-Representation Search - Qdrant"
+}

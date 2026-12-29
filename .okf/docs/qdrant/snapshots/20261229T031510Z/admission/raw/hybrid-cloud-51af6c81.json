@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "a0ae677841e8253e02fc4a42abaa2dd498460c90df86c81ee1a219521f7e558c",
+  "outgoing_urls": [],
+  "raw_checksum": "c03c63815dc24bd976639ddc3ba86efcb3177498e944a763a4faec5d2e5e9ff9",
+  "requested_url": "https://qdrant.tech/documentation/hybrid-cloud/",
+  "resolved_url": "https://qdrant.tech/documentation/hybrid-cloud/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Hybrid Cloud - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "bc990b5876f54ddf265784ccd64757823e87da7de31d6e3188f9eef757a0a3aa",
+  "outgoing_urls": [],
+  "raw_checksum": "107f007bdbe2dc4198b9e98549dcda1735d48e7b12c0462a6cd949bfc5e1963b",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Frameworks - Qdrant"
+}

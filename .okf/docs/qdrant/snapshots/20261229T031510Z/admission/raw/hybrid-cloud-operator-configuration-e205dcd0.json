@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f78f26c4263da0854d7248670b0bca772ce87e02d2467118b0fd73334fbc5da9",
+  "outgoing_urls": [],
+  "raw_checksum": "1d1b1551373335e95997b884db7457819039d0888c8ccfce6baffd63114cd218",
+  "requested_url": "https://qdrant.tech/documentation/hybrid-cloud/operator-configuration/",
+  "resolved_url": "https://qdrant.tech/documentation/hybrid-cloud/operator-configuration/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Configure the Qdrant Operator"
+}

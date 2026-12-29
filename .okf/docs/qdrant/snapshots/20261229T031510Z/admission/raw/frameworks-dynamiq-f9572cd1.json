@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c82c6b42796975168b53fb1366a4b55b2ff6bb55edc42d783383e132da20b156",
+  "outgoing_urls": [],
+  "raw_checksum": "4b2124bf9e2ddaf2fc55cebf76ccd04359f32c4f36075bfb7292fb90188301db",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/dynamiq/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/dynamiq/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Dynamiq - Qdrant"
+}

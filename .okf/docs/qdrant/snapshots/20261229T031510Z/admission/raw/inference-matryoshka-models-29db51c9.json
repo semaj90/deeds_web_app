@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "9d95cb3b9b9038a599d01fb7293db0e5a65a5ae21e88550cadbd5e787e78362d",
+  "outgoing_urls": [],
+  "raw_checksum": "a45f83ced3f463df37c09ade7329314185ed66feb6c1d565910b54eed216fbba",
+  "requested_url": "https://qdrant.tech/documentation/inference/matryoshka-models/",
+  "resolved_url": "https://qdrant.tech/documentation/inference/matryoshka-models/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Matryoshka Models - Qdrant"
+}

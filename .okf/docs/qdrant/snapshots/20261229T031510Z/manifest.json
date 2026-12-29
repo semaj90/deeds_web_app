@@ -1,0 +1,2716 @@
+{
+ "schema": "atlas.doc-site-capture.v1",
+ "site": "qdrant",
+ "base": "https://qdrant.tech/documentation/",
+ "capturedAt": "2026-12-29T03:20:02.863631+00:00",
+ "productVersion": null,
+ "robots": "present",
+ "admission": "LOCAL_UNADMITTED",
+ "canonicalAuthority": false,
+ "pageCount": 300,
+ "failureCount": 0,
+ "frontierExhausted": false,
+ "pages": [
+  {
+   "url": "https://qdrant.tech/documentation/",
+   "title": "Documentation - Qdrant",
+   "file": "-e993e73c",
+   "htmlSha256": "sha256:9bab91eafa3675c09876f588234f7326ea35f4f1f43e11a957a62f96b4129bbc",
+   "markdownSha256": "sha256:79161c2127595ffbbd22a63a9bb373275c53dad0e520b09c09e831131a350516",
+   "htmlBytes": 74040,
+   "markdownChars": 27590
+  },
+  {
+   "url": "https://qdrant.tech/documentation/deploy-intro/",
+   "title": "Deploy Qdrant",
+   "file": "deploy-intro-0479437b",
+   "htmlSha256": "sha256:e178acd5aa13da385278493d557b5405301d32a7727109463ac666296050ebe6",
+   "markdownSha256": "sha256:70aec46d460735abcf0833e14c8ed6e914c1565a65bc0e654e6bd903b6af215e",
+   "htmlBytes": 66661,
+   "markdownChars": 23842
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ecosystem/",
+   "title": "Explore the Qdrant Ecosystem",
+   "file": "ecosystem-06615a7e",
+   "htmlSha256": "sha256:268e311c62e378cf65d9cdac8ebb39cae7284e5c00caf734111f786f28c72336",
+   "markdownSha256": "sha256:3a336f82639fc109eb2ad82d104d9f5a278bf31af9d7ca2b82527a9bc242fd5c",
+   "htmlBytes": 61768,
+   "markdownChars": 21891
+  },
+  {
+   "url": "https://qdrant.tech/documentation/overview/",
+   "title": "Overview - Qdrant",
+   "file": "overview-127d642f",
+   "htmlSha256": "sha256:1dab0bd06247f97c99462f3e7fc91bc6a5975725a721ecfcf459fe098ba866d7",
+   "markdownSha256": "sha256:374f800bae95af3f901658048b12364a7a610914d2809f35dc4476a97a210e7b",
+   "htmlBytes": 97254,
+   "markdownChars": 15401
+  },
+  {
+   "url": "https://qdrant.tech/documentation/overview/what-is-qdrant/",
+   "title": "What is Qdrant?",
+   "file": "overview-what-is-qdrant-dc405f49",
+   "htmlSha256": "sha256:8d8ca015615ffb782176e10e3b5329e15378d50c14d621e8a1a6728c75a853bf",
+   "markdownSha256": "sha256:86de0ceb33deaec843dee912562ec2c530122f57700c88efbdd56d249957dab2",
+   "htmlBytes": 89503,
+   "markdownChars": 9880
+  },
+  {
+   "url": "https://qdrant.tech/documentation/overview/vector-search/",
+   "title": "Understanding Vector Search in Qdrant",
+   "file": "overview-vector-search-93392c1a",
+   "htmlSha256": "sha256:a569536ddb6fe8b72760e72bedf36711d0b7c7b7a40b082a0efbb290a50f082e",
+   "markdownSha256": "sha256:b361f01b4fa917363efd55eb731322484cdc0ce6c814c3961f3f863c10e5a595",
+   "htmlBytes": 92448,
+   "markdownChars": 9652
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-quickstart/",
+   "title": "Cloud Quickstart - Qdrant",
+   "file": "cloud-quickstart-1891bec8",
+   "htmlSha256": "sha256:975c4d273bf773f75ee6e0961f899e0621b4a0fbb3824b824b25e41aba7299f3",
+   "markdownSha256": "sha256:d1238fe3a301720a9a5e4f9862021940946486292d8db3a95ff1604d7cc0e3df",
+   "htmlBytes": 262441,
+   "markdownChars": 43111
+  },
+  {
+   "url": "https://qdrant.tech/documentation/quickstart/",
+   "title": "Local Quickstart - Qdrant",
+   "file": "quickstart-364a3118",
+   "htmlSha256": "sha256:c50f44f31cb57a0cf0c2f4d647748b5ad98e5fc71d12da9754a966ed23535ff6",
+   "markdownSha256": "sha256:9fb78952f500264eb604ae32ac2f292e85c78b5bbc7b85672d8f36bcc327e794",
+   "htmlBytes": 174822,
+   "markdownChars": 15787
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/",
+   "title": "Manage Data - Qdrant",
+   "file": "manage-data-b2ccc362",
+   "htmlSha256": "sha256:97f484179b0f01d2d0107af026e04211e2c1d9c1a5508c8b36b9627541b7a6e4",
+   "markdownSha256": "sha256:aca454cd124c85c757607ceb9fd28f8621a2d41e95d395e609fb856dec5d3798",
+   "htmlBytes": 80399,
+   "markdownChars": 2164
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/points/",
+   "title": "Points - Qdrant",
+   "file": "manage-data-points-526e2e78",
+   "htmlSha256": "sha256:47f5b3e67f3ec7a2a858684ef221fc19deedaccaa7095f6a324f7de84fea9ba4",
+   "markdownSha256": "sha256:c7ae83a2ee6d4a6bc792aa1a02e90d950e5f58d3b124eb0739b61a71cb6cbd94",
+   "htmlBytes": 555654,
+   "markdownChars": 81721
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/vectors/",
+   "title": "Vectors - Qdrant",
+   "file": "manage-data-vectors-e9bd3a42",
+   "htmlSha256": "sha256:843c27caa80ef5ab0412ff8184b43fb803dbcd7313befc11aca76e196ed975e8",
+   "markdownSha256": "sha256:38cb70d06c705db98d04bd5ed0de3ccecc2da3464e03383523117a30cea40652",
+   "htmlBytes": 451970,
+   "markdownChars": 66678
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/payload/",
+   "title": "Payload - Qdrant",
+   "file": "manage-data-payload-d23e5a1c",
+   "htmlSha256": "sha256:0bb7ba5588c333e2687b503eb47a0fc2f2d55c552c5dfc391cf2611f9466411f",
+   "markdownSha256": "sha256:17f2924a21b7c51e66b416be5ea56ef41aeda15395f6a668c7ad3e7d53ff6714",
+   "htmlBytes": 284151,
+   "markdownChars": 35057
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/collections/",
+   "title": "Collections - Qdrant",
+   "file": "manage-data-collections-f244b1ef",
+   "htmlSha256": "sha256:262cccd1fd491e2161b1addb8bb4f676b687560464c62ac348c3e15b2d9b4b64",
+   "markdownSha256": "sha256:4d3d6e9feb9e0a21ce10b02290a357c48429fc1c3598db4b9565e17b33135f5e",
+   "htmlBytes": 392364,
+   "markdownChars": 66310
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/storage/",
+   "title": "Storage - Qdrant",
+   "file": "manage-data-storage-24160518",
+   "htmlSha256": "sha256:8f63fd94f5e7860d4588c6a098c5a025b854d25f9eb72b999e8cc0caa078d514",
+   "markdownSha256": "sha256:45235f8d3bcec13ba1ffdf9f3eb0bea84b6121980ac899aceedc765b49b1d887",
+   "htmlBytes": 137884,
+   "markdownChars": 14668
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/indexing/",
+   "title": "Indexing - Qdrant",
+   "file": "manage-data-indexing-13c8d56f",
+   "htmlSha256": "sha256:8e06d36061e27ee3aac6d6d86d53611ca2d2fe3c5d6b63c6666ee57db8bc7341",
+   "markdownSha256": "sha256:0c66ae4d00eaabb21871a8f560d4362208a898147b3dcf96eb763a79c1c84a1d",
+   "htmlBytes": 559220,
+   "markdownChars": 107611
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/quantization/",
+   "title": "Quantization - Qdrant",
+   "file": "manage-data-quantization-22dc41e2",
+   "htmlSha256": "sha256:81f467f925a0e20488390ad1b44cdc37445dab755caadab353ce353a516af9e2",
+   "markdownSha256": "sha256:fe32b4fe2743e642ec023938a299834f466ef681c80b1a119c4d9b281a8af0c4",
+   "htmlBytes": 409974,
+   "markdownChars": 79223
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/multitenancy/",
+   "title": "Multitenancy - Qdrant",
+   "file": "manage-data-multitenancy-eb4a047d",
+   "htmlSha256": "sha256:999369e8ef209a76c5900a1c299e7a02d84e58dd9fd428e2c08edfb6741262bb",
+   "markdownSha256": "sha256:bf157bad02b271ad3c5d897487dd1a534731c737868cc90fecc73f7bb4e46697",
+   "htmlBytes": 405713,
+   "markdownChars": 62313
+  },
+  {
+   "url": "https://qdrant.tech/documentation/manage-data/bulk-upload/",
+   "title": "Bulk Upload - Qdrant",
+   "file": "manage-data-bulk-upload-04c9edf0",
+   "htmlSha256": "sha256:f4d607c51f1c459492145dcddfb13712029d9e70f33d2fa0a714de343f70c929",
+   "markdownSha256": "sha256:210ee0bbf580bba9945ea146020e908168f562d7d85f358054eff5380539d862",
+   "htmlBytes": 99374,
+   "markdownChars": 7270
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/search/",
+   "title": "Search - Qdrant",
+   "file": "search-search-44f2f161",
+   "htmlSha256": "sha256:2f75038a1c6cf9ffab1b8086486a7fc600f3efc3a1f4038f7d8a5d2b24f853f3",
+   "markdownSha256": "sha256:e64750b3768b659b9d862a3a94055957e0ec6ab77f7835cce0498f5627c1184a",
+   "htmlBytes": 600944,
+   "markdownChars": 92655
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/filtering/",
+   "title": "Filtering - Qdrant",
+   "file": "search-filtering-35903263",
+   "htmlSha256": "sha256:4bfdd1fc6af3461657880d6b60118ffab0db969dec52a91b889d2d9718624ea7",
+   "markdownSha256": "sha256:0ef0d0063c35b463dc10f9b8feaaeb0f2fe323e439c545b76148dca5184c5ca8",
+   "htmlBytes": 478444,
+   "markdownChars": 73396
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/hybrid-queries/",
+   "title": "Hybrid Queries - Qdrant",
+   "file": "search-hybrid-queries-c5ea993b",
+   "htmlSha256": "sha256:191f3e3605e2e65f0a6ce42b19ef4f6639ef711b95c1418ffaa59537fa4558b7",
+   "markdownSha256": "sha256:b88f005eedc7f047224c763e2757fc588ea8ad59d589b1011f9ef2544eb9b2bc",
+   "htmlBytes": 640835,
+   "markdownChars": 98247
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/explore/",
+   "title": "Explore - Qdrant",
+   "file": "search-explore-6949fd57",
+   "htmlSha256": "sha256:e1c090037dbbeb876a206a1b56d11e4b13fca7e6fc3d8ee9bfebc52594db2934",
+   "markdownSha256": "sha256:ef2f14a6d2d72e0f7511bae54190eb9f17e7bfeb042bca282237879e690ba56d",
+   "htmlBytes": 330590,
+   "markdownChars": 48503
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/search-relevance/",
+   "title": "Search Relevance - Qdrant",
+   "file": "search-search-relevance-0e6fb90e",
+   "htmlSha256": "sha256:64cc9a19bc72515c224dc6647a6d5b3b1975b9f0c6501b36c3fa4bc64f318c9a",
+   "markdownSha256": "sha256:c6daa2c8057492989894d6b1a1898c7a486f5a69cdc0b25c05e134188dcb3d84",
+   "htmlBytes": 472266,
+   "markdownChars": 78232
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/low-latency-search/",
+   "title": "Low-Latency Search - Qdrant",
+   "file": "search-low-latency-search-f78f6546",
+   "htmlSha256": "sha256:1e6cdae44a3d8d5e86178723a9b4e7ae5302c7c8ede700061257e8e4eac75cec",
+   "markdownSha256": "sha256:1dc2e7aa3d23c3762234cd5a757a0583062e7cbbfee204720fb0de9f8ad7f5da",
+   "htmlBytes": 102690,
+   "markdownChars": 12237
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/text-search/",
+   "title": "Text Search - Qdrant",
+   "file": "search-text-search-fd222378",
+   "htmlSha256": "sha256:39791662d62447a414bbbab01dba35e22a0eb3ea5d9afab8a78ee6cefd088a54",
+   "markdownSha256": "sha256:a66cccc8cc8d52cfeb81ce256f447412f0b7c9c13e65d7b4eb87b367d77ec50b",
+   "htmlBytes": 190128,
+   "markdownChars": 22835
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/text-search/text-filtering/",
+   "title": "Text Filtering - Qdrant",
+   "file": "search-text-search-text-filtering-1822e83f",
+   "htmlSha256": "sha256:456b7b4b5a94d95d85eeadef0113e1e5d0d347da9d918d4971466934c176a41a",
+   "markdownSha256": "sha256:226fed8d8ace9ca86999734c676b5450421e4fab7987d99da1d044a4be40d506",
+   "htmlBytes": 387579,
+   "markdownChars": 55775
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/text-search/full-text-search/",
+   "title": "Full-Text Search - Qdrant",
+   "file": "search-text-search-full-text-search-e8d383ac",
+   "htmlSha256": "sha256:ec348fab00b6ff3e33d5cf84b49bbb27ec17a3a9adbb70b74a4b0e99e2c33863",
+   "markdownSha256": "sha256:0ec9124c3fd8349f6826c71d6f740c0e99c64972507cc8ed1ab93c9db535ff4c",
+   "htmlBytes": 191453,
+   "markdownChars": 22942
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/text-search/sparse-vector-search/",
+   "title": "Sparse Vector Search - Qdrant",
+   "file": "search-text-search-sparse-vector-search-1e70e719",
+   "htmlSha256": "sha256:beba63e4804c2ddec919cc902865b374e7c7aa0904e0eb8c251edb50671a8d28",
+   "markdownSha256": "sha256:3a98ac90d4def3fc852b59ca9c30d354ae259266a7bc07e75f4e67bc575d63b5",
+   "htmlBytes": 344307,
+   "markdownChars": 47841
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/text-search/hybrid-search/",
+   "title": "Hybrid Search - Qdrant",
+   "file": "search-text-search-hybrid-search-e87d2a69",
+   "htmlSha256": "sha256:1ab1f5a17f4a9f8b18e35449d6f6376dc535830cf4fe578d85d536f8c750225c",
+   "markdownSha256": "sha256:92b7aa6cf3f277593b7d09f1b43d72e546a7db098b651823bcebcdf6d74b8ebd",
+   "htmlBytes": 164711,
+   "markdownChars": 15109
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search/geo-search/",
+   "title": "Geo Search - Qdrant",
+   "file": "search-geo-search-062161de",
+   "htmlSha256": "sha256:4cb58d7a85e0fee53d31f6ff18b5af927c1a450aee870f0c033ab6dcced403ce",
+   "markdownSha256": "sha256:0f795a111fff23d88ab5f1f66b4db2efe9d474d9047fa36259b1f8f226e4c9e0",
+   "htmlBytes": 257634,
+   "markdownChars": 37135
+  },
+  {
+   "url": "https://qdrant.tech/documentation/inference/",
+   "title": "Inference - Qdrant",
+   "file": "inference-0110fe88",
+   "htmlSha256": "sha256:4784234b65912a949010c4fc2144ecef278a7c9904480ec323f8907d902fa1d1",
+   "markdownSha256": "sha256:417e104db504a1d65ef9cc28cfe98b06ded5bd6df0278be5924266236c8cd8e9",
+   "htmlBytes": 81392,
+   "markdownChars": 3211
+  },
+  {
+   "url": "https://qdrant.tech/documentation/inference/inference-api/",
+   "title": "Inference API - Qdrant",
+   "file": "inference-inference-api-fec44378",
+   "htmlSha256": "sha256:f090ce51ccb604c8941c4eaa46f10df18e0bb2a53a019b7325cbf0137d26de9e",
+   "markdownSha256": "sha256:33e5f516aeebb36298458b670fb4d85e7e7bc5cbf2bf5733db3286a12d076111",
+   "htmlBytes": 150447,
+   "markdownChars": 14129
+  },
+  {
+   "url": "https://qdrant.tech/documentation/inference/inference-bm25/",
+   "title": "BM25 - Qdrant",
+   "file": "inference-inference-bm25-e4aa7994",
+   "htmlSha256": "sha256:74534fe21d9d28c6548397a58093c085d8334a0388366e36bdc476d947872fee",
+   "markdownSha256": "sha256:1c38607592fe79a899f5cea0dc0c7a637eb79481e5a91a3df55a2f581896ce8a",
+   "htmlBytes": 119257,
+   "markdownChars": 7860
+  },
+  {
+   "url": "https://qdrant.tech/documentation/inference/cloud-inference/",
+   "title": "Cloud Inference - Qdrant",
+   "file": "inference-cloud-inference-cf028941",
+   "htmlSha256": "sha256:326bcd6f19527c311589db4d6eb07cb2147b43696c76826a6a78f15fca6c5c01",
+   "markdownSha256": "sha256:577b933dd27e51eb7bcfd02ffa3d4656cda91776c81440fec4690786390a5f31",
+   "htmlBytes": 127292,
+   "markdownChars": 12010
+  },
+  {
+   "url": "https://qdrant.tech/documentation/inference/external-inference-providers/",
+   "title": "External Providers - Qdrant",
+   "file": "inference-external-inference-providers-0e3ab67c",
+   "htmlSha256": "sha256:b8622a84c35c77af58ec8ddd12f54532b29c612f779d06c9a463b9592895113a",
+   "markdownSha256": "sha256:b93a5b2e477ab3053263df9d3018339fff85eb6aa76749a44ef4918f8de7d0b0",
+   "htmlBytes": 329691,
+   "markdownChars": 47193
+  },
+  {
+   "url": "https://qdrant.tech/documentation/inference/matryoshka-models/",
+   "title": "Matryoshka Models - Qdrant",
+   "file": "inference-matryoshka-models-29db51c9",
+   "htmlSha256": "sha256:a45f83ced3f463df37c09ade7329314185ed66feb6c1d565910b54eed216fbba",
+   "markdownSha256": "sha256:66d5a16a6146a20aa27be31fc6da468a58b82bcc52e92bb7e4a60b4ddeb9650f",
+   "htmlBytes": 155701,
+   "markdownChars": 15091
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/",
+   "title": "Qdrant Edge",
+   "file": "edge-37a91a7f",
+   "htmlSha256": "sha256:0bac8d437273294cc10bfc64a7a49aa58ae9481c19f5d43413ca66e3989f011a",
+   "markdownSha256": "sha256:16b350e9791baed050ad881c67e24054999998a04737b4361b9bdb86fef9c4e0",
+   "htmlBytes": 83945,
+   "markdownChars": 4043
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-vs-qdrant-cluster/",
+   "title": "Edge vs. Qdrant Cluster",
+   "file": "edge-edge-vs-qdrant-cluster-09e9efea",
+   "htmlSha256": "sha256:24cb8ebabdd05c9be239ee294722735235a871e1f5f2e4e2a52e5265bb378047",
+   "markdownSha256": "sha256:af41927dad25db466874d115215dc6f8bf45ca8ca896219d42a6500413d0fd41",
+   "htmlBytes": 82745,
+   "markdownChars": 3086
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-api/",
+   "title": "Edge API - Qdrant",
+   "file": "edge-edge-api-3e9f2637",
+   "htmlSha256": "sha256:79e99d83c2fa14e42f69a08ca0d6044494e1667f0637ada009e73c51fd5ee3a8",
+   "markdownSha256": "sha256:5040d7644c047edfea78cbf57a18ae4f7a8d0e5e7cfca237d2428dda6b869c60",
+   "htmlBytes": 81868,
+   "markdownChars": 2905
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-api/shard-lifecycle/",
+   "title": "Shard Lifecycle - Qdrant",
+   "file": "edge-edge-api-shard-lifecycle-a687c084",
+   "htmlSha256": "sha256:1e769618e62c586b13e8105d2f4515ea39839d2d921aaa676e318b86ada5b1cd",
+   "markdownSha256": "sha256:7f2c7ed1274ad49ac0978aa9e550c55ede922da5a0d77906fcfda70bfb2ed801",
+   "htmlBytes": 92744,
+   "markdownChars": 6334
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-api/configuration/",
+   "title": "Configuration - Qdrant",
+   "file": "edge-edge-api-configuration-c1d26ee7",
+   "htmlSha256": "sha256:56cf3453dd4ee05b43fd775d447be0722e677e4fec2e042be3f04cde68bec16f",
+   "markdownSha256": "sha256:c6d3c35c6646f377df68207e3628f96e317e3cae0f37db367e1fc9a14b21e91f",
+   "htmlBytes": 111220,
+   "markdownChars": 12853
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-api/updating-data/",
+   "title": "Updating Data - Qdrant",
+   "file": "edge-edge-api-updating-data-0f6314d3",
+   "htmlSha256": "sha256:0cd610d94ee817d472e2ba39d045569f8c1a1eb1ce638f768173d9782cd71fe8",
+   "markdownSha256": "sha256:d3760eee65eab9609f50d5cf093af0991e79a0744854053c07557b9846e11443",
+   "htmlBytes": 88453,
+   "markdownChars": 6252
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-api/reading-data/",
+   "title": "Reading Data - Qdrant",
+   "file": "edge-edge-api-reading-data-303b774e",
+   "htmlSha256": "sha256:7b2e25be88942119ce8063f1a1f46e29bfb68b1bc1a843c1e5f3e6013e3debcc",
+   "markdownSha256": "sha256:63586c09e761d5806dad14ebf65f926411a08f587b8ea7c1287a0b9a9f7a9ac5",
+   "htmlBytes": 99976,
+   "markdownChars": 8410
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-api/snapshots/",
+   "title": "Snapshots - Qdrant",
+   "file": "edge-edge-api-snapshots-bb1f72dc",
+   "htmlSha256": "sha256:6032a47d6028601f6de465ae8951bb1aef929e3076722b47109722ecd03a7380",
+   "markdownSha256": "sha256:bf1e125d70c0650d441072d2fa99402f1107256e2642f2f5aae77b51e108aaf1",
+   "htmlBytes": 85746,
+   "markdownChars": 3040
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-quickstart/",
+   "title": "Quickstart - Qdrant",
+   "file": "edge-edge-quickstart-f7185770",
+   "htmlSha256": "sha256:a02df18d7d9a6918001940fe53263677c139bb69ab7f16c0c5eede30153940bf",
+   "markdownSha256": "sha256:9fcbc31af85821bac4d361c657a66c3b8f07cf09e7b36b617b2c49d520eba531",
+   "htmlBytes": 141314,
+   "markdownChars": 14903
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-fastembed-embeddings/",
+   "title": "On-Device Embeddings - Qdrant",
+   "file": "edge-edge-fastembed-embeddings-8d60a0d6",
+   "htmlSha256": "sha256:3ac2bf9bd060f68e67ba7ec019739642fb4cbd6bc58d6b04c54033e2ca0e6540",
+   "markdownSha256": "sha256:17e0cc87caecc03fe3341e06f7991016fb6bbde9b5c1c84ece012e9258c1efa1",
+   "htmlBytes": 92009,
+   "markdownChars": 3597
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-bm25/",
+   "title": "BM25 - Qdrant",
+   "file": "edge-edge-bm25-d5424d7a",
+   "htmlSha256": "sha256:e9fdde4f64ebdbc405b3253434a428b75ac941b6903f6d6db01511398e00ff52",
+   "markdownSha256": "sha256:889a2df9993c674c7d2d26add9dbba219428f13825815ea87483de57cd47196c",
+   "htmlBytes": 108539,
+   "markdownChars": 6656
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-data-synchronization-patterns/",
+   "title": "Data Synchronization Patterns - Qdrant",
+   "file": "edge-edge-data-synchronization-patterns-01b2fd06",
+   "htmlSha256": "sha256:1cafdeff0098d8930c496c87ccc1199a379cacd14cccae45f852cb5fa71af75a",
+   "markdownSha256": "sha256:8fe6d7a04a0a71d43d56d6f97e9efbca8f1bf8580315ff5e18e557baeb133c01",
+   "htmlBytes": 139273,
+   "markdownChars": 11545
+  },
+  {
+   "url": "https://qdrant.tech/documentation/edge/edge-synchronization-guide/",
+   "title": "Synchronize with a Server - Qdrant",
+   "file": "edge-edge-synchronization-guide-6ceff881",
+   "htmlSha256": "sha256:83af8833ef48293c4652642383f25e6e6b8aabbf131d7f80f2ab2f1819b0a7c3",
+   "markdownSha256": "sha256:a11395c79dbbc4df8415574c2a7924af8e4c1c993e87ed33f6ee1d5ec292f21e",
+   "htmlBytes": 155518,
+   "markdownChars": 14677
+  },
+  {
+   "url": "https://qdrant.tech/documentation/web-ui/",
+   "title": "Qdrant Web UI",
+   "file": "web-ui-193dfc29",
+   "htmlSha256": "sha256:a2ea98468f370c2246f82c0daa105bb6340c4ef4e3eda9ad65a92fc7fb4d8ca6",
+   "markdownSha256": "sha256:adad88264314392553386c3f2de152fac95f390f596b80c112806d6b968e003b",
+   "htmlBytes": 79133,
+   "markdownChars": 1335
+  },
+  {
+   "url": "https://qdrant.tech/documentation/interfaces/",
+   "title": "API & SDKs - Qdrant",
+   "file": "interfaces-9af4ff48",
+   "htmlSha256": "sha256:43b97e05d2190fe5bc7cd132c319cd7ba7900b51e698b5e796a4d0f410c4e2cd",
+   "markdownSha256": "sha256:742fd52baef1dd4daba4595604c898198156a6c55d30c8cbdefadef0001ab070",
+   "htmlBytes": 83195,
+   "markdownChars": 2912
+  },
+  {
+   "url": "https://qdrant.tech/documentation/agentic-tools/",
+   "title": "Agentic Tools - Qdrant",
+   "file": "agentic-tools-eb8ba7da",
+   "htmlSha256": "sha256:d15fd03e28375aeb1d20a27628b174046841f88aeaa377697abec64592712ec7",
+   "markdownSha256": "sha256:1bb20c05a9854abd8a65eb5a71e19332e8ec57ae0059e5f973e60734b0cca16e",
+   "htmlBytes": 86950,
+   "markdownChars": 6620
+  },
+  {
+   "url": "https://qdrant.tech/documentation/agentic-tools/skills/",
+   "title": "Agent Skills - Qdrant",
+   "file": "agentic-tools-skills-005975f3",
+   "htmlSha256": "sha256:9351e6f9c9a7627491aee2dd302e29a94f6c8a8c0be5b2e2ee2e228106b1a6ff",
+   "markdownSha256": "sha256:8ac043cc061fc06c7b3dbf539f04bc0fa016bfc04dc0fa8c8d0e167e5adb4e83",
+   "htmlBytes": 85703,
+   "markdownChars": 5490
+  },
+  {
+   "url": "https://qdrant.tech/documentation/agentic-tools/prompts/",
+   "title": "Prompts in the Docs - Qdrant",
+   "file": "agentic-tools-prompts-571e47b9",
+   "htmlSha256": "sha256:8d649ef11564dc35c93f16f951479d7750e828e392a8116e5997e6b9be2d0a95",
+   "markdownSha256": "sha256:a01eccfc7dba640f749af917592e6ff758c2cca2495d17c74ce23eb8256d5702",
+   "htmlBytes": 83855,
+   "markdownChars": 4786
+  },
+  {
+   "url": "https://qdrant.tech/documentation/qdrant-mcp/",
+   "title": "Qdrant MCP",
+   "file": "qdrant-mcp-7bb17407",
+   "htmlSha256": "sha256:41fc85063f4750eb3952a69d3e6a998dcdad95afb5d90d00eca3961bda62578b",
+   "markdownSha256": "sha256:3e5a1bccd24fb4fe98fc3e076c4c446f04515c2959a302a81fe6b1d86ee91ab2",
+   "htmlBytes": 80719,
+   "markdownChars": 2159
+  },
+  {
+   "url": "https://qdrant.tech/documentation/qdrant-mcp/cloud/",
+   "title": "Qdrant Cloud MCP",
+   "file": "qdrant-mcp-cloud-006ea1fe",
+   "htmlSha256": "sha256:83b1e96c02acb4ca7d4c67bdc9e6071b114c78e91a8df1632c32dd952b842947",
+   "markdownSha256": "sha256:7085ef03435b9a0b0e31777a475d369286955ebd20a2c840d350b40bcafd73aa",
+   "htmlBytes": 87750,
+   "markdownChars": 5888
+  },
+  {
+   "url": "https://qdrant.tech/documentation/qdrant-mcp/docs/",
+   "title": "Qdrant Docs MCP",
+   "file": "qdrant-mcp-docs-5c638010",
+   "htmlSha256": "sha256:7e9fde9b97330f8a142702c2f3df2c9379c68a517c8ba04ecba85b2b6e57cea3",
+   "markdownSha256": "sha256:2236573e36847ff63010f6371b6c23e18b38d2f271aacdce2292ce13532a76a2",
+   "htmlBytes": 85374,
+   "markdownChars": 4075
+  },
+  {
+   "url": "https://qdrant.tech/documentation/qdrant-mcp/oss/",
+   "title": "Qdrant MCP (Open Source)",
+   "file": "qdrant-mcp-oss-4e480e10",
+   "htmlSha256": "sha256:afab65a4d704879634578aa399c360b97ca3fdfad38fd63f00b7cb57787bab79",
+   "markdownSha256": "sha256:9f5aa65028505300df0c7799848a7a6d6d59cd34bc9e6aed7ebfec2fb445afcd",
+   "htmlBytes": 97122,
+   "markdownChars": 7905
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/",
+   "title": "FastEmbed - Qdrant",
+   "file": "fastembed-8d3495e5",
+   "htmlSha256": "sha256:d178065148afe5dad0e95216646e6f053d15ddfa52eb8c9485006f2d9a4cb818",
+   "markdownSha256": "sha256:3efaae773500ebe8adb5c39d9c191784f2ff7f571c3ff9df8d496b4cff7b406b",
+   "htmlBytes": 81079,
+   "markdownChars": 2827
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/fastembed-quickstart/",
+   "title": "Quickstart - Qdrant",
+   "file": "fastembed-fastembed-quickstart-70e2d3d6",
+   "htmlSha256": "sha256:a846fc614a4dbb4b38055518a29133352986eb2f362f8ff3785208c67bf6f071",
+   "markdownSha256": "sha256:615fae6858ca6e6d2da3df80083f4aa167c3f8df4d1c545f0900f3bacdacb973",
+   "htmlBytes": 84719,
+   "markdownChars": 2307
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/fastembed-semantic-search/",
+   "title": "FastEmbed & Qdrant",
+   "file": "fastembed-fastembed-semantic-search-03b2243c",
+   "htmlSha256": "sha256:9ee98fe4e1ed94afc8885dc4bea9faae1ffd91b2967afe1b84e0a22ca63772b8",
+   "markdownSha256": "sha256:7fccfe43bf8d76b4e2ca34d875b287f25c0d9f0a9fc59b411c9b94bfa2e1872d",
+   "htmlBytes": 90198,
+   "markdownChars": 2857
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/fastembed-optimize/",
+   "title": "Optimize Throughput - Qdrant",
+   "file": "fastembed-fastembed-optimize-e1acdbd5",
+   "htmlSha256": "sha256:91c7360e058373c0b99dafc638a510c4914321fdf735b7f3da8d8cf6748241a4",
+   "markdownSha256": "sha256:234548f61fe6d47e9b8bcd514250e0799c8942802c383ad72bc48ea6aee43c52",
+   "htmlBytes": 89527,
+   "markdownChars": 4385
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/fastembed-minicoil/",
+   "title": "Working with miniCOIL - Qdrant",
+   "file": "fastembed-fastembed-minicoil-862d9271",
+   "htmlSha256": "sha256:5d9a7eb3c4925b484c11574dc3a0882ea4de3b8ee9af9135482fdb57f5bd8b0e",
+   "markdownSha256": "sha256:fd594766fec129ae3195e3c954561594aa56b4c71d66673779a741f586794dd4",
+   "htmlBytes": 105294,
+   "markdownChars": 8539
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/fastembed-splade/",
+   "title": "SPLADE Sparse Embeddings with FastEmbed - Qdrant",
+   "file": "fastembed-fastembed-splade-9588b2b0",
+   "htmlSha256": "sha256:a5fa7fe2cb6451721010b2b6990c3174cc77eb51c448bcf4e340c33b7fb6b512",
+   "markdownSha256": "sha256:e8874c8e4f37ac8e30519b997e40d3ec5988b4a0f0c3ac80efdbad751547819f",
+   "htmlBytes": 106956,
+   "markdownChars": 8211
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/fastembed-colbert/",
+   "title": "Working with ColBERT - Qdrant",
+   "file": "fastembed-fastembed-colbert-db52fa4c",
+   "htmlSha256": "sha256:2eeeda92cf29dfb7baf70e661c5e3152d2d4f5a4a069c6fbaf937a38d5cde8be",
+   "markdownSha256": "sha256:ff76f859a511aee4e9d9b3f4711635bff465a5a73e8ba32f06ff0888b2a02675",
+   "htmlBytes": 117727,
+   "markdownChars": 16055
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/fastembed-rerankers/",
+   "title": "Reranking with FastEmbed - Qdrant",
+   "file": "fastembed-fastembed-rerankers-b90d6bb1",
+   "htmlSha256": "sha256:6a79db299ddc93c25cd826186f25cb6985ac436c7d95975f145a2c4f6e8139e8",
+   "markdownSha256": "sha256:c5f95571522f9113ebaf3d04c57f29bead91c2852d990cb27fadbd6d589e1a93",
+   "htmlBytes": 115480,
+   "markdownChars": 12837
+  },
+  {
+   "url": "https://qdrant.tech/documentation/fastembed/fastembed-postprocessing/",
+   "title": "Multi-Vector Postprocessing - Qdrant",
+   "file": "fastembed-fastembed-postprocessing-e9fb50b8",
+   "htmlSha256": "sha256:cac4114efce1fdb64119787d66be7e86d8cb1de7afb7f4165a8f67180cf1cf05",
+   "markdownSha256": "sha256:f141768b0900733c3e2dcac063d5f714c3d0976c5de8a8dfac30104efb2c8f3a",
+   "htmlBytes": 108576,
+   "markdownChars": 13303
+  },
+  {
+   "url": "https://qdrant.tech/documentation/guides/",
+   "title": "Guides - Qdrant",
+   "file": "guides-2b0e0642",
+   "htmlSha256": "sha256:3d3d16b400d20eda0d5a028a0c891d744f7e5a6944604fafa26ca68d82f7858c",
+   "markdownSha256": "sha256:33dfd3da9e479b0472a802b6951b81b1def70bacb395bfb0f5e233bfd82e8047",
+   "htmlBytes": 142260,
+   "markdownChars": 60802
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-design/",
+   "title": "Search Design - Qdrant",
+   "file": "search-design-7a9ce857",
+   "htmlSha256": "sha256:fe4c9afdff0c67a64fa85ef51849b7c70b75f5b81d9db9399fe19d114fd54381",
+   "markdownSha256": "sha256:41765668806fd357cc7ddab8d0e5bf5ab14416d1ccf54b8e70927d09ecc32a3f",
+   "htmlBytes": 93009,
+   "markdownChars": 36455
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-design/choose-embedding-model/",
+   "title": "How to Choose an Embedding Model: Evaluation & Tradeoffs - Qdrant",
+   "file": "search-design-choose-embedding-model-66fca6fc",
+   "htmlSha256": "sha256:309033cfc33dec4bd041b5523896bc7c9899a13233362830220b8ea6e72ff28e",
+   "markdownSha256": "sha256:4dc33500894ec124c9f706c758511014b260ab6c210e9630fd4ef4d0e2d62bff",
+   "htmlBytes": 128340,
+   "markdownChars": 18086
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-design/vector-search-filtering/",
+   "title": "Filtering in Vector Search: When to Use What - Qdrant",
+   "file": "search-design-vector-search-filtering-927bb047",
+   "htmlSha256": "sha256:8ce817959565bf84ff211a7ffcbe7cad6cb58be7ad4e351e423670f30a6f4bff",
+   "markdownSha256": "sha256:579a7257fc89e8d2d49131686e534c4a26550c26447a986e8f7d66e66ecf9e2b",
+   "htmlBytes": 126250,
+   "markdownChars": 13733
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-evaluation/",
+   "title": "Search Evaluation - Qdrant",
+   "file": "search-evaluation-84d8bc20",
+   "htmlSha256": "sha256:b74d0da011c34b11be5e97239c50895d4e8330023a4e68904e144b772065e260",
+   "markdownSha256": "sha256:aedf2490cf28464f0321aecd1358dec2e9906d3ea10988133c1667993665b50b",
+   "htmlBytes": 94961,
+   "markdownChars": 37357
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-evaluation/retrieval-relevance/",
+   "title": "Measuring Retrieval Relevance - Qdrant",
+   "file": "search-evaluation-retrieval-relevance-ba506671",
+   "htmlSha256": "sha256:549bb7d91dea5e3ff8a04ab4b9804b5b59012152f768b44aa20337377c9a655f",
+   "markdownSha256": "sha256:2273eb22b58ab958461dfb3c2c00f9b31c651fc6d92af236f482f6221a0a4638",
+   "htmlBytes": 125087,
+   "markdownChars": 11578
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-evaluation/pipeline-output-quality/",
+   "title": "Evaluating Pipeline Output Quality - Qdrant",
+   "file": "search-evaluation-pipeline-output-quality-ee01e0c7",
+   "htmlSha256": "sha256:de35718c7e0b7f064302d9610b5b0e986188c6523f7510e65aaff282a881f254",
+   "markdownSha256": "sha256:61719dc108006931dde7d41586e05aa01a86d2c85de5fa14ee97ba98c45d148a",
+   "htmlBytes": 108517,
+   "markdownChars": 5402
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-tuning/",
+   "title": "Search Tuning - Qdrant",
+   "file": "search-tuning-009bcc6a",
+   "htmlSha256": "sha256:71b54421751087e7057574972eda1971f1fd86e9dce90d483bb1edffa44092fd",
+   "markdownSha256": "sha256:fbe8eb3cc5f77764d937b264c2cf07139a14fafbda520214b11ac810e8e42759",
+   "htmlBytes": 95340,
+   "markdownChars": 37818
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-tuning/hybrid-search/",
+   "title": "Hybrid Search in Qdrant",
+   "file": "search-tuning-hybrid-search-f030f9bf",
+   "htmlSha256": "sha256:d64928ea22caf4e386f7eb27ee279ff6a961b0597f6545c2caa1d838e5722daa",
+   "markdownSha256": "sha256:282d4f3d5fc124432c5f6ee7f213f890deaba43dc8e84517ae0800b8f59d8d6b",
+   "htmlBytes": 131529,
+   "markdownChars": 11924
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-tuning/before-tuning-a-qdrant-collection/",
+   "title": "What to Check Before Tuning a Qdrant Collection",
+   "file": "search-tuning-before-tuning-a-qdrant-collection-3ecbb251",
+   "htmlSha256": "sha256:fbf0a00f62e4554c02f8d950ae1d972f21e3f789e52bca98329188c94f6103ba",
+   "markdownSha256": "sha256:94f5febe7fad56a39bc516bf7abe7c710bfe887549d72679a0ec00da1f5fdf48",
+   "htmlBytes": 137378,
+   "markdownChars": 20549
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-tuning/candidate-depth/",
+   "title": "Candidate Depth: How Much Retrieval Is Enough? - Qdrant",
+   "file": "search-tuning-candidate-depth-cfd44720",
+   "htmlSha256": "sha256:4b792512733be21caec80436c55a5f0bed8fb8888f29844faa69d8bd545f8e45",
+   "markdownSha256": "sha256:8481ec8be6e1c308dabc5092da967ffd770a2e11c9f616d60ddb452efe70d626",
+   "htmlBytes": 133121,
+   "markdownChars": 14505
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-tuning/how-to-tune-hybrid-search/",
+   "title": "How to Tune Hybrid Search in Qdrant",
+   "file": "search-tuning-how-to-tune-hybrid-search-bb821dad",
+   "htmlSha256": "sha256:83724bb9be91bd90224b52da1e54760cb11e213ecd658d26e3e31efa0365ef0e",
+   "markdownSha256": "sha256:a0cd427f5b0cb8c662b85c7266919368046d8833926e6e306f40f1a3fa776e34",
+   "htmlBytes": 149401,
+   "markdownChars": 15610
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-tuning/when-a-reranker-is-worth-it/",
+   "title": "When Is a Reranker Worth It? - Qdrant",
+   "file": "search-tuning-when-a-reranker-is-worth-it-5a20759f",
+   "htmlSha256": "sha256:b41eea31f4f5b5bf3cd3dcb6c031a17491cc93ca43443f2f0f19fd418a776e31",
+   "markdownSha256": "sha256:7a4fe3f3936c80af385e780d73ada0bd6268fc319923f055471222c2daf14f22",
+   "htmlBytes": 136793,
+   "markdownChars": 22274
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-tuning/when-your-collection-outgrows-ram/",
+   "title": "When Your Collection Outgrows RAM - Qdrant",
+   "file": "search-tuning-when-your-collection-outgrows-ram-2ade782b",
+   "htmlSha256": "sha256:de4e18e06846c85c535a94169aa7554960253ed0c2f1e3ba49479a8187aed073",
+   "markdownSha256": "sha256:4676b874400c26c84e107c22a08ccf25f107f802e2427cf3ce874b08449190c9",
+   "htmlBytes": 149082,
+   "markdownChars": 18820
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-get-started/",
+   "title": "Get Started - Qdrant",
+   "file": "tutorials-get-started-4138c18b",
+   "htmlSha256": "sha256:dc1396fba60f2b624a5c5a3c78e277ed9540039a333c9419af6041ec64dfa67f",
+   "markdownSha256": "sha256:9bd4707e9a9c1c8a984df3007a36936a653344d985ae94f7237c616690646e13",
+   "htmlBytes": 103578,
+   "markdownChars": 2298
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-basics/search-beginners/",
+   "title": "Semantic Search 101: Your First Search App on Qdrant Cloud",
+   "file": "tutorials-basics-search-beginners-898edbbf",
+   "htmlSha256": "sha256:c857fcaeb0121039ca427dd6257f82002f3c3e8cf40711ae416c8bd3723d726c",
+   "markdownSha256": "sha256:ea40459fec73ad004c400ead3b9a63d637895eda58d5134bf69b503e0b00f11f",
+   "htmlBytes": 276412,
+   "markdownChars": 34002
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-basics/search-beginners-local/",
+   "title": "Semantic Search 101: Run Qdrant Locally in Python",
+   "file": "tutorials-basics-search-beginners-local-bc91746d",
+   "htmlSha256": "sha256:5479d6e2f51c239d241b6198fb907c79cf7fb7b9ab0d66ecfbd42b6e2e3cc08b",
+   "markdownSha256": "sha256:cfa42e1ac2ddcd3eed5b562638fe11a59fba026ba2c400148ae006fe7539b465",
+   "htmlBytes": 131476,
+   "markdownChars": 9691
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-basics/cloud-inference-hybrid-search/",
+   "title": "Hybrid Search with Dense Vectors and BM25 - Qdrant",
+   "file": "tutorials-basics-cloud-inference-hybrid-search-ae5c2b9c",
+   "htmlSha256": "sha256:3acb9e1dcb57cf58dc718ddc8e46c0b1f91280bf3138e99b72394ba8c5d553d7",
+   "markdownSha256": "sha256:d53d8bf1aefe45435e0d1a14ea91d83c31d99c9df9ba7326a998ca8a2d888717",
+   "htmlBytes": 238185,
+   "markdownChars": 25786
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-develop/hybrid-search-fastembed/",
+   "title": "Build a Hybrid Search API with FastAPI and FastEmbed - Qdrant",
+   "file": "tutorials-develop-hybrid-search-fastembed-c7057d82",
+   "htmlSha256": "sha256:c8a3eba663702de3c9a956221ff7b92fe81dbb2758b91995602d93e2305294fd",
+   "markdownSha256": "sha256:04108754f09121494047286b146734699825dcc0f23b057b9046b321ecd0b5c1",
+   "htmlBytes": 144377,
+   "markdownChars": 15799
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-basics/generate-embeddings-fastembed/",
+   "title": "Generate Embeddings with FastEmbed - Qdrant",
+   "file": "tutorials-basics-generate-embeddings-fastembed-91da739a",
+   "htmlSha256": "sha256:e62c8fae7c50882ef07e9c35944ecf8aa8eadb0e5f3dbeb4ed00818cdd685b68",
+   "markdownSha256": "sha256:b9db78a8930ccb86d88e4c3a81b7fe007c927ae29ba5695cd9d853ebf1a6d1f9",
+   "htmlBytes": 117495,
+   "markdownChars": 5433
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-develop/search-as-you-type/",
+   "title": "Semantic Search As You Type - Qdrant",
+   "file": "tutorials-develop-search-as-you-type-684efa75",
+   "htmlSha256": "sha256:fe8b2a7110a42dd73731259c0c1bfb9e9ed34980cf1d54da1a0102179ba25708",
+   "markdownSha256": "sha256:d6904284d37fe64005a49d826e0e836e2688a49199d815fc94cc41dc0d03724f",
+   "htmlBytes": 154478,
+   "markdownChars": 15500
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-develop/async-api/",
+   "title": "Async API - Qdrant",
+   "file": "tutorials-develop-async-api-b4d113c0",
+   "htmlSha256": "sha256:56f3f71101bed2f9ab607f37b7e778957abae5a46334df5101b6559416b8b612",
+   "markdownSha256": "sha256:ab59e6c504a65245166091f98c6cec4a85ce2936060eff2e37a1cd5d6b20c148",
+   "htmlBytes": 112366,
+   "markdownChars": 4551
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-develop/semantic-search-rust-aws-lambda/",
+   "title": "Semantic Search with Rust and AWS Lambda - Qdrant",
+   "file": "tutorials-develop-semantic-search-rust-aws-lambda-55a74a4f",
+   "htmlSha256": "sha256:29deb0ce8ea1c9c0956611ba61c1556c5875cf8c611527fb38e046ad5b76823b",
+   "markdownSha256": "sha256:1a240dcdeffe0fca8d86905559867a5a26651eee5fef8139d85191f812382672",
+   "htmlBytes": 167763,
+   "markdownChars": 15203
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-quality/",
+   "title": "Search Quality - Qdrant",
+   "file": "tutorials-search-quality-4744f170",
+   "htmlSha256": "sha256:8dcad8cbc4805b0b8cc09b345271b811e5f9f8d24c5698cb5ecc625dc521a662",
+   "markdownSha256": "sha256:42d87b400aa7561e67519da53e7f41a2953bc3ed08369ff5dab270d3a6a8a950",
+   "htmlBytes": 104059,
+   "markdownChars": 2509
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-basics/reranking-hybrid-search/",
+   "title": "Hybrid Search with Reranking - Qdrant",
+   "file": "tutorials-basics-reranking-hybrid-search-f498853a",
+   "htmlSha256": "sha256:6e141e09ad3b2435566370c72d1de5b9c13096466ff180a110da6b659fe0a494",
+   "markdownSha256": "sha256:f6b6f873173a3450cdcc0644e3d0a0b55ef88d9ac2c03f2b1637ac9f8eddc872",
+   "htmlBytes": 370321,
+   "markdownChars": 48214
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/using-multivector-representations/",
+   "title": "Multivector Search and Late Interaction (ColBERT) - Qdrant",
+   "file": "tutorials-search-engineering-using-multivector-representations-26b9663a",
+   "htmlSha256": "sha256:c06c366ecdc51b1c89b8ca6714c26c23516bfa525ddb60e98bbabf5e45cd49fa",
+   "markdownSha256": "sha256:f6e44336fdc2d093babd2e312b0ff3147669cdb559273853770c295211245c10",
+   "htmlBytes": 126070,
+   "markdownChars": 8650
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/ann-recall/",
+   "title": "Measuring ANN Recall - Qdrant",
+   "file": "tutorials-search-engineering-ann-recall-d0eac2a1",
+   "htmlSha256": "sha256:78f24f6bdaa33e26200cf015bc2b7772f69fa4fa5a5d32f8128e30da6666a3f6",
+   "markdownSha256": "sha256:afd19fa70c2803f0dfb4235566302adcea99cb625b4b1dc4332b29586f1a8312",
+   "htmlBytes": 111972,
+   "markdownChars": 5273
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/sparse-embeddings-ecommerce-part-1/",
+   "title": "Fine-Tuning Sparse Embeddings for E-Commerce Search | Part 1: Why Sparse Embeddings Beat BM25 - Qdrant",
+   "file": "tutorials-search-engineering-sparse-embeddings-ecommerce-part-1-e7e8b134",
+   "htmlSha256": "sha256:24d2a37ffebd58057f0e5312036c92df963e03c5cfa207dba0f89bf3f3872985",
+   "markdownSha256": "sha256:442fb083febb64fa818ad42a6703cd7843bb3d559e3c3b42fec5e1e0798ce3d4",
+   "htmlBytes": 124414,
+   "markdownChars": 12968
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/multi-representation-search/",
+   "title": "Multi-Representation Search - Qdrant",
+   "file": "tutorials-search-engineering-multi-representation-search-bda2fece",
+   "htmlSha256": "sha256:bd64cbf25f7f44a7688738aa669e0894908598ad14306de83d55d752ecab3007",
+   "markdownSha256": "sha256:25a99eeca64f7e5f93e2b7101b49d95894d626882ad5934a3b1c18439f1e5b89",
+   "htmlBytes": 146913,
+   "markdownChars": 16759
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/using-relevance-feedback/",
+   "title": "Relevance Feedback Retrieval in Qdrant",
+   "file": "tutorials-search-engineering-using-relevance-feedback-f8630228",
+   "htmlSha256": "sha256:8db8e2b01c7c87060a5ef5822437be0bde85092c71dfaa134bfcc0ba2d39e017",
+   "markdownSha256": "sha256:0985055ea134ca1368658126a03102128dd072bf589ceaa2ea2d241dcd26a684",
+   "htmlBytes": 157258,
+   "markdownChars": 22713
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/turbo4-multivector-search/",
+   "title": "Compressed Multivector Search - Qdrant",
+   "file": "tutorials-search-engineering-turbo4-multivector-search-c8da9018",
+   "htmlSha256": "sha256:92ca8b541a3013e23f661492eeefe8593af014e0b961e209644cf2596b113145",
+   "markdownSha256": "sha256:ef45a7244c6844b069729aba3919391a4f0a428d9e0dfea1e9b21c0363fbb85b",
+   "htmlBytes": 140909,
+   "markdownChars": 11256
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-develop/code-search/",
+   "title": "Semantic Search for Code - Qdrant",
+   "file": "tutorials-develop-code-search-3a540679",
+   "htmlSha256": "sha256:cd2e69045a0c781ada48993b1046abb4c6f0a76d0881b1f46c0993b9b71af7a8",
+   "markdownSha256": "sha256:b3026376684d08305ff60f9bcfb86b320d34f0e1b60fe6f0aee8581556e7ab67",
+   "htmlBytes": 154142,
+   "markdownChars": 20459
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-precision/reranking-semantic-search/",
+   "title": "Rerank Search Results with Cohere Rerank - Qdrant",
+   "file": "search-precision-reranking-semantic-search-cf7c41fc",
+   "htmlSha256": "sha256:24efc3333fb5426e3d760635200eda34351d4ebada5ed7746ad073d8a19d1d53",
+   "markdownSha256": "sha256:571335085dfc6a5da9b86cde6bc8fcca09e1cb7f7fb75f0da9d1fe6b777042b9",
+   "htmlBytes": 145421,
+   "markdownChars": 25039
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-rag-agents/",
+   "title": "RAG & Agents - Qdrant",
+   "file": "tutorials-rag-agents-5f115269",
+   "htmlSha256": "sha256:cc23260157f0e7512d8011873af0f7a2f8631ac4cbf7073cf1437892d2a86873",
+   "markdownSha256": "sha256:48aa1a44b3e0adafa7585ccdd17dc84ee10f08809551761f25fae5d37df3e600",
+   "htmlBytes": 122607,
+   "markdownChars": 3423
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-build-essentials/rag-deepseek/",
+   "title": "5-Minute RAG with DeepSeek - Qdrant",
+   "file": "tutorials-build-essentials-rag-deepseek-f11356e3",
+   "htmlSha256": "sha256:4143390e20979c36569017816ad5c764544456c7b4f6eaa41f4861c54ef77252",
+   "markdownSha256": "sha256:11662aa5a49d422b45dd21ea97a83515bef87e51da9d737ba3a8b7a55ee12588",
+   "htmlBytes": 153045,
+   "markdownChars": 12950
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-build-essentials/agentic-rag-langgraph/",
+   "title": "Agentic RAG with LangGraph - Qdrant",
+   "file": "tutorials-build-essentials-agentic-rag-langgraph-83d3893e",
+   "htmlSha256": "sha256:0e30628d32feda79eb915eef34d4f522470fb2c86a6a10c573f4998c2db566db",
+   "markdownSha256": "sha256:565fb060d3c6c1a084dafc49e3bf8438c21f800fdc44b85888e79e02ac0adc92",
+   "htmlBytes": 191941,
+   "markdownChars": 23617
+  },
+  {
+   "url": "https://qdrant.tech/documentation/examples/graphrag-qdrant-neo4j/",
+   "title": "GraphRAG with Qdrant and Neo4j",
+   "file": "examples-graphrag-qdrant-neo4j-bfe8bb52",
+   "htmlSha256": "sha256:63413abc4cdd53c447098918db56e49aefdbf652343d43c466adb0337c95cbb7",
+   "markdownSha256": "sha256:08872ef3fc726a5c31a27a9f391b7d7ebc9c3bff8bed260c6bcdf6f8b0d789bc",
+   "htmlBytes": 201237,
+   "markdownChars": 31429
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-build-essentials/semantic-cache/",
+   "title": "Semantic Caching for RAG - Qdrant",
+   "file": "tutorials-build-essentials-semantic-cache-31e88943",
+   "htmlSha256": "sha256:b6d172287454e2f41c20a1611c58545a1209d0e85c0cbdf44fb9a7f32c53634a",
+   "markdownSha256": "sha256:22114688525298c12fefe20766c327b46279dae5ee23f49e609af4b8c778ada9",
+   "htmlBytes": 203015,
+   "markdownChars": 32179
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-build-essentials/fine-grained-rag-permissions-qdrant-spicedb/",
+   "title": "Fine-Grained RAG Permissions with Qdrant and SpiceDB",
+   "file": "tutorials-build-essentials-fine-grained-rag-permissions-qdrant-spicedb-4ef7eac4",
+   "htmlSha256": "sha256:f915c6ebe77a3dd615c5f6020e5de8b50df5463b724989449bce56f203df8c57",
+   "markdownSha256": "sha256:6bc050d354cc5902c8f3bd393110c750305c8262180a5d5fc7ed6d8e41f1118f",
+   "htmlBytes": 183336,
+   "markdownChars": 25242
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-build-essentials/question-answering-langchain/",
+   "title": "Build a RAG Pipeline with LangChain and Qdrant",
+   "file": "tutorials-build-essentials-question-answering-langchain-1ca4b1d1",
+   "htmlSha256": "sha256:b4c33cee63b9ea67177520cbd1c0efca88f58b66f9093cf18f5b0c8dc27469ab",
+   "markdownSha256": "sha256:070f138a09bcfbb6de01d8ef0ae598b3c16ab7d9b514721d6272984fca1c0153",
+   "htmlBytes": 148488,
+   "markdownChars": 11387
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-build-essentials/agentic-rag-crewai-zoom/",
+   "title": "Agentic RAG with CrewAI - Qdrant",
+   "file": "tutorials-build-essentials-agentic-rag-crewai-zoom-b4de30e5",
+   "htmlSha256": "sha256:a14d530b59dad9e4de38b88c41796858bda40fbe38a119cdbaf3fc805781083f",
+   "markdownSha256": "sha256:1c8cde66ac966963fcf506a9fc4af1fedc095e8e627be663c703c854d484c386",
+   "htmlBytes": 184483,
+   "markdownChars": 24445
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-build-essentials/agentic-rag-camelai-discord/",
+   "title": "Discord RAG Bot - Qdrant",
+   "file": "tutorials-build-essentials-agentic-rag-camelai-discord-bc3c3116",
+   "htmlSha256": "sha256:e9ab74568be407638933c67293ee8ab965ff256489fc2e94c3aec4d34197a5a2",
+   "markdownSha256": "sha256:f4e2de9bfde2d91f7da8e8c71bfc14f6c77784b7a1654e50b3b7eedcc245fba6",
+   "htmlBytes": 173774,
+   "markdownChars": 19040
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/query-decomposition/",
+   "title": "Query Decomposition for Multi-Hop Questions - Qdrant",
+   "file": "tutorials-search-engineering-query-decomposition-4e1ab904",
+   "htmlSha256": "sha256:f131d250627903431f9e8056ed6ee2a74b887dc07dba5d953f5370bd8e17c010",
+   "markdownSha256": "sha256:069e9f1342291ef1e9e650c40447daf8490ecb5cb5caae6083c73a685183eb99",
+   "htmlBytes": 142964,
+   "markdownChars": 8547
+  },
+  {
+   "url": "https://qdrant.tech/documentation/examples/hybrid-search-llamaindex-jinaai/",
+   "title": "Chat with PDF Manuals Using Hybrid Search and LlamaIndex - Qdrant",
+   "file": "examples-hybrid-search-llamaindex-jinaai-0a65d58b",
+   "htmlSha256": "sha256:178f2d13803e3e04888cc94974515d11285dceb47fc5ad8f1ec879f386350923",
+   "markdownSha256": "sha256:7f7307399d78d9bbe7777b131442fb5c4f1cfa56704f80b8f1d95252b86238fa",
+   "htmlBytes": 189032,
+   "markdownChars": 19592
+  },
+  {
+   "url": "https://qdrant.tech/documentation/examples/qdrant-dspy-medicalbot/",
+   "title": "Building a Chain-of-Thought Medical Chatbot with Qdrant and DSPy",
+   "file": "examples-qdrant-dspy-medicalbot-6c0a15d6",
+   "htmlSha256": "sha256:c275ef111b772a175601da6c0e4699cd36ce6b82a8f2521beabc915953177a02",
+   "markdownSha256": "sha256:53bcc192efb354b9554f4ea93b2c37008c7ccd6b073d252236cab495ca417fce",
+   "htmlBytes": 147163,
+   "markdownChars": 9020
+  },
+  {
+   "url": "https://qdrant.tech/documentation/examples/rag-chatbot-vultr-dspy-ollama/",
+   "title": "Private RAG Information Extraction Engine - Qdrant",
+   "file": "examples-rag-chatbot-vultr-dspy-ollama-c0e058bb",
+   "htmlSha256": "sha256:5132f58647b56f04e49f83a8b1bcb1e391c31b0069233b772d1d669fd8382b5b",
+   "markdownSha256": "sha256:caddbe75f86f53ada0d898f46b5028ecabf60e59f0ae738e3c0fe11f1a8afb5a",
+   "htmlBytes": 160101,
+   "markdownChars": 18135
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-multimodal/",
+   "title": "Multimodal Search - Qdrant",
+   "file": "tutorials-multimodal-0657236f",
+   "htmlSha256": "sha256:32e20e2c5431a6400af2f5bf5265f3a66e450479e1a170d960b0c48ef247fb33",
+   "markdownSha256": "sha256:4a205831f6defe1148ee58b5d4a6ea0ad8f8f8f971e0a1f30dc40349d86fbdde",
+   "htmlBytes": 102134,
+   "markdownChars": 983
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-basics/multimodal-search/",
+   "title": "Multimodal Search over Images and Text with Cohere Embed 4 - Qdrant",
+   "file": "tutorials-basics-multimodal-search-39e885e4",
+   "htmlSha256": "sha256:e61a52a7cb0b7374093ae52ed610d44813bb6c47302c329b3257511511ee8893",
+   "markdownSha256": "sha256:8832af2c6c3f7b3de1f20101239fafd391bc548b49cc31ba3321de0359e473f0",
+   "htmlBytes": 272179,
+   "markdownChars": 30180
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/pdf-retrieval-at-scale/",
+   "title": "PDF Retrieval with ColPali and ColQwen - Qdrant",
+   "file": "tutorials-search-engineering-pdf-retrieval-at-scale-104bc49a",
+   "htmlSha256": "sha256:b0e3411f8ccfdeaab457e196d6f72efb06c00ba3896008709ad512b4d949ba4a",
+   "markdownSha256": "sha256:35aff840007507dbed1cab2282b73305aee92112f13ebac965e3f177357447da",
+   "htmlBytes": 140446,
+   "markdownChars": 16465
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-build-essentials/video-anomaly-edge-part-1/",
+   "title": "Video Anomaly Detection Part 1: Architecture, Twelve Labs, and NVIDIA VSS - Qdrant",
+   "file": "tutorials-build-essentials-video-anomaly-edge-part-1-023d9198",
+   "htmlSha256": "sha256:738d1d776d5ef744a67782fba2d13370c9a7a0435a6f858dc4af3e85fff7a6e1",
+   "markdownSha256": "sha256:a0a4f68c00043334986f3aafb62df910025d138aad3855c37c1d813c77000ea7",
+   "htmlBytes": 168852,
+   "markdownChars": 27299
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-recommendations/",
+   "title": "Recommendations - Qdrant",
+   "file": "tutorials-recommendations-0709a487",
+   "htmlSha256": "sha256:d95ccc453edd11a8edb5c03c8d249868ebb52324b44859fe6d048d185cc05da7",
+   "markdownSha256": "sha256:a370edecb69bd7a77f05b43bea64318f181e9634141d911f86ab2d2216f76a4b",
+   "htmlBytes": 101818,
+   "markdownChars": 667
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/collaborative-filtering/",
+   "title": "Collaborative Filtering for Movie Recommendations - Qdrant",
+   "file": "tutorials-search-engineering-collaborative-filtering-d8503e99",
+   "htmlSha256": "sha256:1a2ed3f9cda4c5ff882c8e56e7759fd7dae37ab20a08728e249dd6057bb0ae0c",
+   "markdownSha256": "sha256:34a14cd9c3ab01f9b7b4b5496ba73c62f01d454fea6688ba43c1d55e5efeb816",
+   "htmlBytes": 142363,
+   "markdownChars": 11615
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/food-discovery-recommendations/",
+   "title": "Multimodal Food Search Demo - Qdrant",
+   "file": "tutorials-search-engineering-food-discovery-recommendations-4cfa61c2",
+   "htmlSha256": "sha256:03b756547133d19cec6ca29c85bbe009c45f1478ab744ea781766c80c0b3e951",
+   "markdownSha256": "sha256:19fdf808983aafbaf6915aa35347df980de4f0a5ae9d289077a12f7ecb280115",
+   "htmlBytes": 134235,
+   "markdownChars": 15710
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-filtering/",
+   "title": "Filtering & Data Modeling - Qdrant",
+   "file": "tutorials-filtering-1dc955b0",
+   "htmlSha256": "sha256:7d37b9677051a710cb7435751122cedd207629543fe5f9a3c0f78a56e298d5ae",
+   "markdownSha256": "sha256:bbc3c7891bfebce3ecaab3a769dc02226e6e64c7485c562cf9140da58e903a87",
+   "htmlBytes": 103270,
+   "markdownChars": 1707
+  },
+  {
+   "url": "https://qdrant.tech/documentation/examples/multitenancy/",
+   "title": "Multitenancy with Qdrant",
+   "file": "examples-multitenancy-ac437466",
+   "htmlSha256": "sha256:134e6f901fed8e60567a87b5e5557017a0e0e4f79356bb8a67efd0551ac0ffae",
+   "markdownSha256": "sha256:b630f18f0603a0444feec6b96af9f039df3b80c4bb9a474cb58b670e69dea47b",
+   "htmlBytes": 123770,
+   "markdownChars": 7180
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/geo-search/",
+   "title": "Geo-Filtered Vector Search - Qdrant",
+   "file": "tutorials-search-engineering-geo-search-b4f94545",
+   "htmlSha256": "sha256:1dc006877d01076a2b697b7c615ff0c00f5ec764d2d3ed51a8493f1b1dcba4fb",
+   "markdownSha256": "sha256:9a5d7af7b47b7623ab9ed9660f13e896a8a80633a2c2a8fa6accf27f86cfee75",
+   "htmlBytes": 247235,
+   "markdownChars": 32877
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/index-dynamic-payloads/",
+   "title": "Indexing Payloads of Random Shape - Qdrant",
+   "file": "tutorials-search-engineering-index-dynamic-payloads-9f1861b5",
+   "htmlSha256": "sha256:577f50ac30f55fdc3f3efea2072a925b84be39a40f06c444d766e5b6cab2ba98",
+   "markdownSha256": "sha256:81247c0ef61b636f8aa942e3a254684ca5d187b724e9eeb6354590e991b2eabe",
+   "htmlBytes": 132757,
+   "markdownChars": 10830
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/branch-aware-search/",
+   "title": "Branch-Aware Search - Qdrant",
+   "file": "tutorials-search-engineering-branch-aware-search-35dca855",
+   "htmlSha256": "sha256:4292f2231dbdb979309df9e70c99239c962868ed7646d7269900b969f24b0f8d",
+   "markdownSha256": "sha256:4d0f25cad63d4cf070a123c95ec5af72e210db41dbbf82cf87a667ce115339e8",
+   "htmlBytes": 206737,
+   "markdownChars": 25697
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-search-engineering/slicing-filter/",
+   "title": "Deterministic Collection Slicing - Qdrant",
+   "file": "tutorials-search-engineering-slicing-filter-81c68bb1",
+   "htmlSha256": "sha256:d6cd59d0ec76c1323ca4aeea79523c04affb6c7919028d5d9702bf5cfdef320f",
+   "markdownSha256": "sha256:aeaf11105708f35d54ab92cc025b9f5c43086ee6e9f4cd2b8f64848b4be3bad7",
+   "htmlBytes": 143884,
+   "markdownChars": 11642
+  },
+  {
+   "url": "https://qdrant.tech/documentation/search-precision/automate-filtering-with-llms/",
+   "title": "LLM-Powered Filter Automation - Qdrant",
+   "file": "search-precision-automate-filtering-with-llms-8f4bee29",
+   "htmlSha256": "sha256:133d4bf5b4150f6636c9da927f3ac6c5bbd96ce75919927493200d45ef295c62",
+   "markdownSha256": "sha256:30caf6bd7bf93c8f3e749291cceefcc10b28a10e598052036e75af0800f5703a",
+   "htmlBytes": 171220,
+   "markdownChars": 17327
+  },
+  {
+   "url": "https://qdrant.tech/documentation/support/",
+   "title": "Support - Qdrant",
+   "file": "support-a6fe3098",
+   "htmlSha256": "sha256:339724f689052b223cebf751991004ea6315e96ecf258a5120f067ad7d570781",
+   "markdownSha256": "sha256:5dc56014cdd08dd1cb16ed6a620846628d8bfa53a8b6936c3798d0a4ed606381",
+   "htmlBytes": 83924,
+   "markdownChars": 8106
+  },
+  {
+   "url": "https://qdrant.tech/documentation/faq/qdrant-fundamentals/",
+   "title": "Qdrant Fundamentals",
+   "file": "faq-qdrant-fundamentals-638a0087",
+   "htmlSha256": "sha256:9d44d31411df4ecd40207b851972d5b6cb87792de27672c445dfe31b61c8356c",
+   "markdownSha256": "sha256:c9e7a13fc1819372a931ac6e0f41a9932b8d1c4a450e93bef270ca697026682d",
+   "htmlBytes": 122000,
+   "markdownChars": 30154
+  },
+  {
+   "url": "https://qdrant.tech/documentation/faq/database-optimization/",
+   "title": "Database Optimization - Qdrant",
+   "file": "faq-database-optimization-334add46",
+   "htmlSha256": "sha256:1f1df126ab571c037970d15d9c86b11dd31159173231913ed4df1fb63b23cd3e",
+   "markdownSha256": "sha256:a8f1c811e819f6c428a884bf214dd85a9b3a47b3fade5490997380f6b63830c7",
+   "htmlBytes": 86110,
+   "markdownChars": 6140
+  },
+  {
+   "url": "https://qdrant.tech/documentation/installation/",
+   "title": "Installation - Qdrant",
+   "file": "installation-3c00aeb4",
+   "htmlSha256": "sha256:935116d4737f70b9502cb1687679042f7be3e2f342fab56e083a97bd25808a8c",
+   "markdownSha256": "sha256:cd95c9afd7e500f72a9436e1f2e145bfaabd5e2f2981fb3cbc93bc5e6cfeaf60",
+   "htmlBytes": 90144,
+   "markdownChars": 10286
+  },
+  {
+   "url": "https://qdrant.tech/documentation/capacity-planning/",
+   "title": "Capacity Planning - Qdrant",
+   "file": "capacity-planning-ad66e3c6",
+   "htmlSha256": "sha256:1451977b3323e6075fcdb2dc15cb7e7bb9cc80f82e87c18341b9658ee17fa676",
+   "markdownSha256": "sha256:69064b35937a413bdc79c9039a32e5a53fea4508be17055cba342a2a672e34d1",
+   "htmlBytes": 95241,
+   "markdownChars": 18472
+  },
+  {
+   "url": "https://qdrant.tech/documentation/scaling/",
+   "title": "Scaling & Resilience - Qdrant",
+   "file": "scaling-385305d2",
+   "htmlSha256": "sha256:02a4541cafc275a98aa9c0a985e662abccd76dac90bc83a0ad6a0609aafa748a",
+   "markdownSha256": "sha256:48e068679270f36d34a552391b25865e31dba7cdd23f889cbf8529386693ca02",
+   "htmlBytes": 75519,
+   "markdownChars": 4080
+  },
+  {
+   "url": "https://qdrant.tech/documentation/scaling/vertical-scaling/",
+   "title": "Vertical Scaling - Qdrant",
+   "file": "scaling-vertical-scaling-722ab1e5",
+   "htmlSha256": "sha256:d4e6af156aa6fec04e84cc1af7679be10327d9f68152687646a6123d16bd2de4",
+   "markdownSha256": "sha256:ced1ceca711bd5cebc0f94a0dd5a9e1e5715515a2449657a7d97bfa3af3b3451",
+   "htmlBytes": 76650,
+   "markdownChars": 4140
+  },
+  {
+   "url": "https://qdrant.tech/documentation/scaling/horizontal-scaling/",
+   "title": "Horizontal Scaling - Qdrant",
+   "file": "scaling-horizontal-scaling-63b2e436",
+   "htmlSha256": "sha256:0ae06f91e45923090335b0bd32733010dff89abf3a9fc61a169372819cb10e00",
+   "markdownSha256": "sha256:caad145bb40b8acdd7e94604ca0e590e4b8b0d1eff6d4b59d34eb46112db759b",
+   "htmlBytes": 85644,
+   "markdownChars": 10442
+  },
+  {
+   "url": "https://qdrant.tech/documentation/scaling/resilience/",
+   "title": "Resilience - Qdrant",
+   "file": "scaling-resilience-b04a05b5",
+   "htmlSha256": "sha256:b0906789a45efe7fa8242af73fe751599acfdab46350dc44910a30142fea0b83",
+   "markdownSha256": "sha256:714a679eb4d0670aa2084551d1b16a04bb44958f09f82a58f70ef043a49cf30b",
+   "htmlBytes": 79840,
+   "markdownChars": 7540
+  },
+  {
+   "url": "https://qdrant.tech/documentation/scaling/distributed_deployment/",
+   "title": "Distributed Deployment - Qdrant",
+   "file": "scaling-distributed-deployment-20e1cb4c",
+   "htmlSha256": "sha256:52fbd37bb91da480d03f3805c1901d32b07a0089be68c2b3d3c2c620a24a4544",
+   "markdownSha256": "sha256:69e74d7165beb8826e5f3a5dfd467caaa5c904988143e49484dfd51f2c8714b5",
+   "htmlBytes": 191741,
+   "markdownChars": 39125
+  },
+  {
+   "url": "https://qdrant.tech/documentation/scaling/consistency-guarantees/",
+   "title": "Consistency Guarantees - Qdrant",
+   "file": "scaling-consistency-guarantees-e1fdfa98",
+   "htmlSha256": "sha256:36501779de1bc088b92c8ca7cdd75daf8550619fe163737dac14c6a693f1a48b",
+   "markdownSha256": "sha256:77d89dfe63fd23d5657fb097e9da711705d5028d65de32041b63d0fc17d14990",
+   "htmlBytes": 178754,
+   "markdownChars": 23342
+  },
+  {
+   "url": "https://qdrant.tech/documentation/scaling/node-failure-recovery/",
+   "title": "Node Failure Recovery - Qdrant",
+   "file": "scaling-node-failure-recovery-3899ac61",
+   "htmlSha256": "sha256:f6b66f96c102d57f2ab4d794f2b4a80ea12c525f00bc051f1f80c6a23fd42616",
+   "markdownSha256": "sha256:afc9bb2c4770d73c374b13c7474dad0697cfe9f48f049146ac7efec79fd6f070",
+   "htmlBytes": 77460,
+   "markdownChars": 4919
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-configuration/",
+   "title": "Configuration - Qdrant",
+   "file": "ops-configuration-71ee81cd",
+   "htmlSha256": "sha256:24c3eb6389b42f1f3b354bdd39ffc380f198f55988304deffea9822d70fcbeb4",
+   "markdownSha256": "sha256:f6c8308e807549067fc0dc8eecb8906861c8f3f55d6cf64ec2f1dbceaa355d3d",
+   "htmlBytes": 73638,
+   "markdownChars": 1989
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-configuration/configuration/",
+   "title": "Configuration - Qdrant",
+   "file": "ops-configuration-configuration-28000b5f",
+   "htmlSha256": "sha256:36905023ec8c287eafab86e50d331fac9696e8496629642e9d0c8ef010354bff",
+   "markdownSha256": "sha256:3652a9d7221dc0d8430a169b223a2d3c4df98426047f319ff6eac9d3a381519e",
+   "htmlBytes": 184178,
+   "markdownChars": 37396
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-configuration/quotas/",
+   "title": "Resource Quotas - Qdrant",
+   "file": "ops-configuration-quotas-21352800",
+   "htmlSha256": "sha256:1eff6e39e34b5a9830fed8f339c433705b1c39cf43450b3725ccf3cf792a1c74",
+   "markdownSha256": "sha256:6179840d0e90ee68904ad92d0f073c3fda5858b5fbe87c8cc5eb1fc89cd5968e",
+   "htmlBytes": 86899,
+   "markdownChars": 9145
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-configuration/administration/",
+   "title": "Administration - Qdrant",
+   "file": "ops-configuration-administration-1c50b6b1",
+   "htmlSha256": "sha256:2bf6e8193515a93168e75d9aa2a9b4163182f4fa649ab36b53fe3ad909283bef",
+   "markdownSha256": "sha256:36b902dfb00434030c96ce65aeb4bb7bfbbedc5dbc2cdeb3b72eaa691d64a83b",
+   "htmlBytes": 442572,
+   "markdownChars": 66744
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-configuration/memory-tiers/",
+   "title": "Memory Tiers - Qdrant",
+   "file": "ops-configuration-memory-tiers-0cb8bdc9",
+   "htmlSha256": "sha256:4f857191244233356659714f26b504e3c2f95cb8280aa52cdeea65cc8d0028d1",
+   "markdownSha256": "sha256:f61fc32d77889bfa61d60af558085a5d30d9204683305133ca743b20abb44e07",
+   "htmlBytes": 144725,
+   "markdownChars": 21252
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-configuration/usage-statistics/",
+   "title": "Usage Statistics - Qdrant",
+   "file": "ops-configuration-usage-statistics-b1ea6edf",
+   "htmlSha256": "sha256:5e47b2e311d5a8716c16bc0b5c3a3dd3a1ff2e18dd9b2fbc734a9d9ac6afcb90",
+   "markdownSha256": "sha256:661f78306b61f3f64d22fdc58cef28d0ba447d1dd4c136bd41984b0c94ada91f",
+   "htmlBytes": 77046,
+   "markdownChars": 4305
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-configuration/running-with-gpu/",
+   "title": "Running with GPU - Qdrant",
+   "file": "ops-configuration-running-with-gpu-7806857d",
+   "htmlSha256": "sha256:ad8a8e5a705e8586074773478ce2fe95fee6ade7236babada2144c20b9825ef3",
+   "markdownSha256": "sha256:bbd0e87ea9d377926a8e9e04f9008f8797414bdd2c1fbd8f88b2239e23969564",
+   "htmlBytes": 90692,
+   "markdownChars": 9443
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-optimization/",
+   "title": "Optimization - Qdrant",
+   "file": "ops-optimization-7b93c576",
+   "htmlSha256": "sha256:b141b9c41d7d2f9c6816a10f72519f9580baaa56872443e14147e075f41d85ca",
+   "markdownSha256": "sha256:438149f05dc083c04479401640825c2b81e7c0ef591a59d300d3160056891bcc",
+   "htmlBytes": 72528,
+   "markdownChars": 1147
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-optimization/optimize/",
+   "title": "Optimize Performance - Qdrant",
+   "file": "ops-optimization-optimize-d95fe587",
+   "htmlSha256": "sha256:6e753d56b1cede7449848e4da07a8d6efba83e40c3bcfb35001ac35c9486f806",
+   "markdownSha256": "sha256:f17d7024a39637a6edb5bcede2638fcbc97f18248258fa4f9b99ae601a663d7e",
+   "htmlBytes": 265829,
+   "markdownChars": 38025
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-optimization/optimizer/",
+   "title": "Optimizer - Qdrant",
+   "file": "ops-optimization-optimizer-e4e37b6b",
+   "htmlSha256": "sha256:6152f0d6fe344c43844857a57eaf905ea929f322bb6e8ec64e3e7be285739804",
+   "markdownSha256": "sha256:c19934c351a1c7a954fadd2dd50d653cc772e22362124ab7d9182acb5569cd82",
+   "htmlBytes": 160900,
+   "markdownChars": 28752
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-optimization/read-write-contention/",
+   "title": "Read-Write Contention - Qdrant",
+   "file": "ops-optimization-read-write-contention-1a2cc6bf",
+   "htmlSha256": "sha256:1838f43dfdc5d826420b85ef64a2002d5bd186a8be0340d40073f0a81cbe6363",
+   "markdownSha256": "sha256:5fa2b737c27683b051191a6ce5427e1fd9085468d9ff59a2c17cef15de8920d3",
+   "htmlBytes": 146782,
+   "markdownChars": 24053
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migration-recovery-options/",
+   "title": "Migration and Recovery - Qdrant",
+   "file": "migration-recovery-options-3a05ba1e",
+   "htmlSha256": "sha256:b93c7514e43e8deadba62eb8f758eb776afe0fdfc601594251ec0e25f51ae466",
+   "markdownSha256": "sha256:33cefcca43ef79e2f2b61738ff2c2f936cf8231bd2d7422db8027b9b85342a00",
+   "htmlBytes": 81549,
+   "markdownChars": 7636
+  },
+  {
+   "url": "https://qdrant.tech/documentation/snapshots/",
+   "title": "Snapshots - Qdrant",
+   "file": "snapshots-68763032",
+   "htmlSha256": "sha256:a11cc37a1d7ef141548700871ae52a5adcc73d69c3a252b9cccfd18411d02722",
+   "markdownSha256": "sha256:bc9619ea2a889a18328b74f608976e3638367b57e642e954d70871a72885decd",
+   "htmlBytes": 162826,
+   "markdownChars": 26069
+  },
+  {
+   "url": "https://qdrant.tech/documentation/upgrades/",
+   "title": "Upgrades - Qdrant",
+   "file": "upgrades-4cbcec81",
+   "htmlSha256": "sha256:4f2a575dc0e7eb8353ba1e32863e39d00400fbe9d2fbbef608a726a51f106d70",
+   "markdownSha256": "sha256:e29b17dffb6a6f6d79b56ad3d3a826b1b277a96397578eda20eeb3510179b01f",
+   "htmlBytes": 77596,
+   "markdownChars": 5466
+  },
+  {
+   "url": "https://qdrant.tech/documentation/security/",
+   "title": "Security - Qdrant",
+   "file": "security-753402e4",
+   "htmlSha256": "sha256:9b9556177e44e2bbb409820f538d020cb7ae4d2a0b9d35aa9275b06476ad51ba",
+   "markdownSha256": "sha256:8cd214bfeb51b6cd4e7b9deabecccc4a5c68af6b1d210f0f3a3f6d39c77c71b5",
+   "htmlBytes": 164469,
+   "markdownChars": 38647
+  },
+  {
+   "url": "https://qdrant.tech/documentation/production-checklist/",
+   "title": "Production Checklist - Qdrant",
+   "file": "production-checklist-653f5d15",
+   "htmlSha256": "sha256:020998d26a03380093eae039dbe842fcd8635223d03a74e5642525c06a486db1",
+   "markdownSha256": "sha256:906e2b8e8e4af17032878c3e5959fcf1c724773faf8e42917f28c541beccccbc",
+   "htmlBytes": 82899,
+   "markdownChars": 9738
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-monitoring/",
+   "title": "Monitoring & Telemetry - Qdrant",
+   "file": "ops-monitoring-4ac968d8",
+   "htmlSha256": "sha256:55baac2743ede6b0fc25f3bc160fc1f6a43757f3b4f6c4f788a9ed5da520754c",
+   "markdownSha256": "sha256:472053f4d4d7cf990bfa1c0c0b9165057b61092b02d23bfa994a6adfdf9262b0",
+   "htmlBytes": 73942,
+   "markdownChars": 1772
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-monitoring/monitoring/",
+   "title": "Monitoring & Telemetry - Qdrant",
+   "file": "ops-monitoring-monitoring-fb4b1346",
+   "htmlSha256": "sha256:380950d6ec7817c6c6e4eed697e0065abd1ee51007ae525b51d4d11b2890827b",
+   "markdownSha256": "sha256:cc050b7bd250525170a0a296cf37214e4a357f35773a3836745603da754ba3a4",
+   "htmlBytes": 93592,
+   "markdownChars": 13927
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-monitoring/memory-usage/",
+   "title": "Memory Usage - Qdrant",
+   "file": "ops-monitoring-memory-usage-ef5633d7",
+   "htmlSha256": "sha256:f96b07a83d92346ef7c49e4ec1f444bd9facc24fee3da84bc9540b9641a76dc2",
+   "markdownSha256": "sha256:23dc04a060214fe1a406ff48a231d7dcffa91df89fda9e3c18d93d65568df090",
+   "htmlBytes": 75643,
+   "markdownChars": 2802
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-monitoring/slow-request-log/",
+   "title": "Slow Request Log - Qdrant",
+   "file": "ops-monitoring-slow-request-log-59b5a85c",
+   "htmlSha256": "sha256:0d465ecbbf62c7e59a294c3f041d4dbbd9af247f28cbbbc1a2e1ecff1dec168a",
+   "markdownSha256": "sha256:5c7c865a0045714064e0ffb908b0707b0a48b61a80b667ca3ca070691083fe5a",
+   "htmlBytes": 76188,
+   "markdownChars": 2999
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-monitoring/hybrid-cloud-prometheus/",
+   "title": "Monitoring with Grafana and Prometheus - Qdrant",
+   "file": "ops-monitoring-hybrid-cloud-prometheus-61e2ceba",
+   "htmlSha256": "sha256:4249c916fdb549942797c44f41399d6740ffa6f03ed82013058b77b78724bcbf",
+   "markdownSha256": "sha256:7cf5fd94828d3b17ce5b8b3bc202ecaad47069cf60dd66d153f3d9122c2e6f5c",
+   "htmlBytes": 119845,
+   "markdownChars": 10035
+  },
+  {
+   "url": "https://qdrant.tech/documentation/ops-monitoring/hybrid-cloud-datadog/",
+   "title": "Monitoring with Datadog - Qdrant",
+   "file": "ops-monitoring-hybrid-cloud-datadog-eced85b3",
+   "htmlSha256": "sha256:2aa70ca245dfe9d1bf10c899bc2ec9bbb7205dbf3e6b7098df60f477ce02c01f",
+   "markdownSha256": "sha256:ebbfcb50d5a6c8e0ea80b32a874dff28f208a255b38df5cbf928fa18a89fb2e5",
+   "htmlBytes": 112592,
+   "markdownChars": 7281
+  },
+  {
+   "url": "https://qdrant.tech/documentation/common-errors/",
+   "title": "Troubleshooting - Qdrant",
+   "file": "common-errors-52bbba3a",
+   "htmlSha256": "sha256:4c1238e909796888f3849656c1d3095899636b16965901c8b78730239065478c",
+   "markdownSha256": "sha256:f495ed845edfffe56a857aa16cf07dc69e2fd84e80dc3e795c239d5eaa92dc4f",
+   "htmlBytes": 89051,
+   "markdownChars": 12326
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-account-setup/",
+   "title": "Account & Access - Qdrant",
+   "file": "cloud-account-setup-83d796d7",
+   "htmlSha256": "sha256:41bd64abcd3734420461cd4aced12b032ce7c7afbf992ffd78e2a3b3a2fe918e",
+   "markdownSha256": "sha256:c48dfcea923445dc5418222783b2ac3566ffc1c1af52348fa2dfecd538a0f0ff",
+   "htmlBytes": 83311,
+   "markdownChars": 6985
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-account-setup/user-profile/",
+   "title": "User Profile - Qdrant",
+   "file": "cloud-account-setup-user-profile-26bce30e",
+   "htmlSha256": "sha256:009cbea5af8f172d24588662f80080a6b5f4574c5a5b9ec0eaa4bfaa86415cd2",
+   "markdownSha256": "sha256:f34096c2135a7cafed81bf231c0fc0446eefa9b3e688314f4a009a469a57ec99",
+   "htmlBytes": 77918,
+   "markdownChars": 4972
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-account-setup/rbac/",
+   "title": "Cloud RBAC - Qdrant",
+   "file": "cloud-account-setup-rbac-7b7499f7",
+   "htmlSha256": "sha256:7f425049d3c30d137bc83383cefc38199327d0c8b148d1f2cd1557677db59e0c",
+   "markdownSha256": "sha256:b4c6d671af6dd6a6b205ff0863389273d2d74c8fc215a0e8ae6145389ee43137",
+   "htmlBytes": 72929,
+   "markdownChars": 1264
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-account-setup/role-management/",
+   "title": "Role Management - Qdrant",
+   "file": "cloud-account-setup-role-management-3898907a",
+   "htmlSha256": "sha256:58bc9dce7f717882e52be99fea14b04dee96d3aa9c873a15b98fc5b4bce02685",
+   "markdownSha256": "sha256:b01cb9cb7a1b9be25b657bec95803ec420bdf7c7ba6c1a62ba6e5f89661980d0",
+   "htmlBytes": 81987,
+   "markdownChars": 4808
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-account-setup/user-management/",
+   "title": "User Management - Qdrant",
+   "file": "cloud-account-setup-user-management-32c1ae72",
+   "htmlSha256": "sha256:6aded18cac5832d220907e84bfcd7928ca5ae00490189c0ed38a427939f1db7a",
+   "markdownSha256": "sha256:c91d02b819a8d449fbb28812b17f422f0279f2789fb0dade72bb760f47b607c8",
+   "htmlBytes": 78307,
+   "markdownChars": 3801
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-account-setup/permission-reference/",
+   "title": "Permission Reference - Qdrant",
+   "file": "cloud-account-setup-permission-reference-f3eab938",
+   "htmlSha256": "sha256:ecec42e997551e81cecda7e32cc034b05f2a2ac79a1275e3a34fa76376df808a",
+   "markdownSha256": "sha256:07d3dbab0fe3a28ce85a27dcc127bf111be107c308b86170b6e5187be37cd4ac",
+   "htmlBytes": 79818,
+   "markdownChars": 4725
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-automation/",
+   "title": "Automation - Qdrant",
+   "file": "cloud-automation-4297c897",
+   "htmlSha256": "sha256:2fae4098b55f4e3559eb03aa63790047d6d911a4e6a30e5ac59b4d9c9a98bf37",
+   "markdownSha256": "sha256:aa8768531205d15ea8886090b32bfd2af5253814f855176e7a703ab3b7828f0a",
+   "htmlBytes": 87152,
+   "markdownChars": 7774
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-automation/cloud-api/",
+   "title": "Qdrant Cloud API",
+   "file": "cloud-automation-cloud-api-1a5e225d",
+   "htmlSha256": "sha256:25a6371edc19e9794920c129d96344d9a186e31f822d2b267b098854ab5add86",
+   "markdownSha256": "sha256:7a3aa45c2fdce74116031f38286df6628594bcc48b6ba4f62ac3d9995843e883",
+   "htmlBytes": 78239,
+   "markdownChars": 5066
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-automation/cloud-cli/",
+   "title": "Qdrant Cloud CLI",
+   "file": "cloud-automation-cloud-cli-b3c0824e",
+   "htmlSha256": "sha256:daa37dde3097864114e98ff3be74959443a09937d2d0b65465486a0528ad8536",
+   "markdownSha256": "sha256:b60213a588ae0d462fa3abaad658951bfe7ae51c1e49379f45dea102d81c1f8a",
+   "htmlBytes": 83549,
+   "markdownChars": 5954
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-automation/terraform/",
+   "title": "Terraform - Qdrant",
+   "file": "cloud-automation-terraform-c5b29770",
+   "htmlSha256": "sha256:aba89cebac48c397df660ae4f2676b938a73909da9511b57cdee1c0471fc23d7",
+   "markdownSha256": "sha256:9f4dbc3983151144f095d977f8e90c3792ab23ceb57e9a998775445720d589c4",
+   "htmlBytes": 84939,
+   "markdownChars": 4358
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-automation/pulumi/",
+   "title": "Pulumi - Qdrant",
+   "file": "cloud-automation-pulumi-94029952",
+   "htmlSha256": "sha256:8e0b25e9533fe08425ebbf36960bb316f329860cb2f7d86088f93f2fb9e2a897",
+   "markdownSha256": "sha256:e929f80ac084ca75c0471fe6604b00020b4bfddebdb5ab82b3fa465a6373dfc4",
+   "htmlBytes": 85673,
+   "markdownChars": 3753
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-pricing-payments/",
+   "title": "Billing - Qdrant",
+   "file": "cloud-pricing-payments-cb65cb09",
+   "htmlSha256": "sha256:570b409076529a19bc5940f54e92c12c645d75c87449c0a18ae9b57bd1888463",
+   "markdownSha256": "sha256:4b6d5906adac5eb741b3240085cee0ac948456e0d2239a69c4b86ab60260a40b",
+   "htmlBytes": 81975,
+   "markdownChars": 8789
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-premium/",
+   "title": "Premium Tier - Qdrant",
+   "file": "cloud-premium-420c86cd",
+   "htmlSha256": "sha256:99c39fe9975882893a27c920233b3d10a67d178eba0628f93ab983e4aa4d8166",
+   "markdownSha256": "sha256:2fa0c0cabc959e0943bcedfa217e64e9509b843285087cd10d52e69b97522ea0",
+   "htmlBytes": 86134,
+   "markdownChars": 12316
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud-security/",
+   "title": "Security and Compliance - Qdrant",
+   "file": "cloud-security-447f9bda",
+   "htmlSha256": "sha256:f977950c16f6ac6122f3dbb4dfb941632a6c5051cc72018bb5ac9b4d90c65ec8",
+   "markdownSha256": "sha256:dca3366d6889e6416050551da3725730e7f0cab98f51f27ed7a426751d7e8888",
+   "htmlBytes": 80995,
+   "markdownChars": 7879
+  },
+  {
+   "url": "https://qdrant.tech/documentation/shared-responsibility/",
+   "title": "Shared Responsibility - Qdrant",
+   "file": "shared-responsibility-02a8d4ee",
+   "htmlSha256": "sha256:0f2eab801567ef652abcacfd1fcf237b5437a82267c12904eb08b35ec602bd45",
+   "markdownSha256": "sha256:1a93f18ce251670cd495a982bae14c38ac1a7579313df10811e1e0a5c6a21aef",
+   "htmlBytes": 82492,
+   "markdownChars": 7845
+  },
+  {
+   "url": "https://qdrant.tech/documentation/managed-cloud/",
+   "title": "Overview - Qdrant",
+   "file": "managed-cloud-d31bf96c",
+   "htmlSha256": "sha256:6fbd867380e2ac4897166df9b4064f63083d2dafdc22eecd334270c5390164a6",
+   "markdownSha256": "sha256:d8f5df735dab9f8501ab226f827420b804c3d7e1bf15dbc990cc78dcab065d60",
+   "htmlBytes": 72631,
+   "markdownChars": 1527
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/",
+   "title": "Dedicated Clusters - Qdrant",
+   "file": "cloud-c72e09d8",
+   "htmlSha256": "sha256:f188c2a8e702f33024836defd615ebd7c52c06cada249854853af835eb242b24",
+   "markdownSha256": "sha256:235eb8fc106d9c5eaa3c4de587219cd211b833bc65327bbaba67b329543025b3",
+   "htmlBytes": 77305,
+   "markdownChars": 5038
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/getting-started/",
+   "title": "Getting Started - Qdrant",
+   "file": "cloud-getting-started-22e68847",
+   "htmlSha256": "sha256:64217e06c8609bbc067cd568b18de8ad9880e91b7f31fa970d84a2771c596735",
+   "markdownSha256": "sha256:0c4aaea558bc5323d06dda9bf14c10ac3f2480d5f728e45eff767091702fba2f",
+   "htmlBytes": 92666,
+   "markdownChars": 10916
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/create-cluster/",
+   "title": "Create a Cluster - Qdrant",
+   "file": "cloud-create-cluster-3ab968e0",
+   "htmlSha256": "sha256:88f0484b96679cd00208f1c21532ee8ef8639b4393ee1a1830e430e0ea9f8763",
+   "markdownSha256": "sha256:97b2e9ae9c7ae79852d4b0f9eefc8c626cdd98ed3e70c0e5e013ac673cccd0af",
+   "htmlBytes": 89374,
+   "markdownChars": 11095
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/production-checklist/",
+   "title": "Cloud Production Checklist - Qdrant",
+   "file": "cloud-production-checklist-f4216f52",
+   "htmlSha256": "sha256:0e1161307a6a342ea07829e526c201d7f974ae219855820f9dbe25be0c30a7b9",
+   "markdownSha256": "sha256:a56ea6456abe47431509411acbbc455bde93f3f79f979eaf8416c5161f1eb6dd",
+   "htmlBytes": 81973,
+   "markdownChars": 8319
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/authentication/",
+   "title": "Authentication - Qdrant",
+   "file": "cloud-authentication-b2b871ba",
+   "htmlSha256": "sha256:6badfc53fc587319cf31f0742c51a74996b4fd7bbd1586b8766e97aeb6a44a37",
+   "markdownSha256": "sha256:b87d1f124f86e791edb1577f60523d5d76256ef08ebee7c0965b27a045668c21",
+   "htmlBytes": 105712,
+   "markdownChars": 10874
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/cluster-access/",
+   "title": "Connect to a Cluster - Qdrant",
+   "file": "cloud-cluster-access-7eabf35c",
+   "htmlSha256": "sha256:a00f28decf3846958b42cffb169770b294a59275bdd1d30256b21b0e7a109d92",
+   "markdownSha256": "sha256:61bee26b5f27bd2bf9fd35c7ddd94113309c4cb6ce81ef25e2317e20427ec530",
+   "htmlBytes": 80956,
+   "markdownChars": 5140
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/configure-cluster/",
+   "title": "Configure Clusters - Qdrant",
+   "file": "cloud-configure-cluster-13ad3f99",
+   "htmlSha256": "sha256:fb933b0fdfe4cdf01ca47b15ecd5b9a27f3f79fd00fdd6dce0e29e48fbf2cd11",
+   "markdownSha256": "sha256:8c6e739a0cc420bc53821da4d69f591999408a0c070d1becf464fe01461cb9c6",
+   "htmlBytes": 100581,
+   "markdownChars": 15913
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/cluster-scaling/",
+   "title": "Scale Clusters - Qdrant",
+   "file": "cloud-cluster-scaling-bd5a7758",
+   "htmlSha256": "sha256:eeab8bb2672cf4da94bd7e2cecc2cceaa0a9dd7102ffe18028d59926a8b973f9",
+   "markdownSha256": "sha256:9d83c5f538b25a4629792ac16ed45884e80fabae0faf444d39675f815a9f78f7",
+   "htmlBytes": 87891,
+   "markdownChars": 9953
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/cluster-monitoring/",
+   "title": "Monitor Clusters - Qdrant",
+   "file": "cloud-cluster-monitoring-efb77d9f",
+   "htmlSha256": "sha256:ff3d177e7932b9a6393289df144b3d2a7104cbfa64fef3f47ba202079df2201a",
+   "markdownSha256": "sha256:db5ac7db0c13b8128dc2fc1851be8316196683a3f647f3aa5191c30196a86df0",
+   "htmlBytes": 78497,
+   "markdownChars": 4030
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/cluster-alerts/",
+   "title": "Cluster Alerts - Qdrant",
+   "file": "cloud-cluster-alerts-1de43b88",
+   "htmlSha256": "sha256:97d3e3e7580104efbe7d07a2ecd4ad67c958a54af12d362c9d43fd2297dce201",
+   "markdownSha256": "sha256:7e146b5450033797ec8ab4f2222be4f1c712c0f8ff89c1a3d302556b71cf0993",
+   "htmlBytes": 79546,
+   "markdownChars": 7134
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/cluster-monitoring-prometheus/",
+   "title": "Scrape Metrics with Prometheus and Grafana - Qdrant",
+   "file": "cloud-cluster-monitoring-prometheus-2e17f28a",
+   "htmlSha256": "sha256:77332bc2514694dbfda54c81bb911717146b21cb2834786d902fad126f1dbbcf",
+   "markdownSha256": "sha256:8d6688a714c42226c7d05bd94bd2f9afb68f3b067c6606071be8058008d43472",
+   "htmlBytes": 84120,
+   "markdownChars": 5128
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/cluster-metrics-reference/",
+   "title": "Cluster Metrics Reference - Qdrant",
+   "file": "cloud-cluster-metrics-reference-5112de43",
+   "htmlSha256": "sha256:416a777c42f3f8a7ba215ddccdd2459ce4cd36656b274737d3c8867ddf865ba7",
+   "markdownSha256": "sha256:99bd32da0e5c34513e3b8b51a121f4ec297b4f389708a954c7e4176b31d10e3d",
+   "htmlBytes": 86138,
+   "markdownChars": 9789
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/cluster-upgrades/",
+   "title": "Update Clusters - Qdrant",
+   "file": "cloud-cluster-upgrades-133fe98a",
+   "htmlSha256": "sha256:592abf8b5326a8a8bb1d63fe93b6e40476c318fa8964739f2de83d56f26aee96",
+   "markdownSha256": "sha256:f1eec172011d4b5fd319e2c04d8d3dc46a8939a0f1a64493d8b5edde0e185c16",
+   "htmlBytes": 78390,
+   "markdownChars": 4015
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/backups/",
+   "title": "Backup Clusters - Qdrant",
+   "file": "cloud-backups-038cf6ef",
+   "htmlSha256": "sha256:36a2199a3d2e50bbd5f949a240b45e66b26ec56b00410a09f0daedbb8580981e",
+   "markdownSha256": "sha256:f015097d6ec9f7f396aa56c50a9af059589767c634bfdffbc3f9158832ec303c",
+   "htmlBytes": 82979,
+   "markdownChars": 6853
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/inference/",
+   "title": "Inference - Qdrant",
+   "file": "cloud-inference-c72b1565",
+   "htmlSha256": "sha256:974a11738b94c2062a73c72a3d53e25ef3fa206b1354cf235730e70ed75e1cf0",
+   "markdownSha256": "sha256:52556e221eb0cdbb15993bfa2c6cc82e771b64bbee016aed59aa048a24c36bbe",
+   "htmlBytes": 78580,
+   "markdownChars": 4160
+  },
+  {
+   "url": "https://qdrant.tech/documentation/cloud/encryption/",
+   "title": "Encryption at Rest - Qdrant",
+   "file": "cloud-encryption-1a83ca71",
+   "htmlSha256": "sha256:ff9c093012bda6d27d44e68117170106f927e4bf30d0ee587e9d09786d497e3f",
+   "markdownSha256": "sha256:4755ca0a27000503faddbedc2e1ffeda17c6570b580f625e82731ce15e86b4b6",
+   "htmlBytes": 74544,
+   "markdownChars": 2409
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-private-cloud/",
+   "title": "Overview - Qdrant",
+   "file": "hybrid-private-cloud-a3b7acc9",
+   "htmlSha256": "sha256:dc6eaad6c4b574990b86511f4bad43cf5be5fa62e5b4bf447c679908895959b7",
+   "markdownSha256": "sha256:be17d62096d24d9affc427ea0bc03627e73d63f4f6068220d9e76e48cf590a6a",
+   "htmlBytes": 73569,
+   "markdownChars": 2247
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/",
+   "title": "Hybrid Cloud - Qdrant",
+   "file": "hybrid-cloud-51af6c81",
+   "htmlSha256": "sha256:c03c63815dc24bd976639ddc3ba86efcb3177498e944a763a4faec5d2e5e9ff9",
+   "markdownSha256": "sha256:2a25144167d4c2d1255b88394e6b113319bc75719fdadab46f45964a3722b8cb",
+   "htmlBytes": 80690,
+   "markdownChars": 8632
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/hybrid-cloud-setup/",
+   "title": "Setup Hybrid Cloud - Qdrant",
+   "file": "hybrid-cloud-hybrid-cloud-setup-a271b345",
+   "htmlSha256": "sha256:9052c8d2a039e0cb8c92c9b998113b53a052719619b9e7a4d592bb2b859a8ec7",
+   "markdownSha256": "sha256:4d25297cdb8eef339aa0b8348036aae152b088f2dc6a146c39390e2135f92300",
+   "htmlBytes": 92714,
+   "markdownChars": 15273
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/platform-deployment-options/",
+   "title": "Deployment Platforms - Qdrant",
+   "file": "hybrid-cloud-platform-deployment-options-9a7f45f2",
+   "htmlSha256": "sha256:b633ac1c6c975c9eb3e57afd9732f30cfcd067df8285cc0c6cdbdff4f44c6be0",
+   "markdownSha256": "sha256:5a735982d3ca3bd0500057aed9616866cc53ec1af72384520715038f7a42430a",
+   "htmlBytes": 107823,
+   "markdownChars": 20887
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/hybrid-cloud-cluster-creation/",
+   "title": "Create a Cluster - Qdrant",
+   "file": "hybrid-cloud-hybrid-cloud-cluster-creation-6f4ecff4",
+   "htmlSha256": "sha256:1bebe9479032abcfdb2d9bfe7555d74cb62f1cf673e695d0944b100141e9fbeb",
+   "markdownSha256": "sha256:d47da8d7f6d7fa5ac06968c8e09c0c2c7e1597be08cb391ff853361da2d1d3e8",
+   "htmlBytes": 92270,
+   "markdownChars": 9954
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/configure-scale-upgrade/",
+   "title": "Configure, Scale & Update Clusters - Qdrant",
+   "file": "hybrid-cloud-configure-scale-upgrade-dcba03ad",
+   "htmlSha256": "sha256:c4b2994adc0d7a2c5e14d5b650f00dbfbb7c36b2dbdd94fffae6ca361722c7cf",
+   "markdownSha256": "sha256:d5249cfe91e59ce2954caef9883a6d3cf64354973fe2c4a4676036130f798696",
+   "htmlBytes": 80648,
+   "markdownChars": 6754
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/backup-restore/",
+   "title": "Backup & Restore - Qdrant",
+   "file": "hybrid-cloud-backup-restore-b7fe1c26",
+   "htmlSha256": "sha256:003bb86574da974f01cfe59f1453cfc3189fe80cafff53f82f6fae05616767b2",
+   "markdownSha256": "sha256:b80f209b2eec0557d774109ca6feca9c631f65c45c6787894a3675ae5a016b7d",
+   "htmlBytes": 77910,
+   "markdownChars": 4584
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/networking-logging-monitoring/",
+   "title": "Networking, Logging & Monitoring - Qdrant",
+   "file": "hybrid-cloud-networking-logging-monitoring-6ce5ceb8",
+   "htmlSha256": "sha256:ba5573620835c56de198f194ed02578f3d5c7aabfb2f0e1735b3b5edf1288a0b",
+   "markdownSha256": "sha256:eb84133e9b2f7f6377607a71773118d77bd0323dfa31e36a16dbf98d15e97de4",
+   "htmlBytes": 81724,
+   "markdownChars": 5095
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/troubleshooting/",
+   "title": "Troubleshooting - Qdrant",
+   "file": "hybrid-cloud-troubleshooting-ee4fc87a",
+   "htmlSha256": "sha256:33b28e0fb01a21e7680cc9a1db44a22e0fb47b97319e1583f57ed57992d08955",
+   "markdownSha256": "sha256:4d2b0f89f24365671bf966f710413e5027eb1fc1ad8b60c9cb3dacd6475e9d9e",
+   "htmlBytes": 78969,
+   "markdownChars": 5563
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/operator-configuration/",
+   "title": "Configure the Qdrant Operator",
+   "file": "hybrid-cloud-operator-configuration-e205dcd0",
+   "htmlSha256": "sha256:1d1b1551373335e95997b884db7457819039d0888c8ccfce6baffd63114cd218",
+   "markdownSha256": "sha256:3faf3ec9bac83f468797b471d1f68b3744017204357d309235f7c62dff3b4a05",
+   "htmlBytes": 107646,
+   "markdownChars": 9649
+  },
+  {
+   "url": "https://qdrant.tech/documentation/hybrid-cloud/automation/",
+   "title": "Automate Hybrid Cloud - Qdrant",
+   "file": "hybrid-cloud-automation-90c0ce30",
+   "htmlSha256": "sha256:d79d6043b33bff9abe83596ebc2386064cc9398fc13c0349a5e3a36f69cc2ecf",
+   "markdownSha256": "sha256:fe1ccaa9d4e8db2a617772d0a0cd46c34ed7dd6595bfde6bc44ed1e966f76901",
+   "htmlBytes": 84627,
+   "markdownChars": 6634
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/",
+   "title": "Private Cloud - Qdrant",
+   "file": "private-cloud-b853a374",
+   "htmlSha256": "sha256:23db699ae2c045ddaf30f297165fea7aa4714c6560e15e7171783d2914f72d3a",
+   "markdownSha256": "sha256:ac6d3685280e994aa21f72f51e889d715229534aa2766a7dd59e49899e45109f",
+   "htmlBytes": 76648,
+   "markdownChars": 4813
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/private-cloud-setup/",
+   "title": "Setup Private Cloud - Qdrant",
+   "file": "private-cloud-private-cloud-setup-b2e50d5e",
+   "htmlSha256": "sha256:0ac62af202f08da30cab4543bc3ddfc182d8d8d6b11c321fec63f866b8535f39",
+   "markdownSha256": "sha256:f4201e8a4149f42799c565edf395c2fe56eebbc45e4e471d698fd770e5c32012",
+   "htmlBytes": 98163,
+   "markdownChars": 14212
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/qdrant-cluster-management/",
+   "title": "Managing a Cluster - Qdrant",
+   "file": "private-cloud-qdrant-cluster-management-825aba90",
+   "htmlSha256": "sha256:1873a00bf8099d047b3788b13857735d75b0e122cd38f7f182a1bdadc9522d84",
+   "markdownSha256": "sha256:55937172aa2aeca6f12f05a39fe272b0628cd3ff97c89fa3f9d5193d5f0fc594",
+   "htmlBytes": 124596,
+   "markdownChars": 25021
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/configuration/",
+   "title": "Configuration - Qdrant",
+   "file": "private-cloud-configuration-1d2da76f",
+   "htmlSha256": "sha256:4ef64f02f8b7e3171c48a3af098a534457ebacf910055c58e610957594673be5",
+   "markdownSha256": "sha256:4c5f06ab733f6ed00d90e4d9bc88a3903232c595f2058c43cf58135bae2d540f",
+   "htmlBytes": 170431,
+   "markdownChars": 26052
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/backups/",
+   "title": "Backups - Qdrant",
+   "file": "private-cloud-backups-12bae03d",
+   "htmlSha256": "sha256:9480dc10efcb87bbca109048b6f25c7625b6daf0a9d20ea75aa28098d5ffe200",
+   "markdownSha256": "sha256:483b55d4f0f1e33e17d1a27b4fa5ed92fea9758e56856d366fd877e354efab42",
+   "htmlBytes": 89677,
+   "markdownChars": 8235
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/security-exposure/",
+   "title": "Security & Exposure - Qdrant",
+   "file": "private-cloud-security-exposure-6f7e04ef",
+   "htmlSha256": "sha256:e2a81da4277206ab55a7955afa7b38b7c52345d2ec05cf16c4981fb2b47533d3",
+   "markdownSha256": "sha256:857a79d08738af36cc3cd7f86a3fb211f1424a936fe1dd6fb4a731c8a3bf755c",
+   "htmlBytes": 116735,
+   "markdownChars": 13461
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/logging-monitoring/",
+   "title": "Logging & Monitoring - Qdrant",
+   "file": "private-cloud-logging-monitoring-41215f28",
+   "htmlSha256": "sha256:2a3a090815de348d2c4979190cb3e603292dbd058220da7f6b05483d19ae0548",
+   "markdownSha256": "sha256:2e3a947de7570b64fbe7e4aa330eee0c7737f1da880bb755bf85411a375ad989",
+   "htmlBytes": 90605,
+   "markdownChars": 8383
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/troubleshooting/",
+   "title": "Troubleshooting - Qdrant",
+   "file": "private-cloud-troubleshooting-e3b91adc",
+   "htmlSha256": "sha256:9b64daa76122b8e952a1f2e236953626119156e1b4094fab0520ee13a6681c27",
+   "markdownSha256": "sha256:6609ff1cd2428a2c201895b78bc76cb81d40ba78b855db556016825b576a11c1",
+   "htmlBytes": 86759,
+   "markdownChars": 11091
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/api-reference/",
+   "title": "API Reference - Qdrant",
+   "file": "private-cloud-api-reference-39ebc493",
+   "htmlSha256": "sha256:39578fd05d2ae478d346d2a99ac0cd02d1aa7d92569618ccc371081d1b85f5c2",
+   "markdownSha256": "sha256:4601bb207f42eec088e8d431606d5a1107b55b789b34c899f0d436346ae4bff4",
+   "htmlBytes": 169834,
+   "markdownChars": 61188
+  },
+  {
+   "url": "https://qdrant.tech/documentation/private-cloud/changelog/",
+   "title": "Changelog - Qdrant",
+   "file": "private-cloud-changelog-d847ee69",
+   "htmlSha256": "sha256:54b0e094c8efab27724a219ea3e7c6bde0f6ef4692ec820f1faa0ca09af0ad26",
+   "markdownSha256": "sha256:f4312b62c831839fb92908d5056ed96ff2dac32ea3074214e31314075869fa3f",
+   "htmlBytes": 97331,
+   "markdownChars": 15202
+  },
+  {
+   "url": "https://qdrant.tech/documentation/deploy-and-scale/",
+   "title": "Deploy and Scale - Qdrant",
+   "file": "deploy-and-scale-b6ce7d44",
+   "htmlSha256": "sha256:1265e93dffda0fa308012c86644617dc30105906d138ab84e69c13afc6558625",
+   "markdownSha256": "sha256:859fbc22a1357a28489314c64c8f3adf18bd127abc7b96f34e7108bbbd8485a5",
+   "htmlBytes": 92859,
+   "markdownChars": 36244
+  },
+  {
+   "url": "https://qdrant.tech/documentation/deploy-and-scale/vector-search-in-production/",
+   "title": "Vector Search in Production: Scaling, HA & Tuning Guide - Qdrant",
+   "file": "deploy-and-scale-vector-search-in-production-7ac371b3",
+   "htmlSha256": "sha256:45323ec351b70a0bd057c9b2c65c429db4d775cdc8255218f3147f0104be14d3",
+   "markdownSha256": "sha256:85a295e075e53a4cbf0d25f4e46312fb98d3747261ad31a6e8755b4933a99773",
+   "htmlBytes": 153028,
+   "markdownChars": 36130
+  },
+  {
+   "url": "https://qdrant.tech/documentation/deploy-and-scale/kubernetes-hybrid-cloud/",
+   "title": "Vector Search on Kubernetes with Hybrid Cloud - Qdrant",
+   "file": "deploy-and-scale-kubernetes-hybrid-cloud-bc800b97",
+   "htmlSha256": "sha256:ea59ff9cb577360167eccf5f6fae3a32603c00b536f2abf4ad7f45f76e17da02",
+   "markdownSha256": "sha256:63495f4ffea720fdc55a94c1a098ffaebd5a0c20a3440999f920514f14c74295",
+   "htmlBytes": 122189,
+   "markdownChars": 19384
+  },
+  {
+   "url": "https://qdrant.tech/documentation/deploy-and-scale/access-control/",
+   "title": "Data Privacy with Qdrant's Role-Based Access Control (RBAC)",
+   "file": "deploy-and-scale-access-control-b2101cd2",
+   "htmlSha256": "sha256:699db97a19a2eaad1e041739e51ba0aa1d1922735c514113f0b151e4b0f1c44d",
+   "markdownSha256": "sha256:42215caf237d5a3575d84328bb2d21acd14c778ccdad3c92ded01ad0cb004a55",
+   "htmlBytes": 126400,
+   "markdownChars": 17850
+  },
+  {
+   "url": "https://qdrant.tech/documentation/deploy-and-scale/multitenant-search/",
+   "title": "Choose a Multitenancy Design - Qdrant",
+   "file": "deploy-and-scale-multitenant-search-bb86b7ec",
+   "htmlSha256": "sha256:f92cda30d17eb679c49fce590a495f1a70ebd29a0da1097435c81fb0d18407e4",
+   "markdownSha256": "sha256:ae8ad392622fad4f1e10647adec1dfb59941f254c1d8ebd00d8645d6d6a25204",
+   "htmlBytes": 121878,
+   "markdownChars": 8608
+  },
+  {
+   "url": "https://qdrant.tech/documentation/operate-and-maintain/",
+   "title": "Operate and Maintain - Qdrant",
+   "file": "operate-and-maintain-de80d359",
+   "htmlSha256": "sha256:c8f7072c787eff9a8e4f50d527dd48ef3e7806a992ad159f33eeabf445b2f53f",
+   "markdownSha256": "sha256:89e7d80f260b1ecede58967d9c380be5fe3c821575bf4a7ce9bdc8dabef4af09",
+   "htmlBytes": 93060,
+   "markdownChars": 36440
+  },
+  {
+   "url": "https://qdrant.tech/documentation/operate-and-maintain/memory-tiers/",
+   "title": "Memory Tiers in Qdrant: What to Use and When",
+   "file": "operate-and-maintain-memory-tiers-e0169751",
+   "htmlSha256": "sha256:d596c665ece36733f2c7b611a169b47156e553a36b826633181ae736ef18d32a",
+   "markdownSha256": "sha256:d5d6cbfbdc96dfd9a21f5fed60b8abff147221f485614e752373e5531c654827",
+   "htmlBytes": 118609,
+   "markdownChars": 12501
+  },
+  {
+   "url": "https://qdrant.tech/documentation/operate-and-maintain/bulk-data-import/",
+   "title": "Bulk Uploading Data to Qdrant",
+   "file": "operate-and-maintain-bulk-data-import-51e2b0c8",
+   "htmlSha256": "sha256:e4cd19abb21ddc655cb33be96167a67b0a3dcab8af78e1df67dcd305b17e1616",
+   "markdownSha256": "sha256:8354fb40f7287fb77abccb2f5f8c079854b0961f58828aadf01310159c4c60ab",
+   "htmlBytes": 136587,
+   "markdownChars": 17599
+  },
+  {
+   "url": "https://qdrant.tech/documentation/operate-and-maintain/predictable-search-latency/",
+   "title": "Configure Qdrant's Optimizer for Predictable Search Latency",
+   "file": "operate-and-maintain-predictable-search-latency-707268a6",
+   "htmlSha256": "sha256:ddb7c5d5b0cdc43270ab3df0e56add471891d58bf25665a2682d2e53ef31eaf8",
+   "markdownSha256": "sha256:41b21f80d00925747a6317cf98aa6f986c13d17de81b8fdefae34b83cbef658e",
+   "htmlBytes": 210760,
+   "markdownChars": 21771
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/",
+   "title": "Operations & Scale - Qdrant",
+   "file": "tutorials-operations-8e35fd7f",
+   "htmlSha256": "sha256:2dbb309b26db9b6b1762fc5481933ba8e4766aff9d761092d7e6fc0ae5a06426",
+   "markdownSha256": "sha256:bb233001f1ff32169fe07a620fe877d2c6f6984db7b4fe55ab14d41737f17f6a",
+   "htmlBytes": 102412,
+   "markdownChars": 4123
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/secure-qdrant/",
+   "title": "Secure a Self-Hosted Qdrant Instance",
+   "file": "tutorials-operations-secure-qdrant-27b35a25",
+   "htmlSha256": "sha256:ea4c4e2d0ded015fecc34b0fb7ea13d7d70cd6cdebeee4133eb5b2e5164639c6",
+   "markdownSha256": "sha256:7b85e64e49d364f920e0ec51cf6717dd48eb863e614505a8b8618d261f9af940",
+   "htmlBytes": 229185,
+   "markdownChars": 22804
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/create-snapshot/",
+   "title": "Back Up and Restore Qdrant with Snapshots",
+   "file": "tutorials-operations-create-snapshot-c3dbf869",
+   "htmlSha256": "sha256:1509392b6f8fec13527e8f52091574bbc73dc3c9612d2fc1386e39522d6a7d13",
+   "markdownSha256": "sha256:2d96e2dab85e946ec7d9e210fc6500c538219ded996131de9603f8ea4dd5e528",
+   "htmlBytes": 131664,
+   "markdownChars": 11741
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/embedding-model-migration/",
+   "title": "Migrate to a New Embedding Model - Qdrant",
+   "file": "tutorials-operations-embedding-model-migration-395fd630",
+   "htmlSha256": "sha256:872ea895371d6e6248a34b192e9b62e8381201296a6fefd38efbe87587b721f0",
+   "markdownSha256": "sha256:2499acd6cf64789337d665c2027d6f18214f383bb9955260a2ce80a90201b627",
+   "htmlBytes": 368050,
+   "markdownChars": 57614
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/blue-green-deployment/",
+   "title": "Blue-Green Cluster Deployment - Qdrant",
+   "file": "tutorials-operations-blue-green-deployment-3cf0bf0b",
+   "htmlSha256": "sha256:5c2eb7c51474a8dc236bcc95dd6698c7658146e1fed4f61520d0d7dbfd389aad",
+   "markdownSha256": "sha256:f2b69b4bff2a22d6d35b472fb5e8d7f809846c4725034a55d14bb7ddc4223f5f",
+   "htmlBytes": 113747,
+   "markdownChars": 11660
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/incremental-embedding-updates/",
+   "title": "Incremental Embedding Updates - Qdrant",
+   "file": "tutorials-operations-incremental-embedding-updates-8ab56cde",
+   "htmlSha256": "sha256:62d78bd7813afd3cf1b28140949d306f0ba9be6172303129012c6a1a72c69389",
+   "markdownSha256": "sha256:f1d18cbae1bdf711096e136949b5f49b09e9d29b0df53cb71e50c4c5cc58634e",
+   "htmlBytes": 487269,
+   "markdownChars": 69325
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/prevent-unoptimized-usage/",
+   "title": "Keep Search Fast During Bulk Uploads - Qdrant",
+   "file": "tutorials-operations-prevent-unoptimized-usage-93a9cf59",
+   "htmlSha256": "sha256:e95ae470a68183a4a211bb7ddebbcfee85690982bb3ede723c9d9a2cbe5ab0e9",
+   "markdownSha256": "sha256:b9e8b769c53d220f344ffc5ea364301b454e9db30ccf59ac78f5ecd257509177",
+   "htmlBytes": 138571,
+   "markdownChars": 15665
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/time-based-sharding/",
+   "title": "Time-Based Sharding - Qdrant",
+   "file": "tutorials-operations-time-based-sharding-94d2ed58",
+   "htmlSha256": "sha256:7a366d40f3ae950dfd3f8afd912b5dd2e8a2f6e40ab73658f00ed297530f50f5",
+   "markdownSha256": "sha256:8a0af325a3562c1925d245a20d7a99866be302158132ccc18f35725837838fc4",
+   "htmlBytes": 367206,
+   "markdownChars": 46443
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/chroma-hybrid-retrieval-migration/",
+   "title": "Migrate Hybrid Search from Chroma - Qdrant",
+   "file": "tutorials-operations-chroma-hybrid-retrieval-migration-394e59ff",
+   "htmlSha256": "sha256:b34cb9b402a1a477c31a756c3f0198c88b90db473ff57f0adf94f71a7f177972",
+   "markdownSha256": "sha256:d0dbd1316117d6bf19bc68e4e67ea563f4778c51e8205944a5fddf7eb56fbefc",
+   "htmlBytes": 156310,
+   "markdownChars": 23465
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/large-scale-search/",
+   "title": "Large-Scale Search - Qdrant",
+   "file": "tutorials-operations-large-scale-search-5a4eb583",
+   "htmlSha256": "sha256:12c069a898dc15ddb91bcd0c29aad9c1a1306b59ce54063e87bb2a6252c32561",
+   "markdownSha256": "sha256:0a3f1ebb549cd48082137ac9fc7b28e237fda6f0461631e6e50f84b62dc6be18",
+   "htmlBytes": 135356,
+   "markdownChars": 19241
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/secure-and-expose-hybrid-cloud/",
+   "title": "Securing and Exposing a Hybrid Cloud Cluster - Qdrant",
+   "file": "tutorials-operations-secure-and-expose-hybrid-cloud-684a3740",
+   "htmlSha256": "sha256:1955323ae6b9bf19d5397558fd1b0fca3227956c6505a4cccd879e9cc0913d76",
+   "markdownSha256": "sha256:448148a142faba56cbac0aeb41df8343e28c7225849ba9aedd520c9bd3e9f37a",
+   "htmlBytes": 118038,
+   "markdownChars": 10233
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/gpu-accelerated-hnsw-indexing/",
+   "title": "GPU-Accelerated HNSW Indexing - Qdrant",
+   "file": "tutorials-operations-gpu-accelerated-hnsw-indexing-300ff05e",
+   "htmlSha256": "sha256:99d05973222e29d6ec59d14bdfdd5227f9a7fca4493f6903c0177350aaf82aa0",
+   "markdownSha256": "sha256:d39a9a4112b2a4f84a6fad506966fa2e11bf30d1e4c14538e6f3321193e8262d",
+   "htmlBytes": 184887,
+   "markdownChars": 22756
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/scaling-and-monitoring-pods/",
+   "title": "Scaling and Monitoring Hybrid Cloud - Qdrant",
+   "file": "tutorials-operations-scaling-and-monitoring-pods-ecbd1eda",
+   "htmlSha256": "sha256:8d8f8f9998aa64c6825b489d60ccbaf0d25af0fca36c836a0d797bba6d8c04f6",
+   "markdownSha256": "sha256:35711f7f6c18717818a4ad22daa5fd2d3c003a262d7c94ff8453d8ecd7e604f6",
+   "htmlBytes": 110625,
+   "markdownChars": 7656
+  },
+  {
+   "url": "https://qdrant.tech/documentation/tutorials-operations/data-streaming-kafka-qdrant/",
+   "title": "Kafka Streaming into Qdrant",
+   "file": "tutorials-operations-data-streaming-kafka-qdrant-1a7841f1",
+   "htmlSha256": "sha256:3aa3106956a491b4c5585fc64b92d95f618b428bd95901b4d4d4a6c92c96c20b",
+   "markdownSha256": "sha256:7b80b04505c8a2c9d95f803d3036a09697afda39f966298f5a6c59167bab7795",
+   "htmlBytes": 129394,
+   "markdownChars": 13490
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/",
+   "title": "Migration Tool - Qdrant",
+   "file": "migrate-to-qdrant-fb493d84",
+   "htmlSha256": "sha256:f24746e34d2584bce5febbce3ec3c575272d4a712ed65e41df8afe27c8a21f55",
+   "markdownSha256": "sha256:3efb3399305b6cf4207349a47d39740c6a0058f196bd8cd488266ba3e35af34a",
+   "htmlBytes": 79256,
+   "markdownChars": 5817
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-pinecone/",
+   "title": "From Pinecone - Qdrant",
+   "file": "migrate-to-qdrant-from-pinecone-f5ed69b9",
+   "htmlSha256": "sha256:05dbba214fb6abdc146bfb668a26b1c1a5d30270d3bfe6d72fe5d5097b91bf71",
+   "markdownSha256": "sha256:7e81ca4f1ba43f4249ba6e5fe14a941a74bc95e260cfa87f6ee6ef35bd33016e",
+   "htmlBytes": 76805,
+   "markdownChars": 2915
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-weaviate/",
+   "title": "From Weaviate - Qdrant",
+   "file": "migrate-to-qdrant-from-weaviate-188ac1de",
+   "htmlSha256": "sha256:7790cee2e6de1803805356e222e57729f5d4c1dc8242fae2c8b4ae8ee85ebd22",
+   "markdownSha256": "sha256:47a03f726afb5003185cecc0c5e7cbc7748e5d92bb005f8e952c61348a3ff613",
+   "htmlBytes": 77965,
+   "markdownChars": 3455
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-milvus/",
+   "title": "From Milvus - Qdrant",
+   "file": "migrate-to-qdrant-from-milvus-8b2bb94a",
+   "htmlSha256": "sha256:2913fdce404c727013c2ca3f1bddb3e150930ba02eef75dcecfe7670821115fa",
+   "markdownSha256": "sha256:aa21d2cfaefbb6f68840e4aeb03d2f8e1c41e9e373148b6a267fd281970df3c8",
+   "htmlBytes": 78481,
+   "markdownChars": 3550
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-elasticsearch/",
+   "title": "From Elasticsearch - Qdrant",
+   "file": "migrate-to-qdrant-from-elasticsearch-3158c0f9",
+   "htmlSha256": "sha256:39858c84a37ebb34f4af78c38196bdbeadc88ad5285dcc439e53d97eb56ee675",
+   "markdownSha256": "sha256:d34f11d85362601a4b310da79c807ed558ac7ac5bcf02933220a5b0da1d0b340",
+   "htmlBytes": 77199,
+   "markdownChars": 3221
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-opensearch/",
+   "title": "From OpenSearch - Qdrant",
+   "file": "migrate-to-qdrant-from-opensearch-55d74ca9",
+   "htmlSha256": "sha256:3723ccbcb0f1af9004f889750d1faa072eb3d235938c228e816d4f3c9d8aad08",
+   "markdownSha256": "sha256:801edd278dbcc6bd6d98ad62ad657310b18112b9f7ffb372df0d3572c7c55519",
+   "htmlBytes": 76156,
+   "markdownChars": 2403
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-azure-search/",
+   "title": "From Azure AI Search - Qdrant",
+   "file": "migrate-to-qdrant-from-azure-search-92a2c6df",
+   "htmlSha256": "sha256:9e325c4cfcb3faba5911054fc844a97f755e2a562aa4e99b5492c8d235370260",
+   "markdownSha256": "sha256:e8f6affc91b1911323898651b6ebb980e5156517125fbd277f933d216a105591",
+   "htmlBytes": 75090,
+   "markdownChars": 2096
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-pgvector/",
+   "title": "From pgvector - Qdrant",
+   "file": "migrate-to-qdrant-from-pgvector-986f5643",
+   "htmlSha256": "sha256:ebc65945fcd8092f1127fccc335b131d361a01dd25be082c5d7b31edf632a002",
+   "markdownSha256": "sha256:489a0b193faed73303163a95dc4f7e9fb15b92d9112766f1c5ac2eff629d663b",
+   "htmlBytes": 77011,
+   "markdownChars": 3144
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-s3-vectors/",
+   "title": "From Amazon S3 Vectors - Qdrant",
+   "file": "migrate-to-qdrant-from-s3-vectors-faa3fde2",
+   "htmlSha256": "sha256:859d6c5796b1ca64b3310dfb96a33e1ab6f6e1a4f7b22f6cf5cf4d2e0af164d3",
+   "markdownSha256": "sha256:3f517e4a277a44c52a1ca72168db5007aad0356e48125433b090b339da6449b0",
+   "htmlBytes": 73554,
+   "markdownChars": 1612
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-dynamodb/",
+   "title": "From Amazon DynamoDB - Qdrant",
+   "file": "migrate-to-qdrant-from-dynamodb-12b15ac9",
+   "htmlSha256": "sha256:c2fba420e621afcf8e7f9e9bc6391f117e6cb03229042d62332ed4b268ee110b",
+   "markdownSha256": "sha256:d613ee6f9de71251d1bae937ee378783a9a6b620bf1fae64df968df79b68cb3b",
+   "htmlBytes": 73691,
+   "markdownChars": 1665
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-turbopuffer/",
+   "title": "From Turbopuffer - Qdrant",
+   "file": "migrate-to-qdrant-from-turbopuffer-35043dfb",
+   "htmlSha256": "sha256:e8942a8b51c5908d181ee76f9718ac0705b60d286aaf14d9b937c0f165f9a615",
+   "markdownSha256": "sha256:c0e09d19460704aa5d8e8c7cb20c2c76f17e692514621f8e9ff8ea075cb2710b",
+   "htmlBytes": 75144,
+   "markdownChars": 2319
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-chroma/",
+   "title": "From Chroma - Qdrant",
+   "file": "migrate-to-qdrant-from-chroma-f4af9493",
+   "htmlSha256": "sha256:a6b697758dbe4d642d23dec813d6ea82bc436b42b924d9d8dd1a6a8b4583a37e",
+   "markdownSha256": "sha256:81b129f628d26700cb445e95f424e8e133dd441abc29f53f140ff90f233efc1a",
+   "htmlBytes": 78301,
+   "markdownChars": 3533
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-redis/",
+   "title": "From Redis - Qdrant",
+   "file": "migrate-to-qdrant-from-redis-568423fd",
+   "htmlSha256": "sha256:6e5a7f9dbed52a45ef20a10e5c99f0adb557a39e0205f8d5bd0ee1cb2b2bee31",
+   "markdownSha256": "sha256:16a14915240fc44ebd467f14b572f98eb87fa186075fc5fc19bde32263ee1d56",
+   "htmlBytes": 76459,
+   "markdownChars": 2764
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-mongodb/",
+   "title": "From MongoDB - Qdrant",
+   "file": "migrate-to-qdrant-from-mongodb-dc82fc57",
+   "htmlSha256": "sha256:849a86b7ad42e1ea248a9b7e16564207d56b589b8b1d5eeed51834229f405c26",
+   "markdownSha256": "sha256:244cc19f21d55acc63934d82796dfa045be024f765f7feae2f18ea42971becb5",
+   "htmlBytes": 76423,
+   "markdownChars": 2825
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-faiss/",
+   "title": "From FAISS - Qdrant",
+   "file": "migrate-to-qdrant-from-faiss-f302786c",
+   "htmlSha256": "sha256:ecf5aec17cadaf2e1683f12862af3e9cf2bc28fb520db032657f2edcfa4c9f38",
+   "markdownSha256": "sha256:9e9341ae422956759273ba7e36650d46757cad52fbc8addb58c21a19946c07ab",
+   "htmlBytes": 74861,
+   "markdownChars": 2174
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-solr/",
+   "title": "From Apache Solr - Qdrant",
+   "file": "migrate-to-qdrant-from-solr-cdb57b0f",
+   "htmlSha256": "sha256:c233a013c7d144f26c5d6fce67a0d42572c6f153e64b35a6606a3e8b4a02d04e",
+   "markdownSha256": "sha256:270231c888d66298b955d5af2908c7584cfd4d03ccfeefa44861317bdafc42a9",
+   "htmlBytes": 76141,
+   "markdownChars": 2669
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-qdrant/",
+   "title": "From Qdrant",
+   "file": "migrate-to-qdrant-from-qdrant-b7800211",
+   "htmlSha256": "sha256:facda9e8a555f33c48339a0f4562c40505e35eed99edd36d41c34630b1d6942d",
+   "markdownSha256": "sha256:680adfacac1b3f2ada82df91d22f16bac94f469f667450a46839979a257ac287",
+   "htmlBytes": 79376,
+   "markdownChars": 4310
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migration-guidance/",
+   "title": "Migration Guidance - Qdrant",
+   "file": "migration-guidance-f9ff556d",
+   "htmlSha256": "sha256:cdad50abec40934497004740b3817f23c2b13f7ebf7e716cc030914224cbc381",
+   "markdownSha256": "sha256:f6a40fadb591e1f97e4af22ea33b7195c4a4db2444f170bd3c9d1a4b7fd1f4a4",
+   "htmlBytes": 74088,
+   "markdownChars": 4322
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migration-guidance/pre-migration-baseline/",
+   "title": "Pre-Migration Baseline - Qdrant",
+   "file": "migration-guidance-pre-migration-baseline-7b7b4e96",
+   "htmlSha256": "sha256:a0f76d492bd311cbdaa757d3d026d67e335e421a6f4c7146b22f72de81e5f483",
+   "markdownSha256": "sha256:f09eb1c9c7ba826f247696b311e35004d5fb893cab4f8d6dab1962e058dd1057",
+   "htmlBytes": 93979,
+   "markdownChars": 7855
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migration-guidance/data-integrity/",
+   "title": "Data Integrity - Qdrant",
+   "file": "migration-guidance-data-integrity-c248ee4b",
+   "htmlSha256": "sha256:35ac62672bd96965437c57573f797b3329a40de002e2fa8f7b9d549fd5174344",
+   "markdownSha256": "sha256:605a069e6230595aaa33703b07d1c863569500d22f0cf94a54cd324ae26ce3a8",
+   "htmlBytes": 107638,
+   "markdownChars": 10025
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migration-guidance/search-quality/",
+   "title": "Search Quality - Qdrant",
+   "file": "migration-guidance-search-quality-ad050676",
+   "htmlSha256": "sha256:d3defb4ef6cf78f218b7c0a68a45619c831812cf4c80e2c1568b79e832d309dd",
+   "markdownSha256": "sha256:fb310ff6fec8830fc016abba3becb42d6a8a1393bc8383573de6e11ae3d124a7",
+   "htmlBytes": 128087,
+   "markdownChars": 16155
+  },
+  {
+   "url": "https://qdrant.tech/documentation/migration-guidance/diagnosing-discrepancies/",
+   "title": "Diagnosing Discrepancies - Qdrant",
+   "file": "migration-guidance-diagnosing-discrepancies-99667a87",
+   "htmlSha256": "sha256:d8cd445b8928e277d7fb90a6a2f3c5a6d74289e649b55d3ecb23862b51584e99",
+   "markdownSha256": "sha256:5321519f5d6f55c18f3815d4dbfa35ad6a2674e2fcce51b241cc51778b18d572",
+   "htmlBytes": 102067,
+   "markdownChars": 13085
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-synchronization/",
+   "title": "Data Synchronization - Qdrant",
+   "file": "data-synchronization-973e2c50",
+   "htmlSha256": "sha256:20729ef885de8e5040025c6017ad87a9fcc3608c500d30ec976319be90749a2c",
+   "markdownSha256": "sha256:8933be708b202453b52efe3ea40d127a54fb8d79c58e6ed734d20239185c71aa",
+   "htmlBytes": 70509,
+   "markdownChars": 1205
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-synchronization/with-postgres/",
+   "title": "Keeping Postgres and Qdrant in Sync",
+   "file": "data-synchronization-with-postgres-b2854e24",
+   "htmlSha256": "sha256:c82829e6fd867b7b9e841b3c0e72f44f1f405527ea03196884bc26e506cf5541",
+   "markdownSha256": "sha256:6a0f657f45bd637a8aee68f92ae7165bf0fa6a2b388337f0699402fe7e889559",
+   "htmlBytes": 119374,
+   "markdownChars": 18818
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/",
+   "title": "Data Management - Qdrant",
+   "file": "data-management-b8191269",
+   "htmlSha256": "sha256:7ee9ebd6efb31ca397ee007c962eeafe2b8fc6cc8f6d332ddfeb7b9ad2362f81",
+   "markdownSha256": "sha256:f108bda72a60b0b506f3a3f736fdfc9f8ec73423e0b3b0789ae77744e2016212",
+   "htmlBytes": 71232,
+   "markdownChars": 1835
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/airbyte/",
+   "title": "Airbyte - Qdrant",
+   "file": "data-management-airbyte-43b0917d",
+   "htmlSha256": "sha256:9c53ef1223645c32c7c1de268454aabe9cef3f9f023c27dc62f26687d476c07d",
+   "markdownSha256": "sha256:54e1c5c2c6fe6c603e088116910a125e425d84e432ab18e3786bee4b4f7d2ae6",
+   "htmlBytes": 74268,
+   "markdownChars": 3748
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/airflow/",
+   "title": "Apache Airflow - Qdrant",
+   "file": "data-management-airflow-719e160b",
+   "htmlSha256": "sha256:79f670f4827476de5a2bd5aeb008bcc895b595fe75f9bbc61ee8bc83efa12fb0",
+   "markdownSha256": "sha256:cd86bdf265b5826a5d9d3ce27cacd791fc6c7bfd66e7de8f5b1333b7b9071072",
+   "htmlBytes": 79280,
+   "markdownChars": 3446
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/spark/",
+   "title": "Apache Spark - Qdrant",
+   "file": "data-management-spark-f8c6fd79",
+   "htmlSha256": "sha256:c74961896532e14812a03108ca911ac4582fc5c76870bdd0b51497fd538f4855",
+   "markdownSha256": "sha256:93f953b0beb1c228997c2f3203ae29924316e8dcd10898ba22039ef6a91c1598",
+   "htmlBytes": 107743,
+   "markdownChars": 9620
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/chonkie/",
+   "title": "Chonkie - Qdrant",
+   "file": "data-management-chonkie-18bd464f",
+   "htmlSha256": "sha256:47424675d13f133ac2cdde9dd06c987c76e44c82f95cf7e73124e69af73a2efa",
+   "markdownSha256": "sha256:33f64cddb5500d163e32e64d451cca3d37d5b7e20aea92ae80f058d93e325d13",
+   "htmlBytes": 81184,
+   "markdownChars": 2900
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/cocoindex/",
+   "title": "CocoIndex Integration with Qdrant",
+   "file": "data-management-cocoindex-2efb576a",
+   "htmlSha256": "sha256:7d9d34ec706c1ef8fc0ab2c86b78757fc5e0769416ed1a827b243d81af4c19cf",
+   "markdownSha256": "sha256:9b7eef1bfe4bb000fa83b154aec52e3373423156ba3335d80b407fb14a6581db",
+   "htmlBytes": 102286,
+   "markdownChars": 8599
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/confluent/",
+   "title": "Confluent Kafka - Qdrant",
+   "file": "data-management-confluent-b616f476",
+   "htmlSha256": "sha256:7d12a93363b9dba9b6fad8c0b10e9e01c035e46a46d6366aa8ecf35390e670f4",
+   "markdownSha256": "sha256:4a9413c6756bd5e6dd43c1920c22126f238e95803cdd82d8f17b7fb9b4f73e16",
+   "htmlBytes": 94940,
+   "markdownChars": 7473
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/dlt/",
+   "title": "DLT - Qdrant",
+   "file": "data-management-dlt-80fd02e6",
+   "htmlSha256": "sha256:4c118b72424ba9829e1c4a44d9fab2f141e1bad3b4be5b44c5c1b1d2cb258c24",
+   "markdownSha256": "sha256:1edad49da892a2455315b566b09f10ab17047b05ba780347631e484530563cf5",
+   "htmlBytes": 77994,
+   "markdownChars": 3545
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/fluvio/",
+   "title": "InfinyOn Fluvio - Qdrant",
+   "file": "data-management-fluvio-41bfb62f",
+   "htmlSha256": "sha256:f50ebb25c5e0cf788590c6af342feb6822480f4ee8b7513eabae05f6fed7c30a",
+   "markdownSha256": "sha256:fecc9bc9c7b6ca2c910c67d9ea7971db8fcd6591a4672fe873670cb087a9dad2",
+   "htmlBytes": 96440,
+   "markdownChars": 6449
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/poma/",
+   "title": "POMA - Qdrant",
+   "file": "data-management-poma-c5ae5217",
+   "htmlSha256": "sha256:181da72024f2d001a6f9aa7b265307b189ca7fae738c405426015ad8e7d8c7d2",
+   "markdownSha256": "sha256:9e3ea40760d2113f8f017968d95ed74c78e516d7399484ae9ac5c53ade4b09f3",
+   "htmlBytes": 87654,
+   "markdownChars": 4915
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/redpanda/",
+   "title": "Redpanda Connect - Qdrant",
+   "file": "data-management-redpanda-0b0ca5bd",
+   "htmlSha256": "sha256:ebf20136baaf9b59632e126e0982ff9d4ed54804a9f538ea504cf1b163582b13",
+   "markdownSha256": "sha256:acbd178740ae7cda7ba5cd01aaa8d6e7d9c2ae6db2167f86c056e08fc04aa9b4",
+   "htmlBytes": 75636,
+   "markdownChars": 2191
+  },
+  {
+   "url": "https://qdrant.tech/documentation/data-management/unstructured/",
+   "title": "Unstructured - Qdrant",
+   "file": "data-management-unstructured-62cc231f",
+   "htmlSha256": "sha256:c5edc3832bea6a51220ccce17760140257209f1cc06c8ee248e50cae8a1657cf",
+   "markdownSha256": "sha256:c2126e6f97284ffd6429fedbe37f121f8b10d1d08b9e192bc96b081219aa663a",
+   "htmlBytes": 81671,
+   "markdownChars": 3577
+  },
+  {
+   "url": "https://qdrant.tech/documentation/embeddings/",
+   "title": "Embeddings - Qdrant",
+   "file": "embeddings-eb0ec29f",
+   "htmlSha256": "sha256:17e2cb9237084784f4ca7c6924a9bce05f7548538012e05ab0bfd9816d315e8c",
+   "markdownSha256": "sha256:ac4550bba2f851ef83eac034dfc223138990d16df931374850668aaf569a808c",
+   "htmlBytes": 142789,
+   "markdownChars": 5648
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/",
+   "title": "Frameworks - Qdrant",
+   "file": "frameworks-192b2fa9",
+   "htmlSha256": "sha256:107f007bdbe2dc4198b9e98549dcda1735d48e7b12c0462a6cd949bfc5e1963b",
+   "markdownSha256": "sha256:fdefb1cd65fc0ae3864988e2b4583a9b4f4d9b885922a77eae21d247c57dfdc7",
+   "htmlBytes": 76260,
+   "markdownChars": 6194
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/agno/",
+   "title": "Agno - Qdrant",
+   "file": "frameworks-agno-43d456be",
+   "htmlSha256": "sha256:0270c36ce6b5222f51b1b5e994255cdb06cb108ac4190f117fd8285172a479df",
+   "markdownSha256": "sha256:0e84a49a65b3600722bc98dbf54a6bd2f7c4379a1ebd0520689644e05c03c79b",
+   "htmlBytes": 75940,
+   "markdownChars": 2189
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/autogen/",
+   "title": "AutoGen - Qdrant",
+   "file": "frameworks-autogen-f4924af0",
+   "htmlSha256": "sha256:43e1b9e541312de810d2be3750d8145dbf463e412c9c8c1c024bfa9c8f6f3481",
+   "markdownSha256": "sha256:da762a2939283e615c8044756786b2b084674d7e115a34a31c994b513ddea66e",
+   "htmlBytes": 81036,
+   "markdownChars": 4136
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/lakechain/",
+   "title": "AWS Lakechain - Qdrant",
+   "file": "frameworks-lakechain-11feee97",
+   "htmlSha256": "sha256:47243fc06dceb39a55057a728efbcef2c3bb901c7e52e1230651e84d20340a97",
+   "markdownSha256": "sha256:7543e646579b7d5650e658655fd36f69dd1020102aa4d867b81685e38bd48c06",
+   "htmlBytes": 80357,
+   "markdownChars": 3497
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/camel/",
+   "title": "CamelAI - Qdrant",
+   "file": "frameworks-camel-a6c6739f",
+   "htmlSha256": "sha256:f6b994f192cbdf6bb363251152681b163795e237b792433f602b7de0082ccfd3",
+   "markdownSha256": "sha256:983d4bc80be57a31a664086d742f187ec05b53eadae609869d6dbae3de5b5c7a",
+   "htmlBytes": 80746,
+   "markdownChars": 3066
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/cheshire-cat/",
+   "title": "Cheshire Cat - Qdrant",
+   "file": "frameworks-cheshire-cat-7ad9e4c7",
+   "htmlSha256": "sha256:9a9119941dc148a4d042108ffd02f627399f1938e6b00a69f08e96b9707a8886",
+   "markdownSha256": "sha256:cc9736b089d1b9326963f7c55e637ead96b25345f433e934e25813957b2eea44",
+   "htmlBytes": 74246,
+   "markdownChars": 3164
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/cognee/",
+   "title": "Cognee - Qdrant",
+   "file": "frameworks-cognee-2de3754b",
+   "htmlSha256": "sha256:601be37abdcad06eeac7f5e714aec3855c480daccfac9128b0e9b723e9d60a22",
+   "markdownSha256": "sha256:fb41939c9b6ab76c275f5b8edf889dadf9e01e31acab65c12bf446519b3b4875",
+   "htmlBytes": 83136,
+   "markdownChars": 6141
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/crewai/",
+   "title": "CrewAI Memory with Qdrant",
+   "file": "frameworks-crewai-2d45e696",
+   "htmlSha256": "sha256:f289c4af78f4f33e62a8f449c59725a32f34dec477fe3ac14ade0ac23bfd74a1",
+   "markdownSha256": "sha256:349dc3e8506dec5eccf9896977c23cec7c41d493cfd830e5630f551ca82c964d",
+   "htmlBytes": 85401,
+   "markdownChars": 4662
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/dagster/",
+   "title": "Dagster - Qdrant",
+   "file": "frameworks-dagster-ed8b7de5",
+   "htmlSha256": "sha256:97c45d4b5b792cafb461956a4eec8baad50c0ebb7b6737d65b8e000ba84da67a",
+   "markdownSha256": "sha256:eb5aff4d2a5edfabf863112da5d0c513fe005b94445b858d04c126a03cdbba4e",
+   "htmlBytes": 75209,
+   "markdownChars": 1683
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/deepeval/",
+   "title": "DeepEval - Qdrant",
+   "file": "frameworks-deepeval-abd2d342",
+   "htmlSha256": "sha256:bc01be4f090b0c15ebd469c00d245b40a9bcda7a214ffd5d29cdf1e515ecd08a",
+   "markdownSha256": "sha256:8a4dd5c3f03b0fd92486023c355aa06dbcef26b9fde0ebc0e556184c5614d398",
+   "htmlBytes": 77230,
+   "markdownChars": 3691
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/dynamiq/",
+   "title": "Dynamiq - Qdrant",
+   "file": "frameworks-dynamiq-f9572cd1",
+   "htmlSha256": "sha256:4b2124bf9e2ddaf2fc55cebf76ccd04359f32c4f36075bfb7292fb90188301db",
+   "markdownSha256": "sha256:03e02f50b1cd18af67782091c659b1467ac6c1d740fcea6a6fd66b9676a65356",
+   "htmlBytes": 76370,
+   "markdownChars": 2448
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/feast/",
+   "title": "Feast - Qdrant",
+   "file": "frameworks-feast-32ac1b91",
+   "htmlSha256": "sha256:aa7b9d7e3b52fbc5cef256877fcbd8c6f929ffc3999c84ba69d7c5554849ed96",
+   "markdownSha256": "sha256:c474e1fc696d14a3038ef18ff29555101b60b752e329c2307c0d8d6566d4787b",
+   "htmlBytes": 75261,
+   "markdownChars": 1841
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/fifty-one/",
+   "title": "FiftyOne - Qdrant",
+   "file": "frameworks-fifty-one-041c810a",
+   "htmlSha256": "sha256:a341a7033999ea360bdb17947acc88133a515d2f2654b467b811756f15b3fe48",
+   "markdownSha256": "sha256:701680243b2b3b5deb9417ff807ff0a24c5c95d02fa7767a7fdea548281b3e81",
+   "htmlBytes": 70388,
+   "markdownChars": 875
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/genkit/",
+   "title": "Firebase Genkit - Qdrant",
+   "file": "frameworks-genkit-33b511a2",
+   "htmlSha256": "sha256:a74f154fca9593b57c0ec78f29cf72ad8dbaa88b1cc8308d0e86296b200dbe3e",
+   "markdownSha256": "sha256:da1592936c627f5f9c25190c0a281b23567646e45f042cb3ddce7ed794d50010",
+   "htmlBytes": 77027,
+   "markdownChars": 2923
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/google-adk/",
+   "title": "Google ADK - Qdrant",
+   "file": "frameworks-google-adk-2863371d",
+   "htmlSha256": "sha256:8c1246ff7ddc9c69988a605ea4ada15b86f8c1f64629b849774efa06049d7c9b",
+   "markdownSha256": "sha256:abaff243f844740e0df140c48b8ac052079afb952c84278cdde16c7d56a205fa",
+   "htmlBytes": 74773,
+   "markdownChars": 1827
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/haystack/",
+   "title": "Haystack - Qdrant",
+   "file": "frameworks-haystack-344d67cf",
+   "htmlSha256": "sha256:999907feddae2923fde6af48b1d650da1bb5fe13398231dd2b9d8b75ece16e2b",
+   "markdownSha256": "sha256:057fcc53278490eee9cb69af593903987b254010943fa677c50c7a359d708db4",
+   "htmlBytes": 73735,
+   "markdownChars": 1992
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/honeyhive/",
+   "title": "HoneyHive - Qdrant",
+   "file": "frameworks-honeyhive-d22e84eb",
+   "htmlSha256": "sha256:4a4e13badec8a5a8e38519dec5d5fd51c6f93dae183cf9f4885c5c127f498fcd",
+   "markdownSha256": "sha256:224fef33928bd056015058654d4f41d29d8283d2d02c64f7b5c5828ca575fc69",
+   "htmlBytes": 107638,
+   "markdownChars": 9244
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/langchain/",
+   "title": "LangChain Vector Store with Qdrant",
+   "file": "frameworks-langchain-399b846f",
+   "htmlSha256": "sha256:9adedc1f510d490c4d4f82988faca34cbdc11e0840e3e1eb9eb0becf039fcaff",
+   "markdownSha256": "sha256:5cdff90193865c2b3692babaa710213bed56d6ef8713b1381dfa8f412314d6d5",
+   "htmlBytes": 92215,
+   "markdownChars": 7680
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/langchain4j/",
+   "title": "LangChain4j - Qdrant",
+   "file": "frameworks-langchain4j-2658e4c9",
+   "htmlSha256": "sha256:d89bfb9fdf1047286b8b26560350f9ac50f0459721bd39af4c4a5c29e509c4b2",
+   "markdownSha256": "sha256:4c6f5cb0d09c5d695816ec15861a561df84b0d59e8dcc3c83c24bb8bc5c0628b",
+   "htmlBytes": 74953,
+   "markdownChars": 2275
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/langgraph/",
+   "title": "LangGraph - Qdrant",
+   "file": "frameworks-langgraph-11484952",
+   "htmlSha256": "sha256:dbee5c5d38c76f7dfe10841aa5e149e48c38b2773cfbeeb3541861957bf1b71f",
+   "markdownSha256": "sha256:d3fd39f26e11384fb3b170cd54451192992a3f529ee6af587577515d403813c3",
+   "htmlBytes": 82435,
+   "markdownChars": 3662
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/llama-index/",
+   "title": "LlamaIndex Vector Store with Qdrant",
+   "file": "frameworks-llama-index-245a934f",
+   "htmlSha256": "sha256:b45afa2d4c54ec6c7a1404d1d36fd9624796238e8b00001f23f57f6deecf041d",
+   "markdownSha256": "sha256:3ac60c53d25463f137e571df93bcd09fa6f864a35fb889fde4999bc5f1dcfd6e",
+   "htmlBytes": 73167,
+   "markdownChars": 1758
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/mastra/",
+   "title": "Mastra - Qdrant",
+   "file": "frameworks-mastra-22ce9ca9",
+   "htmlSha256": "sha256:09710abc4f6542f412bfa5a0023c3984663e9d0cbca6e8e8853d8c8b87274002",
+   "markdownSha256": "sha256:03be645fb925a0a8c079f8b56660f61f84be210433f9dab2bb7b0069d515ba71",
+   "htmlBytes": 76975,
+   "markdownChars": 2730
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/mem0/",
+   "title": "Mem0 Agent Memory with Qdrant",
+   "file": "frameworks-mem0-24629143",
+   "htmlSha256": "sha256:d1d3614e4b51f18bee356545f7f4e7dbb3f4b812a6bb9dcef7af6847be427fc0",
+   "markdownSha256": "sha256:5c0eaaf880087dd08a67f3c0f3281e3d7869692d2a12c7c4c363e1ba97bfef50",
+   "htmlBytes": 75706,
+   "markdownChars": 1988
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/microsoft-graphrag/",
+   "title": "Microsoft GraphRAG with a Qdrant Vector Store",
+   "file": "frameworks-microsoft-graphrag-657f6e59",
+   "htmlSha256": "sha256:5ec3ee4234ace4bfd722220c22bd0dc4201aa75d86256f80407f342f944ee8dd",
+   "markdownSha256": "sha256:97c32493498008b65eff97ce0c6a98408a9678fc84af629f8b1bcc34ebefa70a",
+   "htmlBytes": 85778,
+   "markdownChars": 3588
+  },
+  {
+   "url": "https://qdrant.tech/documentation/frameworks/nlweb/",
+   "title": "Microsoft NLWeb - Qdrant",
+   "file": "frameworks-nlweb-8fd5b288",
+   "htmlSha256": "sha256:ff72a9eb61814ebb1a2e43a1f9bbaad147adefee8b2772efb07fa501fdb7aa7a",
+   "markdownSha256": "sha256:40bc34219043eb4cbbfa27e1b5acc4abb1dcd3af3fa831287824f188ae66fe07",
+   "htmlBytes": 75838,
+   "markdownChars": 2685
+  }
+ ],
+ "failures": []
+}

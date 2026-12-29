@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "13e6c0c4fc7137a7ddf05390d1a7d3d8333aa684381151e008a64c8ddd92fe43",
+  "outgoing_urls": [],
+  "raw_checksum": "47424675d13f133ac2cdde9dd06c987c76e44c82f95cf7e73124e69af73a2efa",
+  "requested_url": "https://qdrant.tech/documentation/data-management/chonkie/",
+  "resolved_url": "https://qdrant.tech/documentation/data-management/chonkie/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Chonkie - Qdrant"
+}

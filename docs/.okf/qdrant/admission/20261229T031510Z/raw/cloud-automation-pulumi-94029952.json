@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "784924ec861d865333c52fc54f956651e6b7bf9a3ef583045eab176bab7c295c",
+  "outgoing_urls": [],
+  "raw_checksum": "8e0b25e9533fe08425ebbf36960bb316f329860cb2f7d86088f93f2fb9e2a897",
+  "requested_url": "https://qdrant.tech/documentation/cloud-automation/pulumi/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-automation/pulumi/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Pulumi - Qdrant"
+}

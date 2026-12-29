@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "33cf1ae502ff2665211da06a4a9c00a1f40c3d55b4e3a5704d58b2271ec7e152",
+  "outgoing_urls": [],
+  "raw_checksum": "c50f44f31cb57a0cf0c2f4d647748b5ad98e5fc71d12da9754a966ed23535ff6",
+  "requested_url": "https://qdrant.tech/documentation/quickstart/",
+  "resolved_url": "https://qdrant.tech/documentation/quickstart/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Local Quickstart - Qdrant"
+}

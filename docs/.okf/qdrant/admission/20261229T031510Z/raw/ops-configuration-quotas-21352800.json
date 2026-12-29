@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "55a31acb4f2155d76e58eeb618fe9438164c85d773cf9c79bbab38bf40cbce60",
+  "outgoing_urls": [],
+  "raw_checksum": "1eff6e39e34b5a9830fed8f339c433705b1c39cf43450b3725ccf3cf792a1c74",
+  "requested_url": "https://qdrant.tech/documentation/ops-configuration/quotas/",
+  "resolved_url": "https://qdrant.tech/documentation/ops-configuration/quotas/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Resource Quotas - Qdrant"
+}

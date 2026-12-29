@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "d4414a8844c529b8ed43cad188901396d35e04cd77a5fbc511b83398df16a60c",
+  "outgoing_urls": [],
+  "raw_checksum": "b4c33cee63b9ea67177520cbd1c0efca88f58b66f9093cf18f5b0c8dc27469ab",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-build-essentials/question-answering-langchain/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-build-essentials/question-answering-langchain/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Build a RAG Pipeline with LangChain and Qdrant"
+}

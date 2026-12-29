@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e9c92218e8bf293cccab779a2ce2d7c00b2d169b72d47b42421c22cd96205fdb",
+  "outgoing_urls": [],
+  "raw_checksum": "8d649ef11564dc35c93f16f951479d7750e828e392a8116e5997e6b9be2d0a95",
+  "requested_url": "https://qdrant.tech/documentation/agentic-tools/prompts/",
+  "resolved_url": "https://qdrant.tech/documentation/agentic-tools/prompts/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Prompts in the Docs - Qdrant"
+}

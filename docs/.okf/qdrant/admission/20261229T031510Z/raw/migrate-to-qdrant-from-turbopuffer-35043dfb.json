@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "d802526b838e338494f4ef4a32dd2c29eb063dca2b7ac6c5d0545ea0da5b03ad",
+  "outgoing_urls": [],
+  "raw_checksum": "e8942a8b51c5908d181ee76f9718ac0705b60d286aaf14d9b937c0f165f9a615",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-turbopuffer/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-turbopuffer/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From Turbopuffer - Qdrant"
+}

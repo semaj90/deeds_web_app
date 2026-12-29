@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "eb59ffd64f743628d8cc2bfa25ce3ddaebd98db96b262c1fb04d1d8812b84316",
+  "outgoing_urls": [],
+  "raw_checksum": "0bb7ba5588c333e2687b503eb47a0fc2f2d55c552c5dfc391cf2611f9466411f",
+  "requested_url": "https://qdrant.tech/documentation/manage-data/payload/",
+  "resolved_url": "https://qdrant.tech/documentation/manage-data/payload/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Payload - Qdrant"
+}

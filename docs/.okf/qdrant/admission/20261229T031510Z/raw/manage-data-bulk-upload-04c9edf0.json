@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "856375a402c1133e261cd40aae408ff6c6f3fbb47504353f41d53239e64e31f3",
+  "outgoing_urls": [],
+  "raw_checksum": "f4d607c51f1c459492145dcddfb13712029d9e70f33d2fa0a714de343f70c929",
+  "requested_url": "https://qdrant.tech/documentation/manage-data/bulk-upload/",
+  "resolved_url": "https://qdrant.tech/documentation/manage-data/bulk-upload/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Bulk Upload - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b01302ccbbf08922570d63982fc2295cb71187759d72d2abf6ac737a46bc6826",
+  "outgoing_urls": [],
+  "raw_checksum": "56cf3453dd4ee05b43fd775d447be0722e677e4fec2e042be3f04cde68bec16f",
+  "requested_url": "https://qdrant.tech/documentation/edge/edge-api/configuration/",
+  "resolved_url": "https://qdrant.tech/documentation/edge/edge-api/configuration/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Configuration - Qdrant"
+}

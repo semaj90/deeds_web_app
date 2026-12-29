@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "d18f7f9fa8c17eb113bc98575a475f4555620a4201d8da645d9d345f8efa2317",
+  "outgoing_urls": [],
+  "raw_checksum": "ebf20136baaf9b59632e126e0982ff9d4ed54804a9f538ea504cf1b163582b13",
+  "requested_url": "https://qdrant.tech/documentation/data-management/redpanda/",
+  "resolved_url": "https://qdrant.tech/documentation/data-management/redpanda/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Redpanda Connect - Qdrant"
+}

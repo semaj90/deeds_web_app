@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "d07c1289c744264cb690e5359cecdbadd8229a200033a9302c8b016ba4faca9a",
+  "outgoing_urls": [],
+  "raw_checksum": "577f50ac30f55fdc3f3efea2072a925b84be39a40f06c444d766e5b6cab2ba98",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-engineering/index-dynamic-payloads/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-engineering/index-dynamic-payloads/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Indexing Payloads of Random Shape - Qdrant"
+}

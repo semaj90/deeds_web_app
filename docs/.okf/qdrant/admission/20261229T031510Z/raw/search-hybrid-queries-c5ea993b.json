@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "cf99215965afc073e0107b105c3f266c12871364eb2144cc23156693757c6144",
+  "outgoing_urls": [],
+  "raw_checksum": "191f3e3605e2e65f0a6ce42b19ef4f6639ef711b95c1418ffaa59537fa4558b7",
+  "requested_url": "https://qdrant.tech/documentation/search/hybrid-queries/",
+  "resolved_url": "https://qdrant.tech/documentation/search/hybrid-queries/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Hybrid Queries - Qdrant"
+}

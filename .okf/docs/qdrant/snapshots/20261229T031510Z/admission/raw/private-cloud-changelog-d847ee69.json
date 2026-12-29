@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "5ba045fdcce79856ecef5f2358a9cfe49f17843e20ccad4611cfc23a6a432a0c",
+  "outgoing_urls": [],
+  "raw_checksum": "54b0e094c8efab27724a219ea3e7c6bde0f6ef4692ec820f1faa0ca09af0ad26",
+  "requested_url": "https://qdrant.tech/documentation/private-cloud/changelog/",
+  "resolved_url": "https://qdrant.tech/documentation/private-cloud/changelog/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Changelog - Qdrant"
+}

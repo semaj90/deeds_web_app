@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "7d2b1c7473b7e1f58096a26b8b8130c28e6ba689e6f2a5f4ad59931db7c9c32f",
+  "outgoing_urls": [],
+  "raw_checksum": "a2ea98468f370c2246f82c0daa105bb6340c4ef4e3eda9ad65a92fc7fb4d8ca6",
+  "requested_url": "https://qdrant.tech/documentation/web-ui/",
+  "resolved_url": "https://qdrant.tech/documentation/web-ui/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Qdrant Web UI"
+}

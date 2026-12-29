@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e1e05dd310ee07eea0ce6eb62004d9f74d7373732be839f7afe18bc705ce3bc7",
+  "outgoing_urls": [],
+  "raw_checksum": "9adedc1f510d490c4d4f82988faca34cbdc11e0840e3e1eb9eb0becf039fcaff",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/langchain/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/langchain/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "LangChain Vector Store with Qdrant"
+}

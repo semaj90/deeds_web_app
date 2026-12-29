@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "48a3a33107f4ff903225bc196e0f3ffb985eaa5f69f60dd6a241b0d1c679fd01",
+  "outgoing_urls": [],
+  "raw_checksum": "7ee9ebd6efb31ca397ee007c962eeafe2b8fc6cc8f6d332ddfeb7b9ad2362f81",
+  "requested_url": "https://qdrant.tech/documentation/data-management/",
+  "resolved_url": "https://qdrant.tech/documentation/data-management/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Data Management - Qdrant"
+}

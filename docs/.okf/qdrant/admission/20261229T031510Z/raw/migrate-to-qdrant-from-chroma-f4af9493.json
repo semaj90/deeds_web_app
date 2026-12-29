@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "0a910b451e46920bd96c952b59802d826587cc3a3b563ed7c1fa90cb9ec0114e",
+  "outgoing_urls": [],
+  "raw_checksum": "a6b697758dbe4d642d23dec813d6ea82bc436b42b924d9d8dd1a6a8b4583a37e",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-chroma/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-chroma/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From Chroma - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "30eda04107178b61dce0bba23ff5ca92c84e78e60703b918a4abda63efb6ce46",
+  "outgoing_urls": [],
+  "raw_checksum": "0e1161307a6a342ea07829e526c201d7f974ae219855820f9dbe25be0c30a7b9",
+  "requested_url": "https://qdrant.tech/documentation/cloud/production-checklist/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud/production-checklist/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Cloud Production Checklist - Qdrant"
+}

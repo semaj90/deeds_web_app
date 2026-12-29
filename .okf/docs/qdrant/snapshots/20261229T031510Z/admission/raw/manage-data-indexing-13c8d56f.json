@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "dfb4d367656f82f5874afd1418b6da48f9496638e4e4d3379fa23ed44f1c06ea",
+  "outgoing_urls": [],
+  "raw_checksum": "8e06d36061e27ee3aac6d6d86d53611ca2d2fe3c5d6b63c6666ee57db8bc7341",
+  "requested_url": "https://qdrant.tech/documentation/manage-data/indexing/",
+  "resolved_url": "https://qdrant.tech/documentation/manage-data/indexing/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Indexing - Qdrant"
+}

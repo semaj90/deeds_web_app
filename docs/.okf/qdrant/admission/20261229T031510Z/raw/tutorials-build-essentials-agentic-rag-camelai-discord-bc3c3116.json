@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c482616d36fab59980e7a773e93846f4aa7fb311a1331e44f487de48409edc4f",
+  "outgoing_urls": [],
+  "raw_checksum": "e9ab74568be407638933c67293ee8ab965ff256489fc2e94c3aec4d34197a5a2",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-build-essentials/agentic-rag-camelai-discord/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-build-essentials/agentic-rag-camelai-discord/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Discord RAG Bot - Qdrant"
+}

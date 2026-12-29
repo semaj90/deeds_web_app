@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c194d60c168f5f6dc4837100a781a5a645e74b183dadde4af0e46677cf83c835",
+  "outgoing_urls": [],
+  "raw_checksum": "39791662d62447a414bbbab01dba35e22a0eb3ea5d9afab8a78ee6cefd088a54",
+  "requested_url": "https://qdrant.tech/documentation/search/text-search/",
+  "resolved_url": "https://qdrant.tech/documentation/search/text-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Text Search - Qdrant"
+}

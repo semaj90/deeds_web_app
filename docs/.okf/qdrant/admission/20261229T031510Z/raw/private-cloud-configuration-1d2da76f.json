@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "cdef9a537bd1771f0e61293a296c19f7396f38f6ebae6ea4bebe61ea8cd6f939",
+  "outgoing_urls": [],
+  "raw_checksum": "4ef64f02f8b7e3171c48a3af098a534457ebacf910055c58e610957594673be5",
+  "requested_url": "https://qdrant.tech/documentation/private-cloud/configuration/",
+  "resolved_url": "https://qdrant.tech/documentation/private-cloud/configuration/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Configuration - Qdrant"
+}

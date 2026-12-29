@@ -1,0 +1,35 @@
+{
+  "manifest_revision": "ldr-admission:ebab0307-97e2-4026-ab7e-6d08db44499b:ldr-mcp-server",
+  "output_root": ".",
+  "producer_revision": "ldr-capture-to-admission.v1",
+  "source_snapshot_revision": "ldr-run:ebab0307-97e2-4026-ab7e-6d08db44499b",
+  "sources": [
+    {
+      "allowed_domains": [
+        "github.com"
+      ],
+      "authority_class": "OFFICIAL_PRIMARY",
+      "base_urls": [
+        "https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md"
+      ],
+      "default_fetcher": "FIRECRAWL_V2",
+      "follow_sitemap": false,
+      "language": "python",
+      "maximum_depth": 0,
+      "maximum_pages": 1,
+      "output_namespace": "docs/.okf/ldr/admission/ldr-mcp-server",
+      "pages": [
+        "https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md"
+      ],
+      "product": "local-deep-research",
+      "product_version": "8239c688206976926752ddfda8a76d9362a3e021",
+      "provider": "LearningCircuit",
+      "publisher": "LearningCircuit",
+      "source_id": "ldr:ldr-mcp-server",
+      "source_revision": "sha256:e0fbeacddb90e34b2327678d31f1b18ff265a5f589c01360af8cc1ca1ca5369f",
+      "title": "local-deep-research/docs/mcp-server.md at 8239c688206976926752ddfda8a76d9362a3e021 · LearningCircuit/local-deep-research · GitHub",
+      "version_qualification": "EXACT_VERSION"
+    }
+  ],
+  "workspace_revision": "NOT_ADMITTED"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c774a17189543bbc35d6f35d1d6f27c4d3f53d719fdf3e607046f5a25b41131a",
+  "outgoing_urls": [],
+  "raw_checksum": "4bfdd1fc6af3461657880d6b60118ffab0db969dec52a91b889d2d9718624ea7",
+  "requested_url": "https://qdrant.tech/documentation/search/filtering/",
+  "resolved_url": "https://qdrant.tech/documentation/search/filtering/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Filtering - Qdrant"
+}

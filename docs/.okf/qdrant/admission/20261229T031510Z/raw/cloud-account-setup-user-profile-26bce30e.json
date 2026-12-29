@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "9d7482bbfac019bc2ffbf8c436bf3047e8743fe82bbfdf2b302fbe52fb88ab71",
+  "outgoing_urls": [],
+  "raw_checksum": "009cbea5af8f172d24588662f80080a6b5f4574c5a5b9ec0eaa4bfaa86415cd2",
+  "requested_url": "https://qdrant.tech/documentation/cloud-account-setup/user-profile/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-account-setup/user-profile/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "User Profile - Qdrant"
+}

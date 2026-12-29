@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b096cabfbbb6d49823e1fadae93a266ed04e3ce3ec603c04d00dd25114142869",
+  "outgoing_urls": [],
+  "raw_checksum": "020998d26a03380093eae039dbe842fcd8635223d03a74e5642525c06a486db1",
+  "requested_url": "https://qdrant.tech/documentation/production-checklist/",
+  "resolved_url": "https://qdrant.tech/documentation/production-checklist/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Production Checklist - Qdrant"
+}

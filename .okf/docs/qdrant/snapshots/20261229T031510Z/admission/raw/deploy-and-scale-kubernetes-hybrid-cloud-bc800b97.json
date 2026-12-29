@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "a5cc951d2ec63394de878c28b1898de1455a3e3964e255bef6a90b60dc07294a",
+  "outgoing_urls": [],
+  "raw_checksum": "ea59ff9cb577360167eccf5f6fae3a32603c00b536f2abf4ad7f45f76e17da02",
+  "requested_url": "https://qdrant.tech/documentation/deploy-and-scale/kubernetes-hybrid-cloud/",
+  "resolved_url": "https://qdrant.tech/documentation/deploy-and-scale/kubernetes-hybrid-cloud/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Vector Search on Kubernetes with Hybrid Cloud - Qdrant"
+}

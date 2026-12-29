@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "schema",
+    "canonicalAuthority",
+    "items"
+  ],
+  "properties": {
+    "schema": {
+      "const": "atlas.scene-screenshot-symbol-pairs.v1"
+    },
+    "canonicalAuthority": {
+      "const": false
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "image",
+          "imageSha256",
+          "concept",
+          "conceptSource",
+          "symbols",
+          "captureState",
+          "note",
+          "sourceRevisionAtCapture",
+          "sourceRevisionAtFiling",
+          "labelStatus",
+          "trainingEligible"
+        ],
+        "properties": {
+          "image": {},
+          "imageSha256": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "concept": {},
+          "conceptSource": {},
+          "symbols": {},
+          "captureState": {
+            "enum": [
+              "UNREVIEWED_RENDER",
+              "PARTIAL_CAPTURE",
+              "KNOWN_DEFECT"
+            ]
+          },
+          "note": {},
+          "sourceRevisionAtCapture": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceRevisionAtFiling": {},
+          "labelStatus": {
+            "enum": [
+              "UNREVIEWED",
+              "REVIEWED"
+            ]
+          },
+          "trainingEligible": {
+            "type": "boolean"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "labelStatus": {
+                  "const": "UNREVIEWED"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "trainingEligible": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

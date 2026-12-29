@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b7561b3a20b59223a67706e73abad29e3f86c39ece8e51449929dac2debce4a0",
+  "outgoing_urls": [],
+  "raw_checksum": "cc23260157f0e7512d8011873af0f7a2f8631ac4cbf7073cf1437892d2a86873",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-rag-agents/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-rag-agents/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "RAG & Agents - Qdrant"
+}

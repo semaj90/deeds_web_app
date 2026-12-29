@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b5548205e44537e64367f0e9647f7e2d3e3a94c672b9fe703e42a78aa79da0a9",
+  "outgoing_urls": [],
+  "raw_checksum": "4a4e13badec8a5a8e38519dec5d5fd51c6f93dae183cf9f4885c5c127f498fcd",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/honeyhive/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/honeyhive/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "HoneyHive - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "10d34f2193b900aae721a5d42d230e079e7d8951610b81a326e097a6698a77e5",
+  "outgoing_urls": [],
+  "raw_checksum": "c74961896532e14812a03108ca911ac4582fc5c76870bdd0b51497fd538f4855",
+  "requested_url": "https://qdrant.tech/documentation/data-management/spark/",
+  "resolved_url": "https://qdrant.tech/documentation/data-management/spark/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Apache Spark - Qdrant"
+}

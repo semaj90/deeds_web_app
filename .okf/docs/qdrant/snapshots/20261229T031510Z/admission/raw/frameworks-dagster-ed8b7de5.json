@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "55aec36ecc0d03493da9ba7207ec3c4e47d44d618cb6fbab162ae5dc6f3692af",
+  "outgoing_urls": [],
+  "raw_checksum": "97c45d4b5b792cafb461956a4eec8baad50c0ebb7b6737d65b8e000ba84da67a",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/dagster/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/dagster/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Dagster - Qdrant"
+}

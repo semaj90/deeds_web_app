@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f38027fbd49ae8c031f4309f2353ab7a6a4ad3d35613e99754852f0a639905ae",
+  "outgoing_urls": [],
+  "raw_checksum": "e4cd19abb21ddc655cb33be96167a67b0a3dcab8af78e1df67dcd305b17e1616",
+  "requested_url": "https://qdrant.tech/documentation/operate-and-maintain/bulk-data-import/",
+  "resolved_url": "https://qdrant.tech/documentation/operate-and-maintain/bulk-data-import/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Bulk Uploading Data to Qdrant"
+}

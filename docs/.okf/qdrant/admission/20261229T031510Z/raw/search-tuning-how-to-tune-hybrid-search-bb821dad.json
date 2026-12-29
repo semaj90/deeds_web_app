@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "fcb03cb7686596edd5dd0761589b8569e9874284cb29bf18cc31ee707038418f",
+  "outgoing_urls": [],
+  "raw_checksum": "83724bb9be91bd90224b52da1e54760cb11e213ecd658d26e3e31efa0365ef0e",
+  "requested_url": "https://qdrant.tech/documentation/search-tuning/how-to-tune-hybrid-search/",
+  "resolved_url": "https://qdrant.tech/documentation/search-tuning/how-to-tune-hybrid-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "How to Tune Hybrid Search in Qdrant"
+}

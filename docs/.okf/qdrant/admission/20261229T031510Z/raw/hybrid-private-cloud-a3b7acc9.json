@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "d8f19116f4389d68bd87a05da00fac7e7bae7173d55ac1c0fe3f9868a36accba",
+  "outgoing_urls": [],
+  "raw_checksum": "dc6eaad6c4b574990b86511f4bad43cf5be5fa62e5b4bf447c679908895959b7",
+  "requested_url": "https://qdrant.tech/documentation/hybrid-private-cloud/",
+  "resolved_url": "https://qdrant.tech/documentation/hybrid-private-cloud/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Overview - Qdrant"
+}

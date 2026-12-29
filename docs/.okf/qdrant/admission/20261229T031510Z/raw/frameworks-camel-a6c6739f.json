@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "fac86e40e8008d6d7da9a7cfe9b861a938b77a05dc8a89160a25143f4c0cd310",
+  "outgoing_urls": [],
+  "raw_checksum": "f6b994f192cbdf6bb363251152681b163795e237b792433f602b7de0082ccfd3",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/camel/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/camel/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "CamelAI - Qdrant"
+}

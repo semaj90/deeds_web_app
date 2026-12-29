@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "47cd0941a910cbb58da960396c7759245f559d7ef040615367546d87702d936c",
+  "outgoing_urls": [],
+  "raw_checksum": "ba5573620835c56de198f194ed02578f3d5c7aabfb2f0e1735b3b5edf1288a0b",
+  "requested_url": "https://qdrant.tech/documentation/hybrid-cloud/networking-logging-monitoring/",
+  "resolved_url": "https://qdrant.tech/documentation/hybrid-cloud/networking-logging-monitoring/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Networking, Logging & Monitoring - Qdrant"
+}

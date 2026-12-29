@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "ae4e437a4c1c629bbc6bce821f5991d62053e6a94830d0977c23365d0656676e",
+  "outgoing_urls": [],
+  "raw_checksum": "3aa3106956a491b4c5585fc64b92d95f618b428bd95901b4d4d4a6c92c96c20b",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-operations/data-streaming-kafka-qdrant/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-operations/data-streaming-kafka-qdrant/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Kafka Streaming into Qdrant"
+}

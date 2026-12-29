@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "5fb43c38be361f0bd0b482584d75009f99a9a06a0d93b9bf3b70b20003eea2e1",
+  "outgoing_urls": [],
+  "raw_checksum": "91c7360e058373c0b99dafc638a510c4914321fdf735b7f3da8d8cf6748241a4",
+  "requested_url": "https://qdrant.tech/documentation/fastembed/fastembed-optimize/",
+  "resolved_url": "https://qdrant.tech/documentation/fastembed/fastembed-optimize/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Optimize Throughput - Qdrant"
+}

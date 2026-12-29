@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "26ebea5747e191cd772a3bf20d1d91dcd987cb648ea97940970de3f9dbf8a591",
+  "outgoing_urls": [],
+  "raw_checksum": "456b7b4b5a94d95d85eeadef0113e1e5d0d347da9d918d4971466934c176a41a",
+  "requested_url": "https://qdrant.tech/documentation/search/text-search/text-filtering/",
+  "resolved_url": "https://qdrant.tech/documentation/search/text-search/text-filtering/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Text Filtering - Qdrant"
+}

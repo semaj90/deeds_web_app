@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "cced14554fd84e89d83d53e11400046dd3403a0c5c9873afb3d9d6d77bec96ee",
+  "outgoing_urls": [],
+  "raw_checksum": "de35718c7e0b7f064302d9610b5b0e986188c6523f7510e65aaff282a881f254",
+  "requested_url": "https://qdrant.tech/documentation/search-evaluation/pipeline-output-quality/",
+  "resolved_url": "https://qdrant.tech/documentation/search-evaluation/pipeline-output-quality/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Evaluating Pipeline Output Quality - Qdrant"
+}

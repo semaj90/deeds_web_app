@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "ec66f166e7be3b2f89cf95ca550f692d0bad92aad4eabef3367500eb50b74421",
+  "outgoing_urls": [],
+  "raw_checksum": "935116d4737f70b9502cb1687679042f7be3e2f342fab56e083a97bd25808a8c",
+  "requested_url": "https://qdrant.tech/documentation/installation/",
+  "resolved_url": "https://qdrant.tech/documentation/installation/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Installation - Qdrant"
+}

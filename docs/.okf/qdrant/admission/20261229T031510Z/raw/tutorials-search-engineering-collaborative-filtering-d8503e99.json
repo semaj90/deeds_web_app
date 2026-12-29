@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "81672ddd1cc012552da73ced38ca3d5cb672539648b6ddabc55fe29bfdcd0688",
+  "outgoing_urls": [],
+  "raw_checksum": "1a2ed3f9cda4c5ff882c8e56e7759fd7dae37ab20a08728e249dd6057bb0ae0c",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-engineering/collaborative-filtering/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-engineering/collaborative-filtering/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Collaborative Filtering for Movie Recommendations - Qdrant"
+}

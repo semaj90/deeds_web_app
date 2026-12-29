@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c36d3da0077424ac1d0a17954dbaa3b54d86d00cd5c843567076d05bbc1e0e22",
+  "outgoing_urls": [],
+  "raw_checksum": "ea4c4e2d0ded015fecc34b0fb7ea13d7d70cd6cdebeee4133eb5b2e5164639c6",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-operations/secure-qdrant/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-operations/secure-qdrant/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Secure a Self-Hosted Qdrant Instance"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "4e314c4a0cde5cd203f12abb50b0754d7487de7aed302755845a9f62e6fbc3d0",
+  "outgoing_urls": [],
+  "raw_checksum": "f977950c16f6ac6122f3dbb4dfb941632a6c5051cc72018bb5ac9b4d90c65ec8",
+  "requested_url": "https://qdrant.tech/documentation/cloud-security/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-security/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Security and Compliance - Qdrant"
+}

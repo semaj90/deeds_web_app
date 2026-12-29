@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "a56d809ca750b5906c144e2377ef25d0311d81b8ce963f36af1c5ee4dabc6fd9",
+  "outgoing_urls": [],
+  "raw_checksum": "5ec3ee4234ace4bfd722220c22bd0dc4201aa75d86256f80407f342f944ee8dd",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/microsoft-graphrag/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/microsoft-graphrag/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Microsoft GraphRAG with a Qdrant Vector Store"
+}

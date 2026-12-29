@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "9dfdc97bd8331ff351620bbd469d0bd4177d88e00fcbc494c297474ba042081d",
+  "outgoing_urls": [],
+  "raw_checksum": "36501779de1bc088b92c8ca7cdd75daf8550619fe163737dac14c6a693f1a48b",
+  "requested_url": "https://qdrant.tech/documentation/scaling/consistency-guarantees/",
+  "resolved_url": "https://qdrant.tech/documentation/scaling/consistency-guarantees/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Consistency Guarantees - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "fe98612ed12d01acade277d035d8706a58cfe323671d84a8c6180e1b9f7ac9c2",
+  "outgoing_urls": [],
+  "raw_checksum": "63413abc4cdd53c447098918db56e49aefdbf652343d43c466adb0337c95cbb7",
+  "requested_url": "https://qdrant.tech/documentation/examples/graphrag-qdrant-neo4j/",
+  "resolved_url": "https://qdrant.tech/documentation/examples/graphrag-qdrant-neo4j/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "GraphRAG with Qdrant and Neo4j"
+}

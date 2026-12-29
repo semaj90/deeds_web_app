@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "895be4685f3a21c29cc5e58742328b56f051c862838223056d5f27dec27c5c10",
+  "outgoing_urls": [],
+  "raw_checksum": "2aa70ca245dfe9d1bf10c899bc2ec9bbb7205dbf3e6b7098df60f477ce02c01f",
+  "requested_url": "https://qdrant.tech/documentation/ops-monitoring/hybrid-cloud-datadog/",
+  "resolved_url": "https://qdrant.tech/documentation/ops-monitoring/hybrid-cloud-datadog/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Monitoring with Datadog - Qdrant"
+}

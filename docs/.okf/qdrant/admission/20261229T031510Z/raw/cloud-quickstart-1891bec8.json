@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "7a33d58688c683d1398ed61d003139a8316f5e62a90092ad15a9b6a05a9f385c",
+  "outgoing_urls": [],
+  "raw_checksum": "975c4d273bf773f75ee6e0961f899e0621b4a0fbb3824b824b25e41aba7299f3",
+  "requested_url": "https://qdrant.tech/documentation/cloud-quickstart/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud-quickstart/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Cloud Quickstart - Qdrant"
+}

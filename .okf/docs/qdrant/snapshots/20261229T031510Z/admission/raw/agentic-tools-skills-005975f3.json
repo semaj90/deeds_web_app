@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "2f32da93348088d697a4940f298b48b1534d7f178510973cafbd43f6fdd71b8e",
+  "outgoing_urls": [],
+  "raw_checksum": "9351e6f9c9a7627491aee2dd302e29a94f6c8a8c0be5b2e2ee2e228106b1a6ff",
+  "requested_url": "https://qdrant.tech/documentation/agentic-tools/skills/",
+  "resolved_url": "https://qdrant.tech/documentation/agentic-tools/skills/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Agent Skills - Qdrant"
+}

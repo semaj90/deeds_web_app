@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e6b4bb98edddd2b813eb675271b2e9853f9afb39a7bdcb8277258ad7f5c49142",
+  "outgoing_urls": [],
+  "raw_checksum": "1873a00bf8099d047b3788b13857735d75b0e122cd38f7f182a1bdadc9522d84",
+  "requested_url": "https://qdrant.tech/documentation/private-cloud/qdrant-cluster-management/",
+  "resolved_url": "https://qdrant.tech/documentation/private-cloud/qdrant-cluster-management/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Managing a Cluster - Qdrant"
+}

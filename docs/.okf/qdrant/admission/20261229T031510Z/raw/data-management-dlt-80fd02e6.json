@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "841521376058b94a152e844333bebc3273e535e48b43361fab87b0d3bc164b40",
+  "outgoing_urls": [],
+  "raw_checksum": "4c118b72424ba9829e1c4a44d9fab2f141e1bad3b4be5b44c5c1b1d2cb258c24",
+  "requested_url": "https://qdrant.tech/documentation/data-management/dlt/",
+  "resolved_url": "https://qdrant.tech/documentation/data-management/dlt/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "DLT - Qdrant"
+}

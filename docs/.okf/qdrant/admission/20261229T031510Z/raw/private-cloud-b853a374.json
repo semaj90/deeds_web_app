@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "4c98233dbe7abffc3711a35c2fffac93a927952818256c88b141caea62039ff7",
+  "outgoing_urls": [],
+  "raw_checksum": "23db699ae2c045ddaf30f297165fea7aa4714c6560e15e7171783d2914f72d3a",
+  "requested_url": "https://qdrant.tech/documentation/private-cloud/",
+  "resolved_url": "https://qdrant.tech/documentation/private-cloud/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Private Cloud - Qdrant"
+}

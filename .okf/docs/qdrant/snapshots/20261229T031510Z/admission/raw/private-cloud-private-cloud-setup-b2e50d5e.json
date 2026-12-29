@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "723b1120ebcf6e180dd8f067be6f395e2044e6c9f8aff2eeabae09dca8921f06",
+  "outgoing_urls": [],
+  "raw_checksum": "0ac62af202f08da30cab4543bc3ddfc182d8d8d6b11c321fec63f866b8535f39",
+  "requested_url": "https://qdrant.tech/documentation/private-cloud/private-cloud-setup/",
+  "resolved_url": "https://qdrant.tech/documentation/private-cloud/private-cloud-setup/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Setup Private Cloud - Qdrant"
+}

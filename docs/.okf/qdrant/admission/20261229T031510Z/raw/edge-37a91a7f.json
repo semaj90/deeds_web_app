@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "81f3fb25b9e7ebe57298c60544db188a62e0e97f11f827ef3c395d4dfb8d241c",
+  "outgoing_urls": [],
+  "raw_checksum": "0bac8d437273294cc10bfc64a7a49aa58ae9481c19f5d43413ca66e3989f011a",
+  "requested_url": "https://qdrant.tech/documentation/edge/",
+  "resolved_url": "https://qdrant.tech/documentation/edge/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Qdrant Edge"
+}

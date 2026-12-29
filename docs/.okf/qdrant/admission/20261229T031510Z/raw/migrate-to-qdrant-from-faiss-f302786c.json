@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "17c23896a0c1ab95183d12ac30105f9b65d4835156eb2411977e028340883b34",
+  "outgoing_urls": [],
+  "raw_checksum": "ecf5aec17cadaf2e1683f12862af3e9cf2bc28fb520db032657f2edcfa4c9f38",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-faiss/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-faiss/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From FAISS - Qdrant"
+}

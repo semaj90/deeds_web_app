@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "a644e7e5419bbf5d8bb5de2b955fc2a24b7bc7ba5378f6f7309e6378ff6bd850",
+  "outgoing_urls": [],
+  "raw_checksum": "f188c2a8e702f33024836defd615ebd7c52c06cada249854853af835eb242b24",
+  "requested_url": "https://qdrant.tech/documentation/cloud/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Dedicated Clusters - Qdrant"
+}

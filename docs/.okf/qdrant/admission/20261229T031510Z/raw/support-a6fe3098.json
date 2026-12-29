@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "5ba1983e29b9de983612a5962bc314cdb70f57c9efeee99e9ea81b36f93cc4c3",
+  "outgoing_urls": [],
+  "raw_checksum": "339724f689052b223cebf751991004ea6315e96ecf258a5120f067ad7d570781",
+  "requested_url": "https://qdrant.tech/documentation/support/",
+  "resolved_url": "https://qdrant.tech/documentation/support/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Support - Qdrant"
+}

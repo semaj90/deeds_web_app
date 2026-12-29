@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "30754a918e4cb4be07498b5615da2f811f6e4d204b9bf9f191a9f7c8910ad938",
+  "outgoing_urls": [],
+  "raw_checksum": "7d37b9677051a710cb7435751122cedd207629543fe5f9a3c0f78a56e298d5ae",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-filtering/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-filtering/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Filtering & Data Modeling - Qdrant"
+}

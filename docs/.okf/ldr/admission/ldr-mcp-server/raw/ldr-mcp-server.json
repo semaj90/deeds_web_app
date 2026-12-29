@@ -1,0 +1,17 @@
+{
+  "fetched_at": "2026-10-18T00:50:27.392Z",
+  "fetcher": "FIRECRAWL_V2",
+  "metadata": {
+    "canonicalAuthority": false,
+    "capturedMarkdownSha256": "e0fbeacddb90e34b2327678d31f1b18ff265a5f589c01360af8cc1ca1ca5369f",
+    "ldrRunId": "ebab0307-97e2-4026-ab7e-6d08db44499b"
+  },
+  "normalized_checksum": "e0fbeacddb90e34b2327678d31f1b18ff265a5f589c01360af8cc1ca1ca5369f",
+  "outgoing_urls": [],
+  "raw_checksum": "2f1e388edc33241ad28e72b72041f5a98f2e88c2769ded48efc92b7940d5486c",
+  "requested_url": "https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md",
+  "resolved_url": "https://github.com/LearningCircuit/local-deep-research/blob/8239c68/docs/mcp-server.md",
+  "source_id": "ldr:ldr-mcp-server",
+  "source_revision": "sha256:e0fbeacddb90e34b2327678d31f1b18ff265a5f589c01360af8cc1ca1ca5369f",
+  "title": "local-deep-research/docs/mcp-server.md at 8239c688206976926752ddfda8a76d9362a3e021 · LearningCircuit/local-deep-research · GitHub"
+}

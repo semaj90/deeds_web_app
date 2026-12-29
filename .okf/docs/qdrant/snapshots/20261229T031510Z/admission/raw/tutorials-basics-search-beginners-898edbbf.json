@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e92dfd7b272cef2432813326b78a631a2b6400934624df706f65099ee28c0070",
+  "outgoing_urls": [],
+  "raw_checksum": "c857fcaeb0121039ca427dd6257f82002f3c3e8cf40711ae416c8bd3723d726c",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-basics/search-beginners/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-basics/search-beginners/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Semantic Search 101: Your First Search App on Qdrant Cloud"
+}

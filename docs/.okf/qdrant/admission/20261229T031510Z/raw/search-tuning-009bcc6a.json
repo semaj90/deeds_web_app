@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "9cd28e71919961bbf32d91f0cf76bce4618d5652d492c59d270da2d0f82fa010",
+  "outgoing_urls": [],
+  "raw_checksum": "71b54421751087e7057574972eda1971f1fd86e9dce90d483bb1edffa44092fd",
+  "requested_url": "https://qdrant.tech/documentation/search-tuning/",
+  "resolved_url": "https://qdrant.tech/documentation/search-tuning/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Search Tuning - Qdrant"
+}

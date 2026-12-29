@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f76f33ee528bde2cbe3f66f9999cad38f352e29d6a10712433e75bbe58e93d3f",
+  "outgoing_urls": [],
+  "raw_checksum": "52fbd37bb91da480d03f3805c1901d32b07a0089be68c2b3d3c2c620a24a4544",
+  "requested_url": "https://qdrant.tech/documentation/scaling/distributed_deployment/",
+  "resolved_url": "https://qdrant.tech/documentation/scaling/distributed_deployment/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Distributed Deployment - Qdrant"
+}

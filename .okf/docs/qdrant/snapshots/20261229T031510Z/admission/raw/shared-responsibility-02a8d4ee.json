@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "ba81d3ff7f759036f5a303f41aed1cca05d9f914e9c465e15e9f990ca96d6e24",
+  "outgoing_urls": [],
+  "raw_checksum": "0f2eab801567ef652abcacfd1fcf237b5437a82267c12904eb08b35ec602bd45",
+  "requested_url": "https://qdrant.tech/documentation/shared-responsibility/",
+  "resolved_url": "https://qdrant.tech/documentation/shared-responsibility/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Shared Responsibility - Qdrant"
+}

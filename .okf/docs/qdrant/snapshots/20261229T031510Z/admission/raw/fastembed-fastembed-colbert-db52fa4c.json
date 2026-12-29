@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "7c6fad45e47936031efead6e0a33839bdfa802696e4a643ac9e9ff9a33ac2172",
+  "outgoing_urls": [],
+  "raw_checksum": "2eeeda92cf29dfb7baf70e661c5e3152d2d4f5a4a069c6fbaf937a38d5cde8be",
+  "requested_url": "https://qdrant.tech/documentation/fastembed/fastembed-colbert/",
+  "resolved_url": "https://qdrant.tech/documentation/fastembed/fastembed-colbert/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Working with ColBERT - Qdrant"
+}

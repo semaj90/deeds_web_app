@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "26e2ccb6890b43fdec40a11b3cfb8b767b5ee70678745d538202a796e74429c5",
+  "outgoing_urls": [],
+  "raw_checksum": "416a777c42f3f8a7ba215ddccdd2459ce4cd36656b274737d3c8867ddf865ba7",
+  "requested_url": "https://qdrant.tech/documentation/cloud/cluster-metrics-reference/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud/cluster-metrics-reference/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Cluster Metrics Reference - Qdrant"
+}

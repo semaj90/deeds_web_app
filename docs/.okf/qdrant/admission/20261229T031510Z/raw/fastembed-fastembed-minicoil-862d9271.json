@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "873e1f7b429c68b22f32c544c2e958203ef43bc6d19f2f5077ac25987bd1d8d4",
+  "outgoing_urls": [],
+  "raw_checksum": "5d9a7eb3c4925b484c11574dc3a0882ea4de3b8ee9af9135482fdb57f5bd8b0e",
+  "requested_url": "https://qdrant.tech/documentation/fastembed/fastembed-minicoil/",
+  "resolved_url": "https://qdrant.tech/documentation/fastembed/fastembed-minicoil/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Working with miniCOIL - Qdrant"
+}

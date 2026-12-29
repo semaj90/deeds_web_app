@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "3109d539a555b9a778f7bd85af818970bdf8625c9cf131bcb6927c1cb933a82c",
+  "outgoing_urls": [],
+  "raw_checksum": "7e9fde9b97330f8a142702c2f3df2c9379c68a517c8ba04ecba85b2b6e57cea3",
+  "requested_url": "https://qdrant.tech/documentation/qdrant-mcp/docs/",
+  "resolved_url": "https://qdrant.tech/documentation/qdrant-mcp/docs/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Qdrant Docs MCP"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "c6af2bad3a4d2db2524552b4a9a027f60677b9146f620a3165d2017e2b330b2e",
+  "outgoing_urls": [],
+  "raw_checksum": "3d3d16b400d20eda0d5a028a0c891d744f7e5a6944604fafa26ca68d82f7858c",
+  "requested_url": "https://qdrant.tech/documentation/guides/",
+  "resolved_url": "https://qdrant.tech/documentation/guides/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Guides - Qdrant"
+}

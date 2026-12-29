@@ -1,0 +1,13 @@
+{
+  "schema": "atlas.external-doc-coordinates.v1",
+  "sources": {
+    "ldr:firecrawl-scrape-api": {
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "language": "http",
+      "product": "firecrawl",
+      "provider": "firecrawl",
+      "publisher": "Firecrawl",
+      "versionQualification": "CURRENT_UPSTREAM"
+    }
+  }
+}

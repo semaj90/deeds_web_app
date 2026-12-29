@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "b748350020d4a12b103245af4156e9497138b2a17b73b9ae4984ff70a193ca7c",
+  "outgoing_urls": [],
+  "raw_checksum": "39858c84a37ebb34f4af78c38196bdbeadc88ad5285dcc439e53d97eb56ee675",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-elasticsearch/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-elasticsearch/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From Elasticsearch - Qdrant"
+}

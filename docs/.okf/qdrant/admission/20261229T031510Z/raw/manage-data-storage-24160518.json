@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "656aa126d5785fcc6e728f046bcff45653bad30143580f090c9e8e0ad9ccec53",
+  "outgoing_urls": [],
+  "raw_checksum": "8f63fd94f5e7860d4588c6a098c5a025b854d25f9eb72b999e8cc0caa078d514",
+  "requested_url": "https://qdrant.tech/documentation/manage-data/storage/",
+  "resolved_url": "https://qdrant.tech/documentation/manage-data/storage/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Storage - Qdrant"
+}

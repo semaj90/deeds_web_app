@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "da4792023ffa2704f97504743a2dfd83f99e49c4466a9e08b60b7e46ddf26383",
+  "outgoing_urls": [],
+  "raw_checksum": "beba63e4804c2ddec919cc902865b374e7c7aa0904e0eb8c251edb50671a8d28",
+  "requested_url": "https://qdrant.tech/documentation/search/text-search/sparse-vector-search/",
+  "resolved_url": "https://qdrant.tech/documentation/search/text-search/sparse-vector-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Sparse Vector Search - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e210c7a9d510a3fdf374d439de9d0c3bd18e12ef21145e272b63f6ac1fea0e59",
+  "outgoing_urls": [],
+  "raw_checksum": "77332bc2514694dbfda54c81bb911717146b21cb2834786d902fad126f1dbbcf",
+  "requested_url": "https://qdrant.tech/documentation/cloud/cluster-monitoring-prometheus/",
+  "resolved_url": "https://qdrant.tech/documentation/cloud/cluster-monitoring-prometheus/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Scrape Metrics with Prometheus and Grafana - Qdrant"
+}

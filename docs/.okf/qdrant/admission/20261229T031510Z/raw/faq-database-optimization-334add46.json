@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "6acfadcc53344068e14ad8306cd06c3291d638dd466e6b43029f29a6537a2dc7",
+  "outgoing_urls": [],
+  "raw_checksum": "1f1df126ab571c037970d15d9c86b11dd31159173231913ed4df1fb63b23cd3e",
+  "requested_url": "https://qdrant.tech/documentation/faq/database-optimization/",
+  "resolved_url": "https://qdrant.tech/documentation/faq/database-optimization/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Database Optimization - Qdrant"
+}

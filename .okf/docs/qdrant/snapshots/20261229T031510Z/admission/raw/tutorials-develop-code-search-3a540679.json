@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "84c05affa49920108f2027af5c50f976fc3a9d19bbc18f26d707b13a1976768d",
+  "outgoing_urls": [],
+  "raw_checksum": "cd2e69045a0c781ada48993b1046abb4c6f0a76d0881b1f46c0993b9b71af7a8",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-develop/code-search/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-develop/code-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Semantic Search for Code - Qdrant"
+}

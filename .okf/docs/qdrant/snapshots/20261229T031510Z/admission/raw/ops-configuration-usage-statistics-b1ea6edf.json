@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "5806440105554c2452b47e96c70783ad6d22034a34cae8a15604f8a4bf447811",
+  "outgoing_urls": [],
+  "raw_checksum": "5e47b2e311d5a8716c16bc0b5c3a3dd3a1ff2e18dd9b2fbc734a9d9ac6afcb90",
+  "requested_url": "https://qdrant.tech/documentation/ops-configuration/usage-statistics/",
+  "resolved_url": "https://qdrant.tech/documentation/ops-configuration/usage-statistics/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Usage Statistics - Qdrant"
+}

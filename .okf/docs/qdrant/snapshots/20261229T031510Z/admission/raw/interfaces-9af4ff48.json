@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "6dd28cfb6460fca7c2022055d9fcb6813a8a63232b128caa06d3b2c1410082ec",
+  "outgoing_urls": [],
+  "raw_checksum": "43b97e05d2190fe5bc7cd132c319cd7ba7900b51e698b5e796a4d0f410c4e2cd",
+  "requested_url": "https://qdrant.tech/documentation/interfaces/",
+  "resolved_url": "https://qdrant.tech/documentation/interfaces/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "API & SDKs - Qdrant"
+}

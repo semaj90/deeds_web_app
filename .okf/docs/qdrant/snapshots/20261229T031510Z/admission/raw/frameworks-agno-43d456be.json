@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "6057b3ecc222d04047655c6ca88aacc61e2613884c10af47b832af3e889401e2",
+  "outgoing_urls": [],
+  "raw_checksum": "0270c36ce6b5222f51b1b5e994255cdb06cb108ac4190f117fd8285172a479df",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/agno/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/agno/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Agno - Qdrant"
+}

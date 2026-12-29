@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "cfdc1bc6375d7a1041043b8efacd88681178fa27d3e661a7bc5b601d05ee47f1",
+  "outgoing_urls": [],
+  "raw_checksum": "b6d172287454e2f41c20a1611c58545a1209d0e85c0cbdf44fb9a7f32c53634a",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-build-essentials/semantic-cache/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-build-essentials/semantic-cache/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Semantic Caching for RAG - Qdrant"
+}

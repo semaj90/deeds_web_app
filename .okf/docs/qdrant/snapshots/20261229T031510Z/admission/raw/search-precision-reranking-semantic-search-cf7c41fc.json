@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "d16ed4c3fa6520f62aa5694ea9668bbc3bbf701f8ca149029637b5288f77aa9e",
+  "outgoing_urls": [],
+  "raw_checksum": "24efc3333fb5426e3d760635200eda34351d4ebada5ed7746ad073d8a19d1d53",
+  "requested_url": "https://qdrant.tech/documentation/search-precision/reranking-semantic-search/",
+  "resolved_url": "https://qdrant.tech/documentation/search-precision/reranking-semantic-search/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Rerank Search Results with Cohere Rerank - Qdrant"
+}

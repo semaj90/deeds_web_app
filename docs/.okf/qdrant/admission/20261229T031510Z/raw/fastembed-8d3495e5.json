@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "a8b0919bcbf71c934ee3ba6879e21418c3576c5dbc21aa13e68320eca65a65a8",
+  "outgoing_urls": [],
+  "raw_checksum": "d178065148afe5dad0e95216646e6f053d15ddfa52eb8c9485006f2d9a4cb818",
+  "requested_url": "https://qdrant.tech/documentation/fastembed/",
+  "resolved_url": "https://qdrant.tech/documentation/fastembed/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "FastEmbed - Qdrant"
+}

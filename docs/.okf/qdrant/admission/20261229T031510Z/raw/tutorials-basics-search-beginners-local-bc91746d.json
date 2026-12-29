@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "5d18dcd3d874ce4097ac7750dd47d2ab184ca7a79bd7dc799f5987b98471782f",
+  "outgoing_urls": [],
+  "raw_checksum": "5479d6e2f51c239d241b6198fb907c79cf7fb7b9ab0d66ecfbd42b6e2e3cc08b",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-basics/search-beginners-local/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-basics/search-beginners-local/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Semantic Search 101: Run Qdrant Locally in Python"
+}

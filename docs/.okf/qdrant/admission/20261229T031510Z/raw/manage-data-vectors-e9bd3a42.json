@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "3f42830aebb2ec7f09685ef4788b53b548481d88c08bb3fc4b889f2b67b3b054",
+  "outgoing_urls": [],
+  "raw_checksum": "843c27caa80ef5ab0412ff8184b43fb803dbcd7313befc11aca76e196ed975e8",
+  "requested_url": "https://qdrant.tech/documentation/manage-data/vectors/",
+  "resolved_url": "https://qdrant.tech/documentation/manage-data/vectors/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Vectors - Qdrant"
+}

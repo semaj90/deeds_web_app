@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "0f8f63f56203bbb60b8d4f634b6a6ec62537a889befd10db09f624a0ed4c63ab",
+  "outgoing_urls": [],
+  "raw_checksum": "03b756547133d19cec6ca29c85bbe009c45f1478ab744ea781766c80c0b3e951",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-engineering/food-discovery-recommendations/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-engineering/food-discovery-recommendations/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Multimodal Food Search Demo - Qdrant"
+}

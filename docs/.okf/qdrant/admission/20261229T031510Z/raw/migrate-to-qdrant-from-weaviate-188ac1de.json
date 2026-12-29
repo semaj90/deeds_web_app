@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "ec1e02de9022b1231bd681e5ded5dff63e221b3f5aac159337b6f16904e9cbbb",
+  "outgoing_urls": [],
+  "raw_checksum": "7790cee2e6de1803805356e222e57729f5d4c1dc8242fae2c8b4ae8ee85ebd22",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-weaviate/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-weaviate/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From Weaviate - Qdrant"
+}

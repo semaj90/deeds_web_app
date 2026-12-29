@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "fc9bd426ff2799a07e34e38c283e5bd6caa0ea3b772196dddd2a154dada92c5b",
+  "outgoing_urls": [],
+  "raw_checksum": "849a86b7ad42e1ea248a9b7e16564207d56b589b8b1d5eeed51834229f405c26",
+  "requested_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-mongodb/",
+  "resolved_url": "https://qdrant.tech/documentation/migrate-to-qdrant/from-mongodb/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "From MongoDB - Qdrant"
+}

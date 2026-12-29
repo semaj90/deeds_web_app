@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f454dfa920a683e8efcae5b68b8ad88cbedc3ddf388543a491f01fc7c98d3d18",
+  "outgoing_urls": [],
+  "raw_checksum": "aa7b9d7e3b52fbc5cef256877fcbd8c6f929ffc3999c84ba69d7c5554849ed96",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/feast/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/feast/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Feast - Qdrant"
+}

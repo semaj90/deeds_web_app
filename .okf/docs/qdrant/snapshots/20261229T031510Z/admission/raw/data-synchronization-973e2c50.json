@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "ea922b92e0bb783dc2def2c576a5ebf3d29e2c09855580a6ec25fa6186a4bb49",
+  "outgoing_urls": [],
+  "raw_checksum": "20729ef885de8e5040025c6017ad87a9fcc3608c500d30ec976319be90749a2c",
+  "requested_url": "https://qdrant.tech/documentation/data-synchronization/",
+  "resolved_url": "https://qdrant.tech/documentation/data-synchronization/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Data Synchronization - Qdrant"
+}

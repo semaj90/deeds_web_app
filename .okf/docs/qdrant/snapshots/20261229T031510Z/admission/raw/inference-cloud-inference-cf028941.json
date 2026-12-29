@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "f3ccfb1f80a84564761406623ffc9f94d179abc40d44fe361ee24905db411966",
+  "outgoing_urls": [],
+  "raw_checksum": "326bcd6f19527c311589db4d6eb07cb2147b43696c76826a6a78f15fca6c5c01",
+  "requested_url": "https://qdrant.tech/documentation/inference/cloud-inference/",
+  "resolved_url": "https://qdrant.tech/documentation/inference/cloud-inference/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Cloud Inference - Qdrant"
+}

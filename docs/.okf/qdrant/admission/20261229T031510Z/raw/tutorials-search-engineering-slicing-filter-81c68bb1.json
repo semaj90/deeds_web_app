@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "20d731d1f6e506cf82469f05d3e6fcba7f2b8d53f52d4a23e11df0f198aeaa56",
+  "outgoing_urls": [],
+  "raw_checksum": "d6cd59d0ec76c1323ca4aeea79523c04affb6c7919028d5d9702bf5cfdef320f",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-search-engineering/slicing-filter/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-search-engineering/slicing-filter/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Deterministic Collection Slicing - Qdrant"
+}

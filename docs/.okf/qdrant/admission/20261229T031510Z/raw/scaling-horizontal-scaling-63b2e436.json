@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "0396ebf177d9f335285bc23dd12297e85196fcbda519de65f7d1c197034e3f01",
+  "outgoing_urls": [],
+  "raw_checksum": "0ae06f91e45923090335b0bd32733010dff89abf3a9fc61a169372819cb10e00",
+  "requested_url": "https://qdrant.tech/documentation/scaling/horizontal-scaling/",
+  "resolved_url": "https://qdrant.tech/documentation/scaling/horizontal-scaling/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Horizontal Scaling - Qdrant"
+}

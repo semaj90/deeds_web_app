@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "243560411480b111de68b9031109c7797d9fec26201b1222362213c496bc80cd",
+  "outgoing_urls": [],
+  "raw_checksum": "4784234b65912a949010c4fc2144ecef278a7c9904480ec323f8907d902fa1d1",
+  "requested_url": "https://qdrant.tech/documentation/inference/",
+  "resolved_url": "https://qdrant.tech/documentation/inference/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Inference - Qdrant"
+}

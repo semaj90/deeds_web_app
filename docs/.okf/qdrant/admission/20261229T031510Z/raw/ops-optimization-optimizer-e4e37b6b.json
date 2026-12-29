@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "e9ba08eb5c8888c6ea775db233a746ed41dbdcd8c958e29b7bf635b4d269fabe",
+  "outgoing_urls": [],
+  "raw_checksum": "6152f0d6fe344c43844857a57eaf905ea929f322bb6e8ec64e3e7be285739804",
+  "requested_url": "https://qdrant.tech/documentation/ops-optimization/optimizer/",
+  "resolved_url": "https://qdrant.tech/documentation/ops-optimization/optimizer/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Optimizer - Qdrant"
+}

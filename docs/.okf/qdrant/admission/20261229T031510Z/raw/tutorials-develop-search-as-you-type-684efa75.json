@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "206ddfa4c4f37d76a1cd94fad44fd5a8bfa9df29db03320f07ec996d0f8615cf",
+  "outgoing_urls": [],
+  "raw_checksum": "fe8b2a7110a42dd73731259c0c1bfb9e9ed34980cf1d54da1a0102179ba25708",
+  "requested_url": "https://qdrant.tech/documentation/tutorials-develop/search-as-you-type/",
+  "resolved_url": "https://qdrant.tech/documentation/tutorials-develop/search-as-you-type/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Semantic Search As You Type - Qdrant"
+}

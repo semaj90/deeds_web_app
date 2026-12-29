@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "762da65b630bc708fa93b0871b21aa3bead631f3cfed9e3ca0d1336b4a34a0a0",
+  "outgoing_urls": [],
+  "raw_checksum": "47f5b3e67f3ec7a2a858684ef221fc19deedaccaa7095f6a324f7de84fea9ba4",
+  "requested_url": "https://qdrant.tech/documentation/manage-data/points/",
+  "resolved_url": "https://qdrant.tech/documentation/manage-data/points/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Points - Qdrant"
+}

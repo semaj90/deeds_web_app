@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "ed5934e5a46bf46fe9a1a0103ffdc27b642f27c97523ce88af051496b5801495",
+  "outgoing_urls": [],
+  "raw_checksum": "999907feddae2923fde6af48b1d650da1bb5fe13398231dd2b9d8b75ece16e2b",
+  "requested_url": "https://qdrant.tech/documentation/frameworks/haystack/",
+  "resolved_url": "https://qdrant.tech/documentation/frameworks/haystack/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Haystack - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "1e4dccccc95f875e9772c92da9a0f91c06b2caf49d64f819658f3ba164f10349",
+  "outgoing_urls": [],
+  "raw_checksum": "c4b2994adc0d7a2c5e14d5b650f00dbfbb7c36b2dbdd94fffae6ca361722c7cf",
+  "requested_url": "https://qdrant.tech/documentation/hybrid-cloud/configure-scale-upgrade/",
+  "resolved_url": "https://qdrant.tech/documentation/hybrid-cloud/configure-scale-upgrade/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Configure, Scale & Update Clusters - Qdrant"
+}

@@ -1,0 +1,16 @@
+{
+  "fetched_at": "2026-12-29T03:20:02.863631+00:00",
+  "fetcher": "BEAUTIFULSOUP_HTTP",
+  "metadata": {
+    "canonicalAuthority": false,
+    "captureManifestSha256": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2"
+  },
+  "normalized_checksum": "627fff3064a7bd2c896e3f93fb0919a3e2c6ab152d119784c15c87fc6cb3b3e7",
+  "outgoing_urls": [],
+  "raw_checksum": "35ac62672bd96965437c57573f797b3329a40de002e2fa8f7b9d549fd5174344",
+  "requested_url": "https://qdrant.tech/documentation/migration-guidance/data-integrity/",
+  "resolved_url": "https://qdrant.tech/documentation/migration-guidance/data-integrity/",
+  "source_id": "doc-site:qdrant",
+  "source_revision": "sha256:96570f75f4ef17400fa98da4389b163a3c6951d85ef7494ce6c231c7eb8bddf2",
+  "title": "Data Integrity - Qdrant"
+}
