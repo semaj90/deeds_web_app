@@ -6135,5 +6135,12 @@
     "sha256": "b81d00b7b7a9c0f050c8a439b92c95a15680a9284766cc1baa245d61dff94a03",
     "archived": "2026-12-29T19:47:05.566Z",
     "reason": "Wave 68 additive insert of top-level export const/var symbols (pool, db, adminDb, PORTS, LLM_*, QDRANT_*) from ts-ast-extractor.mjs@42482961d81."
+  },
+  {
+    "path": "public.graphify_symbols (3 byte-exact hub files pre-wave72 additive export const insert)",
+    "archive_path": "deeds_labs/archive/2026-12-29/graphify-symbols-3-hubs-pre-wave72-v1.json",
+    "sha256": "5416d6157ed08e45f87d36054c110af3b85095c97afb78b098886fef820439d3",
+    "archived": "2026-12-29T20:04:33.369Z",
+    "reason": "Wave 72 additive insert of 8 top-level export const symbols (REPO_ROOT, CONFIG_PATH, LLAMA_SERVER_BASE_URL, LLAMA_SERVER_HEALTH_URL, LOCAL_VLM_MODEL, llamaServer, cacheControl, CacheStrategyRecommendations) on workspace_revision sha256:e0dc2711 from ts-ast-extractor.mjs@42482961d81; unlocked 24 strict symbol edges (Pass 2 = 0)."
   }
 ]
