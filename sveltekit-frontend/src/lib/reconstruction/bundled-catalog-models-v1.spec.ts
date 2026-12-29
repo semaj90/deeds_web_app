@@ -20,9 +20,9 @@ describe('bundled-catalog-models-v1', () => {
 			expect(fs.statSync(diskPath).size).toBe(model.bytes);
 			expect(model.url.endsWith(`.${model.format}`)).toBe(true);
 		}
-		expect(BUNDLED_CATALOG_MODELS_V1).toHaveLength(12);
+		expect(BUNDLED_CATALOG_MODELS_V1).toHaveLength(15);
 		expect(BUNDLED_CATALOG_MODELS_V1.filter((m) => m.format === 'obj')).toHaveLength(2);
-		expect(BUNDLED_CATALOG_MODELS_V1.filter((m) => m.format === 'glb')).toHaveLength(10);
+		expect(BUNDLED_CATALOG_MODELS_V1.filter((m) => m.format === 'glb')).toHaveLength(13);
 	});
 
 	it('finds entries by id and formats byte sizes cleanly', () => {

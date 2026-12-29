@@ -1,0 +1,55 @@
+{
+  "schema": "atlas.lod-chain-manifest.v1",
+  "rootPath": "C:\\Users\\james\\Videos\\deeds-web-app\\sveltekit-frontend\\static\\models\\courtroom\\half_angel_half_demon_jester.obj",
+  "rootSha256": "bb11268819824579716d7f3457200e6f6f05205509ba3e1714b5ca37e96e2c7d",
+  "rootBytes": 1012860,
+  "tierCount": 3,
+  "allPass": true,
+  "tiers": [
+    {
+      "tier": "lod0",
+      "label": "NEAR",
+      "targetTris": 1100,
+      "switchDistanceM": 0.0,
+      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod0.glb",
+      "glbSha256": "8a74bbf91930231876a6793b2dcc11b8395ab03aab66d0ea19713c27b5775ee7",
+      "glbBytes": 79784,
+      "reimportedTris": 1099,
+      "uvLayersAfter": 1,
+      "reductionPct": 80.73,
+      "withinBudget": true,
+      "pass": true,
+      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod0-receipt.json"
+    },
+    {
+      "tier": "lod1",
+      "label": "MID",
+      "targetTris": 400,
+      "switchDistanceM": 12.0,
+      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod1.glb",
+      "glbSha256": "b621016869e21c3fc1931cde0fa8c51cf4bac7a56bceb0ab9362e53b5188172d",
+      "glbBytes": 37536,
+      "reimportedTris": 400,
+      "uvLayersAfter": 1,
+      "reductionPct": 92.99,
+      "withinBudget": true,
+      "pass": true,
+      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod1-receipt.json"
+    },
+    {
+      "tier": "lod2",
+      "label": "FAR",
+      "targetTris": 136,
+      "switchDistanceM": 28.0,
+      "glbPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod2.glb",
+      "glbSha256": "212126a34830b7399945b7f479cba83a3e617bab73c5a56c75b5c6770001dbf7",
+      "glbBytes": 9304,
+      "reimportedTris": 86,
+      "uvLayersAfter": 1,
+      "reductionPct": 98.49,
+      "withinBudget": true,
+      "pass": true,
+      "receiptPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\blender-lod\\jester-welded\\half_angel_half_demon_jester-lod2-receipt.json"
+    }
+  ]
+}

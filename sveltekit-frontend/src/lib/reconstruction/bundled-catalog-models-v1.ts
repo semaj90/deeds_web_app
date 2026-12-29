@@ -6,7 +6,7 @@
 import { BUNDLED_ACTOR_MODEL_V1 } from './bundled-scene-model-v1.js';
 
 export type BundledCatalogModelFormatV1 = 'glb' | 'obj';
-export type BundledCatalogModelCategoryV1 = 'primitives' | 'characters' | 'faces' | 'courtroom' | 'demos';
+export type BundledCatalogModelCategoryV1 = 'primitives' | 'characters' | 'faces' | 'courtroom' | 'demos' | 'lod';
 
 export interface BundledCatalogModelV1 {
 	readonly id: string;
@@ -113,6 +113,30 @@ export const BUNDLED_CATALOG_MODELS_V1: readonly BundledCatalogModelV1[] = Objec
 		url: '/demos/morrow-bay-case-scene-e2e-01b/assets/neutral-contour-placeholder.glb',
 		bytes: 6476,
 		category: 'demos'
+	},
+	{
+		id: 'jester-lod0-near',
+		label: 'Jester LOD0 NEAR (1,099t)',
+		format: 'glb',
+		url: '/models/lod-demo/jester-lod0.glb',
+		bytes: 79784,
+		category: 'lod'
+	},
+	{
+		id: 'jester-lod1-mid',
+		label: 'Jester LOD1 MID (400t)',
+		format: 'glb',
+		url: '/models/lod-demo/jester-lod1.glb',
+		bytes: 37536,
+		category: 'lod'
+	},
+	{
+		id: 'jester-lod2-far',
+		label: 'Jester LOD2 FAR (86t)',
+		format: 'glb',
+		url: '/models/lod-demo/jester-lod2.glb',
+		bytes: 9304,
+		category: 'lod'
 	}
 ]);
 

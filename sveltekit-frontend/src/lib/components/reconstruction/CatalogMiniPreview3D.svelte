@@ -22,6 +22,11 @@
 	let localLabel = $state<string | null>(null);
 	let selectedBundledId = $state('');
 	let fxMode = $state<FxMode>('none');
+	let roomWidthScale = $state(1.0);
+	let viewMode = $state<'3d' | '2d'>('3d');
+	const isBedroomMode = $derived(!selectedBundledId && !localLabel && hit.id.includes('bedroom'));
+	const isJesterLodMode = $derived(selectedBundledId.startsWith('jester-lod'));
+	const roomWidthMeters = $derived((2.2 * roomWidthScale).toFixed(2));
 
 	let scene: THREE.Scene | null = null;
 	let camera: THREE.PerspectiveCamera | null = null;
@@ -534,28 +539,32 @@
 				return group;
 			}
 			if (id.includes('bedroom')) {
-				const floor = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 2.0), makeMat('#b39a7d'));
+				const w = 2.2 * roomWidthScale;
+				const halfW = w / 2;
+				const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, 2.0), makeMat('#b39a7d'));
 				floor.position.y = -0.6;
-				const wallBack = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.35, 0.08), makeMat('#efe8dc'));
+				const wallBack = new THREE.Mesh(new THREE.BoxGeometry(w, 1.35, 0.08), makeMat('#efe8dc'));
 				wallBack.position.set(0, 0.08, -0.96);
 				const wallSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.35, 2.0), makeMat('#e5ddce'));
-				wallSide.position.set(-1.06, 0.08, 0);
+				wallSide.position.set(-halfW + 0.04, 0.08, 0);
 				const windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.48), makeGlassMat());
-				windowGlass.position.set(0.35, 0.3, -0.905);
-				const rug = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.02, 0.9), makeMat('#7a322c'));
-				rug.position.set(0.28, -0.55, 0.22);
+				windowGlass.position.set(Math.min(halfW - 0.55, 0.35 + (w - 2.2) * 0.28), 0.3, -0.905);
+				const rug = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w - 0.9, 1.15 * roomWidthScale), 0.02, 0.9), makeMat('#7a322c'));
+				rug.position.set(Math.min(halfW - 0.65, 0.28 + (w - 2.2) * 0.22), -0.55, 0.22);
+				const bedX = -halfW + 0.64;
 				const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 1.25), makeMat('#6b4f3a'));
-				bedFrame.position.set(-0.42, -0.45, -0.18);
+				bedFrame.position.set(bedX, -0.45, -0.18);
 				const mattress = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 1.18), makeMat('#f7f3eb'));
-				mattress.position.set(-0.42, -0.29, -0.18);
+				mattress.position.set(bedX, -0.29, -0.18);
 				const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.72), makeMat('#3a5f7d'));
-				blanket.position.set(-0.42, -0.27, 0.06);
+				blanket.position.set(bedX, -0.27, 0.06);
 				const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 0.26), makeMat('#faf8f3'));
-				pillow.position.set(-0.42, -0.18, -0.60);
+				pillow.position.set(bedX, -0.18, -0.60);
+				const standX = Math.max(bedX + 0.72, Math.min(halfW - 0.28, 0.32 + (w - 2.2) * 0.35));
 				const stand = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), makeMat('#6b4f3a'));
-				stand.position.set(0.32, -0.4, -0.68);
+				stand.position.set(standX, -0.4, -0.68);
 				const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.18, 8), makeEmissiveMat('#ffe3a3', 1.1));
-				lamp.position.set(0.32, -0.14, -0.68);
+				lamp.position.set(standX, -0.14, -0.68);
 				group.add(floor, wallBack, wallSide, windowGlass, rug, bedFrame, mattress, blanket, pillow, stand, lamp);
 				return group;
 			}
@@ -673,9 +682,38 @@
 
 	function resetCamera() {
 		if (!camera || !controls) return;
-		camera.position.set(2.1, 1.55, 2.35);
-		controls.target.set(0, 0, 0);
+		if (viewMode === '2d') {
+			camera.position.set(0, 3.65, 0.01);
+			controls.target.set(0, -0.2, 0);
+		} else {
+			camera.position.set(2.1, 1.55, 2.35);
+			controls.target.set(0, 0, 0);
+		}
 		controls.update();
+	}
+
+	function setViewMode(mode: '3d' | '2d') {
+		viewMode = mode;
+		resetCamera();
+	}
+
+	function setRoomWidth(scale: number) {
+		roomWidthScale = Math.max(0.7, Math.min(1.5, scale));
+		if (!scene || !currentGroup || !isBedroomMode) return;
+		const next = buildProceduralGroup(hit);
+		scene.remove(currentGroup);
+		disposeGroup(currentGroup);
+		const box = new THREE.Box3().setFromObject(next);
+		const center = new THREE.Vector3();
+		const size = new THREE.Vector3();
+		box.getCenter(center);
+		box.getSize(size);
+		const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+		const s = 1.65 / maxDim;
+		next.scale.setScalar(s);
+		next.position.sub(center.multiplyScalar(s));
+		scene.add(next);
+		currentGroup = next;
 	}
 
 	function toggleWireframe() {
@@ -873,6 +911,71 @@
 			</label>
 		</div>
 	</div>
+	<div class="sub-bar">
+		<div class="toggle-group" role="group" aria-label="Projection view mode">
+			<button
+				type="button"
+				class="mini-btn"
+				class:active-pill={viewMode === '3d'}
+				onclick={() => setViewMode('3d')}
+			>
+				3D Orbit
+			</button>
+			<button
+				type="button"
+				class="mini-btn"
+				class:active-pill={viewMode === '2d'}
+				onclick={() => setViewMode('2d')}
+			>
+				2D Plan
+			</button>
+		</div>
+
+		<div class="lod-quick" role="group" aria-label="Blender 5.0.1 3-tier LOD preview">
+			<span class="sub-label">LOD:</span>
+			<button
+				type="button"
+				class="mini-btn"
+				class:active-pill={selectedBundledId === 'jester-lod0-near'}
+				onclick={() => void loadBundledModel('jester-lod0-near')}
+			>
+				NEAR 1,099t
+			</button>
+			<button
+				type="button"
+				class="mini-btn"
+				class:active-pill={selectedBundledId === 'jester-lod1-mid'}
+				onclick={() => void loadBundledModel('jester-lod1-mid')}
+			>
+				MID 400t
+			</button>
+			<button
+				type="button"
+				class="mini-btn"
+				class:active-pill={selectedBundledId === 'jester-lod2-far'}
+				onclick={() => void loadBundledModel('jester-lod2-far')}
+			>
+				FAR 86t
+			</button>
+			{#if isJesterLodMode}
+				<span class="lod-badge">GLB active</span>
+			{/if}
+		</div>
+
+		{#if isBedroomMode}
+			<label class="room-slider">
+				<span class="sub-label">Width: {roomWidthMeters} m</span>
+				<input
+					type="range"
+					min="0.7"
+					max="1.5"
+					step="0.05"
+					value={roomWidthScale}
+					oninput={(e) => setRoomWidth(Number((e.currentTarget as HTMLInputElement).value))}
+				/>
+			</label>
+		{/if}
+	</div>
 	<canvas bind:this={canvasEl} class="preview-canvas" width="520" height="240"></canvas>
 	{#if status}
 		<p class="viewer-status" role="status">{status}</p>
@@ -943,6 +1046,57 @@
 	.mini-btn:hover {
 		border-color: #67140f;
 		color: #67140f;
+	}
+
+	.mini-btn.active-pill {
+		background: #161412 !important;
+		background-color: #161412 !important;
+		color: #faf8f3 !important;
+		border-color: #67140f !important;
+	}
+
+	.sub-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.55rem;
+		padding: 0.32rem 0.6rem;
+		background: #efe7d6;
+		border-bottom: 1px solid var(--dossier-hairline, #1a1917);
+	}
+
+	.toggle-group,
+	.lod-quick {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+
+	.sub-label {
+		font-family: ui-monospace, monospace;
+		font-size: 0.68rem;
+		font-weight: 700;
+		color: #2f2a24;
+	}
+
+	.lod-badge {
+		font-family: ui-monospace, monospace;
+		font-size: 0.64rem;
+		padding: 0.1rem 0.35rem;
+		background: #67140f;
+		color: #faf8f3 !important;
+	}
+
+	.room-slider {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin-left: auto;
+	}
+
+	.room-slider input[type='range'] {
+		width: 110px;
+		accent-color: #67140f;
 	}
 
 	.file-btn input {
