@@ -420,7 +420,7 @@ export function mergeDuplicateIdentityScores(results: SearchResult[]): SearchRes
  * Summarize search results via LLM
  */
 async function summarizeResults(candidates: SearchResult[]): Promise<string> {
-  // TODO: Integrate Gemma4 summary pipeline
+  // TODO: Integrate Ornith 1.5 summary pipeline via llama-server-model-resolver.ts (GET /v1/models)
   // const context = candidates.map(c => c.summary).join('\n\n');
   // const summary = await bifrostChat([{ role: 'user', content: `Summarize: ${context}` }], ...);
   return `Found ${candidates.length} relevant results`;

@@ -11,7 +11,7 @@
  */
 
 import { getRedis } from '$lib/server/redis';
-import { hydrateAgentPickupTask, markAgentPickupTaskComplete, markAgentPickupTaskFailed } from './semantic-packets';
+import { hydrateAgentPickupTask, markAgentPickupTaskFailed } from './semantic-packets';
 
 async function processPayload(payloadStr: string) {
   let payload: any;
@@ -32,16 +32,13 @@ async function processPayload(payloadStr: string) {
       return;
     }
 
-    // TODO: call the real agent runner (OpenCode/Gemma worker) with bundle.nextAction,
-    // bundle.relatedFilePaths, bundle.clusterId, bundle.centroidId, and bundle.featureId.
-    console.log(
-      `Processing pickup queue ${queue_id} for task ${bundle.taskId} packet ${bundle.packetId}`
+    // Fail closed until a real agent runner (Ornith 1.5 / OpenCode worker) is wired.
+    // Never simulate success or mark queued tasks completed without executing bundle.nextAction.
+    await markAgentPickupTaskFailed(
+      queue_id,
+      bundle.packetId,
+      'AGENT_PICKUP_RUNNER_UNIMPLEMENTED: no worker wired for bundle.nextAction'
     );
-
-    // Simulate remote work — replace with real call.
-    await new Promise((r) => setTimeout(r, 500));
-
-    await markAgentPickupTaskComplete(queue_id, bundle.packetId);
   } catch (err: any) {
     console.error('Worker failed for', queue_id, err?.message || err);
     try {

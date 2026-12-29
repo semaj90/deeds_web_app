@@ -14,6 +14,7 @@
  * - Zero-copy tensor handling
  */
 
+import { createHash } from 'node:crypto';
 import { assertSemantic768 } from '../embedding/embedding-contract-768.js';
 import { executeEmbeddingInputV1 } from '../embedding/embedding-execution-adapter-v1.js';
 import { createProviderEmbeddingExecutorV1 } from '../embedding/embedding-provider-executor-v1.js';
@@ -311,12 +312,8 @@ function truncateVector(vec: Float32Array, target_dim: number): Float32Array {
  */
 async function getL1Cache(query: string, dim: number): Promise<EmbeddingResult | null> {
   try {
-    // TODO: Import and use ioredis client from $lib/server/redis
-    // const redis = getRedis();
-    // const key = `embed:${hashQuery(query)}:${dim}`;
-    // const cached = await redis.get(key);
-    // if (cached) return JSON.parse(cached);
-    return null; // Placeholder
+    // Intentionally disabled: AGENTS.md forbids caching raw embeddings/vectors in Redis/Valkey.
+    return null;
   } catch {
     return null;
   }
@@ -327,14 +324,7 @@ async function getL1Cache(query: string, dim: number): Promise<EmbeddingResult |
  */
 async function setL1Cache(query: string, vector: Float32Array, dim: number): Promise<void> {
   try {
-    // TODO: Import and use ioredis client from $lib/server/redis
-    // const redis = getRedis();
-    // const key = `embed:${hashQuery(query)}:${dim}`;
-    // await redis.setex(key, config.l1_ttl_sec, JSON.stringify({
-    //   vector: Array.from(vector),
-    //   dimension: vector.length,
-    //   model: 'embeddinggemma:latest',
-    // }));
+    // Intentionally disabled: AGENTS.md forbids caching raw embeddings/vectors in Redis/Valkey.
   } catch (err) {
     console.warn('[EmbeddingService] Failed to set L1 cache', err instanceof Error ? err.message : '');
   }
@@ -426,16 +416,8 @@ async function embedViaOllama(
 }
 
 /**
- * Hash query for cache key (simple SHA-256 placeholder)
+ * Hash query for cache key (SHA-256 hex).
  */
 function hashQuery(query: string): string {
-  // TODO: Import crypto and use actual SHA-256
-  // For now, use a simple hash
-  let hash = 0;
-  for (let i = 0; i < query.length; i++) {
-    const char = query.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash; // Convert to 32bit integer
-  }
-  return Math.abs(hash).toString(16);
+  return createHash('sha256').update(query).digest('hex');
 }

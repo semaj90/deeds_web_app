@@ -1,6 +1,8 @@
 const EXCLUDED_RELATIVE_DIRECTORIES_V1 = new Set([
   'docs/reports',
   'sveltekit-frontend/docs/reports',
+  'scripts/api-cleanup/reports',
+  'sveltekit-frontend/scripts/phase104-backups',
 ]);
 
 export const MAX_INDEXED_JSON_BYTES_V1 = 10 * 1024 * 1024;
