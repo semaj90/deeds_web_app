@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
+import { isAdminRole } from '$lib/server/auth-utils.js';
 import { pool, withCanonicalReadOnlyQueryBudget } from '$lib/server/db/client.js';
 import {
 	ALLOWED_EG2_VIDEO_REPRESENTATIONS_V1,
@@ -154,10 +155,28 @@ async function searchLibraryChunks(
  *
  * Returns HTTP 200 with a stable empty JSON shape on internal database failures.
  */
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, locals }) => {
 	const search = url?.searchParams ?? new URLSearchParams();
 	const rawLibrary = search.get('library');
 	const rawRep = search.get('representationId');
+
+	const user = locals?.user;
+	if (!user?.id) {
+		return json(emptyResponse('', null, null, 'Authentication required.'), { status: 401 });
+	}
+	const isAdmin = isAdminRole(user.role);
+	let scopedUserId: number | null = null;
+	if (!isAdmin) {
+		const parsedUserId = Number(user.id);
+		if (!Number.isSafeInteger(parsedUserId) || parsedUserId <= 0) {
+			return json(
+				emptyResponse('', null, null, 'Invalid user identity for case-scoped transcript search.'),
+				{ status: 403 }
+			);
+		}
+		scopedUserId = parsedUserId;
+	}
+
 	const parsed = QuerySchema.safeParse({
 		q: search.get('q') ?? '',
 		library: rawLibrary && rawLibrary.trim().length > 0 ? rawLibrary : undefined,
@@ -191,6 +210,13 @@ export const GET: RequestHandler = async ({ url }) => {
 			if (lib !== null) {
 				atParams.push(JSON.stringify({ library: lib }));
 				atWhere.push(`at.metadata @> $${atParams.length}::jsonb`);
+			}
+			if (scopedUserId !== null) {
+				atParams.push(scopedUserId);
+				const uIdx = atParams.length;
+				atWhere.push(
+					`((at.case_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.cases c WHERE c.id = at.case_id AND c.user_id = $${uIdx})) OR (at.case_id IS NULL AND EXISTS (SELECT 1 FROM public.evidence e WHERE e.id = at.evidence_id AND e.user_id = $${uIdx})))`
+				);
 			}
 			atParams.push(limit);
 			const atLimitIdx = atParams.length;
@@ -226,6 +252,13 @@ export const GET: RequestHandler = async ({ url }) => {
 			if (lib !== null) {
 				segParams.push(JSON.stringify({ library: lib }));
 				segWhere.push(`s.metadata_json @> $${segParams.length}::jsonb`);
+			}
+			if (scopedUserId !== null) {
+				segParams.push(scopedUserId);
+				const uIdx = segParams.length;
+				segWhere.push(
+					`EXISTS (SELECT 1 FROM public.evidence e LEFT JOIN public.cases c ON c.id = e.case_id WHERE e.id = s.evidence_id AND ((e.case_id IS NOT NULL AND c.user_id = $${uIdx}) OR (e.case_id IS NULL AND e.user_id = $${uIdx})))`
+				);
 			}
 
 			let segJoinSql = '';

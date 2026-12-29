@@ -15,10 +15,60 @@ import {
 } from '$lib/server/video/video-transcript-index-contract-v1.js';
 
 const CANON_REP: AllowedEg2VideoRepresentationV1 = VIDEO_TRANSCRIPT_CANONICAL_REPRESENTATION_ID_V1;
+const ADMIN_LOCALS = { user: { id: '1', role: 'admin' } };
+const OWNER_LOCALS = { user: { id: '42', role: 'user' } };
 
 describe('/api/video/transcript-search', () => {
 	beforeEach(() => {
 		queryMock.mockReset();
+	});
+
+	it('returns 401 with stable empty JSON when unauthenticated', async () => {
+		const url = new URL('http://localhost/api/video/transcript-search?q=contract');
+		const res = await GET({ url, locals: {} } as Parameters<typeof GET>[0]);
+		expect(res.status).toBe(401);
+		const body = await res.json();
+		expect(body).toMatchObject({
+			ok: false,
+			query: '',
+			library: null,
+			representationId: null,
+			qdrantCollection: VIDEO_TRANSCRIPT_QDRANT_COLLECTION_V1,
+			total: 0,
+			transcripts: [],
+			segments: [],
+			libraryChunks: []
+		});
+		expect(queryMock).not.toHaveBeenCalled();
+	});
+
+	it('returns 403 fail-closed when non-admin user id is not a positive integer', async () => {
+		const url = new URL('http://localhost/api/video/transcript-search?q=contract');
+		const res = await GET({ url, locals: { user: { id: 'not-an-int', role: 'user' } } } as Parameters<typeof GET>[0]);
+		expect(res.status).toBe(403);
+		expect(queryMock).not.toHaveBeenCalled();
+	});
+
+	it('scopes audio_transcripts and evidence_transcript_segments to owned cases/evidence for non-admin users', async () => {
+		queryMock
+			.mockResolvedValueOnce({ rows: [] })
+			.mockResolvedValueOnce({ rows: [] })
+			.mockResolvedValueOnce({ rows: [] });
+
+		const url = new URL('http://localhost/api/video/transcript-search?q=alibi&limit=7');
+		const res = await GET({ url, locals: OWNER_LOCALS } as Parameters<typeof GET>[0]);
+		expect(res.status).toBe(200);
+
+		const [atSql, atParams] = queryMock.mock.calls[0] as [string, unknown[]];
+		expect(atSql).toContain('FROM public.cases c WHERE c.id = at.case_id AND c.user_id = $2');
+		expect(atSql).toContain('at.case_id IS NULL AND EXISTS (SELECT 1 FROM public.evidence e WHERE e.id = at.evidence_id AND e.user_id = $2)');
+		expect(atParams).toEqual(['alibi', 42, 7]);
+
+		const [segSql, segParams] = queryMock.mock.calls[1] as [string, unknown[]];
+		expect(segSql).toContain('FROM public.evidence e LEFT JOIN public.cases c ON c.id = e.case_id WHERE e.id = s.evidence_id');
+		expect(segSql).toContain('e.case_id IS NOT NULL AND c.user_id = $2');
+		expect(segSql).toContain('e.case_id IS NULL AND e.user_id = $2');
+		expect(segParams).toEqual(['alibi', 42, 7]);
 	});
 
 	it('queries audio_transcripts and segments with websearch_to_tsquery and skips EG2 join when unpinned', async () => {
@@ -43,7 +93,7 @@ describe('/api/video/transcript-search', () => {
 			.mockResolvedValueOnce({ rows: [] });
 
 		const url = new URL('http://localhost/api/video/transcript-search?q=due+process&library=lectures&limit=10');
-		const res = await GET({ url } as Parameters<typeof GET>[0]);
+		const res = await GET({ url, locals: ADMIN_LOCALS } as Parameters<typeof GET>[0]);
 		expect(res.status).toBe(200);
 		const body = await res.json();
 		expect(body).toMatchObject({
@@ -103,7 +153,7 @@ describe('/api/video/transcript-search', () => {
 		const url = new URL(
 			`http://localhost/api/video/transcript-search?q=timeline&representationId=${CANON_REP}&limit=5`
 		);
-		const res = await GET({ url } as Parameters<typeof GET>[0]);
+		const res = await GET({ url, locals: ADMIN_LOCALS } as Parameters<typeof GET>[0]);
 		expect(res.status).toBe(200);
 		const body = await res.json();
 		expect(body.representationId).toBe(CANON_REP);
@@ -124,7 +174,7 @@ describe('/api/video/transcript-search', () => {
 
 	it('rejects unknown representationId or out-of-range limit with HTTP 400 and stable keys', async () => {
 		const badRep = new URL('http://localhost/api/video/transcript-search?representationId=mixed-bad-rep');
-		const res = await GET({ url: badRep } as Parameters<typeof GET>[0]);
+		const res = await GET({ url: badRep, locals: ADMIN_LOCALS } as Parameters<typeof GET>[0]);
 		expect(res.status).toBe(400);
 		const body = await res.json();
 		expect(body).toMatchObject({
@@ -141,7 +191,7 @@ describe('/api/video/transcript-search', () => {
 		expect(queryMock).not.toHaveBeenCalled();
 
 		const badLimit = new URL('http://localhost/api/video/transcript-search?limit=500');
-		const res2 = await GET({ url: badLimit } as Parameters<typeof GET>[0]);
+		const res2 = await GET({ url: badLimit, locals: ADMIN_LOCALS } as Parameters<typeof GET>[0]);
 		expect(res2.status).toBe(400);
 	});
 
@@ -149,7 +199,7 @@ describe('/api/video/transcript-search', () => {
 		queryMock.mockRejectedValueOnce(new Error('PG_TIMEOUT_SIMULATED'));
 		queryMock.mockResolvedValueOnce({ rows: [] });
 		const url = new URL('http://localhost/api/video/transcript-search?q=contract');
-		const res = await GET({ url } as Parameters<typeof GET>[0]);
+		const res = await GET({ url, locals: ADMIN_LOCALS } as Parameters<typeof GET>[0]);
 		expect(res.status).toBe(200);
 		const body = await res.json();
 		expect(body).toMatchObject({
@@ -185,7 +235,7 @@ describe('/api/video/transcript-search', () => {
 			});
 
 		const url = new URL('http://localhost/api/video/transcript-search?q=index&library=database');
-		const body = await (await GET({ url } as Parameters<typeof GET>[0])).json();
+		const body = await (await GET({ url, locals: ADMIN_LOCALS } as Parameters<typeof GET>[0])).json();
 		expect(body).toMatchObject({ ok: true, total: 1, transcripts: [], segments: [] });
 		expect(body.libraryChunks[0]).toMatchObject({ library: 'database', startMs: 0 });
 
@@ -202,7 +252,7 @@ describe('/api/video/transcript-search', () => {
 			.mockRejectedValueOnce(new Error('relation does not exist'));
 
 		const url = new URL('http://localhost/api/video/transcript-search?q=index');
-		const body = await (await GET({ url } as Parameters<typeof GET>[0])).json();
+		const body = await (await GET({ url, locals: ADMIN_LOCALS } as Parameters<typeof GET>[0])).json();
 		expect(body).toMatchObject({ ok: true, total: 0, libraryChunks: [], error: null });
 	});
 });
