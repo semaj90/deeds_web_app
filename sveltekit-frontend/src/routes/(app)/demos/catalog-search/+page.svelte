@@ -332,7 +332,7 @@
 				<button type="button" class="action-btn" onclick={clearFilters}>Reset Filters</button>
 			</div>
 		{:else}
-			<div class="results-grid">
+			<div class="results-grid dossier-masonry">
 				{#each sortedHits as hit (hit.id)}
 					{@const kindMeta = CATALOG_KIND_META_V1[hit.kind]}
 					{@const wgslFile = resolveCatalogWgslFileV1(hit.id)}
@@ -340,7 +340,7 @@
 					{@const wgslPreview = wgslFile?.source ?? wgsl?.source ?? null}
 					{@const glsl = wgslPreview ? null : resolveCatalogGlslPresetV1(hit.id)}
 					{@const chips = summarizeMetaChipsV1(hit.meta, 3)}
-					<button type="button" class="catalog-card" onclick={() => openDetail(hit)}>
+					<button type="button" class="catalog-card dossier-masonry-item" onclick={() => openDetail(hit)}>
 						<div class="card-top">
 							<span
 								class="kind-badge"
@@ -909,14 +909,10 @@
 	}
 
 	.results-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.75rem;
 		margin-top: 0.85rem;
 	}
 
 	.catalog-card {
-		display: flex;
 		flex-direction: column;
 		align-items: stretch;
 		gap: 0.45rem;
@@ -1258,9 +1254,6 @@
 		.stats-strip {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
-		.results-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
 	}
 
 	@media (max-width: 680px) {
@@ -1268,7 +1261,6 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.filters-row,
-		.results-grid,
 		.detail-meta-grid {
 			grid-template-columns: minmax(0, 1fr);
 		}

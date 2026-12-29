@@ -14,11 +14,14 @@
 
 	let { hit }: { hit: CatalogHitViewV1 } = $props();
 
+	type FxMode = 'none' | 'snow' | 'rain' | 'fire' | 'ocean';
+
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 	let wireframe = $state(false);
 	let status = $state('');
 	let localLabel = $state<string | null>(null);
 	let selectedBundledId = $state('');
+	let fxMode = $state<FxMode>('none');
 
 	let scene: THREE.Scene | null = null;
 	let camera: THREE.PerspectiveCamera | null = null;
@@ -26,6 +29,9 @@
 	let currentGroup: THREE.Group | null = null;
 	let activeMaterials: THREE.Material[] = [];
 	let activeTextures: THREE.Texture[] = [];
+	let fxGroup: THREE.Group | null = null;
+	let fxDisposeFns: Array<() => void> = [];
+	let fxUpdateFn: ((dt: number, elapsed: number) => void) | null = null;
 
 	/** Tiny 32×32 RGBA diagonal sheen texture (4 KB uncompressed) for low-poly blue car glass. */
 	function createBlueGlassTexture(): THREE.CanvasTexture {
@@ -67,6 +73,273 @@
 		});
 		activeMaterials.push(m);
 		return m;
+	}
+
+	/** Tiny 32×32 alpha-cutout leaf cluster texture (4 KB uncompressed) for low-poly tree canopies. */
+	function createLeafClusterTexture(): THREE.CanvasTexture {
+		const size = 32;
+		const c = document.createElement('canvas');
+		c.width = size;
+		c.height = size;
+		const ctx = c.getContext('2d');
+		if (ctx) {
+			ctx.clearRect(0, 0, size, size);
+			const puffs: Array<[number, number, number, string]> = [
+				[16, 12, 8, '#4a7d3d'],
+				[10, 17, 7, '#3a6b35'],
+				[22, 17, 7, '#3e7337'],
+				[13, 21, 6, '#2f572b'],
+				[19, 21, 6, '#366331'],
+				[16, 15, 6, '#5f9448']
+			];
+			for (const [cx, cy, r, col] of puffs) {
+				ctx.fillStyle = col;
+				ctx.beginPath();
+				ctx.arc(cx, cy, r, 0, Math.PI * 2);
+				ctx.fill();
+			}
+		}
+		const tex = new THREE.CanvasTexture(c);
+		tex.colorSpace = THREE.SRGBColorSpace;
+		tex.generateMipmaps = false;
+		tex.minFilter = THREE.NearestFilter;
+		tex.magFilter = THREE.NearestFilter;
+		activeTextures.push(tex);
+		return tex;
+	}
+
+	/** Tiny 32×32 radial soft disc texture (4 KB) shared by snow & fire particles. */
+	function createSoftDiscTexture(inner: string, outer: string): THREE.CanvasTexture {
+		const size = 32;
+		const c = document.createElement('canvas');
+		c.width = size;
+		c.height = size;
+		const ctx = c.getContext('2d');
+		if (ctx) {
+			const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+			g.addColorStop(0, inner);
+			g.addColorStop(1, outer);
+			ctx.fillStyle = g;
+			ctx.fillRect(0, 0, size, size);
+		}
+		const tex = new THREE.CanvasTexture(c);
+		tex.colorSpace = THREE.SRGBColorSpace;
+		tex.generateMipmaps = false;
+		return tex;
+	}
+
+	/** Tiny 32×32 seamless cyan wave/foam tile (4 KB) for ocean preview mode. */
+	function createWaveTileTexture(): THREE.CanvasTexture {
+		const size = 32;
+		const c = document.createElement('canvas');
+		c.width = size;
+		c.height = size;
+		const ctx = c.getContext('2d');
+		if (ctx) {
+			ctx.fillStyle = '#1b6d94';
+			ctx.fillRect(0, 0, size, size);
+			ctx.fillStyle = 'rgba(130, 214, 240, 0.45)';
+			for (let y = 0; y < size; y += 8) {
+				ctx.fillRect((y * 2) % size, y, 12, 2);
+				ctx.fillRect(((y * 2) % size) - size, y, 12, 2);
+			}
+			ctx.fillStyle = 'rgba(226, 246, 255, 0.65)';
+			for (let y = 3; y < size; y += 12) {
+				ctx.fillRect((y * 3) % size, y, 6, 1);
+			}
+		}
+		const tex = new THREE.CanvasTexture(c);
+		tex.colorSpace = THREE.SRGBColorSpace;
+		tex.wrapS = THREE.RepeatWrapping;
+		tex.wrapT = THREE.RepeatWrapping;
+		tex.repeat.set(3, 3);
+		tex.generateMipmaps = false;
+		return tex;
+	}
+
+	function makeEmissiveMat(color: string, intensity = 1.1): THREE.MeshStandardMaterial {
+		const m = new THREE.MeshStandardMaterial({
+			color,
+			emissive: color,
+			emissiveIntensity: intensity,
+			roughness: 0.25,
+			wireframe
+		});
+		activeMaterials.push(m);
+		return m;
+	}
+
+	function disposeFx() {
+		if (fxGroup && scene) scene.remove(fxGroup);
+		fxGroup = null;
+		fxUpdateFn = null;
+		for (const fn of fxDisposeFns) fn();
+		fxDisposeFns = [];
+	}
+
+	function applyFxMode(mode: FxMode) {
+		fxMode = mode;
+		disposeFx();
+		if (!scene || mode === 'none') return;
+		const group = new THREE.Group();
+		group.name = `fx-${mode}`;
+
+		if (mode === 'snow') {
+			const count = 120;
+			const positions = new Float32Array(count * 3);
+			const speeds = new Float32Array(count);
+			for (let i = 0; i < count; i++) {
+				positions[i * 3 + 0] = ((i * 73) % 100) / 25 - 2;
+				positions[i * 3 + 1] = ((i * 41) % 100) / 33 - 0.6;
+				positions[i * 3 + 2] = ((i * 29) % 100) / 25 - 2;
+				speeds[i] = 0.35 + (i % 5) * 0.08;
+			}
+			const geo = new THREE.BufferGeometry();
+			geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+			const tex = createSoftDiscTexture('rgba(255,255,255,0.95)', 'rgba(255,255,255,0)');
+			const mat = new THREE.PointsMaterial({ map: tex, size: 0.14, transparent: true, depthWrite: false, color: '#f3f7ff' });
+			const pts = new THREE.Points(geo, mat);
+			group.add(pts);
+			fxUpdateFn = (dt, elapsed) => {
+				const arr = geo.attributes.position.array as Float32Array;
+				for (let i = 0; i < count; i++) {
+					arr[i * 3 + 1] -= speeds[i]! * dt;
+					arr[i * 3 + 0] += Math.sin(elapsed * 1.4 + i) * 0.002;
+					if (arr[i * 3 + 1] < -0.85) arr[i * 3 + 1] = 2.1;
+				}
+				geo.attributes.position.needsUpdate = true;
+			};
+			fxDisposeFns.push(() => { geo.dispose(); mat.dispose(); tex.dispose(); });
+		} else if (mode === 'rain') {
+			const count = 160;
+			const verts = new Float32Array(count * 6);
+			const speeds = new Float32Array(count);
+			for (let i = 0; i < count; i++) {
+				const x = ((i * 61) % 100) / 25 - 2;
+				const y = ((i * 37) % 100) / 33 - 0.7;
+				const z = ((i * 53) % 100) / 25 - 2;
+				verts[i * 6 + 0] = x;
+				verts[i * 6 + 1] = y;
+				verts[i * 6 + 2] = z;
+				verts[i * 6 + 3] = x + 0.05;
+				verts[i * 6 + 4] = y - 0.24;
+				verts[i * 6 + 5] = z;
+				speeds[i] = 3.2 + (i % 4) * 0.45;
+			}
+			const geo = new THREE.BufferGeometry();
+			geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+			const mat = new THREE.LineBasicMaterial({ color: '#9cd6ff', transparent: true, opacity: 0.72 });
+			group.add(new THREE.LineSegments(geo, mat));
+
+			// Subtle glossy wet puddle sheen on the ground plane under rain
+			const puddleGeo = new THREE.CircleGeometry(1.45, 24);
+			puddleGeo.rotateX(-Math.PI / 2);
+			const puddleMat = new THREE.MeshStandardMaterial({
+				color: '#2d5a78',
+				transparent: true,
+				opacity: 0.36,
+				roughness: 0.08,
+				metalness: 0.75,
+				depthWrite: false
+			});
+			const puddle = new THREE.Mesh(puddleGeo, puddleMat);
+			puddle.position.y = -0.84;
+			group.add(puddle);
+
+			fxUpdateFn = (dt) => {
+				const arr = geo.attributes.position.array as Float32Array;
+				for (let i = 0; i < count; i++) {
+					const dy = speeds[i]! * dt;
+					arr[i * 6 + 1] -= dy;
+					arr[i * 6 + 4] -= dy;
+					if (arr[i * 6 + 1] < -0.85) {
+						const top = 2.0 + (i % 3) * 0.3;
+						arr[i * 6 + 1] = top;
+						arr[i * 6 + 4] = top - 0.24;
+					}
+				}
+				geo.attributes.position.needsUpdate = true;
+			};
+			fxDisposeFns.push(() => { geo.dispose(); mat.dispose(); puddleGeo.dispose(); puddleMat.dispose(); });
+		} else if (mode === 'fire') {
+			const count = 90;
+			const positions = new Float32Array(count * 3);
+			const colors = new Float32Array(count * 3);
+			const speeds = new Float32Array(count);
+			for (let i = 0; i < count; i++) {
+				const angle = (i * 2.3999) % (Math.PI * 2);
+				const radius = ((i * 19) % 100) / 220;
+				positions[i * 3 + 0] = Math.cos(angle) * radius;
+				positions[i * 3 + 1] = -0.75 + ((i * 13) % 100) / 65;
+				positions[i * 3 + 2] = Math.sin(angle) * radius;
+				speeds[i] = 0.9 + (i % 5) * 0.22;
+				colors[i * 3 + 0] = 1.0;
+				colors[i * 3 + 1] = 0.35 + (i % 4) * 0.16;
+				colors[i * 3 + 2] = 0.08;
+			}
+			const geo = new THREE.BufferGeometry();
+			geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+			geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+			const tex = createSoftDiscTexture('rgba(255,244,180,0.95)', 'rgba(255,90,0,0)');
+			const mat = new THREE.PointsMaterial({
+				map: tex,
+				size: 0.28,
+				vertexColors: true,
+				transparent: true,
+				blending: THREE.AdditiveBlending,
+				depthWrite: false
+			});
+			group.add(new THREE.Points(geo, mat));
+			fxUpdateFn = (dt, elapsed) => {
+				const arr = geo.attributes.position.array as Float32Array;
+				for (let i = 0; i < count; i++) {
+					arr[i * 3 + 1] += speeds[i]! * dt;
+					arr[i * 3 + 0] += Math.sin(elapsed * 4 + i) * 0.005;
+					if (arr[i * 3 + 1] > 0.95) {
+						arr[i * 3 + 1] = -0.75;
+						const angle = (i * 2.3999 + elapsed) % (Math.PI * 2);
+						const radius = ((i * 19) % 100) / 240;
+						arr[i * 3 + 0] = Math.cos(angle) * radius;
+						arr[i * 3 + 2] = Math.sin(angle) * radius;
+					}
+				}
+				geo.attributes.position.needsUpdate = true;
+			};
+			fxDisposeFns.push(() => { geo.dispose(); mat.dispose(); tex.dispose(); });
+		} else if (mode === 'ocean') {
+			const geo = new THREE.PlaneGeometry(4.4, 4.4, 16, 16);
+			geo.rotateX(-Math.PI / 2);
+			const tex = createWaveTileTexture();
+			const mat = new THREE.MeshStandardMaterial({
+				color: '#3498c2',
+				map: tex,
+				transparent: true,
+				opacity: 0.78,
+				roughness: 0.16,
+				metalness: 0.35,
+				side: THREE.DoubleSide
+			});
+			const water = new THREE.Mesh(geo, mat);
+			water.position.y = -0.78;
+			group.add(water);
+			const baseY = Float32Array.from({ length: geo.attributes.position.count }, () => 0);
+			fxUpdateFn = (dt, elapsed) => {
+				tex.offset.x += dt * 0.12;
+				tex.offset.y += dt * 0.06;
+				const arr = geo.attributes.position.array as Float32Array;
+				for (let i = 0; i < baseY.length; i++) {
+					const x = arr[i * 3 + 0]!;
+					const z = arr[i * 3 + 2]!;
+					arr[i * 3 + 1] = Math.sin(x * 2.1 + elapsed * 2.2) * 0.045 + Math.cos(z * 1.9 + elapsed * 1.7) * 0.035;
+				}
+				geo.attributes.position.needsUpdate = true;
+				geo.computeVertexNormals();
+			};
+			fxDisposeFns.push(() => { geo.dispose(); mat.dispose(); tex.dispose(); });
+		}
+
+		scene.add(group);
+		fxGroup = group;
 	}
 
 	function buildRampGeometry(): THREE.BufferGeometry {
@@ -122,12 +395,23 @@
 				const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, 1.0, 6), makeMat('#6f4e37'));
 				trunk.position.y = 0.05;
 				group.add(trunk);
-				const canopyMat = makeMat('#3a6b35', true);
-				const c1 = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.1), canopyMat);
+				const leafTex = createLeafClusterTexture();
+				const canopyMat = new THREE.MeshStandardMaterial({
+					map: leafTex,
+					alphaTest: 0.5,
+					roughness: 0.8,
+					wireframe,
+					side: THREE.DoubleSide
+				});
+				activeMaterials.push(canopyMat);
+				const c1 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.25), canopyMat);
 				c1.position.y = 0.72;
 				const c2 = c1.clone();
 				c2.rotation.y = Math.PI / 2;
-				group.add(c1, c2);
+				const c3 = c1.clone();
+				c3.rotation.y = Math.PI / 4;
+				c3.scale.setScalar(0.9);
+				group.add(c1, c2, c3);
 				return group;
 			}
 			if (id.includes('sedan')) {
@@ -161,27 +445,63 @@
 					makeSideWindow(-0.30, -0.423, Math.PI)
 				);
 
+				// Headlights, front grille, crimson taillights, and wheel rim hubs (0 extra textures).
+				const headMat = makeEmissiveMat('#fff4c2', 1.2);
+				const tailMat = makeEmissiveMat('#e02e24', 1.0);
+				const grilleMat = makeMat('#1f1c19');
+				const grille = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.44), grilleMat);
+				grille.position.set(0.955, 0.02, 0);
+				group.add(grille);
+				for (const z of [-0.30, 0.30]) {
+					const hl = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.09, 0.16), headMat);
+					hl.position.set(0.955, 0.08, z);
+					const tl = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.09, 0.18), tailMat);
+					tl.position.set(-0.955, 0.08, z);
+					group.add(hl, tl);
+				}
+
 				const wheelGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.16, 10);
 				wheelGeo.rotateX(Math.PI / 2);
+				const hubGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.175, 8);
+				hubGeo.rotateX(Math.PI / 2);
 				const wheelMat = makeMat('#24211d');
+				const hubMat = makeMat('#c8c2b8');
 				for (const [x, z] of [[-0.6, -0.46], [0.6, -0.46], [-0.6, 0.46], [0.6, 0.46]]) {
 					const w = new THREE.Mesh(wheelGeo, wheelMat);
 					w.position.set(x, -0.15, z);
-					group.add(w);
+					const h = new THREE.Mesh(hubGeo, hubMat);
+					h.position.set(x, -0.15, z);
+					group.add(w, h);
 				}
 				return group;
 			}
 			if (id.includes('fox')) {
 				const fur = makeMat('#c45b28');
+				const cream = makeMat('#efe5d5');
+				const dark = makeMat('#1d1a17');
 				const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.38, 0.42), fur);
+				const chest = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.28), cream);
+				chest.position.set(0.45, -0.02, 0);
 				const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.32), fur);
 				head.position.set(0.58, 0.18, 0);
-				const tail = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.55, 5), makeMat('#d9d0c1'));
+				const snout = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.16), cream);
+				snout.position.set(0.81, 0.13, 0);
+				const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.07), dark);
+				nose.position.set(0.91, 0.14, 0);
+				const earGeo = new THREE.ConeGeometry(0.075, 0.18, 4);
+				for (const z of [-0.095, 0.095]) {
+					const ear = new THREE.Mesh(earGeo, dark);
+					ear.position.set(0.56, 0.41, z);
+					const eye = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.04), dark);
+					eye.position.set(0.75, 0.23, z * 0.95);
+					group.add(ear, eye);
+				}
+				const tail = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.55, 5), cream);
 				tail.rotation.z = Math.PI / 2 + 0.35;
 				tail.position.set(-0.68, 0.12, 0);
-				group.add(torso, head, tail);
+				group.add(torso, chest, head, snout, nose, tail);
 				for (const [x, z] of [[-0.3, -0.14], [0.3, -0.14], [-0.3, 0.14], [0.3, 0.14]]) {
-					const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.42, 4), makeMat('#2f2a25'));
+					const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.42, 4), dark);
 					leg.position.set(x, -0.34, z);
 					group.add(leg);
 				}
@@ -407,10 +727,17 @@
 			localLabel = null;
 			selectedBundledId = '';
 			fitAndReplaceGroup(buildProceduralGroup(currentHit));
+			applyFxMode(fxMode);
 			status = '';
 
+			let prevTime = performance.now();
+			const startTime = prevTime;
 			const tick = () => {
 				raf = requestAnimationFrame(tick);
+				const now = performance.now();
+				const dt = Math.min((now - prevTime) / 1000, 0.05);
+				prevTime = now;
+				fxUpdateFn?.(dt, (now - startTime) / 1000);
 				controls?.update();
 				if (renderer && scene && camera) renderer.render(scene, camera);
 			};
@@ -421,6 +748,7 @@
 
 		return () => {
 			cancelAnimationFrame(raf);
+			disposeFx();
 			disposeGroup(currentGroup);
 			currentGroup = null;
 			controls?.dispose();
@@ -448,6 +776,18 @@
 				{#each BUNDLED_CATALOG_MODELS_V1 as model (model.id)}
 					<option value={model.id}>{model.label} ({model.format.toUpperCase()} · {formatBundledModelSizeV1(model.bytes)})</option>
 				{/each}
+			</select>
+			<select
+				class="mini-select fx-select"
+				aria-label="Atmosphere and particle FX"
+				value={fxMode}
+				onchange={(e) => applyFxMode((e.currentTarget as HTMLSelectElement).value as FxMode)}
+			>
+				<option value="none">FX: None</option>
+				<option value="snow">FX: Snow</option>
+				<option value="rain">FX: Rain + Wet</option>
+				<option value="fire">FX: Fire / Embers</option>
+				<option value="ocean">FX: Ocean Waves</option>
 			</select>
 			<button type="button" class="mini-btn" onclick={toggleWireframe}>
 				{wireframe ? 'Solid' : 'Wireframe'}
@@ -506,6 +846,10 @@
 		color: #141312;
 		font-family: 'Inter', system-ui, sans-serif;
 		font-size: 0.68rem;
+	}
+
+	.fx-select {
+		max-width: 135px;
 	}
 
 	.mini-btn {

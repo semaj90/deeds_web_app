@@ -425,7 +425,14 @@ export default defineConfig({
       'w-full px-2.5 py-1.5 bg-inv-node border border-inv-border text-sm font-mono text-inv-text placeholder:text-inv-text-muted focus:outline-none focus:border-inv-accent',
     'inv-divider': 'border-t border-inv-border',
     'inv-workspace': 'flex-1 relative overflow-hidden',
+    'masonry-lanes': 'dossier-masonry',
+    'masonry-item': 'dossier-masonry-item',
   },
+  rules: [
+    ['grid-lanes', { display: 'grid-lanes' }],
+    ['break-inside-avoid', { 'break-inside': 'avoid', '-webkit-column-break-inside': 'avoid' }],
+    ['break-inside-auto', { 'break-inside': 'auto' }],
+  ],
   safelist: [
     // Layout utilities — safelisted for dynamic Svelte class expressions
     'flex',

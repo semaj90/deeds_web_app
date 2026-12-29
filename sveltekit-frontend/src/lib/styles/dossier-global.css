@@ -665,3 +665,50 @@ html:where(:not([data-theme]), [data-theme="parchment"], [data-theme="research-l
 
 /* Heading meta text, moved from cases/[id]/crime-scene (h3 small was unused there). */
 .dossier-heading-meta { font-weight: 400; color: #6b7280; margin-left: 6px; }
+
+/* 2026 Progressive-enhancement masonry columns:
+   - Default (all current browsers): CSS multi-column packing with break-inside-avoid (no JS layout lib).
+   - Progressive upgrade (Safari 26.4+, Chrome/Edge #css-grid-lanes-layout, future Firefox):
+     native CSS Grid Level 3 `display: grid-lanes` preserving left-to-right DOM reading order. */
+.dossier-masonry {
+	columns: 3 280px;
+	column-gap: 0.75rem;
+}
+
+.dossier-masonry > .dossier-masonry-item,
+.dossier-masonry-item {
+	break-inside: avoid;
+	-webkit-column-break-inside: avoid;
+	display: inline-flex;
+	width: 100%;
+	margin-bottom: 0.75rem;
+	box-sizing: border-box;
+}
+
+@supports (display: grid-lanes) {
+	.dossier-masonry {
+		display: grid-lanes;
+		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+		gap: 0.75rem;
+		columns: unset;
+		column-gap: unset;
+	}
+
+	.dossier-masonry > .dossier-masonry-item,
+	.dossier-masonry-item {
+		display: flex;
+		margin-bottom: 0;
+	}
+}
+
+@media (max-width: 1080px) {
+	.dossier-masonry {
+		columns: 2 260px;
+	}
+}
+
+@media (max-width: 680px) {
+	.dossier-masonry {
+		columns: 1 auto;
+	}
+}
