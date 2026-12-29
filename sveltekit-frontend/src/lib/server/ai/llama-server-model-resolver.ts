@@ -61,6 +61,27 @@ interface OpenAiModelListEntry {
   id: string;
 }
 
+export const DEFAULT_LLAMA_MODEL_CACHE_TTL_MS = 5_000;
+
+interface LlamaModelCacheEntry {
+  models: OpenAiModelListEntry[];
+  expiresAtMs: number;
+}
+
+const modelListCache = new Map<string, LlamaModelCacheEntry>();
+
+export interface ResolveLlamaModelOptions {
+  /** In-memory cache TTL in ms (default 5,000; pass 0 to disable). Errors and empty lists are never cached. */
+  cacheTtlMs?: number;
+  /** Skip cached entry and fetch fresh GET /v1/models. */
+  bypassCache?: boolean;
+}
+
+/** Clears the in-memory GET /v1/models cache (e.g. after a supervisor swap or in tests). */
+export function clearLlamaModelCacheV1(): void {
+  modelListCache.clear();
+}
+
 /** Structural validation only — does not assume any field beyond OpenAI's `id`. */
 function parseOpenAIModelList(baseUrl: string, body: unknown): OpenAiModelListEntry[] {
   if (typeof body !== 'object' || body === null || !('data' in body)) {
@@ -85,10 +106,11 @@ function parseOpenAIModelList(baseUrl: string, body: unknown): OpenAiModelListEn
  */
 export async function observeServedChatModelIdV1(
   baseUrl: string = process.env.LLAMA_SERVER_URL ?? process.env.TURBOQUANT_BASE_URL ?? 'http://127.0.0.1:8090',
-  timeoutMs = 2_000
+  timeoutMs = 2_000,
+  options?: ResolveLlamaModelOptions
 ): Promise<string | null> {
   try {
-    return (await resolveLoadedLlamaModel(normalizeLlamaServerBaseUrlV1(baseUrl), null, timeoutMs)).resolvedModel;
+    return (await resolveLoadedLlamaModel(normalizeLlamaServerBaseUrlV1(baseUrl), null, timeoutMs, options)).resolvedModel;
   } catch {
     return null;
   }
@@ -106,31 +128,52 @@ export async function observeServedChatModelIdV1(
 export async function resolveLoadedLlamaModel(
   baseUrl: string,
   configuredModel: string | null,
-  timeoutMs = 3_000
+  timeoutMs = 3_000,
+  options?: ResolveLlamaModelOptions
 ): Promise<ResolvedInferenceModel> {
-  const url = `${baseUrl.replace(/\/$/, '')}/v1/models`;
+  const normalizedBaseUrl = normalizeLlamaServerBaseUrlV1(baseUrl);
+  const ttlMs = options?.cacheTtlMs ?? DEFAULT_LLAMA_MODEL_CACHE_TTL_MS;
+  const now = Date.now();
+  let models: OpenAiModelListEntry[] | null = null;
 
-  let response: Response;
-  try {
-    response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-  } catch (err) {
-    throw new LlamaServerUnreachableError(baseUrl, err);
+  if (!options?.bypassCache && ttlMs > 0) {
+    const cached = modelListCache.get(normalizedBaseUrl);
+    if (cached && cached.expiresAtMs > now) {
+      models = cached.models;
+    } else if (cached) {
+      modelListCache.delete(normalizedBaseUrl);
+    }
   }
 
-  if (!response.ok) {
-    throw new LlamaServerUnreachableError(baseUrl, `HTTP ${response.status}`);
-  }
+  if (!models) {
+    const url = `${normalizedBaseUrl}/v1/models`;
 
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch (err) {
-    throw new LlamaServerModelResponseInvalidError(baseUrl, err instanceof Error ? err.message : String(err));
-  }
+    let response: Response;
+    try {
+      response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    } catch (err) {
+      throw new LlamaServerUnreachableError(baseUrl, err);
+    }
 
-  const models = parseOpenAIModelList(baseUrl, body);
-  if (models.length === 0) {
-    throw new LlamaServerNoModelError(baseUrl);
+    if (!response.ok) {
+      throw new LlamaServerUnreachableError(baseUrl, `HTTP ${response.status}`);
+    }
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (err) {
+      throw new LlamaServerModelResponseInvalidError(baseUrl, err instanceof Error ? err.message : String(err));
+    }
+
+    models = parseOpenAIModelList(baseUrl, body);
+    if (models.length === 0) {
+      throw new LlamaServerNoModelError(baseUrl);
+    }
+
+    if (ttlMs > 0) {
+      modelListCache.set(normalizedBaseUrl, { models, expiresAtMs: now + ttlMs });
+    }
   }
 
   const configuredMatch = configuredModel ? models.find((m) => m.id === configuredModel) : undefined;

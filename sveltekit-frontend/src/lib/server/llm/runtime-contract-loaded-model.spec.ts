@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveLlamaInferenceTarget } from './runtime-contract.js';
-import { observeServedChatModelIdV1 } from '$lib/server/ai/llama-server-model-resolver.js';
+import { clearLlamaModelCacheV1, observeServedChatModelIdV1 } from '$lib/server/ai/llama-server-model-resolver.js';
 
 // A made-up id: the app must follow whatever llama-server reports, whichever family it is.
 const LOADED = 'some-new-model-q4.gguf';
@@ -10,7 +10,10 @@ const serve = (body: unknown) =>
 	vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
 
 describe('served chat model follows llama-server', () => {
-	afterEach(() => vi.unstubAllGlobals());
+	afterEach(() => {
+		clearLlamaModelCacheV1();
+		vi.unstubAllGlobals();
+	});
 
 	it('accepts the loaded model for inference regardless of its name', async () => {
 		serve({ data: [{ id: LOADED }] });
