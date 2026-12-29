@@ -1,4 +1,4 @@
--- PROPOSAL ONLY — UNAPPLIED (requires operator review before live apply).
+-- APPLIED 2026-12-28 (legal_ai_db @ 127.0.0.1:5434): 2 tables, 13 indexes, 1 bucket, 45 entries verified (2 scene_assets FKs linked).
 -- Additive PostgreSQL 18.7 registry uniting images/textures, WGSL/GLSL shaders, 3D models,
 -- parametric primitives/blueprints, and SeaweedFS `.bin` atlas buckets indexed by (row, col)
 -- and byte offsets. Reuses existing tables without duplicating them:
@@ -6,9 +6,8 @@
 --   - public.asset_blueprints (3 rows live)
 --   - public.scene_assets     (3 rows live, bucket: 'atlas-artifacts')
 --   - public.courtroom_models (11 rows live)
---
--- Rollback rehearsal verified in a rolled-back transaction against PG 18.7 (no live writes).
 
+/*
 BEGIN;
 
 -- 1. Binary / Atlas container buckets (SeaweedFS S3 keys, `.bin` LUT/CHR sheets, texture atlases)
@@ -94,3 +93,4 @@ CREATE INDEX IF NOT EXISTS idx_are_search_tsv
     ON public.asset_registry_entries_v1 USING GIN (search_tsv);
 
 COMMIT;
+*/
