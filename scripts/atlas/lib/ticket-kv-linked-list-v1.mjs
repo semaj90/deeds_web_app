@@ -13,6 +13,9 @@ export function classifyTicketRootV1(sourceRef) {
   const s = String(sourceRef ?? '').replaceAll('\\', '/');
   if (s.startsWith('legal/openspec/')) return 'legal/openspec/';
   if (s.startsWith('sveltekit-frontend/openspec/')) return 'sveltekit-frontend/openspec/';
+  if (s.startsWith('docs/phase-110-agentic-indexing/openspec/')) return 'docs/phase-110-agentic-indexing/openspec/';
+  if (s.startsWith('parent_atlas_tensor_residency_integration_v2/openspec/')) return 'parent_atlas_tensor_residency_integration_v2/openspec/';
+  if (s.startsWith('openspec/specs/openspec/')) return 'openspec/specs/openspec/';
   if (s.startsWith('openspec/')) return 'openspec/';
   return 'other';
 }

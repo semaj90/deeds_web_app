@@ -5,7 +5,17 @@ import { buildTicketKvIndexV1, classifyTicketRootV1 } from './ticket-kv-linked-l
 test('classifies roots deterministically', () => {
   assert.equal(classifyTicketRootV1('legal/openspec/changes/a/tasks.md'), 'legal/openspec/');
   assert.equal(classifyTicketRootV1('openspec/changes/b/tasks.md'), 'openspec/');
+  assert.equal(classifyTicketRootV1('openspec/specs/openspec/changes/s/tasks.md'), 'openspec/specs/openspec/');
   assert.equal(classifyTicketRootV1('sveltekit-frontend/openspec/changes/c/tasks.md'), 'sveltekit-frontend/openspec/');
+  assert.equal(
+    classifyTicketRootV1('docs/phase-110-agentic-indexing/openspec/changes/d/tasks.md'),
+    'docs/phase-110-agentic-indexing/openspec/'
+  );
+  assert.equal(
+    classifyTicketRootV1('parent_atlas_tensor_residency_integration_v2/openspec/changes/e/tasks.md'),
+    'parent_atlas_tensor_residency_integration_v2/openspec/'
+  );
+  assert.equal(classifyTicketRootV1('random/path/tasks.md'), 'other');
 });
 
 test('intrusive Int32Array linked list preserves FIFO order and quickHits bounds', () => {

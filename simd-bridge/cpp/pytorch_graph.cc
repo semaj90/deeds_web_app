@@ -16,8 +16,10 @@
 #include "native_execution_counters.h"
 
 #include <torch/torch.h>
+#include <cstdint>
 #include <cstring>
 #include <cmath>
+#include <random>
 
 namespace F = torch::nn::functional;
 
@@ -299,14 +301,18 @@ extern "C" int trainSOM(
         auto grid_cols = torch::arange(grid_w, fopts).unsqueeze(0).expand({grid_h, grid_w}).reshape({neurons});
         auto grid_pos  = torch::stack({grid_rows, grid_cols}, 1).to(dev);  // [neurons, 2]
 
+        // Deterministic, thread-safe PRNG (replaces unseeded global rand() % n)
+        std::mt19937_64 rng(UINT64_C(0xA71A550107072026));
+        std::uniform_int_distribution<int64_t> pick_row(0, n - 1);
+
         for (int t = 0; t < iters; ++t) {
             float progress = (float)t / (float)(iters - 1 + 1e-6f);
             float lr       = lr_init     + progress * (lr_final     - lr_init);
             float radius   = radius_init + progress * (radius_final - radius_init);
             float r2       = radius * radius;
 
-            // Sample a random input vector
-            int64_t idx = (int64_t)(rand() % n);
+            // Sample an input vector deterministically
+            int64_t idx = pick_row(rng);
             auto xi = X[idx].unsqueeze(0);  // [1, dim]
 
             // BMU: nearest neuron in weight space

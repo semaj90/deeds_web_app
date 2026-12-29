@@ -84,7 +84,9 @@ def main() -> None:
                 FROM public.openspec_task_summary_v1
                 WHERE canonical_task_key_candidate = ANY(%s)
                    OR source_ref = ANY(%s)
-                ORDER BY CASE WHEN summary_kind = 'ORNITH' THEN 0 ELSE 1 END
+                ORDER BY CASE WHEN summary_kind = 'ORNITH' THEN 0 ELSE 1 END,
+                         updated_at DESC,
+                         summary_revision DESC
                 """,
                 (lookup_keys, lookup_src_lines),
             )
