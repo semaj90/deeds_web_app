@@ -23,6 +23,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -545,6 +546,126 @@ def rtx_kmeans_and_knn_okf_docs(
     }
 
 
+DEFAULT_EG2_EMBED_URL = "http://127.0.0.1:8094/embed"
+
+
+def fetch_live_mrl128_embeddings(
+    tasks: list[dict],
+    *,
+    embed_url: str = DEFAULT_EG2_EMBED_URL,
+    batch_size: int = 4,
+    timeout_seconds: float = 30.0,
+) -> tuple[list[dict], dict]:
+    """Batch-fetch real 128-d EG2/MRL embeddings from :8094/embed (fail closed, no placeholder vectors)."""
+    if batch_size < 1 or batch_size > 64:
+        raise ValueError(f"EG2_BATCH_SIZE_OUT_OF_RANGE: {batch_size}")
+    if not tasks:
+        return [], {
+            "endpoint": embed_url,
+            "modelId": None,
+            "artifactManifestSha256": None,
+            "workerSourceSha256": None,
+            "tokenizerSha256": None,
+            "executionProviders": [],
+            "count": 0,
+            "batches": 0,
+            "batchSize": batch_size,
+            "truncatedCount": 0,
+            "totalElapsedMs": 0.0,
+            "placeholderVectorsUsed": False,
+        }
+
+    enriched: list[dict] = []
+    model_id: str | None = None
+    manifest_sha: str | None = None
+    worker_sha: str | None = None
+    tokenizer_sha: str | None = None
+    exec_providers: list[str] = []
+    truncated_total = 0
+    elapsed_total_ms = 0.0
+    batch_count = 0
+
+    for start in range(0, len(tasks), batch_size):
+        chunk = tasks[start : start + batch_size]
+        texts = [
+            f"{t.get('taskId', '')} ({t.get('domainId', '')}): {t.get('summary', '')}".strip()
+            for t in chunk
+        ]
+        payload = json.dumps({"texts": texts, "dims": [128]}).encode("utf-8")
+        req = urllib.request.Request(
+            embed_url,
+            data=payload,
+            headers={"content-type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+            if getattr(resp, "status", 200) != 200:
+                raise RuntimeError(f"EG2_EMBED_HTTP_STATUS: {resp.status}")
+            data = json.loads(resp.read().decode("utf-8"))
+
+        if not isinstance(data, dict):
+            raise ValueError("EG2_EMBED_RESPONSE_NOT_OBJECT")
+        cur_model = data.get("model_id")
+        cur_manifest = data.get("artifact_manifest_sha256")
+        if not isinstance(cur_model, str) or not cur_model:
+            raise ValueError("EG2_EMBED_MODEL_ID_MISSING")
+        if not isinstance(cur_manifest, str) or not cur_manifest:
+            raise ValueError("EG2_EMBED_MANIFEST_SHA_MISSING")
+        if model_id is None:
+            model_id = cur_model
+            manifest_sha = cur_manifest
+            worker_sha = data.get("worker_source_sha256")
+            tokenizer_sha = data.get("tokenizer_sha256")
+            raw_prov = data.get("execution_providers")
+            if isinstance(raw_prov, list):
+                exec_providers = [str(p) for p in raw_prov]
+        elif cur_model != model_id or cur_manifest != manifest_sha:
+            raise RuntimeError("EG2_EMBED_MODEL_DRIFT_MID_RUN")
+
+        if data.get("count") != len(chunk):
+            raise ValueError(f"EG2_EMBED_COUNT_MISMATCH: expected={len(chunk)} got={data.get('count')}")
+        embs = data.get("embeddings")
+        if not isinstance(embs, dict) or not isinstance(embs.get("128"), list):
+            raise ValueError("EG2_EMBED_MRL128_MISSING")
+        vecs = embs["128"]
+        if len(vecs) != len(chunk):
+            raise ValueError(f"EG2_EMBED_VECTOR_COUNT_MISMATCH: expected={len(chunk)} got={len(vecs)}")
+
+        truncated_total += int(data.get("truncated_count") or 0)
+        elapsed_total_ms += float(data.get("elapsed_ms") or 0.0)
+        batch_count += 1
+
+        for task, raw_vec in zip(chunk, vecs):
+            if not isinstance(raw_vec, list) or len(raw_vec) != 128:
+                raise ValueError("EG2_EMBED_DIM_MISMATCH")
+            vec: list[float] = []
+            for v in raw_vec:
+                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                    raise ValueError("EG2_EMBED_NON_NUMERIC")
+                fv = float(v)
+                if not math.isfinite(fv):
+                    raise ValueError("EG2_EMBED_NON_FINITE")
+                vec.append(fv)
+            if math.sqrt(sum(x * x for x in vec)) <= 0.0:
+                raise ValueError("EG2_EMBED_ZERO_NORM")
+            enriched.append({**task, "classificationMrl128": vec})
+
+    return enriched, {
+        "endpoint": embed_url,
+        "modelId": model_id,
+        "artifactManifestSha256": manifest_sha,
+        "workerSourceSha256": worker_sha,
+        "tokenizerSha256": tokenizer_sha,
+        "executionProviders": exec_providers,
+        "count": len(enriched),
+        "batches": batch_count,
+        "batchSize": batch_size,
+        "truncatedCount": truncated_total,
+        "totalElapsedMs": round(elapsed_total_ms, 2),
+        "placeholderVectorsUsed": False,
+    }
+
+
 def analyze_with_nlp8095(task: dict) -> dict:
     payload = json.dumps({"text": f"{task['taskId']} ({task['domainId']}): {task['summary']}"}).encode("utf-8")
     req = urllib.request.Request(
@@ -614,6 +735,17 @@ async def main_async() -> int:
         "--workboard-snapshot",
         type=Path,
         default=REPO_ROOT / ".tmp" / "atlas" / "openspec-workboard-task-snapshot-local.json",
+    )
+    parser.add_argument(
+        "--eg2-embed-url",
+        default=DEFAULT_EG2_EMBED_URL,
+        help="Live EG2 /embed endpoint supplying real 128-d MRL vectors (fail closed if unreachable).",
+    )
+    parser.add_argument(
+        "--eg2-batch-size",
+        type=int,
+        default=4,
+        help="Batch size (1..64) for EG2 /embed calls.",
     )
     args = parser.parse_args()
     if args.compute_backend == "cuda":
@@ -964,10 +1096,15 @@ async def main_async() -> int:
     )
 
     # ── Piece 4: Lexical + AST + CST -> ML Classifiers + XGBoost Grouped Dataset + C++ Radix + LangGraph Helper ──
+    mrl128_task_rows, eg2_mrl128_meta = fetch_live_mrl128_embeddings(
+        ordered_task_rows,
+        embed_url=args.eg2_embed_url,
+        batch_size=args.eg2_batch_size,
+    )
     lexical_ast_cst_langgraph_receipt = run_lexical_ast_cst_langgraph_helper_v1(
         run_id="run-domain-candidate-experiment-v2",
         workspace_revision=workspace_rev,
-        candidate_tasks=ordered_task_rows,
+        candidate_tasks=mrl128_task_rows,
         top_k=16,
     )
 
@@ -991,6 +1128,7 @@ async def main_async() -> int:
             "sampleDependencyAdjacencyList": dict(list(dependency_adjacency_list.items())[:8]),
         },
         "linearRegressionEwinTangFit": linear_regression_receipt,
+        "eg2Mrl128Source": eg2_mrl128_meta,
         "lexicalAstCstMlLangGraph": lexical_ast_cst_langgraph_receipt,
         "gpuFsmAndCachePlan": {
             "cacheBackendConnected": False,

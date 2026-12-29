@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "atlas" / "run-openspec-concurrent-nlp-oaklib-pipeline-v1.py"
@@ -100,6 +101,67 @@ class OpenSpecDomainCandidateTests(unittest.TestCase):
                     PIPELINE.load_task_identity_join(join_path, manifest_path, snapshot_path)
             finally:
                 PIPELINE.REPO_ROOT = previous_root
+
+    def _fake_embed_response(self, payload: dict) -> mock.MagicMock:
+        resp = mock.MagicMock()
+        resp.status = 200
+        resp.read.return_value = json.dumps(payload).encode("utf-8")
+        resp.__enter__.return_value = resp
+        resp.__exit__.return_value = False
+        return resp
+
+    def test_fetch_live_mrl128_batches_and_attaches_vectors(self) -> None:
+        tasks = [
+            {"taskId": f"T-{i}", "domainId": "retrieval", "summary": f"summary {i}"}
+            for i in range(5)
+        ]
+        unit_vec = [1.0] + [0.0] * 127
+        seen_batch_sizes: list[int] = []
+
+        def fake_urlopen(req, timeout=30.0):
+            body = json.loads(req.data.decode("utf-8"))
+            self.assertEqual(body["dims"], [128])
+            n = len(body["texts"])
+            seen_batch_sizes.append(n)
+            return self._fake_embed_response({
+                "model_id": "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx",
+                "artifact_manifest_sha256": "a" * 64,
+                "worker_source_sha256": "b" * 64,
+                "tokenizer_sha256": "c" * 64,
+                "execution_providers": ["CPUExecutionProvider"],
+                "count": n,
+                "truncated_count": 0,
+                "elapsed_ms": 12.5,
+                "embeddings": {"128": [unit_vec for _ in range(n)]},
+            })
+
+        with mock.patch.object(PIPELINE.urllib.request, "urlopen", side_effect=fake_urlopen):
+            enriched, meta = PIPELINE.fetch_live_mrl128_embeddings(tasks, batch_size=4)
+
+        self.assertEqual(seen_batch_sizes, [4, 1])
+        self.assertEqual(len(enriched), 5)
+        self.assertEqual(len(enriched[0]["classificationMrl128"]), 128)
+        self.assertEqual(meta["batches"], 2)
+        self.assertEqual(meta["count"], 5)
+        self.assertFalse(meta["placeholderVectorsUsed"])
+
+    def test_fetch_live_mrl128_fails_closed_on_bad_vectors_or_drift(self) -> None:
+        tasks = [{"taskId": "T-1", "domainId": "retrieval", "summary": "x"}]
+        bad_payloads = [
+            ("EG2_EMBED_DIM_MISMATCH", {"model_id": "m", "artifact_manifest_sha256": "a" * 64, "count": 1, "embeddings": {"128": [[1.0] * 64]}}),
+            ("EG2_EMBED_ZERO_NORM", {"model_id": "m", "artifact_manifest_sha256": "a" * 64, "count": 1, "embeddings": {"128": [[0.0] * 128]}}),
+            ("EG2_EMBED_COUNT_MISMATCH", {"model_id": "m", "artifact_manifest_sha256": "a" * 64, "count": 2, "embeddings": {"128": [[1.0] * 128]}}),
+            ("EG2_EMBED_NON_FINITE", {"model_id": "m", "artifact_manifest_sha256": "a" * 64, "count": 1, "embeddings": {"128": [[float("nan")] + [0.0] * 127]}}),
+        ]
+        for expected_err, payload in bad_payloads:
+            with self.subTest(expected_err=expected_err):
+                with mock.patch.object(
+                    PIPELINE.urllib.request,
+                    "urlopen",
+                    return_value=self._fake_embed_response(payload),
+                ):
+                    with self.assertRaisesRegex(ValueError, expected_err):
+                        PIPELINE.fetch_live_mrl128_embeddings(tasks, batch_size=4)
 
 
 if __name__ == "__main__":
