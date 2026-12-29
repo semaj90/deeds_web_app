@@ -9,11 +9,12 @@ vi.mock('$lib/server/db/client.js', () => ({
 
 import { GET } from './+server.js';
 import {
+	VIDEO_TRANSCRIPT_CANONICAL_REPRESENTATION_ID_V1,
 	VIDEO_TRANSCRIPT_QDRANT_COLLECTION_V1,
 	type AllowedEg2VideoRepresentationV1
 } from '$lib/server/video/video-transcript-index-contract-v1.js';
 
-const TRT_REP: AllowedEg2VideoRepresentationV1 = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
+const CANON_REP: AllowedEg2VideoRepresentationV1 = VIDEO_TRANSCRIPT_CANONICAL_REPRESENTATION_ID_V1;
 
 describe('/api/video/transcript-search', () => {
 	beforeEach(() => {
@@ -88,7 +89,7 @@ describe('/api/video/transcript-search', () => {
 					library: 'depositions',
 					rank: 0.75,
 					segmentKey: `vt:${'a'.repeat(64)}:1000:4500`,
-					representationId: TRT_REP,
+					representationId: CANON_REP,
 					representationRevision: `sha256:${'b'.repeat(64)}`,
 					qdrantCollection: VIDEO_TRANSCRIPT_QDRANT_COLLECTION_V1,
 					qdrantPointId: '44444444-4444-5444-a444-444444444444',
@@ -100,15 +101,15 @@ describe('/api/video/transcript-search', () => {
 		});
 
 		const url = new URL(
-			`http://localhost/api/video/transcript-search?q=timeline&representationId=${TRT_REP}&limit=5`
+			`http://localhost/api/video/transcript-search?q=timeline&representationId=${CANON_REP}&limit=5`
 		);
 		const res = await GET({ url } as Parameters<typeof GET>[0]);
 		expect(res.status).toBe(200);
 		const body = await res.json();
-		expect(body.representationId).toBe(TRT_REP);
+		expect(body.representationId).toBe(CANON_REP);
 		expect(body.total).toBe(1);
 		expect(body.segments[0].eg2Projection).toMatchObject({
-			representationId: TRT_REP,
+			representationId: CANON_REP,
 			qdrantCollection: VIDEO_TRANSCRIPT_QDRANT_COLLECTION_V1,
 			payloadSchemaVersion: 'eg2-turbo8-v1'
 		});
@@ -118,7 +119,7 @@ describe('/api/video/transcript-search', () => {
 		expect(segSql).toContain('LEFT JOIN public.video_transcript_eg2_embeddings_v1 eg2');
 		expect(segSql).toContain('AND eg2.representation_id = $2');
 		expect(segSql).not.toContain('embedding_768');
-		expect(segParams).toEqual(['timeline', TRT_REP, 5]);
+		expect(segParams).toEqual(['timeline', CANON_REP, 5]);
 	});
 
 	it('rejects unknown representationId or out-of-range limit with HTTP 400 and stable keys', async () => {
