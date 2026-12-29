@@ -81,6 +81,8 @@ def test_run_lexical_ast_cst_langgraph_helper_v1_end_to_end() -> None:
             "nlp8095": {"concepts": ["svelte5", "cuda", "radix_sort"]},
             "astGrepSymbolRefs": [{"symbolName": f"Symbol_{i}"}],
             "topKOkfDocs": [{"chunkId": f"doc:okf:{i}"}],
+            # Explicit unit-test 128-d fixture (bridge fails closed without real/explicit vector).
+            "classificationMrl128": [1.0 if d == (i % 128) else 0.0 for d in range(128)],
         }
         for i in range(1, 7)
     ]
@@ -102,6 +104,34 @@ def test_run_lexical_ast_cst_langgraph_helper_v1_end_to_end() -> None:
     assert len(out["recommendations"]) == 4
     assert len(QUERY_FEATURE_ORDER_V1) == 26
     assert out["routerTensorContract"]["pinnedDimensionCount"] == 234
+
+
+def test_run_lexical_ast_cst_langgraph_helper_v1_fails_closed_without_mrl128() -> None:
+    base = {"taskId": "T1", "domainId": "general", "summary": "missing vector"}
+    with pytest.raises(ValueError, match="CLASSIFICATION_MRL_128_REQUIRED"):
+        run_lexical_ast_cst_langgraph_helper_v1(
+            run_id="test-missing-mrl",
+            workspace_revision="rev:test-v1",
+            candidate_tasks=[base],
+        )
+    with pytest.raises(ValueError, match="CLASSIFICATION_MRL_128_REQUIRED"):
+        run_lexical_ast_cst_langgraph_helper_v1(
+            run_id="test-bad-dim",
+            workspace_revision="rev:test-v1",
+            candidate_tasks=[{**base, "classificationMrl128": [0.1] * 64}],
+        )
+    with pytest.raises(ValueError, match="CLASSIFICATION_MRL_128_NON_FINITE"):
+        run_lexical_ast_cst_langgraph_helper_v1(
+            run_id="test-nan-mrl",
+            workspace_revision="rev:test-v1",
+            candidate_tasks=[{**base, "classificationMrl128": [float("nan")] * 128}],
+        )
+    with pytest.raises(ValueError, match="CLASSIFICATION_MRL_128_ZERO_NORM"):
+        run_lexical_ast_cst_langgraph_helper_v1(
+            run_id="test-zero-mrl",
+            workspace_revision="rev:test-v1",
+            candidate_tasks=[{**base, "classificationMrl128": [0.0] * 128}],
+        )
 
 
 def test_234_router_manifest_and_query_vs_source_svelte_separation() -> None:

@@ -6128,5 +6128,12 @@
     "sha256": "cbaeb80ac260e78d050f12e9242197588cfc5227a8f73a43d369c79416906d1a",
     "archived": "2026-12-29T19:39:14.547Z",
     "reason": "Wave 62C CAS alignment of 4 top module-level hubs (db/client.ts, env-ports.ts, runtime-contract.ts, qdrant-semantic-projection.ts) from workspace_revision sha256:f5f859b0... to admitted sha256:93181392... (code_source_revision already matched disk 4/4)."
+  },
+  {
+    "path": "public.graphify_symbols (4 hub files pre-wave68 additive export const insert)",
+    "archive_path": "deeds_labs/archive/2026-12-29/graphify-symbols-4-hubs-pre-wave68-v1.json",
+    "sha256": "b81d00b7b7a9c0f050c8a439b92c95a15680a9284766cc1baa245d61dff94a03",
+    "archived": "2026-12-29T19:47:05.566Z",
+    "reason": "Wave 68 additive insert of top-level export const/var symbols (pool, db, adminDb, PORTS, LLM_*, QDRANT_*) from ts-ast-extractor.mjs@42482961d81."
   }
 ]

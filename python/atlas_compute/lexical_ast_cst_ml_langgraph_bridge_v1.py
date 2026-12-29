@@ -530,11 +530,26 @@ def run_lexical_ast_cst_langgraph_helper_v1(
             nlp_concepts=task.get("nlp8095", {}).get("concepts", ()),
         )
 
-        # Deterministic 128-d MRL prefix + 32-d ontology mask + 16-d flags/runtime/graph sections
-        seed_bytes = hashlib.sha256(summary_text.encode("utf-8")).digest()
-        mrl_128 = [((seed_bytes[i % 32] / 127.5) - 1.0) for i in range(128)]
-        mrl_norm = math.sqrt(sum(x * x for x in mrl_128)) or 1.0
-        mrl_128 = [x / mrl_norm for x in mrl_128]
+        # Fail closed: require a real 128-d EG2/MRL embedding (no placeholder/hash vectors).
+        raw_mrl = (
+            task.get("classificationMrl128")
+            if task.get("classificationMrl128") is not None
+            else (task.get("eg2Mrl128") if task.get("eg2Mrl128") is not None else task.get("mrl128"))
+        )
+        if not isinstance(raw_mrl, (list, tuple, np.ndarray)) or len(raw_mrl) != 128:
+            raise ValueError("CLASSIFICATION_MRL_128_REQUIRED: pass real 128-d EG2/MRL embedding")
+        mrl_vals: list[float] = []
+        for val in raw_mrl:
+            if isinstance(val, bool) or not isinstance(val, (int, float, np.floating, np.integer)):
+                raise ValueError("CLASSIFICATION_MRL_128_NON_NUMERIC")
+            fval = float(val)
+            if not math.isfinite(fval):
+                raise ValueError("CLASSIFICATION_MRL_128_NON_FINITE")
+            mrl_vals.append(fval)
+        mrl_norm = math.sqrt(sum(x * x for x in mrl_vals))
+        if mrl_norm <= 0.0:
+            raise ValueError("CLASSIFICATION_MRL_128_ZERO_NORM")
+        mrl_128 = [x / mrl_norm for x in mrl_vals]
 
         ont_32 = [0.0] * 32
         dom_hash = int(hashlib.md5(str(task.get("domainId", "general")).encode("utf-8")).hexdigest()[:4], 16) % 32
