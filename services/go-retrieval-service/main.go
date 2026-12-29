@@ -4548,7 +4548,9 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		    AND l.revision_status = 'PROVEN'
 		) lineage ON TRUE
 		WHERE c.search_vector @@ websearch_to_tsquery('english', $1)
-		  -- Legacy duplicate rows (no revision, no lines, same file under sveltekit-frontend/) are not served.
+		  -- Retired obsidian-vault mirrors and legacy duplicate rows (no revision, no lines, same file under sveltekit-frontend/) are not served.
+		  AND c.relative_path NOT LIKE 'sveltekit-frontend/docs/obsidian-vault/%'
+		  AND c.relative_path NOT LIKE 'docs/obsidian-vault/%'
 		  AND NOT (c.source_revision IS NULL AND c.line_start IS NULL AND EXISTS (
 		    SELECT 1 FROM codebase_chunk_index legacy_twin
 		    WHERE legacy_twin.relative_path = 'sveltekit-frontend/' || c.relative_path))
