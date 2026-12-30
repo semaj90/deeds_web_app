@@ -1257,7 +1257,30 @@
 			transformControls.addEventListener('dragging-changed', (event) => {
 				if (controls) controls.enabled = !event.value;
 			});
-			// On drag end: snapshot old + new matrix into a TransformObjectCommand for undo/redo
+			// On drag start: ensure the picked primitive is registered and snapshot its pre-drag transform.
+			transformControls.addEventListener('mouseDown', () => {
+				const target = transformControls?.object;
+				if (!target || !selectedPrimitiveId) return;
+				const p = target.position;
+				const q = target.quaternion;
+				const s = target.scale;
+				const snapshot = {
+					position: [p.x, p.y, p.z] as [number, number, number],
+					rotation: [q.x, q.y, q.z, q.w] as [number, number, number, number],
+					scale: [s.x, s.y, s.z] as [number, number, number]
+				};
+				if (!sceneController.getContext().getObject(selectedPrimitiveId)) {
+					sceneController.getContext().addObject({
+						id: selectedPrimitiveId,
+						kind: 'primitive',
+						name: selectedPrimitiveId,
+						transform: snapshot,
+						visible: target.visible
+					});
+				}
+				sceneController.beginTransformDrag(selectedPrimitiveId);
+			});
+			// On drag end: commit exactly one undoable TransformObjectCommand and refit world bounds.
 			transformControls.addEventListener('mouseUp', () => {
 				const target = transformControls?.object;
 				if (!target || !selectedPrimitiveId) return;
@@ -1265,12 +1288,13 @@
 				const p = target.position;
 				const q = target.quaternion;
 				const s = target.scale;
-				sceneController.transformObject(selectedPrimitiveId, {
+				sceneController.previewTransformDrag({
 					position: [p.x, p.y, p.z],
 					rotation: [q.x, q.y, q.z, q.w],
 					scale: [s.x, s.y, s.z]
 				});
-				// Keep BVH and primitive registry in sync
+				sceneController.commitTransformDrag();
+				// Keep BVH and primitive registry in sync (TLAS refit; local BLAS stays intact).
 				const config = scenePrimitiveManager.get(selectedPrimitiveId);
 				if (config) {
 					scenePrimitiveManager.writeMatrixToArena(config.slotIndex, config.mesh.matrixWorld);

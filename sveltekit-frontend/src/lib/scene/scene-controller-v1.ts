@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SceneCompilationDagV1, SceneDirtyFlags } from './scene-compilation-dag-v1.js';
 import { SceneScriptEngineV1, type SceneScriptRuntimeAdapterV1 } from './scene-script-engine-v1.js';
 
 export type SceneToolMode =
@@ -28,11 +29,37 @@ export interface TransformStateV1 {
 	scale: [number, number, number];
 }
 
+const finiteNumber = z.number().finite();
+
+export const UNIT_QUATERNION_TOLERANCE = 1e-3;
+
+export function isValidUnitQuaternion(q: readonly [number, number, number, number], tolerance = UNIT_QUATERNION_TOLERANCE): boolean {
+	if (!q.every((v) => Number.isFinite(v))) return false;
+	const norm = Math.hypot(q[0], q[1], q[2], q[3]);
+	return Number.isFinite(norm) && Math.abs(norm - 1) <= tolerance;
+}
+
 export const transformStateV1Schema = z.object({
-	position: z.tuple([z.number(), z.number(), z.number()]),
-	rotation: z.tuple([z.number(), z.number(), z.number(), z.number()]),
-	scale: z.tuple([z.number(), z.number(), z.number()])
+	position: z.tuple([finiteNumber, finiteNumber, finiteNumber]),
+	rotation: z
+		.tuple([finiteNumber, finiteNumber, finiteNumber, finiteNumber])
+		.refine((q) => isValidUnitQuaternion(q), { message: 'rotation must be a unit quaternion' }),
+	scale: z
+		.tuple([finiteNumber, finiteNumber, finiteNumber])
+		.refine((s) => s.every((v) => Math.abs(v) > 1e-9), { message: 'scale components must be non-zero' })
 });
+
+export function assertValidTransformV1(transform: TransformStateV1): TransformStateV1 {
+	const parsed = transformStateV1Schema.safeParse(transform);
+	if (!parsed.success) {
+		throw new Error(`SCENE_INVALID_TRANSFORM:${parsed.error.issues[0]?.message ?? 'invalid'}`);
+	}
+	return {
+		position: [...parsed.data.position],
+		rotation: [...parsed.data.rotation],
+		scale: [...parsed.data.scale]
+	};
+}
 
 export interface SceneObjectDescriptorV1 {
 	readonly id: string;
@@ -41,12 +68,16 @@ export interface SceneObjectDescriptorV1 {
 	transform: TransformStateV1;
 	visible: boolean;
 	locked?: boolean;
+	materialId?: string | null;
+	evidenceRef?: { evidenceId: string; sourceRevision: string } | null;
 	metadata?: Record<string, unknown>;
 }
 
 export interface SceneExecutionContext {
 	getObject(id: string): SceneObjectDescriptorV1 | undefined;
 	setObjectTransform(id: string, transform: TransformStateV1): void;
+	setObjectMaterial?(id: string, materialId: string | null): void;
+	setObjectEvidenceRef?(id: string, evidenceRef: { evidenceId: string; sourceRevision: string } | null): void;
 	addObject(object: SceneObjectDescriptorV1): void;
 	removeObject(id: string): void;
 	selectObject(id: string | null): void;
@@ -73,12 +104,16 @@ export class TransformObjectCommand implements SceneCommand {
 	readonly id: string;
 	readonly type = 'transform_object';
 	readonly timestampMs: number;
+	readonly oldTransform: TransformStateV1;
+	readonly newTransform: TransformStateV1;
 
 	constructor(
 		readonly objectId: string,
-		readonly oldTransform: TransformStateV1,
-		readonly newTransform: TransformStateV1
+		oldTransform: TransformStateV1,
+		newTransform: TransformStateV1
 	) {
+		this.oldTransform = assertValidTransformV1(oldTransform);
+		this.newTransform = assertValidTransformV1(newTransform);
 		this.id = generateCommandId('cmd-xform');
 		this.timestampMs = Date.now();
 	}
@@ -99,6 +134,108 @@ export class TransformObjectCommand implements SceneCommand {
 			objectId: this.objectId,
 			oldTransform: this.oldTransform,
 			newTransform: this.newTransform
+		};
+	}
+}
+
+export class SetMaterialCommand implements SceneCommand {
+	readonly id: string;
+	readonly type = 'set_material';
+	readonly timestampMs: number;
+
+	constructor(
+		readonly objectId: string,
+		readonly previousMaterialId: string | null,
+		readonly nextMaterialId: string | null
+	) {
+		this.id = generateCommandId('cmd-mat');
+		this.timestampMs = Date.now();
+	}
+
+	execute(context: SceneExecutionContext): void {
+		context.setObjectMaterial?.(this.objectId, this.nextMaterialId);
+	}
+
+	undo(context: SceneExecutionContext): void {
+		context.setObjectMaterial?.(this.objectId, this.previousMaterialId);
+	}
+
+	toSerializable(): Record<string, unknown> {
+		return {
+			id: this.id,
+			type: this.type,
+			timestampMs: this.timestampMs,
+			objectId: this.objectId,
+			previousMaterialId: this.previousMaterialId,
+			nextMaterialId: this.nextMaterialId
+		};
+	}
+}
+
+export class LinkEvidenceCommand implements SceneCommand {
+	readonly id: string;
+	readonly type = 'link_evidence';
+	readonly timestampMs: number;
+
+	constructor(
+		readonly objectId: string,
+		readonly previousEvidenceRef: { evidenceId: string; sourceRevision: string } | null,
+		readonly nextEvidenceRef: { evidenceId: string; sourceRevision: string } | null
+	) {
+		this.id = generateCommandId('cmd-ev');
+		this.timestampMs = Date.now();
+	}
+
+	execute(context: SceneExecutionContext): void {
+		context.setObjectEvidenceRef?.(this.objectId, this.nextEvidenceRef);
+	}
+
+	undo(context: SceneExecutionContext): void {
+		context.setObjectEvidenceRef?.(this.objectId, this.previousEvidenceRef);
+	}
+
+	toSerializable(): Record<string, unknown> {
+		return {
+			id: this.id,
+			type: this.type,
+			timestampMs: this.timestampMs,
+			objectId: this.objectId,
+			previousEvidenceRef: this.previousEvidenceRef,
+			nextEvidenceRef: this.nextEvidenceRef
+		};
+	}
+}
+
+export class TransactionCommand implements SceneCommand {
+	readonly id: string;
+	readonly type = 'transaction';
+	readonly timestampMs: number;
+	readonly commands: readonly SceneCommand[];
+
+	constructor(
+		readonly label: string,
+		commands: readonly SceneCommand[]
+	) {
+		this.commands = [...commands];
+		this.id = generateCommandId('cmd-tx');
+		this.timestampMs = Date.now();
+	}
+
+	execute(context: SceneExecutionContext): void {
+		for (const cmd of this.commands) cmd.execute(context);
+	}
+
+	undo(context: SceneExecutionContext): void {
+		for (let i = this.commands.length - 1; i >= 0; i--) this.commands[i].undo(context);
+	}
+
+	toSerializable(): Record<string, unknown> {
+		return {
+			id: this.id,
+			type: this.type,
+			timestampMs: this.timestampMs,
+			label: this.label,
+			commands: this.commands.map((cmd) => cmd.toSerializable())
 		};
 	}
 }
@@ -312,21 +449,26 @@ export class InMemorySceneExecutionContext implements SceneExecutionContext {
 	setObjectTransform(id: string, transform: TransformStateV1): void {
 		const found = this.objects.get(id);
 		if (!found) return;
-		found.transform = {
-			position: [...transform.position],
-			rotation: [...transform.rotation],
-			scale: [...transform.scale]
-		};
+		found.transform = assertValidTransformV1(transform);
+	}
+
+	setObjectMaterial(id: string, materialId: string | null): void {
+		const found = this.objects.get(id);
+		if (!found) return;
+		found.materialId = materialId;
+	}
+
+	setObjectEvidenceRef(id: string, evidenceRef: { evidenceId: string; sourceRevision: string } | null): void {
+		const found = this.objects.get(id);
+		if (!found) return;
+		found.evidenceRef = evidenceRef ? { ...evidenceRef } : null;
 	}
 
 	addObject(object: SceneObjectDescriptorV1): void {
 		this.objects.set(object.id, {
 			...object,
-			transform: {
-				position: [...object.transform.position],
-				rotation: [...object.transform.rotation],
-				scale: [...object.transform.scale]
-			}
+			transform: assertValidTransformV1(object.transform),
+			evidenceRef: object.evidenceRef ? { ...object.evidenceRef } : object.evidenceRef
 		});
 	}
 
@@ -355,15 +497,156 @@ export class InMemorySceneExecutionContext implements SceneExecutionContext {
 	}
 }
 
+export interface TransformDragSessionV1 {
+	readonly objectId: string;
+	readonly initialTransform: TransformStateV1;
+	previewTransform: TransformStateV1;
+}
+
 export class SceneControllerV1 {
 	readonly history: CommandHistory;
+	readonly dag: SceneCompilationDagV1;
 	private context: SceneExecutionContext;
 	private listeners = new Set<(event: { type: string; payload?: unknown }) => void>();
 	private dirty = false;
+	private disposed = false;
+	private sceneRevision: string;
+	private activeDrag: TransformDragSessionV1 | null = null;
+	private activeTransaction: { label: string; commands: SceneCommand[] } | null = null;
 
-	constructor(context?: SceneExecutionContext, maxHistory = 100) {
+	constructor(
+		context?: SceneExecutionContext,
+		maxHistory = 100,
+		initialSceneRevision = 'rev-0',
+		dag?: SceneCompilationDagV1
+	) {
 		this.context = context ?? new InMemorySceneExecutionContext();
 		this.history = new CommandHistory(maxHistory);
+		this.sceneRevision = initialSceneRevision;
+		this.dag = dag ?? new SceneCompilationDagV1(initialSceneRevision);
+	}
+
+	private assertNotDisposed(): void {
+		if (this.disposed) throw new Error('SCENE_CONTROLLER_DISPOSED');
+	}
+
+	private assertMutableObject(id: string): SceneObjectDescriptorV1 {
+		const obj = this.context.getObject(id);
+		if (!obj) throw new Error(`SCENE_OBJECT_NOT_FOUND:${id}`);
+		if (obj.locked) throw new Error(`SCENE_OBJECT_LOCKED:${id}`);
+		return obj;
+	}
+
+	private assertRevision(expectedRevision?: string): void {
+		if (expectedRevision !== undefined && expectedRevision !== this.sceneRevision) {
+			throw new Error(`SCENE_STALE_REVISION:${expectedRevision}!=${this.sceneRevision}`);
+		}
+	}
+
+	getSceneRevision(): string {
+		return this.sceneRevision;
+	}
+
+	setSceneRevision(nextRevision: string): void {
+		this.assertNotDisposed();
+		this.sceneRevision = nextRevision;
+		this.dag.setSceneRevision(nextRevision);
+	}
+
+	isDisposed(): boolean {
+		return this.disposed;
+	}
+
+	dispose(): void {
+		if (this.disposed) return;
+		this.activeDrag = null;
+		this.activeTransaction = null;
+		this.listeners.clear();
+		this.history.clear();
+		this.dag.clear();
+		this.disposed = true;
+	}
+
+	private recordOrExecute(cmd: SceneCommand): void {
+		if (this.activeTransaction) {
+			cmd.execute(this.context);
+			this.activeTransaction.commands.push(cmd);
+		} else {
+			this.history.execute(cmd, this.context);
+		}
+	}
+
+	runTransaction<T>(label: string, fn: () => T): T {
+		this.assertNotDisposed();
+		if (this.activeTransaction) throw new Error('SCENE_NESTED_TRANSACTION_NOT_ALLOWED');
+		const tx = { label, commands: [] as SceneCommand[] };
+		this.activeTransaction = tx;
+		try {
+			const result = fn();
+			this.activeTransaction = null;
+			if (tx.commands.length > 0) {
+				this.history.execute(new TransactionCommand(label, []), this.context);
+				// Replace empty marker command so undo/redo replays the real batch without double-executing.
+				(this.history as unknown as { undoStack: SceneCommand[] }).undoStack.pop();
+				(this.history as unknown as { undoStack: SceneCommand[] }).undoStack.push(
+					new TransactionCommand(label, tx.commands)
+				);
+				this.dirty = true;
+				this.notify('transaction_committed', { label, count: tx.commands.length });
+			}
+			return result;
+		} catch (err) {
+			for (let i = tx.commands.length - 1; i >= 0; i--) tx.commands[i].undo(this.context);
+			this.activeTransaction = null;
+			throw err;
+		}
+	}
+
+	beginTransformDrag(id: string, expectedRevision?: string): TransformDragSessionV1 {
+		this.assertNotDisposed();
+		this.assertRevision(expectedRevision);
+		const obj = this.assertMutableObject(id);
+		const initial = assertValidTransformV1(obj.transform);
+		this.activeDrag = {
+			objectId: id,
+			initialTransform: initial,
+			previewTransform: assertValidTransformV1(initial)
+		};
+		this.notify('transform_drag_started', { id });
+		return this.activeDrag;
+	}
+
+	previewTransformDrag(nextTransform: TransformStateV1): void {
+		this.assertNotDisposed();
+		if (!this.activeDrag) throw new Error('SCENE_NO_ACTIVE_TRANSFORM_DRAG');
+		const validated = assertValidTransformV1(nextTransform);
+		this.activeDrag.previewTransform = validated;
+		this.context.setObjectTransform(this.activeDrag.objectId, validated);
+		this.notify('transform_drag_preview', { id: this.activeDrag.objectId, transform: validated });
+	}
+
+	commitTransformDrag(expectedRevision?: string): boolean {
+		this.assertNotDisposed();
+		if (!this.activeDrag) return false;
+		const drag = this.activeDrag;
+		this.activeDrag = null;
+		this.assertRevision(expectedRevision);
+		const cmd = new TransformObjectCommand(drag.objectId, drag.initialTransform, drag.previewTransform);
+		this.recordOrExecute(cmd);
+		this.dag.registerObject(drag.objectId);
+		this.dag.markDirty(drag.objectId, SceneDirtyFlags.TRANSFORM);
+		this.dirty = true;
+		this.notify('object_transformed', { id: drag.objectId, transform: drag.previewTransform, fromDrag: true });
+		return true;
+	}
+
+	cancelTransformDrag(): boolean {
+		if (!this.activeDrag) return false;
+		const drag = this.activeDrag;
+		this.activeDrag = null;
+		this.context.setObjectTransform(drag.objectId, drag.initialTransform);
+		this.notify('transform_drag_cancelled', { id: drag.objectId, transform: drag.initialTransform });
+		return true;
 	}
 
 	getContext(): SceneExecutionContext {
@@ -407,33 +690,71 @@ export class SceneControllerV1 {
 		this.notify('selection_changed', { id });
 	}
 
-	transformObject(id: string, newTransform: TransformStateV1): void {
-		const obj = this.context.getObject(id);
-		if (!obj) return;
+	transformObject(id: string, newTransform: TransformStateV1, expectedRevision?: string): void {
+		this.assertNotDisposed();
+		this.assertRevision(expectedRevision);
+		const obj = this.assertMutableObject(id);
 		const cmd = new TransformObjectCommand(id, obj.transform, newTransform);
-		this.history.execute(cmd, this.context);
+		this.recordOrExecute(cmd);
+		this.dag.registerObject(id);
+		this.dag.markDirty(id, SceneDirtyFlags.TRANSFORM);
 		this.dirty = true;
-		this.notify('object_transformed', { id, transform: newTransform });
+		this.notify('object_transformed', { id, transform: cmd.newTransform });
 	}
 
-	addObject(object: SceneObjectDescriptorV1): void {
+	setObjectMaterial(id: string, materialId: string | null, expectedRevision?: string): void {
+		this.assertNotDisposed();
+		this.assertRevision(expectedRevision);
+		const obj = this.assertMutableObject(id);
+		const cmd = new SetMaterialCommand(id, obj.materialId ?? null, materialId);
+		this.recordOrExecute(cmd);
+		this.dag.registerObject(id);
+		this.dag.markDirty(id, SceneDirtyFlags.MATERIAL);
+		this.dirty = true;
+		this.notify('object_material_changed', { id, materialId });
+	}
+
+	linkObjectEvidence(
+		id: string,
+		evidenceRef: { evidenceId: string; sourceRevision: string } | null,
+		expectedRevision?: string
+	): void {
+		this.assertNotDisposed();
+		this.assertRevision(expectedRevision);
+		const obj = this.assertMutableObject(id);
+		const cmd = new LinkEvidenceCommand(id, obj.evidenceRef ?? null, evidenceRef);
+		this.recordOrExecute(cmd);
+		this.dag.registerObject(id);
+		this.dag.markDirty(id, SceneDirtyFlags.EVIDENCE);
+		this.dirty = true;
+		this.notify('object_evidence_linked', { id, evidenceRef });
+	}
+
+	addObject(object: SceneObjectDescriptorV1, expectedRevision?: string): void {
+		this.assertNotDisposed();
+		this.assertRevision(expectedRevision);
 		const cmd = new AddObjectCommand(object);
-		this.history.execute(cmd, this.context);
+		this.recordOrExecute(cmd);
+		this.dag.registerObject(object.id);
+		this.dag.markDirty(object.id, SceneDirtyFlags.TRANSFORM | SceneDirtyFlags.PERSIST);
 		this.dirty = true;
 		this.notify('object_added', { object });
 	}
 
-	removeObject(id: string): void {
-		const obj = this.context.getObject(id);
-		if (!obj) return;
+	removeObject(id: string, expectedRevision?: string): void {
+		this.assertNotDisposed();
+		this.assertRevision(expectedRevision);
+		const obj = this.assertMutableObject(id);
 		const cmd = new RemoveObjectCommand(obj);
-		this.history.execute(cmd, this.context);
+		this.recordOrExecute(cmd);
 		this.dirty = true;
 		this.notify('object_removed', { id });
 	}
 
-	executeCommand(cmd: SceneCommand): void {
-		this.history.execute(cmd, this.context);
+	executeCommand(cmd: SceneCommand, expectedRevision?: string): void {
+		this.assertNotDisposed();
+		this.assertRevision(expectedRevision);
+		this.recordOrExecute(cmd);
 		this.dirty = true;
 		this.notify('command_executed', { command: cmd });
 	}
