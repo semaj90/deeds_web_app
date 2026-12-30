@@ -279,6 +279,28 @@ export async function searchStatuteChunksText(
 	return { status: 'OK', mode: 'text', hits: rows.slice(0, wanted).map((r) => toHit(r, 'ts_rank')), recipe: STATUTE_EMBEDDING_RECIPE_V1 };
 }
 
+export const STATUTE_EG2_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
+
+/** EG2 query vector from the :8094 worker whose identity was checked against the stored vectors, or null. */
+export async function embedStatuteQueryEg2V1(query: string): Promise<number[] | null> {
+	try {
+		const { EG2_VERIFIED_8094_MANIFEST_SHA256, createEmbeddingGemma2Onnx8094ExecutorV1 } = await import(
+			'$lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.js'
+		);
+		const { encodeRetrievalQuery } = await import('$lib/server/atlas/embedding/embeddinggemma-task-representation-v1.js');
+		const signal = AbortSignal.timeout(8000);
+		const executor = createEmbeddingGemma2Onnx8094ExecutorV1({
+			artifactManifestSha256: EG2_VERIFIED_8094_MANIFEST_SHA256,
+			fetchImpl: (url, init) => fetch(url, { ...init, signal }),
+		});
+		const embedded = await executor.embedNative768(encodeRetrievalQuery(query).formattedText);
+		return Array.from(embedded.vector);
+	} catch (err) {
+		console.warn('[statute-search] EG2 query embedding failed:', err);
+		return null;
+	}
+}
+
 /**
  * Vector search over the EmbeddingGemma 2 sidecar. A different vector space from `legal_chunks.embedding`:
  * pass only an EG2 `task: search result | query:` vector. Representation and revision are literals so the

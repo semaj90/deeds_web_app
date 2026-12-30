@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	MAX_VECTOR_RESULTS,
 	STATUTE_EMBEDDING_RECIPE_V1,
@@ -115,6 +115,54 @@ describe('in-force filter on vector search', () => {
 			expect(sql).toContain("ln.tags_json->>'history' AS history");
 			expect(sql).toContain("ln.tags_json->>'effective_date' AS effective_date");
 		}
+	});
+});
+
+describe('MCP tool legal.search_statutes', () => {
+	let workerUp = true;
+	afterEach(() => {
+		vi.doUnmock('pg');
+		vi.doUnmock('$lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.js');
+	});
+
+	type Handler = (args: { query: string; limit: number }) => Promise<{ content: { text: string }[] }>;
+	async function callTool(embeddingUp: boolean) {
+		workerUp = embeddingUp;
+		const db = fakeDb([
+			row({ chunk_id: 'ended', history: 'Repealed as of January 1, 2020, by its own provisions.' }),
+			row({ chunk_id: 'now1' }),
+		]);
+		vi.doMock('pg', () => {
+			const Pool = class {
+				query = db.query;
+				end = async () => {};
+			};
+			return { Pool, default: { Pool } };
+		});
+		vi.doMock('$lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.js', () => ({
+			EG2_VERIFIED_8094_MANIFEST_SHA256: 'test',
+			createEmbeddingGemma2Onnx8094ExecutorV1: () => ({
+				embedNative768: async () => {
+					if (!workerUp) throw new Error('worker offline');
+					return { vector: Float32Array.from(vec()) };
+				},
+			}),
+		}));
+		const handlers = new Map<string, Handler>();
+		const { registerLegalSkillsTools } = await import('../../../mcp/tools/legal-skills.tool');
+		registerLegalSkillsTools({ registerTool: (name: string, _config: unknown, handler: Handler) => handlers.set(name, handler) } as never);
+		const out = await handlers.get('legal.search_statutes')!({ query: 'security deposit return', limit: 5 });
+		return { sql: String(db.query.mock.calls[0][0]), ...(JSON.parse(out.content[0].text) as { source: string; hits: { chunkId: string }[] }) };
+	}
+
+	it.each([
+		['EG2 vector', true, 'postgres_pgvector_eg2', STATUTE_EG2_VECTOR_SQL],
+		['keyword', false, 'postgres_fts', STATUTE_TEXT_SQL],
+	])('leaves out text not in force on the %s path', async (_path, embeddingUp, source, sql) => {
+		const res = await callTool(embeddingUp);
+		expect(res.source).toBe(source);
+		expect(res.sql).toBe(sql);
+		expect(res.hits.map((h) => h.chunkId)).toEqual(['now1']);
 	});
 });
 

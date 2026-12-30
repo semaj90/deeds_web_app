@@ -5,6 +5,7 @@
  * A chunk is planned only when its stored text occurs in its bound file (rules: lib/chunk-text-in-file-v1.mjs): byte for byte,
  * or after CRLF becomes LF with one unambiguous span. The second group is listed apart in <new-name>.normalized-text.ndjson.
  * Chunks refused for that reason are listed in <new-name>.text-excluded.ndjson.
+ * <new-name>.go-lineage-point-ids.txt lists the subset with unique Go packet lineage.
  * Usage: node scripts/atlas/plan-eg2-turbo8-vector-reuse-v1.mjs --out=.tmp/review/<new-name>.json [--batch-size=128]
  */
 import { createRequire } from 'node:module';
@@ -30,9 +31,10 @@ const reviewDir = path.join(REPO_ROOT, '.tmp', 'review');
 const out = path.resolve(REPO_ROOT, arg('out') ?? '');
 if (path.dirname(out) !== reviewDir || !out.endsWith('.json')) throw new Error('OUT_MUST_BE_A_JSON_FILE_IN_TMP_REVIEW');
 const idsPath = out.replace(/\.json$/, '.point-ids.txt');
+const goLineageIdsPath = out.replace(/\.json$/, '.go-lineage-point-ids.txt');
 const textExcludedPath = out.replace(/\.json$/, '.text-excluded.ndjson');
 const normalizedPath = out.replace(/\.json$/, '.normalized-text.ndjson');
-for (const file of [out, idsPath, textExcludedPath, normalizedPath]) if (existsSync(file)) throw new Error(`OUTPUT_EXISTS:${file}`);
+for (const file of [out, idsPath, goLineageIdsPath, textExcludedPath, normalizedPath]) if (existsSync(file)) throw new Error(`OUTPUT_EXISTS:${file}`);
 
 const env = loadRepoEnv();
 const qdrant = (env.QDRANT_URL || 'http://127.0.0.1:6333').replace(/\/+$/, '');
@@ -103,21 +105,24 @@ try {
   const metadata = (await db.query(`
     SELECT e.source_id::text AS id, e.model_revision, e.relative_path, e.content_hash AS embedding_content_hash, e.input_sha256,
            e.input_truncated, e.embedding_fp32 IS NOT NULL AS has_fp32, c.source_ref, c.source_revision, c.content_hash,
-           b.canonical_source_ref IS NOT NULL AS bound_today, coalesce(g.n, 0) AS go_lineages
+           b.canonical_source_ref IS NOT NULL AS bound_today,
+           b.canonical_source_ref IS NOT NULL AND coalesce(g.n = 1 AND g.packet_key <> '', false) AS go_lineage_qualified
     FROM codebase_chunk_eg2_embeddings e
     JOIN codebase_chunk_index c ON c.id = e.source_id
     LEFT JOIN atlas_workspace_source_bindings b ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = $2
       AND b.canonical_source_ref = c.source_ref AND b.source_revision = c.source_revision
     LEFT JOIN (
-      -- Same join as canonicalChunkLineageSQLByID in the Go service. It returns a chunk only when exactly one row matches.
-      SELECT c2.id, count(DISTINCT (l.packet_key, l.membership_status))::int AS n
+      -- Match canonicalChunkLineageSQLByID's grouping before checking for one result.
+      -- Apart from packet key and membership status, its other grouping fields
+      -- are fixed by the chunk row and the exact source and revision predicates.
+      SELECT c2.id, count(DISTINCT (l.packet_key, l.membership_status))::int AS n, min(l.packet_key) AS packet_key
       FROM codebase_chunk_index c2
       JOIN atlas_packet_chunk_lineage l ON l.chunk_row_id = c2.id AND l.revision_status = 'PROVEN'
         AND l.source_revision = c2.source_revision AND l.source_ref = c2.source_ref AND l.canonical_chunk_id = c2.chunk_id
         AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER') AND coalesce(l.lineage_producer_revision, '') <> ''
       JOIN atlas_packets p ON p.packet_key = l.packet_key AND p.source_ref = l.source_ref AND p.source_revision = l.source_revision
         AND p.workspace_revision_key = c2.workspace_revision AND p.lineage_binding_checksum = c2.lineage_binding_checksum
-      WHERE coalesce(c2.chunk_id, '') <> '' AND l.packet_key <> ''
+      WHERE coalesce(c2.chunk_id, '') <> ''
       GROUP BY c2.id
     ) g ON g.id = c.id
     WHERE e.representation_id = $1`, [EG2_TURBO8_TARGETS_V1[0].representationId, workspaceRevision])).rows;
@@ -137,7 +142,7 @@ try {
         : EG2_TURBO8_TARGETS_V1.map((t, i) => classifyRebindPointV1(collections[i].points.get(row.id) ?? {}, row, t)).find((r) => r !== 'IDENTITY_MATCHES') ?? 'ELIGIBLE';
       if (identity === 'ELIGIBLE') unscoped.candidates.push(row.id); else tally(unscoped.excludedByReason, identity);
     }
-    if (point && reason === 'ELIGIBLE' && row.go_lineages === 1) restampReturnable++;
+    if (point && reason === 'ELIGIBLE' && row.go_lineage_qualified) restampReturnable++;
     if (!point) { if (reason === 'ELIGIBLE') eligible.push(row.id); else tally(excluded, reason); continue; }
     if (reason !== 'ELIGIBLE') tally(existing.notReusableToday, reason);
     else if (point.workspace_revision === workspaceRevision) existing.alreadyAtTodaysRevision++;
@@ -235,7 +240,9 @@ try {
     vectorSample.push({ collection: target.collection, compared: cosines.length, minCosine: cosines.length ? Math.min(...cosines) : null, meanCosine: cosines.length ? cosines.reduce((a, b) => a + b, 0) / cosines.length : null });
   }
   normalized.sort((a, b) => (a.id < b.id ? -1 : 1));
-  const returnable = (ids) => ids.filter((id) => byId.get(id).go_lineages === 1).length;
+  const goLineageIds = (ids) => ids.filter((id) => byId.get(id).go_lineage_qualified);
+  const readyWithGoLineage = goLineageIds(ready);
+  const goLineageIdList = readyWithGoLineage.join('\n');
   const missingTotal = metadata.filter((r) => !full.points.has(r.id)).length;
   const excludedTotal = Object.values(excluded).reduce((a, b) => a + b, 0);
   const addBlockers = [
@@ -253,13 +260,15 @@ try {
     counts: { storedVectors: metadata.length, inQdrant: metadata.length - missingTotal, missingFromQdrant: missingTotal, planned: ready.length, excluded: excludedTotal },
     excludedByReason: excluded, textInFile: { ...text, normalizedIdsSha256: sha256Hex(normalized.map((r) => r.id).join('\n')), normalizedFile: path.relative(REPO_ROOT, normalizedPath).replaceAll('\\', '/'), refusedFile: path.relative(REPO_ROOT, textExcludedPath).replaceAll('\\', '/') }, plannedModelRevisions: models, plannedNormRange: ready.length ? [minNorm, maxNorm] : null,
     goSearch: {
-      rule: 'The Go service returns a turbo8 chunk only when exactly one proven packet lineage row matches it in PostgreSQL.',
-      plannedReturnable: returnable(ready), plannedNotReturnable: ready.length - returnable(ready),
+      rule: 'One grouped Go packet lineage match and one exact workspace source binding. Paired projection registration and point readback remain required.',
+      plannedReturnable: readyWithGoLineage.length, plannedNotReturnable: ready.length - readyWithGoLineage.length,
+      lineageQualifiedPointIdsFile: path.relative(REPO_ROOT, goLineageIdsPath).replaceAll('\\', '/'),
+      lineageQualifiedPointIdsSha256: sha256Hex(goLineageIdList),
       existingEligibleReturnable: restampReturnable,
     },
     unscopedPoints: {
       points: unscoped.points, qualifyForMetadataRebind: rebind.length, excludedByReason: unscoped.excludedByReason,
-      goReturnableAfterRebind: returnable(rebind), pointIdsSha256: sha256Hex(rebind.join('\n')), vectorSample,
+      goReturnableAfterRebind: goLineageIds(rebind).length, pointIdsSha256: sha256Hex(rebind.join('\n')), vectorSample,
       note: 'The writer that created these points read the half-precision column. Claiming FP32 input for them needs an explicit decision or a vector upload.',
     },
     projectionRevision: eg2Turbo8Mrl512RecipeRevisionV1(),
@@ -279,6 +288,7 @@ try {
   writeFileSync(normalizedPath, normalized.map((r) => `${JSON.stringify(r)}\n`).join(''), { flag: 'wx' });
   writeFileSync(textExcludedPath, textExcluded.map((r) => `${JSON.stringify(r)}\n`).join(''), { flag: 'wx' });
   writeFileSync(idsPath, ready.join('\n'), { flag: 'wx' });
+  writeFileSync(goLineageIdsPath, goLineageIdList, { flag: 'wx' });
 } finally {
   await Promise.all([...readers, db].map(async (c) => { await c.query('ROLLBACK').catch(() => {}); await c.end(); }));
 }
