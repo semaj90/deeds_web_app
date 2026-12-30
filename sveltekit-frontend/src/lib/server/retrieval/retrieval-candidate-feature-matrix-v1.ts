@@ -115,3 +115,41 @@ export function buildCandidateFeatureMatrix(
     feature_count: F,
   };
 }
+
+export interface MaskedCandidateFeatureRowV1 {
+  packet_key: string;
+  [featureName: string]: string | number | null;
+}
+
+/**
+ * Exports a RetrievalCandidateFeatureMatrixV1 to row objects compatible with
+ * python/atlas_xgboost_grouped_ranking_v1.py::prepare_grouped_ranking_dataset_v1.
+ *
+ * Uses presence_mask so missing features (mask=0) emit `null` (-> NaN in XGBoost)
+ * rather than leaking the packed buffer's `0.0` placeholder as a measured zero.
+ */
+export function exportCandidateFeatureRowsWithNullMask(
+  matrix: RetrievalCandidateFeatureMatrixV1,
+  featureNames: readonly string[] = CANDIDATE_FEATURE_NAMES
+): MaskedCandidateFeatureRowV1[] {
+  if (featureNames.length !== matrix.feature_count) {
+    throw new Error(
+      `CANDIDATE_FEATURE_NAMES_LEN_MISMATCH:${featureNames.length}!=${matrix.feature_count}`
+    );
+  }
+  const rows: MaskedCandidateFeatureRowV1[] = [];
+  for (let i = 0; i < matrix.candidate_count; i++) {
+    const row: MaskedCandidateFeatureRowV1 = {
+      packet_key: matrix.candidate_packet_keys[i],
+    };
+    const rowOffset = i * matrix.feature_count;
+    for (let f = 0; f < matrix.feature_count; f++) {
+      row[featureNames[f]] =
+        matrix.presence_mask[rowOffset + f] === 1
+          ? matrix.candidate_features[rowOffset + f]
+          : null;
+    }
+    rows.push(row);
+  }
+  return rows;
+}

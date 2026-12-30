@@ -1,7 +1,10 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { buildCandidateFeatureMatrix } from './retrieval-candidate-feature-matrix-v1.js';
+import {
+  buildCandidateFeatureMatrix,
+  exportCandidateFeatureRowsWithNullMask,
+} from './retrieval-candidate-feature-matrix-v1.js';
 
 describe('RetrievalCandidateFeatureMatrixV1 In-Memory Projection', () => {
   it('builds [C, 25] feature matrix and presence mask without recomputing features', () => {
@@ -55,4 +58,36 @@ describe('RetrievalCandidateFeatureMatrixV1 In-Memory Projection', () => {
       ])).toThrow('CANDIDATE_FEATURE_NON_FINITE:0:0');
     },
   );
+
+  it('exports mask=0 entries as null and preserves measured 0.0 for Python/XGBoost', () => {
+    const matrix = buildCandidateFeatureMatrix([
+      {
+        packet_key: 'packet:bridge-1',
+        semantic_similarity_768: 0,
+        lexical_score: null,
+        community_fit: undefined,
+        graph_distance: 2,
+      },
+    ]);
+    const names = Array.from({ length: 25 }, (_, i) => `f_${i}`);
+    names[0] = 'semantic_similarity_768';
+    names[1] = 'lexical_score';
+    names[5] = 'community_fit';
+    names[19] = 'graph_distance';
+
+    const rows = exportCandidateFeatureRowsWithNullMask(matrix, names);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].packet_key).toBe('packet:bridge-1');
+    expect(rows[0].semantic_similarity_768).toBe(0);
+    expect(rows[0].lexical_score).toBeNull();
+    expect(rows[0].community_fit).toBeNull();
+    expect(rows[0].graph_distance).toBe(2);
+  });
+
+  it('rejects feature name length mismatch on export', () => {
+    const matrix = buildCandidateFeatureMatrix([{ packet_key: 'packet:bad-names' }]);
+    expect(() => exportCandidateFeatureRowsWithNullMask(matrix, ['only_one'])).toThrow(
+      'CANDIDATE_FEATURE_NAMES_LEN_MISMATCH:1!=25'
+    );
+  });
 });

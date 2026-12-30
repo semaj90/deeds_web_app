@@ -136,3 +136,86 @@ def prepare_grouped_ranking_dataset_v1(
         y=y,
         dataset_checksum=dataset_checksum,
     )
+
+
+@dataclass(frozen=True)
+class LogisticBaselineMatricesV1:
+    """Leakage-free train/eval matrices with explicit presence_mask indicators."""
+
+    feature_names: tuple[str, ...]
+    X_train: np.ndarray
+    y_train: np.ndarray
+    X_eval: np.ndarray
+    y_eval: np.ndarray
+    train_medians: np.ndarray
+    train_stds: np.ndarray
+
+
+def prepare_logistic_baseline_matrix_v1(
+    dataset: GroupedRankingDatasetV1,
+    *,
+    train_qids: Sequence[str],
+    eval_qids: Sequence[str],
+) -> LogisticBaselineMatricesV1:
+    """Build imputed + presence-masked matrices for a linear Logistic Regression baseline.
+
+    Strictly separates query groups (no qid leakage) and fits imputation medians /
+    scaling stds on the train fold only. Missing (NaN) entries receive mask=0;
+    measured 0.0 receives mask=1.
+    """
+    train_set = set(train_qids)
+    eval_set = set(eval_qids)
+    if not train_set or not eval_set:
+        raise ValueError("LOGREG_TRAIN_AND_EVAL_QIDS_REQUIRED")
+    if train_set & eval_set:
+        raise ValueError("LOGREG_QID_LEAKAGE")
+    known = set(dataset.qid_labels)
+    unknown = (train_set | eval_set) - known
+    if unknown:
+        raise ValueError(f"LOGREG_UNKNOWN_QIDS:{sorted(unknown)}")
+
+    train_qid_ids = {idx for idx, label in enumerate(dataset.qid_labels) if label in train_set}
+    eval_qid_ids = {idx for idx, label in enumerate(dataset.qid_labels) if label in eval_set}
+    tr_mask = np.isin(dataset.qid, list(train_qid_ids))
+    ev_mask = np.isin(dataset.qid, list(eval_qid_ids))
+
+    X_tr_raw = dataset.X[tr_mask].astype(np.float64, copy=True)
+    X_ev_raw = dataset.X[ev_mask].astype(np.float64, copy=True)
+    tr_present = np.isfinite(X_tr_raw).astype(np.float32)
+    ev_present = np.isfinite(X_ev_raw).astype(np.float32)
+
+    n_feat = X_tr_raw.shape[1]
+    medians = np.zeros(n_feat, dtype=np.float64)
+    stds = np.ones(n_feat, dtype=np.float64)
+
+    for j in range(n_feat):
+        col = X_tr_raw[:, j]
+        valid = col[np.isfinite(col)]
+        if valid.size == 0:
+            medians[j] = 0.0
+            stds[j] = 1.0
+        else:
+            medians[j] = float(np.median(valid))
+            sd = float(np.std(valid))
+            stds[j] = sd if sd > 1e-12 else 1.0
+
+    X_tr_imp = np.where(np.isfinite(X_tr_raw), X_tr_raw, medians)
+    X_ev_imp = np.where(np.isfinite(X_ev_raw), X_ev_raw, medians)
+    X_tr_scaled = ((X_tr_imp - medians) / stds).astype(np.float32)
+    X_ev_scaled = ((X_ev_imp - medians) / stds).astype(np.float32)
+
+    X_train = np.concatenate([X_tr_scaled, tr_present], axis=1)
+    X_eval = np.concatenate([X_ev_scaled, ev_present], axis=1)
+    if not (np.all(np.isfinite(X_train)) and np.all(np.isfinite(X_eval))):
+        raise ValueError("LOGREG_OUTPUT_NONFINITE")
+
+    mask_names = tuple(f"{name}__present" for name in dataset.feature_names)
+    return LogisticBaselineMatricesV1(
+        feature_names=dataset.feature_names + mask_names,
+        X_train=X_train,
+        y_train=dataset.y[tr_mask].copy(),
+        X_eval=X_eval,
+        y_eval=dataset.y[ev_mask].copy(),
+        train_medians=medians.astype(np.float32),
+        train_stds=stds.astype(np.float32),
+    )

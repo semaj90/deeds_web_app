@@ -23,6 +23,9 @@ param(
   [int]$MaxPaddedTokens = 2048,
   [ValidateRange(2048, 65536)]
   [int]$MaxChars = 8192,
+  # Opt-in CUDA Graph capture (Wave 81 proved +7.2% wall / +6.5% server / -10.53 ms P95 / bitwise parity
+  # on fixed batch=8 seq=256 for +118 MiB VRAM). Keep default off ('0') for mixed dynamic shapes.
+  [switch]$EnableCudaGraph,
   # Run the preflight and print settings without starting the worker or running inference.
   [switch]$ValidateOnly
 )
@@ -126,6 +129,7 @@ $env:GEMMA2_MAX_BATCH = "$BatchSize"
 $env:GEMMA2_MAX_PADDED_TOKENS = "$MaxPaddedTokens"
 $env:GEMMA2_MAX_CHARS = "$MaxChars"
 $env:GEMMA2_REJECT_OVER_CONTEXT = '0'
+$env:GEMMA2_ENABLE_CUDA_GRAPH = if ($EnableCudaGraph) { '1' } else { '0' }
 $env:ORT_INTRA_THREADS = '4'
 
 $env:HOST = '127.0.0.1'
@@ -147,7 +151,7 @@ $env:ATLAS_GPU_LEASE_GENERATION = [string]$leaseSummary.generation
 $env:ATLAS_GPU_IDENTITY = [string]$leaseSummary.gpuIdentity
 $env:ATLAS_EG2_WORKER_INSTANCE_ID = [string]$leaseSummary.workerInstanceId
 
-$summary = "receipt_ok artifacts_ok lease_owner=$($leaseSummary.owner) lease_id=$($leaseSummary.leaseId) generation=$($leaseSummary.generation) lease_expires_at=$($leaseSummary.expiresAt) worker_instance=$($leaseSummary.workerInstanceId) gpu_identity=$gpuIdentity wheel_ort=[$wheel] context_tokens=$ContextTokens max_batch=$BatchSize max_padded_tokens=$($env:GEMMA2_MAX_PADDED_TOKENS) free_vram_mib=$freeVramMiB floor_mib=$MinFreeVramMiB"
+$summary = "receipt_ok artifacts_ok lease_owner=$($leaseSummary.owner) lease_id=$($leaseSummary.leaseId) generation=$($leaseSummary.generation) lease_expires_at=$($leaseSummary.expiresAt) worker_instance=$($leaseSummary.workerInstanceId) gpu_identity=$gpuIdentity wheel_ort=[$wheel] context_tokens=$ContextTokens max_batch=$BatchSize max_padded_tokens=$($env:GEMMA2_MAX_PADDED_TOKENS) cuda_graph=$($env:GEMMA2_ENABLE_CUDA_GRAPH) free_vram_mib=$freeVramMiB floor_mib=$MinFreeVramMiB"
 if ($ValidateOnly) {
   Write-Output "VALIDATE_ONLY $summary worker_started=false"
   return
