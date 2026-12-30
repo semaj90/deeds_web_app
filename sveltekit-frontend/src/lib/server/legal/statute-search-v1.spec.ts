@@ -7,11 +7,14 @@ import {
 	classifyCorpusType,
 	opinionCorpusLimitation,
 	searchStatuteChunks,
+	searchStatuteChunksEg2,
 	searchStatuteChunksText,
+	STATUTE_EG2_VECTOR_SQL,
 	toOrWebSearchQuery,
 	validateQueryEmbedding,
 	type StatuteQueryable,
 } from './statute-search-v1';
+import { EG2_CODEBASE_REPRESENTATION_ID, EG2_STORED_MODEL_REVISION } from '$lib/server/retrieval/eg2-codebase-query-v1';
 
 const vec = (n = 768, fill = 0.1) => Array.from({ length: n }, () => fill);
 const row = (o: Record<string, unknown> = {}) => ({
@@ -40,6 +43,78 @@ describe('embedding recipe contract (REC-15)', () => {
 		const r = validateQueryEmbedding(v);
 		expect(r.ok).toBe(false);
 		if (r.ok === false) expect(r.reason).toBe(reason);
+	});
+});
+
+describe('EG2 sidecar search', () => {
+	it('pins the same representation and document revision as the EG2 query side', () => {
+		expect(STATUTE_EG2_VECTOR_SQL).toContain(`e.representation_id = '${EG2_CODEBASE_REPRESENTATION_ID}'`);
+		expect(STATUTE_EG2_VECTOR_SQL).toContain(`e.model_revision = '${EG2_STORED_MODEL_REVISION}'`);
+	});
+	it('leaves out private uploads, truncated vectors and vectors of changed text', () => {
+		expect(STATUTE_EG2_VECTOR_SQL).toContain('d.uploaded_by IS NULL');
+		expect(STATUTE_EG2_VECTOR_SQL).toContain('e.input_truncated IS FALSE');
+		expect(STATUTE_EG2_VECTOR_SQL).toContain('nn.content_hash = encode(sha256(');
+		expect(STATUTE_EG2_VECTOR_SQL).not.toContain('lc.embedding');
+	});
+	it('takes index candidates before the hash filter so the vector index is used', () => {
+		const [candidates, filtered] = STATUTE_EG2_VECTOR_SQL.split('top AS (');
+		expect(candidates).toContain('AS MATERIALIZED');
+		expect(candidates).toContain(`ORDER BY e.embedding <=> $1::halfvec(768) LIMIT ${MAX_VECTOR_RESULTS})`);
+		expect(candidates).not.toContain('sha256(convert_to');
+		expect(filtered).toContain('ORDER BY nn.distance LIMIT $2');
+	});
+	it('clamps the limit and returns cosine hits', async () => {
+		const db = fakeDb([row()]);
+		const hits = await searchStatuteChunksEg2(db, vec(), 500);
+		expect(db.query).toHaveBeenCalledWith(STATUTE_EG2_VECTOR_SQL, [expect.any(String), MAX_VECTOR_RESULTS]);
+		expect(hits[0]).toMatchObject({ chunkId: 'c1', scoreKind: 'cosine', sourceType: 'statute' });
+	});
+	it('refuses a bad query vector before touching the database', async () => {
+		const db = fakeDb([]);
+		await expect(searchStatuteChunksEg2(db, vec(384), 5)).rejects.toThrow('EG2_QUERY_VECTOR_WRONG_DIMENSIONS');
+		expect(db.query).not.toHaveBeenCalled();
+	});
+});
+
+describe('in-force filter on vector search', () => {
+	const rows = [
+		row({ chunk_id: 'ended', history: 'Repealed as of January 1, 2020, by its own provisions.' }),
+		row({ chunk_id: 'later', history: 'Section operative January 1, 2030.' }),
+		row({ chunk_id: 'now1', history: 'Amended by Stats. 2019.' }),
+		row({ chunk_id: 'now2' }),
+		row({ chunk_id: 'now3' }),
+	];
+	const asOf = '2026-12-29';
+	const ids = (hits: { chunkId: string }[]) => hits.map((h) => h.chunkId);
+
+	it('fetches the whole candidate window, drops text not in force, then applies the limit', async () => {
+		const db = fakeDb(rows);
+		const hits = await searchStatuteChunksEg2(db, vec(), 2, { inForceOnly: true, asOf });
+		expect(db.query).toHaveBeenCalledWith(STATUTE_EG2_VECTOR_SQL, [expect.any(String), MAX_VECTOR_RESULTS]);
+		expect(ids(hits)).toEqual(['now1', 'now2']);
+		const legacy = await searchStatuteChunks(fakeDb(rows), vec(), 10, { inForceOnly: true, asOf });
+		expect(legacy.status === 'OK' && ids(legacy.hits)).toEqual(['now1', 'now2', 'now3']);
+	});
+	it('leaves callers that did not ask for it unchanged', async () => {
+		const db = fakeDb(rows);
+		const res = await searchStatuteChunks(db, vec(), 10);
+		expect(db.query.mock.calls[0][1][1]).toBe(10);
+		expect(res.status === 'OK' && res.hits).toHaveLength(5);
+	});
+	it('filters keyword search only when asked', async () => {
+		const db = fakeDb(rows);
+		const filtered = await searchStatuteChunksText(db, 'hearsay exception', 2, { inForceOnly: true, asOf });
+		expect(db.query.mock.calls[0][1][1]).toBe(8);
+		expect(filtered.status === 'OK' && ids(filtered.hits)).toEqual(['now1', 'now2']);
+		const plain = await searchStatuteChunksText(fakeDb(rows), 'hearsay exception', 10);
+		expect(plain.status === 'OK' && plain.hits).toHaveLength(5);
+	});
+	it('reads the history note in every query it filters', () => {
+		for (const sql of [STATUTE_VECTOR_SQL, STATUTE_EG2_VECTOR_SQL, STATUTE_TEXT_SQL]) {
+			expect(sql).toContain("ln.tags_json->>'history' AS history");
+			expect(sql).toContain("ln.tags_json->>'effective_date' AS effective_date");
+		}
 	});
 });
 
