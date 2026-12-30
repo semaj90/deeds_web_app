@@ -429,3 +429,18 @@ Traps learned (read before working): Git Bash rewrites `/home/...` arguments, so
 | Unanswered question | Should the `/chat/[id]` page load read history from Postgres with an ownership check (no writes, no schema change)? |
 
 **Committed 2026-12-27 in two pushes (`7712df3d7ee`, `8a24f6df380`). Still only on disk:** 16 files over 10 MB (`.archive/`, a PDF, large `docs/reports/` JSON), `.claude/settings.local.json`, and edits inside the `claude-mem`, `granite-docling-258M` and `turbovec` submodules.
+
+## 2026-12-29 statute search (uncommitted; no task checked off; no database writes)
+
+| Task | Result |
+|---|---|
+| `LC-DATA-05` | `POST /api/statutes/search` now hides text not in force in all three of its paths (keyword fallback and both vector searches). TRACE `legal.search_statutes` unchanged |
+| `LC-SEM-01` | EG2 vector search added behind `ATLAS_STATUTE_SEARCH_EG2=1` (off). Stays open: quality not evaluated |
+| `LC-EG2-01` | Item text is out of date: read-only count found 80,858 chunks with an EG2 vector. Other agent reports 85 more quarantined (not verified in full) |
+
+- Code: `statute-search-v1.ts` (`inForceOnly`, `searchStatuteChunksEg2`) and `routes/api/statutes/search/+server.ts`.
+- Checks: 46 Vitest pass (both statute specs). `svelte-check-native`: 1 error in `scene-encoder-project-v1.ts`, not touched.
+- Filter on live data (read-only): 287 sections / 681 chunks hidden; 0 disagreements with `version_status` on 49,523 sections.
+- Vector index is used only when candidates are taken before the text-hash filter; final check 85-190 ms on 3 queries.
+- Ranking miss: "penalty for driving on a suspended license" puts Veh. Code 14601.5 at rank 26 and 14601 at 31. No labelled question set found.
+- Not done: live request through the running app; private-upload filter on the old `legal_chunks.embedding` query (that path is likely never reached: EG1 query embedding is retired).

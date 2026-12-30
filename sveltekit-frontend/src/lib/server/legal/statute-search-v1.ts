@@ -152,10 +152,22 @@ export function statuteQueryVectorOrNull(result: { model: string; vectors: numbe
 
 const MAX_BM25_TERMS = 12;
 
-/** Safe ParadeDB term query against idx_legal_chunks_pgsearch_bm25 (strips operators and quotes). */
+const BM25_COMMON_WORDS = new Set(
+	('an and are as at be but by can could do does for from had has have how if in into is it its me my not of on or our ' +
+		'should so some someone than that the their them then there these they this to was we were what when where which who ' +
+		'why will with without would you your').split(' '),
+);
+
+/**
+ * Safe ParadeDB term query against idx_legal_chunks_pgsearch_bm25 (strips operators and quotes).
+ * A chunk matches any of the words, not all of them; BM25 ranks chunks with more and rarer words higher.
+ * Common words are dropped unless the query has nothing else.
+ */
 export function buildLegalChunkBm25Query(raw: string): string | null {
 	const terms = [...new Set(String(raw ?? '').toLowerCase().split(/[^a-z0-9_]+/).filter((t) => t.length >= 2))];
-	return terms.length > 0 ? terms.slice(0, MAX_BM25_TERMS).map((t) => `chunk_text:${t}`).join(' AND ') : null;
+	const meaningful = terms.filter((t) => !BM25_COMMON_WORDS.has(t));
+	const used = (meaningful.length > 0 ? meaningful : terms).slice(0, MAX_BM25_TERMS);
+	return used.length > 0 ? used.map((t) => `chunk_text:${t}`).join(' OR ') : null;
 }
 
 export interface StatuteHit {
@@ -189,7 +201,8 @@ export const STATUTE_VECTOR_SQL = `WITH top AS (
   SELECT lc.id, lc.legal_node_id, lc.chunk_index, lc.chunk_text, 1 - (lc.embedding <=> $1::vector) AS similarity
   FROM legal_chunks lc WHERE lc.embedding IS NOT NULL
   ORDER BY lc.embedding <=> $1::vector LIMIT $2)
-SELECT top.id AS chunk_id, top.chunk_index, top.chunk_text AS content, top.similarity, ${JOIN_COLUMNS}
+SELECT top.id AS chunk_id, top.chunk_index, top.chunk_text AS content, top.similarity, ${JOIN_COLUMNS},
+       ln.tags_json->>'history' AS history, ln.tags_json->>'effective_date' AS effective_date
 FROM top ${JOINS} ORDER BY top.similarity DESC`;
 
 export const STATUTE_TEXT_SQL = `WITH q AS (SELECT websearch_to_tsquery('english', $1) AS tsq),
@@ -200,7 +213,8 @@ top AS (
   LEFT JOIN library_documents d ON d.id = n.document_id
   WHERE lc.tsv @@ q.tsq AND d.uploaded_by IS NULL AND btrim(n.citation_label) <> ''
   ORDER BY similarity DESC LIMIT $2)
-SELECT top.id AS chunk_id, top.chunk_index, top.chunk_text AS content, top.similarity, ${JOIN_COLUMNS}
+SELECT top.id AS chunk_id, top.chunk_index, top.chunk_text AS content, top.similarity, ${JOIN_COLUMNS},
+       ln.tags_json->>'history' AS history, ln.tags_json->>'effective_date' AS effective_date
 FROM top ${JOINS} ORDER BY top.similarity DESC`;
 
 function toHit(r: Record<string, unknown>, scoreKind: StatuteHit['scoreKind']): StatuteHit {
@@ -226,20 +240,80 @@ export type StatuteSearchResult =
 	| { status: 'OK'; mode: 'vector' | 'text'; hits: StatuteHit[]; recipe: typeof STATUTE_EMBEDDING_RECIPE_V1 }
 	| { status: 'EMBEDDING_INCOMPATIBLE'; reason: string; hits: [] };
 
-export async function searchStatuteChunks(db: StatuteQueryable, embedding: unknown, limit: number): Promise<StatuteSearchResult> {
-	const check = validateQueryEmbedding(embedding);
-	if (check.ok === false) return { status: 'EMBEDDING_INCOMPATIBLE', reason: check.reason, hits: [] };
-	const bounded = Math.max(1, Math.min(MAX_VECTOR_RESULTS, Math.trunc(limit)));
-	const res = await db.query(STATUTE_VECTOR_SQL, [`[${check.vector.join(',')}]`, bounded]);
-	return { status: 'OK', mode: 'vector', hits: res.rows.map((r) => toHit(r, 'cosine')), recipe: STATUTE_EMBEDDING_RECIPE_V1 };
+/** `inForceOnly` leaves out text that is not in force on `asOf` (default: today in California). */
+export interface StatuteSearchOptions {
+	inForceOnly?: boolean;
+	asOf?: string;
 }
 
-export async function searchStatuteChunksText(db: StatuteQueryable, text: string, limit: number): Promise<StatuteSearchResult> {
+function inForceRows(rows: Record<string, unknown>[], asOf: string): Record<string, unknown>[] {
+	const s = (x: unknown) => (x == null ? null : String(x));
+	return rows.filter((r) => statuteTextStatus(s(r.history), s(r.effective_date), asOf) === 'IN_FORCE');
+}
+
+/** When filtering, the whole candidate window is fetched so dropped rows can be replaced by the next nearest. */
+async function vectorHits(db: StatuteQueryable, sql: string, vector: number[], limit: number, options: StatuteSearchOptions): Promise<StatuteHit[]> {
+	const wanted = Math.max(1, Math.min(MAX_VECTOR_RESULTS, Math.trunc(limit)));
+	const res = await db.query(sql, [`[${vector.join(',')}]`, options.inForceOnly ? MAX_VECTOR_RESULTS : wanted]);
+	const rows = options.inForceOnly ? inForceRows(res.rows, options.asOf ?? californiaToday()) : res.rows;
+	return rows.slice(0, wanted).map((r) => toHit(r, 'cosine'));
+}
+
+export async function searchStatuteChunks(
+	db: StatuteQueryable, embedding: unknown, limit: number, options: StatuteSearchOptions = {},
+): Promise<StatuteSearchResult> {
+	const check = validateQueryEmbedding(embedding);
+	if (check.ok === false) return { status: 'EMBEDDING_INCOMPATIBLE', reason: check.reason, hits: [] };
+	const hits = await vectorHits(db, STATUTE_VECTOR_SQL, check.vector, limit, options);
+	return { status: 'OK', mode: 'vector', hits, recipe: STATUTE_EMBEDDING_RECIPE_V1 };
+}
+
+export async function searchStatuteChunksText(
+	db: StatuteQueryable, text: string, limit: number, options: StatuteSearchOptions = {},
+): Promise<StatuteSearchResult> {
 	const q = toOrWebSearchQuery(text);
 	if (!q) return { status: 'OK', mode: 'text', hits: [], recipe: STATUTE_EMBEDDING_RECIPE_V1 };
-	const bounded = Math.max(1, Math.min(100, Math.trunc(limit)));
-	const res = await db.query(STATUTE_TEXT_SQL, [q, bounded]);
-	return { status: 'OK', mode: 'text', hits: res.rows.map((r) => toHit(r, 'ts_rank')), recipe: STATUTE_EMBEDDING_RECIPE_V1 };
+	const wanted = Math.max(1, Math.min(100, Math.trunc(limit)));
+	const res = await db.query(STATUTE_TEXT_SQL, [q, options.inForceOnly ? wanted * IN_FORCE_OVERFETCH : wanted]);
+	const rows = options.inForceOnly ? inForceRows(res.rows, options.asOf ?? californiaToday()) : res.rows;
+	return { status: 'OK', mode: 'text', hits: rows.slice(0, wanted).map((r) => toHit(r, 'ts_rank')), recipe: STATUTE_EMBEDDING_RECIPE_V1 };
+}
+
+/**
+ * Vector search over the EmbeddingGemma 2 sidecar. A different vector space from `legal_chunks.embedding`:
+ * pass only an EG2 `task: search result | query:` vector. Representation and revision are literals so the
+ * partial HNSW index can be used. Privately uploaded documents and vectors whose source text changed are left out.
+ *
+ * Two steps on purpose: with the text-hash filter in the same step as the ordering, PostgreSQL scanned the whole
+ * table. `nn` takes the 40 nearest from the index (40 = MAX_VECTOR_RESULTS and pgvector's default ef_search),
+ * then filtering happens, so a request near 40 can return fewer rows if any candidate is filtered out.
+ */
+export const STATUTE_EG2_VECTOR_SQL = `WITH nn AS MATERIALIZED (
+  SELECT e.chunk_id, e.content_hash, e.embedding <=> $1::halfvec(768) AS distance
+  FROM legal_chunks_eg2_embeddings e
+  WHERE e.representation_id = 'semantic_768_eg2_trt_rtx_v1'
+    AND e.model_revision = 'eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd'
+    AND e.input_truncated IS FALSE
+  ORDER BY e.embedding <=> $1::halfvec(768) LIMIT 40),
+top AS (
+  SELECT lc.id, lc.legal_node_id, lc.chunk_index, lc.chunk_text, 1 - nn.distance AS similarity
+  FROM nn
+  JOIN legal_chunks lc ON lc.id = nn.chunk_id
+  JOIN legal_nodes n ON n.id = lc.legal_node_id
+  LEFT JOIN library_documents d ON d.id = n.document_id
+  WHERE d.uploaded_by IS NULL
+    AND nn.content_hash = encode(sha256(convert_to(btrim(lc.chunk_text, E' \\t\\r\\n'), 'UTF8')), 'hex')
+  ORDER BY nn.distance LIMIT $2)
+SELECT top.id AS chunk_id, top.chunk_index, top.chunk_text AS content, top.similarity, ${JOIN_COLUMNS},
+       ln.tags_json->>'history' AS history, ln.tags_json->>'effective_date' AS effective_date
+FROM top ${JOINS} ORDER BY top.similarity DESC`;
+
+export async function searchStatuteChunksEg2(
+	db: StatuteQueryable, embedding: unknown, limit: number, options: StatuteSearchOptions = {},
+): Promise<StatuteHit[]> {
+	const check = validateQueryEmbedding(embedding);
+	if (check.ok === false) throw new Error(`EG2_QUERY_VECTOR_${check.reason}`);
+	return vectorHits(db, STATUTE_EG2_VECTOR_SQL, check.vector, limit, options);
 }
 
 export type StatuteTextStatus = 'IN_FORCE' | 'NOT_YET' | 'ENDED';
@@ -308,9 +382,7 @@ export async function searchPublicStatuteChunksText(
 	if (!q) return [];
 	const wanted = Math.max(1, Math.min(24, Math.trunc(limit)));
 	const res = await db.query(PUBLIC_STATUTE_TEXT_SQL, [q, wanted * IN_FORCE_OVERFETCH]);
-	const s = (x: unknown) => (x == null ? null : String(x));
-	return res.rows
-		.filter((r) => statuteTextStatus(s(r.history), s(r.effective_date), asOf) === 'IN_FORCE')
+	return inForceRows(res.rows, asOf)
 		.slice(0, wanted)
 		.map((r) => toHit(r, 'ts_rank'));
 }

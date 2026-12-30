@@ -23,9 +23,17 @@ describe('/api/library/search ParadeDB BM25 wiring', () => {
 
 	it('buildLegalChunkBm25Query strips operators/quotes and deduplicates terms', async () => {
 		const { buildLegalChunkBm25Query } = await import('$lib/server/legal/statute-search-v1.js');
-		expect(buildLegalChunkBm25Query('hearsay exception!')).toBe('chunk_text:hearsay AND chunk_text:exception');
-		expect(buildLegalChunkBm25Query('hearsay "OR" hearsay; --')).toBe('chunk_text:hearsay AND chunk_text:or');
+		expect(buildLegalChunkBm25Query('hearsay exception!')).toBe('chunk_text:hearsay OR chunk_text:exception');
+		expect(buildLegalChunkBm25Query('hearsay "OR" hearsay; --')).toBe('chunk_text:hearsay');
 		expect(buildLegalChunkBm25Query('!!!')).toBeNull();
+	});
+
+	it('buildLegalChunkBm25Query matches any meaningful word of a plain-English question', async () => {
+		const { buildLegalChunkBm25Query } = await import('$lib/server/legal/statute-search-v1.js');
+		expect(buildLegalChunkBm25Query('can my landlord keep my security deposit'))
+			.toBe('chunk_text:landlord OR chunk_text:keep OR chunk_text:security OR chunk_text:deposit');
+		// Nothing but common words: search them rather than nothing.
+		expect(buildLegalChunkBm25Query('what is it')).toBe('chunk_text:what OR chunk_text:is OR chunk_text:it');
 	});
 
 	it('returns 401 with stable empty shape when unauthenticated', async () => {
@@ -79,7 +87,7 @@ describe('/api/library/search ParadeDB BM25 wiring', () => {
 		expect(body.meta.retrievalMethod).toBe('paradedb_bm25_legal_chunks');
 		expect(body.total).toBe(1);
 		expect(String(mockQuery.mock.calls[0]?.[0])).toContain('paradedb.parse($1)');
-		expect(mockQuery.mock.calls[0]?.[1]?.[0]).toBe('chunk_text:hearsay AND chunk_text:exception');
+		expect(mockQuery.mock.calls[0]?.[1]?.[0]).toBe('chunk_text:hearsay OR chunk_text:exception');
 	});
 
 	it('falls back cleanly to Postgres FTS if BM25 throws', async () => {
