@@ -13,6 +13,7 @@ import {
 	type SceneObjectDescriptorV1,
 	type TransformStateV1
 } from './scene-controller-v1.js';
+import { SceneDirtyFlags } from './scene-compilation-dag-v1.js';
 
 describe('scene-controller-v1', () => {
 	const sampleTransform1: TransformStateV1 = {
@@ -245,6 +246,113 @@ describe('scene-controller-v1', () => {
 			expect(eventTypes).toContain('script_play_animation');
 			expect(eventTypes).toContain('script_set_visibility');
 			expect(eventTypes).toContain('script_executed');
+		});
+
+		it('rejects non-finite transforms, invalid quaternions, and zero scale', () => {
+			const controller = new SceneControllerV1();
+			controller.addObject(sampleObject);
+
+			expect(() =>
+				controller.transformObject('obj-e-001', {
+					position: [Number.NaN, 0, 0],
+					rotation: [0, 0, 0, 1],
+					scale: [1, 1, 1]
+				})
+			).toThrow(/SCENE_INVALID_TRANSFORM/);
+
+			expect(() =>
+				controller.transformObject('obj-e-001', {
+					position: [0, 0, 0],
+					rotation: [0, 0, 0, 0],
+					scale: [1, 1, 1]
+				})
+			).toThrow(/SCENE_INVALID_TRANSFORM/);
+
+			expect(() =>
+				controller.transformObject('obj-e-001', {
+					position: [0, 0, 0],
+					rotation: [0, 0, 0, 1],
+					scale: [1, 0, 1]
+				})
+			).toThrow(/SCENE_INVALID_TRANSFORM/);
+		});
+
+		it('rejects mutations on locked immutable evidence objects and stale revisions', () => {
+			const controller = new SceneControllerV1(undefined, 100, 'rev-1');
+			controller.addObject({ ...sampleObject, id: 'ev-locked', locked: true });
+
+			expect(() => controller.transformObject('ev-locked', sampleTransform2)).toThrow(/SCENE_OBJECT_LOCKED/);
+			expect(() => controller.removeObject('ev-locked')).toThrow(/SCENE_OBJECT_LOCKED/);
+			expect(() => controller.setObjectMaterial('ev-locked', 'mat-brass')).toThrow(/SCENE_OBJECT_LOCKED/);
+			expect(() => controller.addObject({ ...sampleObject, id: 'obj-2' }, 'rev-0')).toThrow(/SCENE_STALE_REVISION/);
+		});
+
+		it('commits exactly one command per transform drag and restores on cancel', () => {
+			const controller = new SceneControllerV1();
+			controller.addObject(sampleObject);
+			const beforeDragCount = controller.history.getUndoCount();
+
+			controller.beginTransformDrag('obj-e-001');
+			controller.previewTransformDrag({ ...sampleTransform1, position: [1, 0, 0] });
+			controller.previewTransformDrag({ ...sampleTransform1, position: [2, 0, 0] });
+			expect(controller.history.getUndoCount()).toBe(beforeDragCount);
+
+			expect(controller.commitTransformDrag()).toBe(true);
+			expect(controller.history.getUndoCount()).toBe(beforeDragCount + 1);
+			expect(controller.getContext().getObject('obj-e-001')?.transform.position).toEqual([2, 0, 0]);
+
+			controller.beginTransformDrag('obj-e-001');
+			controller.previewTransformDrag({ ...sampleTransform1, position: [9, 9, 9] });
+			expect(controller.cancelTransformDrag()).toBe(true);
+			expect(controller.getContext().getObject('obj-e-001')?.transform.position).toEqual([2, 0, 0]);
+			expect(controller.history.getUndoCount()).toBe(beforeDragCount + 1);
+		});
+
+		it('supports material, evidence-link, transactions, and clean disposal', () => {
+			const controller = new SceneControllerV1();
+			controller.addObject(sampleObject);
+
+			controller.runTransaction('bind_and_style', () => {
+				controller.setObjectMaterial('obj-e-001', 'mat-parchment');
+				controller.linkObjectEvidence('obj-e-001', { evidenceId: 'ev-42', sourceRevision: 'sha256:abc' });
+			});
+
+			expect(controller.getContext().getObject('obj-e-001')?.materialId).toBe('mat-parchment');
+			expect(controller.getContext().getObject('obj-e-001')?.evidenceRef?.evidenceId).toBe('ev-42');
+
+			controller.undo();
+			expect(controller.getContext().getObject('obj-e-001')?.materialId ?? null).toBeNull();
+			expect(controller.getContext().getObject('obj-e-001')?.evidenceRef ?? null).toBeNull();
+
+			controller.redo();
+			expect(controller.getContext().getObject('obj-e-001')?.materialId).toBe('mat-parchment');
+
+			controller.dispose();
+			expect(controller.isDisposed()).toBe(true);
+			expect(controller.history.getUndoCount()).toBe(0);
+			expect(() => controller.addObject({ ...sampleObject, id: 'obj-after' })).toThrow(/SCENE_CONTROLLER_DISPOSED/);
+		});
+
+		it('propagates rigid transforms, material, and evidence edits to DAG without BLAS rebuild', () => {
+			const controller = new SceneControllerV1(undefined, 100, 'rev-dag');
+			controller.addObject(sampleObject);
+			controller.dag.drain();
+
+			controller.beginTransformDrag('obj-e-001');
+			controller.previewTransformDrag({ ...sampleTransform1, position: [3, 0, 0] });
+			controller.commitTransformDrag();
+
+			const xformItems = controller.dag.drain();
+			expect(xformItems).toHaveLength(1);
+			expect((xformItems[0].flags & SceneDirtyFlags.TLAS) !== 0).toBe(true);
+			expect((xformItems[0].flags & SceneDirtyFlags.BLAS) !== 0).toBe(false);
+
+			controller.setObjectMaterial('obj-e-001', 'mat-oak');
+			controller.linkObjectEvidence('obj-e-001', { evidenceId: 'ev-9', sourceRevision: 'sha256:def' });
+			const metaItems = controller.dag.drain();
+			expect((metaItems[0].flags & SceneDirtyFlags.MATERIAL) !== 0).toBe(true);
+			expect((metaItems[0].flags & SceneDirtyFlags.EVIDENCE) !== 0).toBe(true);
+			expect((metaItems[0].flags & SceneDirtyFlags.BLAS) !== 0).toBe(false);
 		});
 	});
 });
