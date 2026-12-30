@@ -20,9 +20,9 @@ export const EmbeddingModelManifestV1Schema = z.object({
     'RETRIEVAL_QUERY', 'RETRIEVAL_DOCUMENT', 'CODE_RETRIEVAL_QUERY',
     'CLASSIFICATION_QUERY', 'CLUSTERING_QUERY',
   ])).min(1),
-  canonicalWriter: z.enum(['OLLAMA', 'UNRESOLVED']),
+  canonicalWriter: z.enum(['OLLAMA', 'ONNX_TRT_RTX', 'ONNX_CPU', 'UNRESOLVED']),
   executorIds: z.array(z.enum([
-    'OLLAMA', 'ONNX_DIRECTML', 'ONNX_WEBGPU', 'FASTEMBED_CUDA', 'PYTORCH_CUDA',
+    'OLLAMA', 'ONNX_TRT_RTX', 'ONNX_CPU', 'ONNX_DIRECTML', 'ONNX_WEBGPU', 'FASTEMBED_CUDA', 'PYTORCH_CUDA',
   ])).min(1),
   canonicalAuthority: z.literal(false),
 }).strict();
