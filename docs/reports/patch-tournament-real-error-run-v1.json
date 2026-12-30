@@ -1,6 +1,6 @@
 {
   "schema": "atlas.patch-tournament-real-error-run.v1",
-  "generatedAt": "2026-10-19T10:05:14.981Z",
+  "generatedAt": "2026-12-29T23:00:05.484Z",
   "mode": "REAL_TSC_ERROR_ISOLATED_COPY_ORNITH_CANDIDATES",
   "authority": false,
   "canonicalWrites": false,
@@ -15,7 +15,7 @@
     "eolNormalizedForIsolation": true
   },
   "baseline": {
-    "baseRevision": "cc69e752be960bdb82a63c45a08b0b72f21abff8",
+    "baseRevision": "787c4865f47460e85e54dbcdfe011b4d2be96cf1",
     "tscErrorCount": 3,
     "errors": [
       "file-uploader.ts(24,7): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'.",
@@ -39,9 +39,9 @@
     {
       "candidateId": "ornith-candidate-1",
       "rank": 1,
-      "score": 116,
-      "reviewStatus": "review_first",
-      "rationale": "2/2 static checks pass the evidence-field gate; 1/1 focused tests pass the evidence-field gate; 3 check evidence refs pass the evidence-field gate (not independently verified); isolated worktree provided"
+      "score": 72,
+      "reviewStatus": "blocked",
+      "rationale": "1/2 static checks pass the evidence-field gate; 1/1 focused tests pass the evidence-field gate; 2 check evidence refs pass the evidence-field gate (not independently verified); isolated worktree provided; 1 risk signals"
     },
     {
       "candidateId": "ornith-candidate-2",
@@ -53,112 +53,123 @@
     {
       "candidateId": "ornith-candidate-3",
       "rank": 3,
-      "score": -16,
+      "score": 72,
       "reviewStatus": "blocked",
-      "rationale": "0/2 static checks pass the evidence-field gate; 0/1 focused tests pass the evidence-field gate; 0 check evidence refs pass the evidence-field gate (not independently verified); isolated worktree provided; 1 risk signals"
+      "rationale": "1/2 static checks pass the evidence-field gate; 1/1 focused tests pass the evidence-field gate; 2 check evidence refs pass the evidence-field gate (not independently verified); isolated worktree provided; 1 risk signals"
     }
   ],
   "candidates": [
     {
       "candidateId": "ornith-candidate-1",
-      "patchSummary": "Type the `on` callback parameters so indexing `listeners[event]` is safe. Replacing `(event: any, callback: any)` with the inferred `on: <T extends keyof UploaderEvents>(event: T, callback: UploaderEvents[T]) => void` resolves all three TS7053 errors. The `any` Promise executor params are already fi",
-      "outcome": "PASSED_UNVERIFIED",
-      "seed": 101,
-      "ornithMs": 4269,
-      "responseContentDigest": "b44b92a850ca32cad7fec05fb2ab8684c924d1f26caaa4028546737a7c9c0904",
-      "responseChars": 683,
-      "applyReason": null,
-      "edits": [
-        {
-          "find": " on: (event: any, callback: any) => {\n if (!listeners[event]) {\n listeners[event] = [];\n }\n listeners[event]?.push(callback);\n },",
-          "replace": " on: <T extends keyof UploaderEvents>(event: T, callback: UploaderEvents[T]) => {\n if (!listeners[event]) {\n listeners[event] = [];\n }\n listeners[event]?.push(callback);\n },"
-        }
-      ],
-      "remainingTscErrors": 0,
-      "remainingErrorSample": [],
-      "changedFiles": [
-        "file-uploader.ts"
-      ],
-      "changedLines": 2,
-      "finalFileDigest": "7ae3d36a05144c49507898fa646e7796dec7c46e4ab2366f9631c90082e33d7b"
-    },
-    {
-      "candidateId": "ornith-candidate-2",
-      "patchSummary": "Add explicit string type annotations to the three dynamic index accesses (listeners[event], listeners[error], listeners[progress]) to satisfy strict mode. Convert the any-typed `event` parameter to `string` so it can be used as an index key.",
+      "patchSummary": "Fix TS7053 errors by adding explicit type annotations for the `event` parameter in the `on` handler and casting the listener objects to `UploaderEvents` so their dynamic keys resolve to the correct value types.",
       "outcome": "CHECK_FAILED",
-      "seed": 202,
-      "ornithMs": 5661,
-      "responseContentDigest": "8e2f9435c8ebcce19d04c94a9f15ca55334efaf809e684fcaf94dbdf2bb50ff4",
-      "responseChars": 959,
+      "seed": 101,
+      "ornithMs": 7201,
+      "responseContentDigest": "3510251aec40aeb924c6d6f47dc4c715559386609415061a40148943bb8a0e16",
+      "responseChars": 1189,
       "applyReason": null,
       "edits": [
         {
           "find": " on: (event: any, callback: any) => {\n if (!listeners[event]) {\n listeners[event] = [];\n }\n listeners[event]?.push(callback);\n },",
-          "replace": " on: (event: string, callback: any) => {\n if (!listeners[event]) {\n listeners[event] = [];\n }\n listeners[event]?.push(callback);\n },"
-        },
-        {
-          "find": " listeners.progress?.forEach((cb: any) => cb(i));",
-          "replace": " listeners[event]?.forEach((cb: any) => cb(i));"
+          "replace": " on: (event: any, callback: any) => {\n if (!listeners[event]) {\n listeners[event] = [];\n }\n listeners[event]?.push(callback);\n },\n\t\ttype: (event: keyof UploaderEvents, callback: UploaderEvents[keyof UploaderEvents]) => {\n\t\t\tif (!listeners[event]) {\n\t\t\t\tlisteners[event] = [];\n\t\t\t}\n\t\t\tlisteners[event]?.push(callback);\n\t\t\t},"
         },
         {
           "find": " listeners.success?.forEach((cb: any) => cb(response));",
-          "replace": " listeners[event]?.forEach((cb: any) => cb(response));"
+          "replace": " (listeners as UploaderEvents).success?.forEach((cb: any) => cb(response));"
         },
         {
           "find": " listeners.error?.forEach((cb: any) => cb(error));",
-          "replace": " listeners[event]?.forEach((cb: any) => cb(error));"
+          "replace": " (listeners as UploaderEvents).error?.forEach((cb: any) => cb(error));"
+        },
+        {
+          "find": " listeners.progress?.forEach((cb: any) => cb(i));",
+          "replace": " (listeners as UploaderEvents).progress?.forEach((cb: any) => cb(i));"
         }
       ],
-      "remainingTscErrors": 9,
+      "remainingTscErrors": 11,
       "remainingErrorSample": [
-        "file-uploader.ts(24,7): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'.",
-        "file-uploader.ts(25,2): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'.",
-        "file-uploader.ts(27,2): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'."
+        "file-uploader.ts(24,7): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'.",
+        "file-uploader.ts(25,2): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'.",
+        "file-uploader.ts(27,2): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'."
       ],
       "changedFiles": [
         "file-uploader.ts"
       ],
-      "changedLines": 8,
-      "finalFileDigest": "25ee18aea3004468080587143a7e16bfaca03f546cacfe8a8632493937bbde1c"
+      "changedLines": 12,
+      "finalFileDigest": "1f892c060321b5bd1104983cd9b29771982cfa0aa5bf9ca7af3b9426bf6883d9"
+    },
+    {
+      "candidateId": "ornith-candidate-2",
+      "patchSummary": "Index the listeners object with the union of callback types from UploaderEvents, and cast event/callback/resolve params so the keys are string literals.",
+      "outcome": "CHECK_FAILED",
+      "seed": 202,
+      "ornithMs": 12084,
+      "responseContentDigest": "dcf778b4e0df57ad6e767e6e2948cd900c14576b195df0a9e919232444371973",
+      "responseChars": 2279,
+      "applyReason": null,
+      "edits": [
+        {
+          "find": " const listeners: { [K in keyof UploaderEvents]?: UploaderEvents[K][] } = {};\n\n const mockUploader: MockUploader = {\n on: (event: any, callback: any) => {\n if (!listeners[event]) {\n listeners[event] = [];\n }\n listeners[event]?.push(callback);\n },\n\tupload: async (file: File) => {\n console.log(`Mock uploading file: ${file.name} to ${ url }`);\n // Simulate upload progress\n for (let i = 0; i <= 100; i += 20) {\n await new Promise((resolve, any) => setTimeout(resolve, 200));\n listeners.progress?.forEach((cb: any) => cb(i));\n }\n\n await new Promise((resolve, any) => setTimeout(resolve, 500)); // Simulate network delay\n\n // Simulate success or failure\n if (Math.random() > 0.1) {\n // 90% success rate\n const response = { url: `${ url }/${file.name}`, fileName: file.name, size: file.size };\n listeners.success?.forEach((cb: any) => cb(response));\n } else {\n const error = new Error('Mock upload failed');\n listeners.error?.forEach((cb: any) => cb(error));\n }\n },\n\t};",
+          "replace": " const listeners: { [K in keyof UploaderEvents]?: UploaderEvents[K][] } = {};\n\n const mockUploader: MockUploader = {\n on: (event: keyof UploaderEvents, callback: UploaderEvents[keyof UploaderEvents]) => {\n if (!listeners[event]) {\n listeners[event] = [];\n }\n listeners[event]?.push(callback);\n },\n\tupload: async (file: File) => {\n console.log(`Mock uploading file: ${file.name} to ${ url }`);\n // Simulate upload progress\n for (let i = 0; i <= 100; i += 20) {\n await new Promise((resolve: () => void, _any: any) => setTimeout(resolve, 200));\n listeners.progress?.forEach((cb: any) => cb(i));\n }\n\n await new Promise((resolve: () => void, _any: any) => setTimeout(resolve, 500)); // Simulate network delay\n\n // Simulate success or failure\n if (Math.random() > 0.1) {\n // 90% success rate\n const response = { url: `${ url }/${file.name}`, fileName: file.name, size: file.size };\n listeners.success?.forEach((cb: any) => cb(response));\n } else {\n const error = new Error('Mock upload failed');\n listeners.error?.forEach((cb: any) => cb(error));\n }\n },\n\t};"
+        }
+      ],
+      "remainingTscErrors": 3,
+      "remainingErrorSample": [
+        "file-uploader.ts(27,25): error TS2345: Argument of type '((response: unknown) => void) | ((error: unknown) => void) | ((percentage: number) => void)' is not assignable to parameter of type '(response: unknown) => void'.",
+        "file-uploader.ts(33,20): error TS2345: Argument of type '(resolve: () => void, _any: any) => NodeJS.Timeout' is not assignable to parameter of type '(resolve: (value: unknown) => void, reject: (reason?: any) => void) => void'.",
+        "file-uploader.ts(37,20): error TS2345: Argument of type '(resolve: () => void, _any: any) => NodeJS.Timeout' is not assignable to parameter of type '(resolve: (value: unknown) => void, reject: (reason?: any) => void) => void'."
+      ],
+      "changedFiles": [
+        "file-uploader.ts"
+      ],
+      "changedLines": 6,
+      "finalFileDigest": "73132577811976fc7b0889b99db171509b31e14a828e10a54b5df38f89e61c60"
     },
     {
       "candidateId": "ornith-candidate-3",
-      "patchSummary": "MODEL_OUTPUT_NOT_PARSEABLE",
+      "patchSummary": "Indexing the typed listeners object with `any`-typed `event` triggers TS7053. Cast the object to `any` inside `on` and inside the `upload` block so the dynamic indexing is allowed.",
       "outcome": "CHECK_FAILED",
       "seed": 303,
-      "ornithMs": 3106,
-      "responseContentDigest": "b606c70ec4d92cab3da7650a8a310e9353977acead161825211b5c2d823584f2",
-      "responseChars": 516,
-      "applyReason": "MODEL_OUTPUT_NOT_PARSEABLE",
-      "edits": null,
+      "ornithMs": 3675,
+      "responseContentDigest": "3f297a16718218f2f1cfebc6d25eded2c7be03c71825a6e2febce38fb3a3f5eb",
+      "responseChars": 737,
+      "applyReason": null,
+      "edits": [
+        {
+          "find": " listeners.error?.forEach((cb: any) => cb(error));",
+          "replace": " (listeners as any)[ 'error' ]?.forEach((cb: any) => cb(error));"
+        }
+      ],
       "remainingTscErrors": 3,
       "remainingErrorSample": [
         "file-uploader.ts(24,7): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'.",
         "file-uploader.ts(25,2): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'.",
         "file-uploader.ts(27,2): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ success?: ((response: unknown) => void)[] | undefined; error?: ((error: unknown) => void)[] | undefined; progress?: ((percentage: number) => void)[] | undefined; }'."
       ],
-      "changedFiles": [],
-      "changedLines": 0,
-      "finalFileDigest": "6e81ba5ed01deb2bd09c56ab9af140ff899037b0b64b641e1c3dc40a3b192c83"
+      "changedFiles": [
+        "file-uploader.ts"
+      ],
+      "changedLines": 2,
+      "finalFileDigest": "b54ba907f31d8facb0d322a5767594e63e35bb684712276b203f96d1158a9f43"
     }
   ],
   "outcomeReceipts": [
     {
-      "executionId": "patchtour:c8d414f0e008f3862dba9c30e5dbb32ed780d039fc867555dde8d4383da43d80",
+      "executionId": "patchtour:ceac6a4da0f17fc1fb34aab2fa4469173fa73f872e566550ac8bf0a512ce05d5",
       "candidateId": "ornith-candidate-1",
-      "outcome": "PASSED_UNVERIFIED",
+      "outcome": "CHECK_FAILED",
       "rank": 1,
-      "reviewStatus": "review_first"
+      "reviewStatus": "blocked"
     },
     {
-      "executionId": "patchtour:c0d104545457a399c334a79f222e46bd03391d8c50ff3f71c8ecb34135942427",
+      "executionId": "patchtour:a06eb8cf1a8a61e86376a49d7e43b0145723d61c17330fbc6d2739d184d4046c",
       "candidateId": "ornith-candidate-2",
       "outcome": "CHECK_FAILED",
       "rank": 2,
       "reviewStatus": "blocked"
     },
     {
-      "executionId": "patchtour:d526054ef562dad866d3f2769c4b12000af304ba4c42df097802ee4156be403d",
+      "executionId": "patchtour:c4e1aa0feba795c1ad17f5af119d4970550d6bdb4550cb05bb8f4073a91ad389",
       "candidateId": "ornith-candidate-3",
       "outcome": "CHECK_FAILED",
       "rank": 3,
@@ -186,21 +197,24 @@
     "verifiedRehearsal": {
       "verdicts": {
         "ornith-candidate-1:apply": "passed/VERIFIED_PASS",
-        "ornith-candidate-1:tsc": "passed/VERIFIED_PASS",
+        "ornith-candidate-1:tsc": "failed/VERIFIED_PASS",
         "ornith-candidate-1:scope": "passed/VERIFIED_PASS",
         "ornith-candidate-2:apply": "passed/VERIFIED_PASS",
         "ornith-candidate-2:tsc": "failed/VERIFIED_PASS",
-        "ornith-candidate-2:scope": "passed/VERIFIED_PASS"
+        "ornith-candidate-2:scope": "passed/VERIFIED_PASS",
+        "ornith-candidate-3:apply": "passed/VERIFIED_PASS",
+        "ornith-candidate-3:tsc": "failed/VERIFIED_PASS",
+        "ornith-candidate-3:scope": "passed/VERIFIED_PASS"
       },
-      "resolvedRefCount": 5,
-      "receiptCount": 6,
+      "resolvedRefCount": 6,
+      "receiptCount": 9,
       "ranking": [
-        "1:ornith-candidate-1:review_first:score=116",
+        "1:ornith-candidate-1:blocked:score=72",
         "2:ornith-candidate-2:blocked:score=72",
-        "3:ornith-candidate-3:blocked:score=-16"
+        "3:ornith-candidate-3:blocked:score=72"
       ],
       "outcomes": [
-        "ornith-candidate-1:ALL_CHECKS_PASSED_VERIFIED",
+        "ornith-candidate-1:CHECK_FAILED",
         "ornith-candidate-2:CHECK_FAILED",
         "ornith-candidate-3:CHECK_FAILED"
       ],
@@ -210,9 +224,15 @@
         "INSERTED",
         "INSERTED",
         "INSERTED",
+        "INSERTED",
+        "INSERTED",
+        "INSERTED",
         "INSERTED"
       ],
       "verifierWrites": [
+        "INSERTED",
+        "INSERTED",
+        "INSERTED",
         "INSERTED",
         "INSERTED",
         "INSERTED",

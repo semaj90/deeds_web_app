@@ -66,13 +66,15 @@ export function stepKeyframeFrameV1(frame: number, direction: -1 | 1): number {
 	return found ?? (direction === 1 ? frames[frames.length - 1]! : frames[0]!);
 }
 
-export function encoderPoseAtV1(ms: number): SceneCameraPoseV1 {
-	const keys = ENCODER_TRACK_V1.keyframes;
+export type EncoderEasingV1 = 'linear' | 'hold' | 'cubic-in-out';
+export function encoderPoseAtV1(ms: number, keys = ENCODER_TRACK_V1.keyframes, easing: EncoderEasingV1 = ENCODER_EASING_V1): SceneCameraPoseV1 {
 	const t = Math.min(ENCODER_DURATION_MS_V1, Math.max(0, ms));
 	let i = 0;
 	while (i < keys.length - 2 && keys[i + 1]!.t <= t) i++;
 	const a = keys[i]!;
 	const b = keys[i + 1]!;
+	if (easing === 'linear') return sceneCameraPoseAtV1([a, b], t);
+	if (easing === 'hold') return sceneCameraPoseAtV1([a, b], t < b.t ? a.t : b.t);
 	return sceneCameraPoseAtV1([a, b], a.t + cubicInOutV1((t - a.t) / (b.t - a.t)) * (b.t - a.t));
 }
 

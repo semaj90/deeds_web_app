@@ -70,6 +70,47 @@ def sha256_file(path: Path) -> str:
 def objective_slug(objective: str) -> str:
     return objective.replace(':', '-')
 
+
+def validate_objective_labels(y, objective: str, split_name: str = 'dataset') -> None:
+    """Keep binary relevance labels distinct from continuous regression/graded labels."""
+    if objective != 'binary:logistic':
+        return
+    values = [float(value) for value in y]
+    if any(value not in (0.0, 1.0) for value in values):
+        raise ValueError(f'XGB_BINARY_LABELS_REQUIRED:{split_name}')
+    if set(values) != {0.0, 1.0}:
+        raise ValueError(f'XGB_BINARY_BOTH_CLASSES_REQUIRED:{split_name}')
+
+
+def binary_relevance_metrics_v1(y_true, probabilities) -> dict[str, float]:
+    """Threshold-free log loss plus clearly named 0.5-threshold diagnostic metrics."""
+    import numpy as np
+
+    labels = np.asarray(y_true, dtype=np.float64)
+    probs = np.asarray(probabilities, dtype=np.float64)
+    if labels.ndim != 1 or probs.shape != labels.shape or len(labels) == 0:
+        raise ValueError('XGB_BINARY_METRIC_SHAPE_INVALID')
+    if not np.isfinite(labels).all() or not np.isfinite(probs).all():
+        raise ValueError('XGB_BINARY_METRIC_NONFINITE')
+    if not np.isin(labels, [0.0, 1.0]).all() or ((probs < 0) | (probs > 1)).any():
+        raise ValueError('XGB_BINARY_METRIC_RANGE_INVALID')
+    if len(set(labels.tolist())) < 2:
+        raise ValueError('XGB_BINARY_BOTH_CLASSES_REQUIRED:metrics')
+    clipped = np.clip(probs, 1e-7, 1.0 - 1e-7)
+    predicted = probs >= 0.5
+    positives = labels == 1.0
+    true_positive = int(np.count_nonzero(predicted & positives))
+    false_positive = int(np.count_nonzero(predicted & ~positives))
+    false_negative = int(np.count_nonzero(~predicted & positives))
+    precision = true_positive / (true_positive + false_positive) if true_positive + false_positive else 0.0
+    recall = true_positive / (true_positive + false_negative) if true_positive + false_negative else 0.0
+    return {
+        'logloss': float(-np.mean(labels * np.log(clipped) + (1.0 - labels) * np.log(1.0 - clipped))),
+        'accuracy_at_0_5': float(np.mean(predicted == positives)),
+        'precision_at_0_5': precision,
+        'recall_at_0_5': recall,
+    }
+
 FEATURE_COLS = [
     # Retrieval signals (all tabular, tree-splittable)
     'cosine_score',       # Qdrant ANN cosine [0,1]
@@ -302,6 +343,9 @@ def train_xgboost(X_train, y_train, X_val, y_val, objective: str, device: str,
     # (evaluate_ranking(), always NDCG@5/NDCG@10/MRR@10 regardless of objective) — that stays
     # uniform across objectives; only the in-training metric differs.
     is_ranking = objective in ('rank:pairwise', 'rank:ndcg')
+    is_binary = objective == 'binary:logistic'
+    validate_objective_labels(y_train, objective, 'train')
+    validate_objective_labels(y_val, objective, 'validation')
     params = {
         'objective':        objective,
         'learning_rate':    0.05,
@@ -314,7 +358,7 @@ def train_xgboost(X_train, y_train, X_val, y_val, objective: str, device: str,
         'reg_lambda':       1.0,
         'tree_method':      'hist',
         'device':           device,
-        'eval_metric':      ['ndcg@5', 'ndcg@10'] if is_ranking else 'rmse',
+        'eval_metric':      ['ndcg@5', 'ndcg@10'] if is_ranking else 'logloss' if is_binary else 'rmse',
         'verbosity':        0,
     }
     if is_ranking:
@@ -418,7 +462,7 @@ def train_lightgbm(X_train, y_train, X_val, y_val):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--objective',  default='reg:squarederror',
-                        choices=['reg:squarederror', 'rank:pairwise', 'rank:ndcg'])
+                        choices=['reg:squarederror', 'binary:logistic', 'rank:pairwise', 'rank:ndcg'])
     parser.add_argument('--lightgbm',   action='store_true', help='Use LightGBM instead of XGBoost')
     parser.add_argument('--dry-run',    action='store_true', help='Validate CSV only, no training')
     parser.add_argument('--ndcg-gate',  type=float, default=0.70, help='Min NDCG@10 to pass gate')
@@ -437,6 +481,8 @@ def main():
                              'model the sidecar currently serves.')
     args = parser.parse_args()
     is_ranking = args.objective in ('rank:pairwise', 'rank:ndcg')
+    if args.lightgbm and args.objective != 'reg:squarederror':
+        parser.error('--lightgbm currently supports only reg:squarederror; use XGBoost for binary:logistic and ranking objectives')
 
     print(f'\n═══ XGBoost/LightGBM Reranker Training ═══\n')
     print(f'CSV:       {CSV_PATH}')
@@ -459,6 +505,7 @@ def main():
             print('Run the revision-qualified feature export after its lineage/label gates pass.')
             sys.exit(1)
         X, y, groups = build_arrays(rows)
+        validate_objective_labels(y, args.objective)
         print(f'Feature matrix: {X.shape[0]:,} × {X.shape[1]} | label range [{y.min():.3f}, {y.max():.3f}]')
         print(f'Positive labels (>0): {(y > 0).sum():,} ({100*(y>0).mean():.1f}%)')
         print(f'Unique trace IDs:     {len(set(groups)):,}')
@@ -494,6 +541,9 @@ def main():
         print(f'Unique trace IDs:     {len(set(groups)):,}')
         X_train, y_train, groups_train, X_val, y_val, groups_val = train_val_split(X, y, groups)
 
+    validate_objective_labels(y_train, args.objective, 'train')
+    validate_objective_labels(y_val, args.objective, 'validation')
+
     print(f'\nTrain: {X_train.shape[0]:,} rows ({len(set(groups_train))} traces)')
     print(f'Val:   {X_val.shape[0]:,} rows ({len(set(groups_val))} traces)')
 
@@ -526,6 +576,7 @@ def main():
     # Evaluate — NDCG@5, NDCG@10, MRR@10 uniformly regardless of objective (3.6a "final ranking
     # evaluation" set), plus per-trace metrics for future per-query delta inspection.
     ranking_result = evaluate_ranking(model, X_val, y_val, groups_val)
+    binary_result = binary_relevance_metrics_v1(y_val, model.predict(X_val)) if args.objective == 'binary:logistic' and not args.lightgbm else None
     avg_ndcg_5  = ranking_result['ndcg_at_5']
     avg_ndcg    = ranking_result['ndcg_at_10']
     avg_mrr     = ranking_result['mrr_at_10']
@@ -553,6 +604,7 @@ def main():
         'generated':      __import__('datetime').datetime.utcnow().isoformat() + 'Z',
         'model_type':     'lightgbm' if args.lightgbm else 'xgboost',
         'objective':      'regression' if args.lightgbm else args.objective,
+        'score_semantics': 'REGRESSION_SCORE' if args.lightgbm or args.objective == 'reg:squarederror' else 'BINARY_PROBABILITY_UNCALIBRATED' if args.objective == 'binary:logistic' else 'RANKING_SCORE',
         'device':         'gpu-requested (see lightgbm device_type)' if args.lightgbm else args.device,
         'model_path':     model_path_str,
         'dataset_revision': dataset_rev,
@@ -564,6 +616,7 @@ def main():
         'ndcg_at_5':      round(avg_ndcg_5, 4),
         'ndcg_at_10':     round(avg_ndcg, 4),
         'mrr_at_10':      round(avg_mrr, 4),
+        'binary_relevance_metrics': binary_result,
         'ndcg_gate':      args.ndcg_gate,
         'gate_pass':      gate_pass,
         'per_trace':      ranking_result['per_trace'],

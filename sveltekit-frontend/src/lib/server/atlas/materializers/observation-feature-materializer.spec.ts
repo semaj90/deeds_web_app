@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const clientMock = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn() }));
 const poolMock = vi.hoisted(() => ({ connect: vi.fn(async () => clientMock) }));
 
-vi.mock('$lib/server/db/client.js', () => ({ pool: poolMock }));
+vi.mock('$lib/server/db/client.js', () => ({ pool: poolMock, db: {} }));
 
 import { buildObservationFeatureProjectionV1 } from '../contracts/observation-feature-projection-v1.js';
 import { buildClusterFeatureProjectionV1 } from '../contracts/cluster-feature-projection-v1.js';
@@ -69,6 +69,23 @@ describe('observation feature materializer workspace lineage', () => {
     expect(receipt.workspaceRevision).toBe(workspaceRevision);
     expect(receipt.rowOrdinal).toBe(7);
     expect(receipt.rowIdentityChecksum).toBe('c'.repeat(64));
+  });
+
+  it('routes retained-source verification through the existing receipt owner before any write', async () => {
+    const workspaceRevision = `sha256:${'d'.repeat(64)}`;
+    const readRetainedSource = vi.fn(async () => null);
+    const retainedSource = { repositoryId: 'deeds-web-app', readRetainedSource };
+    const input = { ...projection(), sourceVersionReceiptId: `sha256:${'f'.repeat(64)}` };
+
+    await expect(materializeObservationFeatureProjectionV1(input, { workspaceRevision, retainedSource }))
+      .rejects.toThrow('ORF_SOURCE_RECEIPT_BINDING_REJECTED');
+    expect(readRetainedSource).toHaveBeenCalledWith({
+      repositoryId: 'deeds-web-app', sourceRef: input.sourceRef, sourceRevision: input.sourceRevision, workspaceRevision,
+    });
+    await expect(materializeObservationFeatureProjectionV1(input, {
+      workspaceRevision, retainedSource, verifySourceReceipt: async () => true,
+    })).rejects.toThrow('ORF_SOURCE_RECEIPT_VERIFIER_AMBIGUOUS');
+    expect(poolMock.connect).not.toHaveBeenCalled();
   });
 
   it('persists the checksummed cluster projection beside scalar hints', async () => {

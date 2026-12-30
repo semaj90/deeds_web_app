@@ -914,12 +914,17 @@ describe('rerank fail-open contract (Session 188)', () => {
             modelRevision: 'xgboost-sidecar',
             featureSchemaRevision: FEATURE_SCHEMA_REVISION,
             features: [...XGBOOST_SIDECAR_FEATURES],
+            objective: 'binary:logistic',
+            scoreSemantics: 'BINARY_PROBABILITY_UNCALIBRATED',
+            calibrated: false,
           }), { status: 200 });
         }
         return new Response(JSON.stringify({
           modelVersion: 'xgboost-sidecar',
           modelRevision: 'xgboost-sidecar',
           featureSchemaRevision: FEATURE_SCHEMA_REVISION,
+          scoreSemantics: 'BINARY_PROBABILITY_UNCALIBRATED',
+          calibrated: false,
           scores: input.map((_, idx) => (idx === input.length - 1 ? 0.99 : 0.1)),
         }), { status: 200 });
       });
@@ -933,6 +938,9 @@ describe('rerank fail-open contract (Session 188)', () => {
       expect(requestedUrls.some((u) => u.endsWith('/score'))).toBe(true);
       expect(output.provenance.modelVersion).toBe('xgboost-sidecar');
       expect(output.results[0]?.packet_key).toBe(input[input.length - 1]?.packet_key);
+      expect(output.results[0]?.learned_reranker_is_probability).toBe(true);
+      expect(output.results[0]?.learned_reranker_calibrated).toBe(false);
+      expect(output.results[0]?.learned_reranker_score_semantics).toBe('BINARY_PROBABILITY_UNCALIBRATED');
     } finally {
       if (previousMode === undefined) delete process.env.XGBOOST_RERANK_MODE; else process.env.XGBOOST_RERANK_MODE = previousMode;
     }

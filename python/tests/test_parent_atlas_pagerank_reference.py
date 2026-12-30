@@ -13,6 +13,10 @@ def test_three_cycle_is_uniform():
         assert math.isclose(score, 1.0 / 3.0, rel_tol=0.0, abs_tol=1e-10)
 
 
+def test_empty_graph_has_empty_reference_result():
+    assert pagerank([], []) == {}
+
+
 def test_dangling_mass_is_redistributed_and_normalized():
     scores = pagerank(
         ["A", "B", "C"],

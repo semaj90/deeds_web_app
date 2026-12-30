@@ -8,6 +8,7 @@ import {
   verifyClusterFeatureProjectionV1,
   type ClusterFeatureProjectionV1,
 } from '../contracts/cluster-feature-projection-v1.js';
+import { createObservationFeatureSourceReceiptVerifierV1 } from '../identity/grounded-extraction-source-binding-v1.js';
 
 export interface ObservationFeatureMaterializationReceiptV1 {
   schema: 'atlas.observation-feature-materialization-receipt.v1';
@@ -40,6 +41,7 @@ export async function materializeObservationFeatureProjectionV1(
       sourceRevision: string;
       workspaceRevision: string;
     }) => Promise<boolean>;
+    retainedSource?: Parameters<typeof createObservationFeatureSourceReceiptVerifierV1>[0];
     cluster?: ClusterFeatureProjectionV1 | null;
   },
 ): Promise<ObservationFeatureMaterializationReceiptV1> {
@@ -50,12 +52,16 @@ export async function materializeObservationFeatureProjectionV1(
     throw new Error('ORF_SOURCE_REVISION_NOT_QUALIFIED');
   }
   if (!projection.sourceVersionReceiptId?.trim()) throw new Error('ORF_SOURCE_VERSION_RECEIPT_REQUIRED');
-  if (!options.verifySourceReceipt) throw new Error('ORF_SOURCE_RECEIPT_VERIFIER_UNAVAILABLE');
+  if (options.retainedSource && options.verifySourceReceipt) throw new Error('ORF_SOURCE_RECEIPT_VERIFIER_AMBIGUOUS');
+  const verifySourceReceipt = options.retainedSource
+    ? createObservationFeatureSourceReceiptVerifierV1(options.retainedSource)
+    : options.verifySourceReceipt;
+  if (!verifySourceReceipt) throw new Error('ORF_SOURCE_RECEIPT_VERIFIER_UNAVAILABLE');
   if (!options.workspaceRevision?.trim()) throw new Error('ORF_WORKSPACE_REVISION_REQUIRED');
   if (!projection.registryRevision.trim()) throw new Error('ORF_REGISTRY_REVISION_REQUIRED');
   if (projection.rowOrdinal == null || !Number.isInteger(projection.rowOrdinal) || projection.rowOrdinal < 0) throw new Error('ORF_ROW_ORDINAL_INVALID');
   if (!projection.rowIdentityChecksum || !/^[a-f0-9]{64}$/.test(projection.rowIdentityChecksum)) throw new Error('ORF_ROW_IDENTITY_CHECKSUM_INVALID');
-  if (!await options.verifySourceReceipt({
+  if (!await verifySourceReceipt({
     sourceVersionReceiptId: projection.sourceVersionReceiptId,
     packetKey: projection.packetKey,
     sourceRef: projection.sourceRef,

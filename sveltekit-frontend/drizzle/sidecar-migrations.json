@@ -1601,6 +1601,15 @@
       "validationCommand": "node scripts/atlas/test-wave35-feature-ddl-readonly-v1.mjs"
     },
     {
+      "file": "manual/20261229_atlas_observation_row_identity_v1_PROPOSAL.sql",
+      "status": "proposal_only",
+      "reason": "PERSIST-03. Adds the two nullable ORF identity columns already declared in Drizzle. Depends on the existing query-feature schema. Rollback refuses to discard recorded identities. Requires fresh catalog readback, an independently verified source-receipt owner, and operator approval before live application.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false,
+      "validationCommand": "node --test scripts/atlas/lib/observation-feature-lineage-schema-alignment-v1.test.mjs"
+    },
+    {
       "file": "manual/20261226_evidence_read_indexes_v1.sql",
       "status": "documented_presence_observed",
       "reason": "Two partial read indexes on evidence WHERE deleted_at IS NULL: (case_id, created_at DESC) and (user_id, created_at DESC). Read-only readback 2026-12-26 on legal_ai_db: both present, indisvalid=t, definitions match the file. The file was drafted in commit b8558452816 as not applied; no apply receipt was found.",

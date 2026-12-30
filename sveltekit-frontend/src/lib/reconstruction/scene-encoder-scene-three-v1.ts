@@ -4,12 +4,16 @@
  * flat-shaded Lambert materials because the retro shader has no fog or instancing support.
  */
 import * as THREE from 'three';
-import { buildProceduralTileV1 } from '$lib/courtroom/n64/procedural-tiles-v1.js';
-import { decodeIndexed4BppToRgbaV1 } from '$lib/splat/indexed-palette-texture-v1.js';
+import { tileMemoryV1 } from '$lib/splat/n64-tile-budget-cache-v1.js';
+import {
+	buildCi4LodPyramidV1, decodeCi4ToRgbaV1, generateMaterialIndicesV1,
+	PROCEDURAL_MATERIAL_BANK_V1, unpackCi4IndicesV1, type ProceduralMaterialKindV1
+} from '$lib/spatial/procedural-material-bank-v1.js';
 import { createScenePrimitiveMeshV1 } from '$lib/splat/scene-primitive-three-v1.js';
 import { resolveSceneMaterialV1, type ScenePrimitiveKindV1 } from '$lib/splat/scene-primitive-registry-v1.js';
 import { mulberry32V1 } from '$lib/spatial/scene-variant-manifest-v1.js';
 import type { PromptBlockoutPlanV1 } from './prompt-blockout-v1.js';
+import { SharedTextureRegistryV1 } from './shared-texture-registry-v1.js';
 import {
 	BLOCKOUT_GROUND_SLAB_Y_V1,
 	BLOCKOUT_GROUND_SNAP_Y_V1,
@@ -38,6 +42,7 @@ export const ENCODER_LAYERS_V1 = [
 	{ id: 'tiles', label: 'Procedural 4bpp tiles', motion: 'TEXTURE', illustrative: true }
 ] as const;
 export type EncoderLayerIdV1 = (typeof ENCODER_LAYERS_V1)[number]['id'];
+export type EncoderMaterialLookV1 = 'flat' | 'ps1' | 'n64' | 'preview128';
 
 const SKY = '#a9d3ee';
 type Vec3 = [number, number, number];
@@ -57,10 +62,11 @@ export function buildEncoderSceneV1() {
 	scene.add(nightFill);
 
 	const groups = {} as Record<Exclude<EncoderLayerIdV1, 'fog' | 'tiles'>, THREE.Group>;
-	for (const { id } of ENCODER_LAYERS_V1) {
+	for (const { id, illustrative, motion } of ENCODER_LAYERS_V1) {
 		if (id === 'fog' || id === 'tiles') continue;
 		groups[id] = new THREE.Group();
 		groups[id].name = id;
+		groups[id].userData = { motionClass: illustrative ? 'ILLUSTRATIVE' : motion, calibrated: false };
 		scene.add(groups[id]);
 	}
 
@@ -100,6 +106,8 @@ export function buildEncoderSceneV1() {
 
 	// Ground (always shown)
 	const ground = new THREE.Mesh(new THREE.CircleGeometry(150, 48).rotateX(-Math.PI / 2), mat('#a8c98a'));
+	ground.name = 'synthetic-ground';
+	ground.userData = { motionClass: 'STATIC', calibrated: false };
 	scene.add(ground);
 
 	// Roads and roundabout
@@ -233,29 +241,49 @@ export function buildEncoderSceneV1() {
 		}
 	}
 
-	// Optional illustrative 4bpp procedural tile dressing (default off; tightly packed RGBA8 for THREE.DataTexture).
-	const makeTileTexture = (pattern: 'brick' | 'speckle', seed: number, colors: readonly [number, number, number], repeat: number) => {
-		const tile = buildProceduralTileV1({ pattern, seed, width: 32, height: 32, colors });
-		const rgba = decodeIndexed4BppToRgbaV1(tile.indexed);
-		const tex = new THREE.DataTexture(rgba, tile.indexed.width, tile.indexed.height, THREE.RGBAFormat);
-		tex.colorSpace = THREE.SRGBColorSpace;
-		tex.magFilter = THREE.NearestFilter;
-		tex.minFilter = THREE.NearestFilter;
-		tex.wrapS = THREE.RepeatWrapping;
-		tex.wrapT = THREE.RepeatWrapping;
-		tex.repeat.set(repeat, repeat);
-		tex.needsUpdate = true;
-		return tex;
+	// One registry per scene renderer. Sampler and UV repeat join the recipe in the cache key.
+	const textureRegistry = new SharedTextureRegistryV1();
+	const surfacePages = new Map<string, { texture: THREE.Texture; packedBytes: number; decodedBytes: number }>();
+	let materialLook: EncoderMaterialLookV1 = 'flat';
+	const surfacePyramids = new Map<ProceduralMaterialKindV1, ReturnType<typeof buildCi4LodPyramidV1>>();
+	const surfacePage = (surface: ProceduralMaterialKindV1, look: Exclude<EncoderMaterialLookV1, 'flat'>) => {
+		const recipe = PROCEDURAL_MATERIAL_BANK_V1.find((entry) => entry.id === surface)!;
+		const side = look === 'ps1' ? 32 : look === 'preview128' ? 128 : recipe.width;
+		let ladder = surfacePyramids.get(surface);
+		if (!ladder) {
+			ladder = buildCi4LodPyramidV1(generateMaterialIndicesV1(surface, 128, recipe.defaultSeed), surface);
+			surfacePyramids.set(surface, ladder);
+		}
+		const rung = ladder.find((entry) => entry.size === side)!;
+		const key = `public-template:surface.v1:${surface}:${look}:${side}:${rung.sha256}:${recipe.paletteHex.join('.')}:r${recipe.uvScaleU}x${recipe.uvScaleV}`;
+		let page = surfacePages.get(key);
+		if (page) return page;
+		const { packedBytes, decodedBytes } = tileMemoryV1(side, side);
+		const texture = textureRegistry.acquire(key, () => {
+			const rgba = decodeCi4ToRgbaV1(unpackCi4IndicesV1(rung.packedBlob, side), recipe.paletteHex);
+			const tex = new THREE.DataTexture(rgba, side, side, THREE.RGBAFormat);
+			tex.colorSpace = THREE.SRGBColorSpace;
+			tex.magFilter = look === 'ps1' ? THREE.NearestFilter : THREE.LinearFilter;
+			tex.minFilter = tex.magFilter;
+			tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+			tex.repeat.set(recipe.uvScaleU, recipe.uvScaleV);
+			tex.needsUpdate = true;
+			return tex;
+		}, decodedBytes, 0);
+		page = { texture, packedBytes, decodedBytes };
+		surfacePages.set(key, page);
+		return page;
 	};
-	const brickTex = makeTileTexture('brick', 16742, [12, 7, 8], 3);
-	const speckleTex = makeTileTexture('speckle', 16763, [15, 6, 8], 24);
 	const groundFlat = ground.material as THREE.MeshLambertMaterial;
-	const groundTiled = new THREE.MeshLambertMaterial({ map: speckleTex, flatShading: true });
-	const brickTiled = new THREE.MeshLambertMaterial({ map: brickTex, flatShading: true });
-	const textures: THREE.Texture[] = [brickTex, speckleTex];
+	const groundTiled = new THREE.MeshLambertMaterial({ flatShading: true });
+	const brickTiled = new THREE.MeshLambertMaterial({ flatShading: true });
 	const extraMaterials: THREE.Material[] = [groundTiled, brickTiled];
 
 	const setTiles = (visible: boolean) => {
+		if (visible) {
+			groundTiled.map = surfacePage('vegetation', 'ps1').texture;
+			brickTiled.map = surfacePage('brick', 'ps1').texture;
+		}
 		ground.material = visible ? groundTiled : groundFlat;
 		for (const entry of buildingMeshes) {
 			entry.mesh.material = visible ? brickTiled : entry.flat;
@@ -278,14 +306,16 @@ export function buildEncoderSceneV1() {
 		new THREE.MeshLambertMaterial({ color: '#3b4048', flatShading: true, fog: true })
 	);
 	blockoutGroundSlab.name = 'prompt-blockout-asphalt-slab';
+	blockoutGroundSlab.userData = { motionClass: 'STATIC', calibrated: false };
 	blockoutGroundSlab.position.y = BLOCKOUT_GROUND_SLAB_Y_V1;
 	blockoutGroundSlab.receiveShadow = true;
 	blockoutRoot.add(blockoutGroundSlab, blockoutStructural, blockoutScenery, blockoutLights);
 	scene.add(blockoutRoot);
 
 	let blockoutActive = false;
+	const blockoutGroundColor = new THREE.Color();
 	let blockoutGeometries: THREE.BufferGeometry[] = [];
-	let blockoutMaterials: THREE.Material[] = [];
+	const blockoutMaterials = new Map<string, THREE.MeshLambertMaterial>();
 	const blockoutMeshesById = new Map<string, THREE.Mesh>();
 	const blockoutLightsById = new Map<string, THREE.PointLight[]>();
 	let latestHidden: readonly EncoderLayerIdV1[] = ['tiles'];
@@ -299,12 +329,12 @@ export function buildEncoderSceneV1() {
 
 	const disposeBlockout = () => {
 		for (const g of blockoutGeometries) g.dispose();
-		for (const m of blockoutMaterials) m.dispose();
+		for (const m of blockoutMaterials.values()) m.dispose();
 		for (const lights of blockoutLightsById.values()) {
 			for (const light of lights) light.dispose();
 		}
 		blockoutGeometries = [];
-		blockoutMaterials = [];
+		blockoutMaterials.clear();
 		blockoutMeshesById.clear();
 		blockoutLightsById.clear();
 		blockoutStructural.clear();
@@ -321,8 +351,8 @@ export function buildEncoderSceneV1() {
 				groups[key].visible = false;
 			}
 			blockoutRoot.visible = true;
-			const hideAllScenery = (['trees', 'grass', 'hills', 'clouds'] as const).every((id) => isHidden(id));
-			blockoutScenery.visible = !hideAllScenery;
+			// Blockout visibility is per item. Hidden demo trees must not hide a new plan.
+			blockoutScenery.visible = true;
 			ground.material = groundFlat;
 		} else {
 			blockoutRoot.visible = false;
@@ -340,6 +370,8 @@ export function buildEncoderSceneV1() {
 			scene.background = defaultSkyColor.clone();
 			fog.color.copy(defaultSkyColor);
 			groundFlat.color.copy(defaultGroundColor);
+			hemi.color.set('#eaf6ff');
+			hemi.groundColor.set('#6f8a5c');
 			hemi.intensity = 1.7;
 			sun.intensity = 1.7;
 			nightFill.intensity = 0;
@@ -362,7 +394,7 @@ export function buildEncoderSceneV1() {
 			groundCol.set('#3b4048');
 		}
 		groundFlat.color.copy(groundCol);
-		(blockoutGroundSlab.material as THREE.MeshLambertMaterial).color.copy(groundCol);
+		blockoutGroundColor.copy(groundCol);
 		hemi.color.set(isNight ? '#5b719b' : '#eaf6ff');
 		hemi.groundColor.set(isNight ? '#38332c' : '#6f8a5c');
 		hemi.intensity = isNight ? 0.95 : 1.7;
@@ -392,13 +424,18 @@ export function buildEncoderSceneV1() {
 			const colorHex = item.color ?? resolveSceneMaterialV1(item.material).color;
 			const isEmitter = isBlockoutLightEmitterV1(item.id, item.label);
 			const isLampHead = isBlockoutLampHeadV1(item.id, item.label);
-			const lambert = new THREE.MeshLambertMaterial({
+		const materialKey = JSON.stringify([colorHex, item.layer === 'scenery', isEmitter, isLampHead]);
+		let lambert = blockoutMaterials.get(materialKey);
+		if (!lambert) {
+			lambert = new THREE.MeshLambertMaterial({
 				color: colorHex,
 				flatShading: true,
 				fog: item.layer !== 'scenery',
 				emissive: isNight && isLampHead ? '#ffe4b5' : isNight && isEmitter ? '#332819' : '#000000',
 				emissiveIntensity: isNight && isLampHead ? 0.9 : isNight && isEmitter ? 0.35 : 0
 			});
+			blockoutMaterials.set(materialKey, lambert);
+		}
 			mesh.material = lambert;
 			// Minimum readable scale for pillars/poles/figures when the LLM returns stubs.
 			const scaledSize = clampBlockoutItemSizeV1(item);
@@ -407,7 +444,8 @@ export function buildEncoderSceneV1() {
 			mesh.rotation.y = (item.rotationYDeg * Math.PI) / 180;
 
 			// Base-pivot normalization: Pass 1 snaps ground-resting items above the asphalt slab.
-			const elevated = isElevatedBlockoutItemV1(item.id, item.label);
+		const elevated = isElevatedBlockoutItemV1(item.id, item.label) ||
+			(plan.modelId === 'local-gas-station-v1' && (item.id === 'store-glass' || item.id === 'sedan-glass'));
 			if (elevated) {
 				if (isBlockoutCanopyV1(item.id, item.label) && pillarTopY > 0) {
 					placeOnGround(mesh, pillarTopY);
@@ -432,7 +470,6 @@ export function buildEncoderSceneV1() {
 				calibrated: false
 			};
 			blockoutGeometries.push(geometry);
-			blockoutMaterials.push(lambert);
 			blockoutMeshesById.set(item.id, mesh);
 			(item.illustrative ? blockoutScenery : blockoutStructural).add(mesh);
 
@@ -440,6 +477,7 @@ export function buildEncoderSceneV1() {
 				const worldBox = new THREE.Box3().setFromObject(mesh);
 				const lightCenter = worldBox.getCenter(new THREE.Vector3());
 				const point = new THREE.PointLight(0xffe4b5, 22, 28, 1.4);
+				point.userData = { blockoutId: item.id, motionClass: computeBlockoutMotionClassV1(item), calibrated: false };
 				point.castShadow = false;
 				const isCanopy = isBlockoutCanopyV1(item.id, item.label);
 				point.position.set(
@@ -455,6 +493,59 @@ export function buildEncoderSceneV1() {
 		syncVisibility(latestHidden);
 	};
 
+	const blockoutSurface = (id: string): ProceduralMaterialKindV1 => {
+		if (id.includes('glass')) return 'shared_glass';
+		if (id.includes('marking')) return 'road_markings';
+		if (id.includes('hedge') || id.includes('tree')) return 'vegetation';
+		if (id.includes('wheel')) return 'asphalt';
+		if (id.includes('pump') || id.includes('sedan')) return 'painted_metal';
+		if (id.includes('canopy') || id.includes('lamp')) return 'emissive_panel';
+		if (id.includes('steel')) return 'brushed_steel';
+		if (id.includes('wall')) return 'brick';
+		return 'concrete';
+	};
+	const baseMaterialByMesh = new Map<THREE.Mesh, THREE.Material>();
+	const surfaceMaterials = new Map<string, THREE.MeshLambertMaterial>();
+	const applyMaterialLook = () => {
+		const slab = blockoutGroundSlab.material;
+		const activePages = new Set<ReturnType<typeof surfacePage>>();
+		const page = (surface: ProceduralMaterialKindV1) => {
+			const result = surfacePage(surface, materialLook as Exclude<EncoderMaterialLookV1, 'flat'>);
+			activePages.add(result);
+			return result.texture;
+		};
+		slab.map = blockoutActive && materialLook !== 'flat' ? page('asphalt') : null;
+		if (slab.map) slab.color.set('#ffffff');
+		else slab.color.copy(blockoutGroundColor);
+		slab.needsUpdate = true;
+		for (const [id, mesh] of blockoutMeshesById) {
+			if (!baseMaterialByMesh.has(mesh)) baseMaterialByMesh.set(mesh, mesh.material as THREE.Material);
+			if (materialLook === 'flat') {
+				mesh.material = baseMaterialByMesh.get(mesh)!;
+				continue;
+			}
+			const surface = blockoutSurface(id);
+			const key = `${materialLook}:${surface}`;
+			let material = surfaceMaterials.get(key);
+			const map = page(surface);
+			if (!material) {
+				material = new THREE.MeshLambertMaterial({
+					map, flatShading: true,
+					emissive: surface === 'emissive_panel' ? '#bb8260' : '#000000',
+					emissiveIntensity: surface === 'emissive_panel' ? 0.65 : 0
+				});
+				surfaceMaterials.set(key, material);
+			}
+			mesh.material = material;
+		}
+		return {
+			pages: activePages.size,
+			packedBytes: [...activePages].reduce((sum, value) => sum + value.packedBytes, 0),
+			decodedBytes: [...activePages].reduce((sum, value) => sum + value.decodedBytes, 0),
+			cachedDecodedBytes: textureRegistry.stats().estimatedGpuBytes
+		};
+	};
+
 	const setBlockoutItemVisible = (id: string, visible: boolean) => {
 		const mesh = blockoutMeshesById.get(id);
 		if (mesh) mesh.visible = visible;
@@ -467,7 +558,15 @@ export function buildEncoderSceneV1() {
 	return {
 		scene,
 		vehicle,
-		applyBlockoutPlan,
+		applyBlockoutPlan(plan: PromptBlockoutPlanV1 | null) {
+			baseMaterialByMesh.clear();
+			applyBlockoutPlan(plan);
+			return applyMaterialLook();
+		},
+		setMaterialLook(look: EncoderMaterialLookV1) {
+			materialLook = look;
+			return applyMaterialLook();
+		},
 		setBlockoutItemVisible,
 		setLayer(id: EncoderLayerIdV1, visible: boolean) {
 			const next = visible ? latestHidden.filter((h) => h !== id) : [...new Set([...latestHidden, id])];
@@ -488,7 +587,11 @@ export function buildEncoderSceneV1() {
 			for (const geometry of geometries) geometry.dispose();
 			for (const material of materials.values()) material.dispose();
 			for (const material of extraMaterials) material.dispose();
-			for (const tex of textures) tex.dispose();
+			for (const material of surfaceMaterials.values()) material.dispose();
+			textureRegistry.disposeAll();
+			surfacePages.clear();
+			surfacePyramids.clear();
+			baseMaterialByMesh.clear();
 			scene.clear();
 		}
 	};

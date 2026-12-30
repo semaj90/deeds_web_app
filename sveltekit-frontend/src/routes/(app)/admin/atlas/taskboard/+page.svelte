@@ -31,6 +31,7 @@
 		<p class="note">
 			Review tickets and OpenSpec candidates. Agent dispatch requires a validated worker.
 		</p>
+		<p><a href="/admin/atlas/relevance-review">Open the frozen blind relevance review (20 judgments)</a></p>
 		<p class="counts">Showing {shown} of {data.total} tickets</p>
 		{#if data.error}
 			<p class="error" role="alert">Board unavailable: {data.error}</p>

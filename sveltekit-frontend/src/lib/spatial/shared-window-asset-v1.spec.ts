@@ -55,6 +55,9 @@ describe('shared-window-asset-v1', () => {
 			const onXFace = Math.abs(Math.abs(inst.x - 10) - 4.05) < 1e-6;
 			const onZFace = Math.abs(Math.abs(inst.z + 20) - 3.05) < 1e-6;
 			expect(onXFace || onZFace).toBe(true);
+			const outwardX = onXFace ? Math.sign(inst.x - 10) : 0;
+			const outwardZ = onZFace ? Math.sign(inst.z + 20) : 0;
+			expect(Math.sin(inst.rotY) * outwardX + Math.cos(inst.rotY) * outwardZ).toBeCloseTo(1);
 		}
 	});
 });

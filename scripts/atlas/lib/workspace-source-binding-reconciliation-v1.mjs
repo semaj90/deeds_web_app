@@ -51,7 +51,7 @@ export function validateWorkspaceSourceRefScopeV1(scope, {
 	return { sourceRefs: refs, sourceRefsSha256: scope.sourceRefsSha256 };
 }
 
-const bindingChecksum = (row) => createHash('sha256')
+export const bindingChecksum = (row) => createHash('sha256')
 	.update(`${row.repoId}:${row.workspaceRevision}:${row.sourceRef}:${row.sourceRevision}:${row.contentDigest}:${row.byteLength}:${row.producerRevision}`, 'utf8')
 	.digest('hex');
 

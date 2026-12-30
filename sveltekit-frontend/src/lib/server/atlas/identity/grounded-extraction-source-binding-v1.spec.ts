@@ -1,15 +1,27 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/server/db/client.js', () => ({ db: {} }));
-vi.mock('./admitted-source-revision-resolver-v1.js', () => ({ resolveAdmittedSourceRevisionV1: vi.fn() }));
+const { packetRead } = vi.hoisted(() => ({ packetRead: vi.fn() }));
+vi.mock('$lib/server/db/client.js', () => ({
+  db: { select: () => ({ from: () => ({ where: () => ({ limit: packetRead }) }) }) },
+}));
+vi.mock('./admitted-source-revision-resolver-v1.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./admitted-source-revision-resolver-v1.js')>(),
+  resolveAdmittedSourceRevisionV1: vi.fn(),
+}));
 vi.mock('./packet-identity-resolver.js', () => ({ resolvePacketKeyResolutionV2: vi.fn() }));
+vi.mock('./packet-identity-registry-postgres-v1.js', () => ({ resolvePacketIdentityRegistryV1: vi.fn() }));
 
 import {
+  createObservationFeatureSourceReceiptVerifierV1,
   GroundedExtractionSourceBindingError,
   validateGroundedExtractionSourceBindingV1,
 } from './grounded-extraction-source-binding-v1.js';
+import { AdmittedSourceRevisionError, resolveAdmittedSourceRevisionV1 } from './admitted-source-revision-resolver-v1.js';
+import { resolvePacketKeyResolutionV2 } from './packet-identity-resolver.js';
+import { PacketIdentityRegistryErrorV1 } from './packet-identity-registry-v1.js';
+import { resolvePacketIdentityRegistryV1 } from './packet-identity-registry-postgres-v1.js';
 
 const text = 'export const answer = 42;';
 const sourceRevision = `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
@@ -36,6 +48,102 @@ const baseInput = () => ({
     contentDigest: sourceRevision.slice('sha256:'.length),
     bindingChecksum: 'c'.repeat(64),
   },
+});
+
+describe('observation feature source receipt verification', () => {
+  const base = baseInput();
+  const retained = vi.fn();
+  const verify = createObservationFeatureSourceReceiptVerifierV1({
+    repositoryId: base.admittedSource.repoId,
+    readRetainedSource: retained,
+  });
+  const receipt = validateGroundedExtractionSourceBindingV1(base);
+  const registeredIdentity = {
+    canonicalPacketKey: receipt.canonicalPacketKey,
+    storagePacketKey: receipt.storagePacketKey,
+    repositoryId: 'root-repository',
+    sourceAuthorityRepoId: base.admittedSource.repoId,
+    sourceRef: base.sourceRef,
+    packetKind: 'SOURCE_FILE' as const,
+    resolution: 'EXPLICIT_ALIAS' as const,
+    identityRevisionQualified: false as const,
+  };
+  const input = {
+    sourceVersionReceiptId: receipt.checksum,
+    packetKey: base.packetKey,
+    sourceRef: base.sourceRef,
+    sourceRevision: base.sourceRevision,
+    workspaceRevision: base.workspaceRevision,
+  };
+
+  beforeEach(() => {
+    retained.mockReset().mockResolvedValue(Buffer.from(text));
+    packetRead.mockReset().mockResolvedValue([{ ...base.packetRows[0], workspaceRevision }]);
+    vi.mocked(resolveAdmittedSourceRevisionV1).mockReset().mockResolvedValue(base.admittedSource);
+    vi.mocked(resolvePacketKeyResolutionV2).mockReset().mockResolvedValue(base.packetResolution);
+    vi.mocked(resolvePacketIdentityRegistryV1).mockReset().mockResolvedValue(registeredIdentity);
+  });
+
+  it('reconstructs the receipt from independently read bytes and scoped packet evidence', async () => {
+    await expect(verify(input)).resolves.toBe(true);
+    expect(retained).toHaveBeenCalledWith({
+      repositoryId: base.admittedSource.repoId, sourceRef: input.sourceRef, sourceRevision, workspaceRevision,
+    });
+    expect(packetRead).toHaveBeenCalledWith(2);
+    expect(resolvePacketIdentityRegistryV1).toHaveBeenCalledWith(input.packetKey);
+    expect(resolvePacketKeyResolutionV2).not.toHaveBeenCalled();
+  });
+
+  it('rejects a canonical alias as an ORF storage foreign identity', async () => {
+    await expect(verify({ ...input, packetKey: receipt.canonicalPacketKey })).resolves.toBe(false);
+  });
+
+  it('rejects lookalike receipt IDs and changed admitted binding checksums', async () => {
+    await expect(verify({ ...input, sourceVersionReceiptId: `sha256:${'f'.repeat(64)}` })).resolves.toBe(false);
+    vi.mocked(resolveAdmittedSourceRevisionV1).mockResolvedValue({
+      ...base.admittedSource, bindingChecksum: 'a'.repeat(64),
+    });
+    await expect(verify(input)).resolves.toBe(false);
+  });
+
+  it('rejects packets whose workspace is missing or stale', async () => {
+    for (const stored of [null, `sha256:${'e'.repeat(64)}`]) {
+      packetRead.mockResolvedValue([{ ...base.packetRows[0], workspaceRevision: stored }]);
+      await expect(verify(input)).resolves.toBe(false);
+    }
+  });
+
+  it('rejects unavailable, drifted, and non-UTF-8 bytes', async () => {
+    for (const bytes of [null, Buffer.from(text + '\n'), Buffer.from([0xff])]) {
+      retained.mockResolvedValue(bytes);
+      await expect(verify(input)).resolves.toBe(false);
+    }
+  });
+
+  it('refuses an ambiguous source binding and propagates unexpected read failures', async () => {
+    vi.mocked(resolveAdmittedSourceRevisionV1).mockRejectedValue(
+      new AdmittedSourceRevisionError('SOURCE_BINDING_AMBIGUOUS'),
+    );
+    await expect(verify(input)).resolves.toBe(false);
+    vi.mocked(resolveAdmittedSourceRevisionV1).mockRejectedValue(new Error('database unavailable'));
+    await expect(verify(input)).rejects.toThrow('database unavailable');
+  });
+
+  it('refuses a legacy key with no registered alias even if the compatibility resolver could resolve it', async () => {
+    vi.mocked(resolvePacketIdentityRegistryV1).mockRejectedValue(
+      new PacketIdentityRegistryErrorV1('ALIAS_NOT_REGISTERED', input.packetKey),
+    );
+    await expect(verify(input)).resolves.toBe(false);
+    expect(resolvePacketKeyResolutionV2).not.toHaveBeenCalled();
+  });
+
+  it('refuses a registry identity governed by a different source authority', async () => {
+    vi.mocked(resolvePacketIdentityRegistryV1).mockResolvedValue({
+      ...registeredIdentity, sourceAuthorityRepoId: 'another-repo',
+    });
+    await expect(verify(input)).resolves.toBe(false);
+    expect(packetRead).not.toHaveBeenCalled();
+  });
 });
 
 describe('grounded extraction source binding', () => {

@@ -82,6 +82,43 @@ export const PromptBlockoutPlanV1Schema = z.object({
 export type PromptBlockoutItemV1 = z.infer<typeof PromptBlockoutItemV1Schema>;
 export type PromptBlockoutPlanV1 = z.infer<typeof PromptBlockoutPlanV1Schema>;
 
+/** Fully local preview built with the same contract as generated blockouts. */
+export function buildGasStationPresetV1(): PromptBlockoutPlanV1 {
+	const box = (
+		id: string, label: string, position: [number, number, number],
+		size: [number, number, number], color: string,
+		layer: PromptBlockoutLayerV1 = 'structure'
+	) => ({ id, label, position, size, color, layer, kind: 'box' });
+	return PromptBlockoutPlanV1Schema.parse({
+		schema: PROMPT_BLOCKOUT_SCHEMA_V1,
+		registryRevision: SCENE_PRIMITIVE_REGISTRY_REVISION_V1,
+		authority: PROMPT_BLOCKOUT_AUTHORITY_V1,
+		modelId: 'local-gas-station-v1',
+		prompt: 'Night gas station with fuel pumps, a canopy and a parked sedan',
+		summary: 'Synthetic night gas station',
+		groundColor: '#414755',
+		skyColor: '#18243d',
+		items: [
+			box('store-wall', 'Brick shop', [0, 0, -8], [12, 4, 4], '#aa6348'),
+			box('store-glass', 'Shop glass', [0, 1, -5.97], [8, 2, 0.08], '#539abe'),
+			box('canopy', 'Lit canopy', [0, 4.4, 0], [13, 0.55, 5.6], '#dfb7a1'),
+			box('support-pillar-west', 'Concrete support pillar', [-5.2, 0, 0], [0.5, 4.4, 0.5], '#adad9c'),
+			box('support-pillar-east', 'Concrete support pillar', [5.2, 0, 0], [0.5, 4.4, 0.5], '#adad9c'),
+			box('pump-west', 'Painted fuel pump', [-2.2, 0, 0], [0.8, 1.7, 0.55], '#ad3332', 'prop'),
+			box('pump-east', 'Painted fuel pump', [2.2, 0, 0], [0.8, 1.7, 0.55], '#ad3332', 'prop'),
+			box('parked-sedan', 'Sedan body', [4, 0, 3.6], [3.4, 0.8, 1.6], '#862d35', 'vehicle'),
+			{ ...box('sedan-glass', 'Sedan cabin', [3.85, 0.8, 3.6], [1.7, 0.55, 1.45], '#539abe', 'vehicle'), anchor: 'bottom' },
+			...[-1, 1].flatMap((x) => [-1, 1].map((z) => ({
+				...box(`sedan-wheel-${x + 1}-${z + 1}`, 'Sedan wheel', [4 + x * 1.12, 0, 3.6 + z * 0.77], [0.57, 0.57, 0.27], '#20232a', 'vehicle'),
+				kind: 'sphere'
+			}))),
+			box('drive-marking', 'Drive lane marking', [0, 0, 5.8], [9, 0.05, 0.45], '#e8d9a4', 'prop'),
+			box('steel-bollard', 'Brushed steel bollard', [2.2, 0, 1], [0.23, 1.05, 0.23], '#9da8b3', 'prop'),
+			box('hedge', 'Hedge', [-7.5, 0, -3.5], [1.2, 0.9, 4], '#64774b', 'scenery')
+		]
+	});
+}
+
 export function stripJsonCodeFence(raw: string): string {
 	const trimmed = raw.trim();
 	const fenced = trimmed.match(/^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i);

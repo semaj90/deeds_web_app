@@ -54,7 +54,7 @@ MODEL = None
 MODEL_TYPE = None
 MODEL_REVISION = None       # sha256:<hex> of the loaded model file
 MODEL_OBJECTIVE = None      # e.g. 'reg:squarederror', 'rank:ndcg' — read from the booster itself
-MODEL_SCORE_SEMANTICS = None  # 'REGRESSION_SCORE' | 'RANKING_SCORE' | 'UNKNOWN_SCORE_SEMANTICS'
+MODEL_SCORE_SEMANTICS = None  # regression, ranking, or explicitly uncalibrated binary semantics
 MODEL_CALIBRATED = False    # never true here — this sidecar performs no probability calibration
 
 
@@ -100,7 +100,13 @@ def compute_model_revision(path: Path) -> str:
 def score_semantics_for_objective(objective: str) -> str:
     if objective.startswith('rank:'):
         return 'RANKING_SCORE'
-    if objective.startswith('reg:') or objective.startswith('binary:') or objective.startswith('count:'):
+    if objective == 'binary:logistic':
+        return 'BINARY_PROBABILITY_UNCALIBRATED'
+    if objective == 'binary:logitraw':
+        return 'BINARY_MARGIN'
+    if objective == 'binary:hinge':
+        return 'BINARY_CLASS_LABEL'
+    if objective.startswith('reg:') or objective.startswith('count:'):
         return 'REGRESSION_SCORE'
     return 'UNKNOWN_SCORE_SEMANTICS'
 
@@ -242,9 +248,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             self.send_json(200, {
-                # rawScores is the contract-correct name (XGBOOST-SCORE-CONTRACT-01) — a raw
-                # tree-model prediction, not a probability. `scores` is kept as a temporary
-                # compatibility alias for any caller not yet migrated.
+                # rawScores preserves the objective output. scoreSemantics identifies whether
+                # that output is regression, ranking, or an uncalibrated binary probability.
+                # `scores` remains a temporary compatibility alias.
                 'rawScores': scores,
                 'scores': scores,
                 'model': MODEL_TYPE,

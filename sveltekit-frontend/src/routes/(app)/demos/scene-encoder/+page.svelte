@@ -3,8 +3,8 @@
 	import * as THREE from 'three';
 	import AssetFactoryPacketPanel from '$lib/components/reconstruction/AssetFactoryPacketPanel.svelte';
 	import { applySceneCameraPoseV1 } from '$lib/reconstruction/scene-camera-cue-v1.js';
-	import { buildEncoderSceneV1, ENCODER_LAYERS_V1, type EncoderLayerIdV1 } from '$lib/reconstruction/scene-encoder-scene-three-v1.js';
-	import type { PromptBlockoutPlanV1 } from '$lib/reconstruction/prompt-blockout-v1.js';
+	import { buildEncoderSceneV1, ENCODER_LAYERS_V1, type EncoderLayerIdV1, type EncoderMaterialLookV1 } from '$lib/reconstruction/scene-encoder-scene-three-v1.js';
+	import { buildGasStationPresetV1, PromptBlockoutPlanV1Schema, type PromptBlockoutPlanV1 } from '$lib/reconstruction/prompt-blockout-v1.js';
 	import {
 		buildBspFromCenteredBoxesV1,
 		inspectBspCacheBudgetV1,
@@ -35,6 +35,8 @@
 	let blockoutMeta = $state<{ modelId: string; elapsedMs: number } | null>(null);
 	let activeBlockout = $state<PromptBlockoutPlanV1 | null>(null);
 	let streetAngle = $state(false);
+	let materialLook = $state<EncoderMaterialLookV1>('flat');
+	let materialStats = $state({ pages: 0, packedBytes: 0, decodedBytes: 0, cachedDecodedBytes: 0 });
 
 	const ms = $derived(frameToMsV1(frame));
 	const basePose = $derived(encoderPoseAtV1(ms));
@@ -69,6 +71,7 @@
 	let drawThumbnails: () => void = () => {};
 	let applyLayer: (id: EncoderLayerIdV1, visible: boolean) => void = () => {};
 	let applyBlockout: (plan: PromptBlockoutPlanV1 | null) => void = () => {};
+	let applyMaterialLook: (look: EncoderMaterialLookV1) => void = () => {};
 	let setBlockoutItemVisible: (id: string, visible: boolean) => void = () => {};
 	let setSceneryVisible: (visible: boolean) => void = () => {};
 	let raf = 0;
@@ -107,7 +110,8 @@
 			draw();
 		};
 		applyLayer = built.setLayer;
-		applyBlockout = built.applyBlockoutPlan;
+		applyBlockout = (plan) => { materialStats = built.applyBlockoutPlan(plan); };
+		applyMaterialLook = (look) => { materialStats = built.setMaterialLook(look); };
 		setBlockoutItemVisible = built.setBlockoutItemVisible;
 		setSceneryVisible = built.setSceneryVisible;
 		for (const { id } of ENCODER_LAYERS_V1) applyLayer(id, !hidden.includes(id));
@@ -132,6 +136,7 @@
 			draw = drawThumbnails = () => {};
 			applyLayer = () => {};
 			applyBlockout = () => {};
+			applyMaterialLook = () => {};
 			setBlockoutItemVisible = () => {};
 			setSceneryVisible = () => {};
 			built.dispose();
@@ -203,16 +208,34 @@
 				blockoutError = payload?.error ?? `Blockout generation failed (HTTP ${res.status}).`;
 				return;
 			}
-			activeBlockout = payload.plan;
+			const plan = PromptBlockoutPlanV1Schema.parse(payload.plan);
+			activeBlockout = plan;
 			hiddenBlockoutIds = [];
 			blockoutMeta = { modelId: payload.modelId ?? payload.plan.modelId, elapsedMs: payload.elapsedMs ?? 0 };
-			applyBlockout(payload.plan);
+			applyBlockout(plan);
 			drawThumbnails();
 		} catch (err) {
 			blockoutError = err instanceof Error ? err.message : 'Unable to reach /api/reconstruction/blockout.';
 		} finally {
 			isGeneratingBlockout = false;
 		}
+	}
+
+	function loadGasStation() {
+		const plan = buildGasStationPresetV1();
+		activeBlockout = plan;
+		blockoutError = '';
+		blockoutMeta = { modelId: plan.modelId, elapsedMs: 0 };
+		hiddenBlockoutIds = [];
+		streetAngle = true;
+		applyBlockout(plan);
+		setMaterialLook('n64');
+	}
+
+	function setMaterialLook(look: EncoderMaterialLookV1) {
+		materialLook = look;
+		applyMaterialLook(look);
+		drawThumbnails();
 	}
 
 	function resetBlockout() {
@@ -270,7 +293,7 @@
 		try {
 			const payload = {
 				...buildKeyframeDocumentV1(hidden),
-				...(activeBlockout ? { blockoutPlan: activeBlockout } : {})
+				...(activeBlockout ? { blockoutPlan: activeBlockout, materialLook } : {})
 			};
 			const { blob, rawBytes } = await gzipJsonV1(payload);
 			const url = URL.createObjectURL(blob);
@@ -315,10 +338,26 @@
 		<button type="submit" class="se-play" disabled={isGeneratingBlockout}>
 			{isGeneratingBlockout ? 'Generating…' : 'Generate Blockout'}
 		</button>
+		<button type="button" onclick={loadGasStation} disabled={isGeneratingBlockout}>Night Gas Station</button>
 		{#if activeBlockout}
 			<button type="button" onclick={resetBlockout} disabled={isGeneratingBlockout}>Reset Demo</button>
 		{/if}
 	</form>
+	{#if activeBlockout}
+		<div class="se-blockout-bar">
+			<label for="material-look">Material look</label>
+			<select id="material-look" bind:value={() => materialLook, setMaterialLook}>
+				<option value="flat">Flat colors</option>
+				<option value="ps1">PS1 inspired · 32² nearest</option>
+				<option value="n64">N64 inspired · 32² / 64² filtered</option>
+				<option value="preview128">128² preview</option>
+			</select>
+			<span aria-live="polite" data-testid="scene-material-bytes">
+				{materialStats.pages} active tiles · {materialStats.packedBytes.toLocaleString()} B packed estimate ·
+				{materialStats.decodedBytes.toLocaleString()} B active RGBA8 · {materialStats.cachedDecodedBytes.toLocaleString()} B cached RGBA8
+			</span>
+		</div>
+	{/if}
 	{#if blockoutError}
 		<p class="se-blockout-error" role="alert">{blockoutError}</p>
 	{:else if activeBlockout && blockoutMeta}

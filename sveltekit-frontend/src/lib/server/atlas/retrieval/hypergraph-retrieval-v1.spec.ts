@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseHyperRelationV1 } from '../graph/hyper-relation-v1.js';
-import { buildHypergraphFusionEvidenceV1, retrieveHypergraphContextV1 } from './hypergraph-retrieval-v1.js';
+import { buildHypergraphCandidateObservationsV1, buildHypergraphFusionEvidenceV1, retrieveHypergraphContextV1 } from './hypergraph-retrieval-v1.js';
 
 function relation(input: {
 	relationId: string;
@@ -69,6 +69,20 @@ describe('retrieveHypergraphContextV1', () => {
 		expect(evidence.map((item) => item.candidateId)).toEqual(['A', 'B']);
 		expect(evidence[0].entityCount).toBe(3);
 		expect(evidence[0].projectionHash).toBe(result.projectionHash);
+	});
+
+	it('emits graph-presence observations for every frozen candidate without calling them relevance labels', () => {
+		const result = retrieveHypergraphContextV1({
+			workspaceRevision: 'workspace:r1', sourceRevision: 'source:r1', graphRevision: 'graph:r1', queryRevision: 'query:r1', mode: 'hybrid',
+			seeds: [{ canonicalId: 'A', score: 1, source: 'human', evidenceRef: 'seed:A' }],
+			relations: [relation({ relationId: 'R1', relationType: 'USES', graphRevision: 'graph:r1', participants: [
+				{ canonicalId: 'A', role: 'actor', ordinal: 0 }, { canonicalId: 'B', role: 'target', ordinal: 1 },
+			] })], budget,
+		});
+		const observations = buildHypergraphCandidateObservationsV1(result, ['missing', 'B', 'A']);
+		expect(observations.map((item) => item.candidateId)).toEqual(['missing', 'B', 'A']);
+		expect(observations[0]).toMatchObject({ hypergraphPresent: 0, relationCount: 0, graphRevision: 'graph:r1' });
+		expect(observations[1]).toMatchObject({ hypergraphPresent: 1, relationCount: 1, graphRevision: 'graph:r1' });
 	});
 	it('preserves a ternary relation instead of inventing pairwise facts', () => {
 		const result = retrieveHypergraphContextV1({
@@ -179,6 +193,10 @@ describe('retrieveHypergraphContextV1', () => {
 		expect(result.entityIds).toEqual(['A', 'B', 'C']);
 		expect(result.entityIds).not.toContain('D');
 		expect(result.truncated).toBe(true);
+		expect(buildHypergraphCandidateObservationsV1(result, ['A', 'D'])).toMatchObject([
+			{ candidateId: 'A', hypergraphPresent: 1, relationCount: null, truncated: true },
+			{ candidateId: 'D', hypergraphPresent: null, relationCount: null, truncated: true },
+		]);
 	});
 
 	it('does not mark truncated once the reachable graph is fully explored within budget', () => {

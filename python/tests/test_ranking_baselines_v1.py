@@ -13,6 +13,8 @@ from atlas_compute.ranking_baselines_v1 import (
     checkpoint_state_sha256_v1,
     clip_grad_norm_cpu_v1,
     fit_mlp_cpu_grouped_v1,
+    fit_logistic,
+    predict_binary_probability_v1,
     query_group_batches_v1,
     to_matrices,
     update_early_stopping_v1,
@@ -40,6 +42,24 @@ class RankingBaselineLayoutTests(unittest.TestCase):
     def test_empty_training_rows_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "RANK_NO_ROWS"):
             to_matrices(())
+
+    def test_binary_logistic_uses_review_labels_and_returns_probabilities(self):
+        from dataclasses import replace
+
+        rows = [replace(row, label=float(index % 2)) for index, row in enumerate(self.rows)]
+        model = fit_logistic(rows)
+        scores = predict_binary_probability_v1(model, rows)
+        self.assertEqual(scores.shape, (len(rows),))
+        self.assertTrue(((scores >= 0) & (scores <= 1)).all())
+        self.assertGreater(float(scores[1]), float(scores[0]))
+
+    def test_binary_logistic_refuses_continuous_or_single_class_labels(self):
+        from dataclasses import replace
+
+        with self.assertRaisesRegex(ValueError, "RANK_LOGISTIC_BINARY_LABELS_REQUIRED"):
+            fit_logistic([replace(row, label=0.25) for row in self.rows])
+        with self.assertRaisesRegex(ValueError, "RANK_LOGISTIC_BINARY_LABELS_REQUIRED"):
+            fit_logistic([replace(row, label=0.0) for row in self.rows])
 
     def test_layout_checksum_pins_order_dtypes_masks_and_semantic_dimension(self):
         fields = {

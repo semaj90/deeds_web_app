@@ -7,6 +7,7 @@ receipt suitable for parity and promotion gates.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -19,13 +20,25 @@ def build_networkx_graph(node_ordinals: Sequence[int], edges: Sequence[TypedGrap
     except Exception as exc:  # pragma: no cover - environment dependent
         raise RuntimeError("NETWORKX_UNAVAILABLE") from exc
 
+    if any(isinstance(ordinal, bool) or not isinstance(ordinal, int) for ordinal in node_ordinals):
+        raise ValueError("ATLAS_GRAPH_ORDINALS_MUST_BE_INTS")
+
     graph = nx.DiGraph()
-    graph.add_nodes_from(int(ordinal) for ordinal in node_ordinals)
+    graph.add_nodes_from(node_ordinals)
     for edge in edges:
-        if not all(isinstance(value, int) for value in (edge.src_ordinal, edge.dst_ordinal)):
+        if any(
+            isinstance(value, bool) or not isinstance(value, int)
+            for value in (edge.src_ordinal, edge.dst_ordinal)
+        ):
             raise ValueError("ATLAS_GRAPH_ORDINALS_MUST_BE_INTS")
         if edge.src_ordinal not in graph or edge.dst_ordinal not in graph:
             raise ValueError("ATLAS_GRAPH_EDGE_ENDPOINT_MISSING")
+        if (
+            isinstance(edge.weight, bool)
+            or not isinstance(edge.weight, (int, float))
+            or not math.isfinite(float(edge.weight))
+        ):
+            raise ValueError("ATLAS_GRAPH_EDGE_WEIGHT_INVALID")
         graph.add_edge(edge.src_ordinal, edge.dst_ordinal, kind=edge.kind, weight=float(edge.weight))
     return graph
 
@@ -131,6 +144,8 @@ def run_pagerank(
     max_iter: int = 100,
 ) -> tuple[dict[int, float], GraphExecutionReceipt]:
     graph = build_networkx_graph(node_ordinals, edges)
+    if any(float(edge.weight) < 0.0 for edge in edges):
+        raise ValueError("ATLAS_GRAPH_EDGE_WEIGHT_INVALID")
     try:
         kwargs = {"alpha": alpha, "tol": tol, "max_iter": max_iter, "weight": "weight"}
         if backend == "cugraph":

@@ -3,11 +3,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, relative, isAbsolute } from 'node:path';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
-import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1 } from './lib/chunk-source-span-v1.mjs';
+import { verifyExactLineageCanaryMemberV1 } from './lib/packet-workspace-rebind-proposal-v1.mjs';
 import { resolveUniqueExactSourcePathV1 } from './lib/exact-source-path-resolution-v1.mjs';
 
 const workspace = process.argv[2], repo = process.argv[3];
 if (!/^sha256:[a-f0-9]{64}$/.test(workspace ?? '') || !repo) throw Error('WORKSPACE_AND_REPO_REQUIRED');
+const output = process.argv[4] ?? '.tmp/review/wave35-exact-lineage-canaries-v2.json';
 const sha = b => 'sha256:' + createHash('sha256').update(b).digest('hex');
 const normalizeDigest = value => typeof value === 'string' ? value.replace(/^sha256:/i, '').toLowerCase() : '';
 const db = new pg.Client({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)),
@@ -16,6 +17,9 @@ const proposals = [], rejected = [];
 try {
   await db.connect();
   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  const database = (await db.query(`SELECT current_database() AS database, current_user AS role,
+    current_schema() AS schema, current_setting('search_path') AS search_path,
+    current_setting('transaction_read_only') AS read_only, version()`)).rows[0];
   const preflight = (await db.query(`WITH scoped AS MATERIALIZED (
     SELECT p.packet_key, p.source_ref, p.source_revision, p.workspace_revision_key, p.lineage_binding_checksum
     FROM public.atlas_packets p WHERE p.workspace_revision_key=$1
@@ -42,11 +46,47 @@ try {
       (SELECT count(*)::int FROM public.codebase_chunk_index c
         WHERE c.workspace_revision=$1) AS code_chunks_at_workspace_revision
     FROM scoped s`, [workspace, repo])).rows[0];
+  // Each missing-membership packet is counted once, using its furthest exact identity match.
+  const dispositions = (await db.query(`WITH scoped AS MATERIALIZED (
+    SELECT p.packet_key, p.source_ref, p.source_revision, p.workspace_revision_key, p.lineage_binding_checksum
+    FROM public.atlas_packets p WHERE p.workspace_revision_key = $1
+      AND NOT EXISTS (SELECT 1 FROM public.atlas_packet_chunk_lineage l WHERE l.packet_key = p.packet_key)
+  ), classified AS (
+    SELECT CASE
+      WHEN s.source_ref IS NULL OR s.source_revision IS NULL THEN 'PACKET_SOURCE_IDENTITY_MISSING'
+      WHEN b.binding_count = 0 THEN 'EXACT_SOURCE_BINDING_MISSING'
+      WHEN b.binding_count <> 1 THEN 'SOURCE_BINDING_AMBIGUOUS'
+      WHEN NOT EXISTS (SELECT 1 FROM public.codebase_chunk_index c WHERE c.source_ref = s.source_ref)
+        THEN 'CHUNK_SOURCE_ABSENT'
+      WHEN NOT c.exact_source THEN 'CHUNK_SOURCE_REVISION_MISMATCH'
+      WHEN NOT c.exact_workspace THEN 'CHUNK_WORKSPACE_REVISION_MISMATCH'
+      WHEN NOT c.exact_checksum THEN 'CHUNK_BINDING_CHECKSUM_MISMATCH'
+      ELSE 'CHUNK_BINDING_MATCH_REQUIRES_PRODUCER_READBACK'
+    END AS disposition
+    FROM scoped s
+    CROSS JOIN LATERAL (
+      SELECT count(*) AS binding_count FROM public.atlas_workspace_source_bindings b
+      WHERE b.repo_id = $2 AND b.canonical_source_ref = s.source_ref
+        AND b.source_revision = s.source_revision AND b.workspace_revision = s.workspace_revision_key
+        AND b.binding_checksum IS NOT NULL
+    ) b
+    CROSS JOIN LATERAL (
+      SELECT count(*) > 0 AS exact_source,
+        coalesce(bool_or(c.workspace_revision = s.workspace_revision_key), false) AS exact_workspace,
+        coalesce(bool_or(c.workspace_revision = s.workspace_revision_key
+          AND c.lineage_binding_checksum = s.lineage_binding_checksum), false) AS exact_checksum
+      FROM public.codebase_chunk_index c WHERE c.source_ref = s.source_ref AND c.source_revision = s.source_revision
+    ) c
+  ) SELECT disposition, count(*)::int AS packets FROM classified GROUP BY disposition ORDER BY disposition`,
+  [workspace, repo])).rows;
+  if (dispositions.reduce((total, row) => total + row.packets, 0) !== preflight.packets_without_lineage) {
+    throw new Error('LINEAGE_DISPOSITION_ACCOUNTING_MISMATCH');
+  }
   // Bound complete packet memberships before fetching content. Small packets
   // avoid the historical first-packet fanout exhausting the canary budget.
   const rows = (await db.query(`WITH eligible AS MATERIALIZED (
     SELECT p.packet_key, p.source_ref, p.source_revision, p.workspace_revision_key,
-      p.workspace_id, p.content_hash, p.lineage_binding_checksum
+      p.workspace_id, p.content_hash, p.lineage_binding_checksum, p.lineage_producer_revision AS packet_producer_revision
     FROM public.atlas_packets p
     WHERE p.workspace_revision_key=$1 AND NOT EXISTS (
       SELECT 1 FROM public.atlas_packet_chunk_lineage l WHERE l.packet_key=p.packet_key)
@@ -56,15 +96,19 @@ try {
   ), bounded AS MATERIALIZED (
     SELECT p.packet_key FROM eligible p JOIN public.codebase_chunk_index c
       ON c.source_ref=p.source_ref AND c.source_revision=p.source_revision
-        AND c.workspace_revision=p.workspace_revision_key AND c.lineage_binding_checksum=p.lineage_binding_checksum
+        AND c.workspace_revision=p.workspace_revision_key
     GROUP BY p.packet_key HAVING count(*) BETWEEN 1 AND 64
     ORDER BY count(*),p.packet_key LIMIT 128
   )
   SELECT p.*, c.id AS chunk_row_id,c.chunk_id,c.content,c.content_hash AS chunk_hash,
-    c.representation_revision,b.binding_checksum,b.content_digest,b.producer_revision
+    c.source_ref AS chunk_source_ref,c.source_revision AS chunk_source_revision,c.workspace_revision AS chunk_workspace_revision,
+    c.relative_path,c.file_content_hash,c.representation_revision,
+    c.lineage_binding_checksum AS chunk_binding_checksum,c.lineage_producer_revision AS chunk_producer_revision,
+    c.metadata->'source_span' AS source_span,c.metadata->>'extraction_recipe_revision' AS extraction_recipe_revision,
+    b.binding_checksum,b.content_digest,b.producer_revision,b.byte_length
   FROM bounded k JOIN eligible p USING(packet_key)
   JOIN public.codebase_chunk_index c ON c.source_ref=p.source_ref AND c.source_revision=p.source_revision
-    AND c.workspace_revision=p.workspace_revision_key AND c.lineage_binding_checksum=p.lineage_binding_checksum
+    AND c.workspace_revision=p.workspace_revision_key
   JOIN public.atlas_workspace_source_bindings b ON b.canonical_source_ref=p.source_ref
     AND b.source_revision=p.source_revision AND b.workspace_revision=p.workspace_revision_key AND b.repo_id=$2
   ORDER BY p.packet_key,c.chunk_id LIMIT 1025`, [workspace, repo])).rows;
@@ -179,7 +223,8 @@ try {
     try {
       if (!p.workspace_id || !p.binding_checksum || !p.producer_revision || !p.lineage_binding_checksum ||
           p.content_digest?.replace(/^sha256:/, '') !== p.source_revision?.replace(/^sha256:/, '') ||
-          new Set(members.map(m => m.chunk_row_id)).size !== members.length) throw Error('BINDING_INVALID');
+          new Set(members.map(m => m.chunk_row_id)).size !== members.length ||
+          new Set(members.map(m => m.chunk_id)).size !== members.length) throw Error('BINDING_INVALID');
       if (!p.source_ref || p.source_ref.includes('\\') || p.source_ref.split('/').includes('..') ||
           p.source_ref.startsWith('/') || /^[A-Za-z]:/.test(p.source_ref)) throw Error('PATH_INVALID');
       const matches = [];
@@ -193,14 +238,7 @@ try {
       }
       if (matches.length !== 1) throw Error('SOURCE_REVISION_NOT_UNIQUELY_RESOLVED');
       const { bytes, path } = matches[0];
-      const verified = members.map(m => {
-        const span = qualifyNormalizedLineEndingSpanV1({ sourceBytes: bytes, chunkContent: m.content, sourceRef: p.source_ref });
-        if (!verifyNormalizedLineEndingSpanReadbackV1({ descriptor: span, sourceBytes: bytes,
-          chunkBytes: Buffer.from(m.content), expectedSourceRef: p.source_ref,
-          expectedSourceRevision: p.source_revision }).verified) throw Error('CHUNK_SOURCE_MISMATCH');
-        return { chunkRowId: m.chunk_row_id, canonicalChunkId: m.chunk_id, expectedContentHash: m.chunk_hash,
-          representationRevision: m.representation_revision, span };
-      });
+      const verified = members.map(chunk => verifyExactLineageCanaryMemberV1({ repo, packet: p, chunk, sourceBytes: bytes }));
       proposals.push({ packetKey, expectedOldMembershipCount: 0, expectedPacketHash: p.content_hash,
         sourceRef: p.source_ref, sourcePath: relative(root, path).replaceAll('\\', '/'),
         sourceRevision: p.source_revision, workspaceRevision: workspace, workspaceBindingChecksum: p.binding_checksum,
@@ -208,12 +246,11 @@ try {
     } catch (e) { rejected.push({ packetKey, reason: e.message }); }
   }
   await db.query('ROLLBACK');
-  const report = { schema: 'atlas.wave35.exact-lineage-canaries.v2', mode: 'PROPOSAL_ONLY', workspace, repo,
-    preflight, sourceVerification, proposals, rejected,
+  const report = { schema: 'atlas.wave35.exact-lineage-canaries.v2', mode: 'PROPOSAL_ONLY', workspace, repo, database,
+    preflight, dispositions, sourceVerification, proposals, rejected,
     proposalChecksum: sha(JSON.stringify(proposals)), scannedPackets: proposals.length + rejected.length,
     expectedNew: 'Canonical materializer validation and separate approval required', writesPerformed: false,
     canonicalAuthority: false, productionAdmission: false, trainingEligible: false };
-  const output = process.argv[4] ?? '.tmp/review/wave35-exact-lineage-canaries-v2.json';
   writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
   console.log(JSON.stringify({ proposals: proposals.length, rejected: rejected.length, checksum: report.proposalChecksum }));
 } finally { await db.end(); }

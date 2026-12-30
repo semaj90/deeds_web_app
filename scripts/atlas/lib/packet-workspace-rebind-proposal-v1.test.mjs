@@ -2,12 +2,56 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyPacketWorkspaceRebindV1 as classify} from './packet-workspace-rebind-proposal-v1.mjs';
 import {createHash} from 'node:crypto';
+import { qualifyChunkSourceSpanV1 } from './chunk-source-span-v1.mjs';
+import { bindingChecksum } from './workspace-source-binding-reconciliation-v1.mjs';
 import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {comparePacketMembersV1,indexFrozenMembershipsV1,verifyRebindChunkV1,verifyPacketReviewScopeV1}
+import {comparePacketMembersV1,indexFrozenMembershipsV1,verifyExactLineageCanaryMemberV1,verifyRebindChunkV1,verifyPacketReviewScopeV1}
   from './packet-workspace-rebind-proposal-v1.mjs';
 const sha = data => createHash('sha256').update(data).digest('hex');
+
+test('exact lineage canaries rederive the binding, chunk identity, and persisted UTF-8 span', () => {
+  const repo = 'deeds-web-app';
+  const sourceRef = 'src/example.ts';
+  const sourceBytes = Buffer.from('é\nexport const ready = true;\n');
+  const content = 'export const ready = true;';
+  const digest = sha(sourceBytes);
+  const sourceRevision = 'sha256:' + digest;
+  const workspaceRevision = 'sha256:' + 'a'.repeat(64);
+  const producerRevision = 'workspace-revision-content-reconciliation.v1:test';
+  const checksum = bindingChecksum({ repoId: repo, workspaceRevision, sourceRef, sourceRevision,
+    contentDigest: digest, byteLength: sourceBytes.length, producerRevision });
+  const packet = {
+    source_ref: sourceRef, source_revision: sourceRevision, workspace_revision_key: workspaceRevision,
+    content_digest: digest, byte_length: sourceBytes.length, producer_revision: producerRevision,
+    packet_producer_revision: producerRevision, binding_checksum: checksum, lineage_binding_checksum: checksum,
+  };
+  const chunk = {
+    chunk_row_id: 'stored-row', chunk_id: `fullrepo:${sourceRef}@${sourceRevision}:0`,
+    chunk_source_ref: sourceRef, chunk_source_revision: sourceRevision, chunk_workspace_revision: workspaceRevision,
+    relative_path: sourceRef, file_content_hash: digest, content,
+    chunk_hash: sha(`${sourceRef}:0:${content}`),
+    chunk_binding_checksum: checksum, chunk_producer_revision: producerRevision,
+    representation_revision: 'semantic_768@v1',
+    extraction_recipe_revision: 'sha256:' + 'b'.repeat(64),
+    source_span: qualifyChunkSourceSpanV1({ sourceBytes, chunkContent: content, sourceRef,
+      startByte: 3, endByte: 3 + Buffer.byteLength(content) }),
+  };
+  const verify = (overrides = {}, packetOverrides = {}) => verifyExactLineageCanaryMemberV1({
+    repo, sourceBytes, packet: { ...packet, ...packetOverrides }, chunk: { ...chunk, ...overrides },
+  });
+  assert.equal(verify().span.startByte, 3);
+  assert.equal(verify({ chunk_id: `fullrepo:${sourceRef}:0` }).canonicalChunkId, `fullrepo:${sourceRef}:0`);
+  assert.throws(() => verify({ representation_revision: null }), /REPRESENTATION_REVISION_MISSING/);
+  assert.throws(() => verify({ chunk_hash: sha(content) }), /CHUNK_PRODUCER_IDENTITY_UNQUALIFIED/);
+  assert.throws(() => verify({ chunk_id: `fullrepo:${sourceRef}@sha256:${'f'.repeat(64)}:0` }), /CHUNK_PRODUCER_IDENTITY_UNQUALIFIED/);
+  assert.throws(() => verify({ chunk_producer_revision: 'wrong' }), /CHUNK_SOURCE_BINDING_UNQUALIFIED/);
+  assert.throws(() => verify({ chunk_workspace_revision: null }), /CHUNK_SOURCE_BINDING_UNQUALIFIED/);
+  assert.throws(() => verify({ source_span: { ...chunk.source_span, startByte: 2 } }), /CHUNK_PRODUCER_SPAN_UNQUALIFIED/);
+  assert.throws(() => verify({ source_span: { ...chunk.source_span, method: 'UNIQUE_EXACT_CONTENT_MATCH' } }), /CHUNK_PRODUCER_SPAN_UNQUALIFIED/);
+  assert.throws(() => verify({}, { binding_checksum: 'f'.repeat(64) }), /PACKET_SOURCE_BINDING_UNQUALIFIED/);
+});
 const base={packetKey:'packet:1',historicalWorkspace:'old',targetWorkspace:'new',
   historicalPacketChecksum:'old-check',historicalSourceChecksum:'old-check',
   currentSourceVerified:true,currentSourceChecksum:'new-check',historicalMembershipQualified:true};

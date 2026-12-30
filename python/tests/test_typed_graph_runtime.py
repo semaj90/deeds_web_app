@@ -33,6 +33,22 @@ def test_networkx_pagerank_receipt_uses_ordinal_graph():
     assert set(scores) == {10, 11, 12}
 
 
+@pytest.mark.parametrize("weight", [float("nan"), float("inf"), float("-inf"), -1.0, True])
+def test_pagerank_graph_rejects_nonfinite_or_invalid_edge_weights(weight):
+    with pytest.raises(ValueError, match="ATLAS_GRAPH_EDGE_WEIGHT_INVALID"):
+        run_pagerank(
+            graph_revision="graph-test-v1",
+            node_ordinals=[1, 2],
+            edges=[TypedGraphEdge(1, 2, "CALLS", weight=weight)],
+        )
+
+
+@pytest.mark.parametrize("nodes,edges", [([True, 2], []), ([1, 2], [TypedGraphEdge(True, 2, "CALLS")])])
+def test_graph_rejects_boolean_ordinals(nodes, edges):
+    with pytest.raises(ValueError, match="ATLAS_GRAPH_ORDINALS_MUST_BE_INTS"):
+        run_pagerank(graph_revision="graph-test-v1", node_ordinals=nodes, edges=edges)
+
+
 def test_networkx_sssp_returns_distances_and_predecessors():
     paths, receipt = run_sssp(
         graph_revision="graph-test-v1",

@@ -9,6 +9,7 @@
  * It never touches atlas_packets, Qdrant, Redis or Neo4j.
  *
  * Default / --rehearse: the real transaction body runs, is read back, then ROLLED BACK. Nothing persists.
+ * --check: verify live admission preconditions without running INSERT.
  * --apply additionally needs ALL of:
  *   ATLAS_AUTHORIZE_PACKET_KEY_V2_ADMISSION_APPLY=1
  *   --root-sha256 <manifest root sha256>   operator pin; must equal the manifest directory name
@@ -18,18 +19,21 @@
  *   npx tsx ../scripts/atlas/apply-packet-key-v2-admission-v1.mts --manifest .tmp/atlas/<run>/packet-key-v2-admission-v1/<sha>/root.json
  */
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
-import { isCanonicalGraphifyExecution } from './lib/packet-key-v2-admission-v1.mjs';
-import { planAdmissionApply, verifyAdmissionManifest } from './lib/packet-key-v2-admission-apply-v1.mjs';
+import { isCanonicalGraphifyExecution, resolveGraphifyScopeRepositoryMappingV1 } from './lib/packet-key-v2-admission-v1.mjs';
+import { assertAdmissionSourcesMatch, planAdmissionApply, verifyAdmissionManifest } from './lib/packet-key-v2-admission-apply-v1.mjs';
 import { computePacketKeyV2 } from '../../sveltekit-frontend/src/lib/server/atlas/identity/packet-key-v2';
 
 const args = process.argv.slice(2);
 const arg = (name: string): string | null => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] ?? null : null; };
 const APPLY = args.includes('--apply');
+const CHECK = args.includes('--check');
+if (CHECK && (APPLY || args.includes('--rehearse'))) throw new Error('ADMISSION_MODE_CONFLICT');
 const AUTHORIZED = process.env.ATLAS_AUTHORIZE_PACKET_KEY_V2_ADMISSION_APPLY === '1';
-const MODE = APPLY && AUTHORIZED ? 'APPLY' : 'REHEARSAL_ROLLED_BACK';
+const MODE = CHECK ? 'READ_ONLY_CHECK' : APPLY && AUTHORIZED ? 'APPLY' : 'REHEARSAL_ROLLED_BACK';
 const BATCH = 500;
 
 const manifestArg = arg('--manifest');
@@ -62,22 +66,43 @@ const report: Record<string, unknown> = {
 
 const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv()), max: 2, application_name: 'apply-packet-key-v2-admission-v1' });
 const chunk = <T,>(items: T[]): T[][] => { const out: T[][] = []; for (let i = 0; i < items.length; i += BATCH) out.push(items.slice(i, i + BATCH)); return out; };
+const snapshot = async (client: Pick<pg.PoolClient, 'query'>, registryKeys: string[], aliasKeys: string[]) => {
+  const registry = await client.query(`SELECT packet_key, repository_id::text, membership_repository_scope, source_ref, packet_kind
+      FROM public.atlas_packet_identity_registry_v1 WHERE packet_key = ANY($1::text[]) ORDER BY packet_key`, [registryKeys]);
+  const aliases = await client.query(`SELECT alias_key, canonical_packet_key, storage_packet_key, alias_kind, evidence_ref, evidence_digest
+      FROM public.atlas_packet_identity_aliases_v1
+      WHERE alias_key = ANY($1::text[]) OR canonical_packet_key = ANY($2::text[]) ORDER BY alias_key`, [aliasKeys, registryKeys]);
+  return {
+    registry: registry.rows, aliases: aliases.rows,
+    digest: createHash('sha256').update(JSON.stringify([registry.rows, aliases.rows])).digest('hex'),
+  };
+};
+let baseline: Awaited<ReturnType<typeof snapshot>>;
+let expectedAfter: Awaited<ReturnType<typeof snapshot>>;
+let registryKeys: string[] = [];
+let aliasKeys: string[] = [];
 
 try {
   const client = await pool.connect();
   let committed = false;
   try {
-    await client.query('BEGIN');
+    await client.query(CHECK ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN ISOLATION LEVEL SERIALIZABLE');
     await client.query("SET LOCAL lock_timeout = '5s'");
     await client.query("SET LOCAL statement_timeout = '120s'");
 
     // 1. Preconditions, read from the live database inside the transaction.
-    const mapping = (await client.query(
-      `SELECT repository_id::text AS repository_id, mapping_kind FROM public.atlas_graphify_scope_repository_map_v1 WHERE membership_repository_scope = $1`,
+    const mappings = (await client.query(
+      `SELECT m.membership_repository_scope, m.repository_id::text, m.source_authority_repo_id, m.mapping_kind,
+              r.source_authority_repo_id AS persisted_source_authority_repo_id, r.repository_kind,
+              r.parent_repository_id::text
+         FROM public.atlas_graphify_scope_repository_map_v1 m
+         JOIN public.atlas_repository_identity r ON r.repository_id = m.repository_id
+        WHERE m.membership_repository_scope = $1`,
       [root.repositoryScope],
     )).rows;
-    if (mapping.length !== 1) throw new Error(`SCOPE_MAPPING_NOT_UNIQUE:${root.repositoryScope}:${mapping.length}`);
-    const repositoryId = mapping[0].repository_id;
+    const mapping = resolveGraphifyScopeRepositoryMappingV1(root.repositoryScope, mappings);
+    if (!mapping.ok) throw new Error(mapping.code);
+    const repositoryId = mapping.repositoryId;
 
     const execution = (await client.query(
       `SELECT e.status, e.canonical_authority, e.workspace_revision, a.execution_id::text AS owner_execution_id, a.authority_state
@@ -97,71 +122,85 @@ try {
       deriveKey: (scope: string, sourceRef: string) => computePacketKeyV2({ repositoryScope: scope, sourceRef, packetKind: 'SOURCE_FILE' }),
     });
     if (plan.errors.length > 0) throw new Error(`PLAN_ERRORS:\n${plan.errors.slice(0, 50).join('\n')}`);
+    const refs = verified.entries.map((entry: { canonicalSourceRef: string }) => entry.canonicalSourceRef);
+    registryKeys = plan.registryRows.map(row => row.packet_key);
+    aliasKeys = plan.aliasRows.map(row => row.alias_key);
+    const membership = await client.query(`SELECT source_ref, repository_id, code_source_revision
+      FROM public.graphify_execution_file_membership_v2
+      WHERE execution_id = $1::uuid AND workspace_revision::text = $2 AND source_ref = ANY($3::text[])`,
+    [root.executionId, root.workspaceRevision, refs]);
+    const bindings = await client.query(`SELECT canonical_source_ref, source_revision, content_digest, binding_checksum
+      FROM public.atlas_workspace_source_bindings
+      WHERE repo_id = $1 AND workspace_revision = $2 AND canonical_source_ref = ANY($3::text[])`,
+    [mappings[0].source_authority_repo_id, root.workspaceRevision, refs]);
+    const packets = await client.query(`SELECT packet_key, source_ref, source_revision, workspace_revision_key
+      FROM public.atlas_packets WHERE source_ref = ANY($1::text[]) OR packet_key = ANY($2::text[]) OR packet_key = ANY($3::text[])`,
+    [refs, registryKeys, verified.entries.map((entry: { legacyCompatibilityKey?: { key?: string } }) => entry.legacyCompatibilityKey?.key).filter(Boolean)]);
+    assertAdmissionSourcesMatch({
+      root, entries: verified.entries, membershipRows: membership.rows, bindingRows: bindings.rows, packetRows: packets.rows,
+    });
+    baseline = await snapshot(client, registryKeys, aliasKeys);
+    report.baseline = { registry: baseline.registry.length, aliases: baseline.aliases.length, sha256: baseline.digest };
+    report.transaction = (await client.query(`SELECT current_database() AS database, current_user AS role,
+      current_schema() AS schema, current_setting('search_path') AS search_path,
+      current_setting('transaction_read_only') AS read_only, version()`)).rows[0];
 
     // 3. Conflicts with existing rows: identical rows are skipped, anything different aborts.
-    const existingRegistry = new Map<string, { repository_id: string; membership_repository_scope: string; source_ref: string }>();
-    for (const rows of chunk(plan.registryRows)) {
-      for (const row of (await client.query(
-        `SELECT packet_key, repository_id::text AS repository_id, membership_repository_scope, source_ref FROM public.atlas_packet_identity_registry_v1 WHERE packet_key = ANY($1::text[])`,
-        [rows.map((r) => r.packet_key)],
-      )).rows) existingRegistry.set(row.packet_key, row);
-    }
+    const existingRegistry = new Map(baseline.registry.map(row => [row.packet_key, row]));
     const newRegistry = plan.registryRows.filter((row) => {
       const prior = existingRegistry.get(row.packet_key);
       if (!prior) return true;
-      if (prior.repository_id !== row.repository_id || prior.membership_repository_scope !== row.membership_repository_scope || prior.source_ref !== row.source_ref) {
+      if (Object.entries(row).some(([field, value]) => prior[field] !== value)) {
         throw new Error(`REGISTRY_ROW_CONFLICT:${row.packet_key}`);
       }
       return false;
     });
     const existingAliasKeys = new Set<string>();
-    for (const rows of chunk(plan.aliasRows)) {
-      for (const row of (await client.query(`SELECT alias_key, canonical_packet_key FROM public.atlas_packet_identity_aliases_v1 WHERE alias_key = ANY($1::text[])`, [rows.map((r) => r.alias_key)])).rows) {
-        const wanted = plan.aliasRows.find((alias) => alias.alias_key === row.alias_key);
-        if (wanted?.canonical_packet_key !== row.canonical_packet_key) throw new Error(`ALIAS_ROW_CONFLICT:${row.alias_key}`);
-        existingAliasKeys.add(row.alias_key);
+    const wantedAliases = new Map(plan.aliasRows.map(row => [row.alias_key, row]));
+    for (const row of baseline.aliases) {
+      const wanted = wantedAliases.get(row.alias_key);
+      if (!wanted || Object.entries(wanted).some(([field, value]) => row[field] !== value)) {
+        throw new Error(`ALIAS_ROW_CONFLICT:${row.alias_key}`);
       }
+      existingAliasKeys.add(row.alias_key);
     }
     const newAliases = plan.aliasRows.filter((row) => !existingAliasKeys.has(row.alias_key));
+    report.planned = { registry: plan.registryRows.length, aliases: plan.aliasRows.length };
+    report.skippedAliases = { noStoragePacket: plan.skipped.noStoragePacket, storageIsCanonical: plan.skipped.storageIsCanonical, ambiguousStorage: plan.skipped.ambiguousStorage.length };
 
-    // 4. Writes (the alias guard trigger re-checks source_ref equality per row).
-    for (const rows of chunk(newRegistry)) {
-      await client.query(
-        `INSERT INTO public.atlas_packet_identity_registry_v1 (packet_key, repository_id, membership_repository_scope, source_ref, packet_kind)
-         SELECT * FROM unnest($1::text[], $2::uuid[], $3::text[], $4::text[], $5::text[])`,
-        [rows.map((r) => r.packet_key), rows.map((r) => r.repository_id), rows.map((r) => r.membership_repository_scope), rows.map((r) => r.source_ref), rows.map((r) => r.packet_kind)],
-      );
+    if (!CHECK) {
+      // The alias guard trigger re-checks source_ref equality per row.
+      for (const rows of chunk(newRegistry)) {
+        await client.query(
+          `INSERT INTO public.atlas_packet_identity_registry_v1 (packet_key, repository_id, membership_repository_scope, source_ref, packet_kind)
+           SELECT * FROM unnest($1::text[], $2::uuid[], $3::text[], $4::text[], $5::text[])`,
+          [rows.map((r) => r.packet_key), rows.map((r) => r.repository_id), rows.map((r) => r.membership_repository_scope), rows.map((r) => r.source_ref), rows.map((r) => r.packet_kind)],
+        );
+      }
+      for (const rows of chunk(newAliases)) {
+        await client.query(
+          `INSERT INTO public.atlas_packet_identity_aliases_v1 (alias_key, canonical_packet_key, storage_packet_key, alias_kind, evidence_ref, evidence_digest)
+           SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])`,
+          [rows.map((r) => r.alias_key), rows.map((r) => r.canonical_packet_key), rows.map((r) => r.storage_packet_key), rows.map((r) => r.alias_kind), rows.map((r) => r.evidence_ref), rows.map((r) => r.evidence_digest)],
+        );
+      }
+      expectedAfter = await snapshot(client, registryKeys, aliasKeys);
+      const registryByKey = new Map(expectedAfter.registry.map(row => [row.packet_key, row]));
+      const aliasesByKey = new Map(expectedAfter.aliases.map(row => [row.alias_key, row]));
+      if (expectedAfter.registry.length !== plan.registryRows.length ||
+        expectedAfter.aliases.length !== plan.aliasRows.length ||
+        plan.registryRows.some(row => Object.entries(row).some(([key, value]) => registryByKey.get(row.packet_key)?.[key] !== value)) ||
+        plan.aliasRows.some(row => Object.entries(row).some(([key, value]) => aliasesByKey.get(row.alias_key)?.[key] !== value))) {
+        throw new Error('ADMISSION_APPLY_EXACT_IDENTITY_MISMATCH');
+      }
+      Object.assign(report, {
+        repositoryId,
+        inserted: { registry: newRegistry.length, aliases: newAliases.length },
+        alreadyPresent: { registry: plan.registryRows.length - newRegistry.length, aliases: existingAliasKeys.size },
+        readbackInTransaction: { registry_rows: expectedAfter.registry.length, alias_rows: expectedAfter.aliases.length, sha256: expectedAfter.digest },
+        readbackVerified: true,
+      });
     }
-    for (const rows of chunk(newAliases)) {
-      await client.query(
-        `INSERT INTO public.atlas_packet_identity_aliases_v1 (alias_key, canonical_packet_key, storage_packet_key, alias_kind, evidence_ref, evidence_digest)
-         SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])`,
-        [rows.map((r) => r.alias_key), rows.map((r) => r.canonical_packet_key), rows.map((r) => r.storage_packet_key), rows.map((r) => r.alias_kind), rows.map((r) => r.evidence_ref), rows.map((r) => r.evidence_digest)],
-      );
-    }
-
-    // 5. Readback inside the transaction.
-    const registryKeys = plan.registryRows.map((r) => r.packet_key);
-    const aliasKeys = plan.aliasRows.map((r) => r.alias_key);
-    const readback = (await client.query(
-      `SELECT
-         (SELECT count(*)::int FROM public.atlas_packet_identity_registry_v1 WHERE packet_key = ANY($1::text[])) AS registry_rows,
-         (SELECT count(*)::int FROM public.atlas_packet_identity_aliases_v1 WHERE alias_key = ANY($2::text[])) AS alias_rows,
-         (SELECT count(*)::int FROM public.atlas_packet_identity_aliases_v1 a
-            JOIN public.atlas_packet_identity_registry_v1 r ON r.packet_key = a.canonical_packet_key
-            JOIN public.atlas_packets p ON p.packet_key = a.storage_packet_key
-           WHERE a.alias_key = ANY($2::text[]) AND r.source_ref = p.source_ref AND a.alias_key = a.storage_packet_key) AS alias_source_agreement`,
-      [registryKeys, aliasKeys],
-    )).rows[0];
-    const expected = { registry_rows: plan.registryRows.length, alias_rows: plan.aliasRows.length, alias_source_agreement: plan.aliasRows.length };
-    const readbackOk = readback.registry_rows === expected.registry_rows && readback.alias_rows === expected.alias_rows && readback.alias_source_agreement === expected.alias_source_agreement;
-    Object.assign(report, {
-      repositoryId, planned: { registry: plan.registryRows.length, aliases: plan.aliasRows.length }, inserted: { registry: newRegistry.length, aliases: newAliases.length },
-      alreadyPresent: { registry: plan.registryRows.length - newRegistry.length, aliases: existingAliasKeys.size },
-      skippedAliases: { noStoragePacket: plan.skipped.noStoragePacket, storageIsCanonical: plan.skipped.storageIsCanonical, ambiguousStorage: plan.skipped.ambiguousStorage.length, ambiguousStorageSample: plan.skipped.ambiguousStorage.slice(0, 20) },
-      readbackInTransaction: readback, readbackExpected: expected, readbackVerified: readbackOk,
-    });
-    if (!readbackOk) throw new Error(`ADMISSION_APPLY_READBACK_MISMATCH:${JSON.stringify({ readback, expected })}`);
 
     if (MODE === 'APPLY') {
       await client.query('COMMIT');
@@ -180,18 +219,20 @@ try {
   }
 
   // 6. Independent post-transaction check (fresh connection from the pool).
-  const registryKeys = verified.entries.map((e: { packetKeyV2: string }) => e.packetKeyV2);
-  const after = (await pool.query(`SELECT count(*)::int AS n FROM public.atlas_packet_identity_registry_v1 WHERE packet_key = ANY($1::text[])`, [registryKeys])).rows[0].n;
-  report.registryRowsForManifestAfter = after;
-  report.postCheck = MODE === 'APPLY'
-    ? (after === verified.entries.length ? 'COMMITTED_ROWS_PRESENT' : 'COMMITTED_ROW_COUNT_MISMATCH')
-    : (after === 0 ? 'ROLLED_BACK_NO_RESIDUE' : 'ROLLBACK_LEFT_ROWS_OR_PRIOR_ROWS_EXIST');
+  const after = await snapshot(pool, registryKeys, aliasKeys);
+  const target = APPLY ? expectedAfter! : baseline!;
+  const matches = after.digest === target.digest;
+  report.registryRowsForManifestAfter = after.registry.length;
+  report.postcheckIdentity = { registry: after.registry.length, aliases: after.aliases.length, sha256: after.digest, expectedSha256: target.digest };
+  report.postCheck = !matches ? 'POSTCHECK_IDENTITY_MISMATCH'
+    : CHECK ? 'READ_ONLY_BASELINE_UNCHANGED' : APPLY ? 'COMMITTED_IDENTITIES_MATCH' : 'ROLLBACK_IDENTITIES_RESTORED';
+  if (!matches) process.exitCode = 1;
 } finally {
   await pool.end();
 }
 
 const outDir = path.join(REPO_ROOT, '.tmp/atlas');
 fs.mkdirSync(outDir, { recursive: true });
-const outPath = path.join(outDir, `packet-key-v2-admission-apply-${MODE === 'APPLY' ? 'apply' : 'rehearsal'}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+const outPath = path.join(outDir, `packet-key-v2-admission-apply-${CHECK ? 'check' : APPLY ? 'apply' : 'rehearsal'}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
 fs.writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 console.log(JSON.stringify({ mode: MODE, writesPerformed: report.writesPerformed, planned: report.planned, inserted: report.inserted, skippedAliases: (report.skippedAliases as { noStoragePacket: number; storageIsCanonical: number; ambiguousStorage: number }), readbackVerified: report.readbackVerified, postCheck: report.postCheck, report: path.relative(REPO_ROOT, outPath).replaceAll('\\', '/') }, null, 2));

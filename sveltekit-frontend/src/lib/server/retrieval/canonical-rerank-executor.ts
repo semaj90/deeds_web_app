@@ -31,6 +31,7 @@ import {
   type RerankedCandidate,
   type RuntimeReranker,
   type LearnedRerankerKind,
+  type LearnedRerankerScoreSemantics,
   DEFAULT_BLEND_WEIGHTS,
 } from './runtime-reranker.js';
 import type { CanonicalRerankTier } from './cross-encoder-reranker.js';
@@ -110,7 +111,7 @@ const XgboostHealthSchema = z.object({
   objective: z.string().optional(),
   featureSchemaRevision: z.string().optional(),
   features: z.array(z.string()).optional(),
-  scoreSemantics: z.enum(['REGRESSION_SCORE', 'RANKING_SCORE']).optional(),
+  scoreSemantics: z.enum(['REGRESSION_SCORE', 'RANKING_SCORE', 'BINARY_PROBABILITY_UNCALIBRATED', 'BINARY_MARGIN', 'BINARY_CLASS_LABEL']).optional(),
   calibrated: z.boolean().optional(),
 }).passthrough();
 
@@ -121,7 +122,7 @@ const XgboostScoreResponseSchema = z.object({
   modelType: z.string().optional(),
   modelRevision: z.string().optional(),
   featureSchemaRevision: z.string().optional(),
-  scoreSemantics: z.enum(['REGRESSION_SCORE', 'RANKING_SCORE']).optional(),
+  scoreSemantics: z.enum(['REGRESSION_SCORE', 'RANKING_SCORE', 'BINARY_PROBABILITY_UNCALIBRATED', 'BINARY_MARGIN', 'BINARY_CLASS_LABEL']).optional(),
   calibrated: z.boolean().optional(),
 }).passthrough();
 
@@ -129,6 +130,8 @@ interface LearnedRerankerResult {
   modelRevision: string;
   featureSchemaRevision: string;
   modelKind: LearnedRerankerKind;
+  objective?: string;
+  scoreSemantics?: LearnedRerankerScoreSemantics;
   calibrated: boolean;
   ranked: RerankedCandidate[];
 }
@@ -179,6 +182,8 @@ async function computeLearnedRerankerOrder(
     const scoreParsed = XgboostScoreResponseSchema.safeParse(await res.json());
     if (!scoreParsed.success) return null;
     const data = scoreParsed.data;
+    if (data.scoreSemantics && health.scoreSemantics && data.scoreSemantics !== health.scoreSemantics) return null;
+    const scoreSemantics = data.scoreSemantics ?? health.scoreSemantics;
 
     const rawScores = data.rawScores ?? data.scores;
     if (!Array.isArray(rawScores) || rawScores.length !== candidates.length) return null;
@@ -219,7 +224,8 @@ async function computeLearnedRerankerOrder(
         learnedRerankerModelRevision: modelRevision,
         learnedRerankerKind: modelKind,
         learnedRerankerCalibrated: calibrated,
-        learnedRerankerIsProbability: false,
+        learnedRerankerIsProbability: scoreSemantics === 'BINARY_PROBABILITY_UNCALIBRATED',
+        learnedRerankerScoreSemantics: scoreSemantics,
         blendedScore: normalized,
         rankAfter: rankIndex + 1,
         modelVersion: modelRevision,
@@ -235,7 +241,7 @@ async function computeLearnedRerankerOrder(
       } satisfies RerankedCandidate;
     });
 
-    return { modelRevision, featureSchemaRevision, modelKind, calibrated, ranked };
+    return { modelRevision, featureSchemaRevision, modelKind, objective: health.objective, scoreSemantics, calibrated, ranked };
   } catch {
     return null;
   }
@@ -317,11 +323,12 @@ async function emitShadowReceipt(input: {
         scoreMethod: 'LEARNED_MODEL' as const,
         modelRevision: challenger.modelRevision,
         modelKind: challenger.modelKind,
-        objective: null as string | null, // populated once the sidecar's /health exposes it end-to-end (XGBOOST-SCORE-CONTRACT-01)
+        objective: challenger.objective ?? null,
         featureRevision: challenger.featureSchemaRevision,
         featureRevisionStatus: 'PROVEN_SIDECAR_SCHEMA_ONLY' as const,
         calibrated: challenger.calibrated,
-        isProbability: false,
+        scoreSemantics: challenger.scoreSemantics ?? null,
+        isProbability: challenger.scoreSemantics === 'BINARY_PROBABILITY_UNCALIBRATED',
         orderedPacketKeys: challenger.ranked.map((c) => c.packetKey),
         candidates: challenger.ranked.map((candidate) => ({
           packetKey: candidate.packetKey,
@@ -406,6 +413,11 @@ export interface CanonicalRerankEnvelope extends FeatureEnvelope {
   blended_score?: number;
   rank_after?: number;
   model_version?: string;
+  learned_reranker_raw_score?: number;
+  learned_reranker_score_normalized?: number;
+  learned_reranker_score_semantics?: LearnedRerankerScoreSemantics;
+  learned_reranker_calibrated?: boolean;
+  learned_reranker_is_probability?: boolean;
 }
 
 export interface CanonicalRerankCacheResult {
@@ -999,6 +1011,11 @@ function rerankedCandidateToCanonicalEnvelopeImpl(
     blended_score: candidate.blendedScore,
     rank_after: candidate.rankAfter,
     model_version: candidate.modelVersion,
+    ...(candidate.learnedRerankerRawScore !== undefined ? { learned_reranker_raw_score: candidate.learnedRerankerRawScore } : {}),
+    ...(candidate.learnedRerankerScoreNormalized !== undefined ? { learned_reranker_score_normalized: candidate.learnedRerankerScoreNormalized } : {}),
+    ...(candidate.learnedRerankerScoreSemantics !== undefined ? { learned_reranker_score_semantics: candidate.learnedRerankerScoreSemantics } : {}),
+    ...(candidate.learnedRerankerCalibrated !== undefined ? { learned_reranker_calibrated: candidate.learnedRerankerCalibrated } : {}),
+    ...(candidate.learnedRerankerIsProbability !== undefined ? { learned_reranker_is_probability: candidate.learnedRerankerIsProbability } : {}),
   };
 }
 

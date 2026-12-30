@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Of } from './packet-source-revision-repair-v1.mjs';
-import { ADMISSION_MANIFEST_SCHEMA, ADMISSION_SHARD_SCHEMA, ALIAS_KIND, planAdmissionApply, verifyAdmissionManifest } from './packet-key-v2-admission-apply-v1.mjs';
+import { ADMISSION_MANIFEST_SCHEMA, ADMISSION_SHARD_SCHEMA, ALIAS_KIND, assertAdmissionSourcesMatch, planAdmissionApply, verifyAdmissionManifest } from './packet-key-v2-admission-apply-v1.mjs';
 
 const KEY = (n) => `packet:00000000-0000-5000-8000-${String(n).padStart(12, '0')}`;
 const deriveKey = (scope, ref) => KEY(Number(ref.split('/').pop().replace(/\D/g, '')));
@@ -22,6 +22,46 @@ function manifestOf(entries, mutate = () => {}) {
   mutate(root, shardBody);
   return { root, rootDirName: sha256Of(root), shards: { 'shard-0000.json': shardBody } };
 }
+
+test('admission checks the execution membership and stored packet revision against the manifest', () => {
+  const root = { workspaceRevision: 'sha256:' + 'c'.repeat(64), executionId: 'execution:fixture', repositoryScope: 'repo:root' };
+  const candidate = entry(1, { workspaceRevision: root.workspaceRevision, executionId: root.executionId,
+    lineageBindingChecksum: 'b'.repeat(64) });
+  const membership = {
+    source_ref: candidate.canonicalSourceRef, repository_id: root.repositoryScope,
+    code_source_revision: candidate.sourceRevision,
+  };
+  const packet = {
+    packet_key: candidate.storageDisposition.existingStorageKeys[0], source_ref: candidate.canonicalSourceRef,
+    source_revision: candidate.sourceRevision, workspace_revision_key: root.workspaceRevision,
+  };
+  const binding = {
+    canonical_source_ref: candidate.canonicalSourceRef, source_revision: candidate.sourceRevision,
+    content_digest: candidate.sourceRevision.slice(7), binding_checksum: candidate.lineageBindingChecksum,
+  };
+  const lookup = { root, entries: [candidate], membershipRows: [membership], bindingRows: [binding], packetRows: [packet] };
+  assert.doesNotThrow(() => assertAdmissionSourcesMatch(lookup));
+  assert.throws(() => assertAdmissionSourcesMatch({ ...lookup, membershipRows: [membership, membership] }), /MEMBERSHIP_DRIFT/);
+  assert.throws(() => assertAdmissionSourcesMatch({
+    ...lookup, membershipRows: [{ ...membership, repository_id: 'repo:other' }],
+  }), /MEMBERSHIP_DRIFT/);
+  assert.throws(() => assertAdmissionSourcesMatch({ ...lookup, bindingRows: [] }), /SOURCE_BINDING_DRIFT/);
+  assert.throws(() => assertAdmissionSourcesMatch({
+    ...lookup, bindingRows: [{ ...binding, binding_checksum: 'c'.repeat(64) }],
+  }), /SOURCE_BINDING_DRIFT/);
+  assert.throws(() => assertAdmissionSourcesMatch({
+    ...lookup, packetRows: [{ ...packet, source_revision: 'sha256:' + 'd'.repeat(64) }],
+  }), /STORAGE_REVISION_DRIFT/);
+  assert.throws(() => assertAdmissionSourcesMatch({
+    ...lookup, packetRows: [{ ...packet, workspace_revision_key: null }],
+  }), /STORAGE_REVISION_DRIFT/);
+  assert.throws(() => assertAdmissionSourcesMatch({
+    ...lookup, packetRows: [packet, { ...packet, packet_key: 'packet:new' }],
+  }), /STORAGE_SET_DRIFT/);
+  assert.throws(() => assertAdmissionSourcesMatch({
+    ...lookup, packetRows: [packet, { ...packet, packet_key: candidate.packetKeyV2, source_ref: 'src/other.ts' }],
+  }), /PACKET_KEY_COLLISION/);
+});
 
 test('a consistent all-ready manifest verifies and returns every entry', () => {
   const result = verifyAdmissionManifest(manifestOf([entry(1), entry(2)]));

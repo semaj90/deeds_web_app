@@ -30,6 +30,21 @@ def fit_logistic(train):
         raise ValueError("RANK_LOGISTIC_BINARY_LABELS_REQUIRED")
     return make_pipeline(StandardScaler(), LogisticRegression(max_iter=500, random_state=42)).fit(x, y)
 
+
+def predict_binary_probability_v1(model, rows):
+    """Return positive-class probabilities with strict shape/range checks for evaluation only."""
+    import numpy as np
+    x, _ = to_matrices(rows)
+    if not hasattr(model, "predict_proba"):
+        raise ValueError("RANK_BINARY_PROBABILITY_MODEL_REQUIRED")
+    probabilities = np.asarray(model.predict_proba(x), dtype=np.float64)
+    if probabilities.shape != (len(rows), 2) or not np.isfinite(probabilities).all():
+        raise ValueError("RANK_BINARY_PROBABILITY_SHAPE_INVALID")
+    positive = probabilities[:, 1]
+    if ((positive < 0) | (positive > 1)).any():
+        raise ValueError("RANK_BINARY_PROBABILITY_RANGE_INVALID")
+    return positive
+
 @dataclass(frozen=True)
 class EarlyStoppingStateV1:
     best_metric: float | None = None

@@ -78,6 +78,7 @@ describe('packet identity registry v1', () => {
 			canonicalPacketKey: canonicalKey,
 			storagePacketKey: null,
 			repositoryId: registryRow.repositoryId,
+			sourceAuthorityRepoId: 'deeds-web-app',
 			sourceRef: registryRow.sourceRef,
 			packetKind: 'SOURCE_FILE',
 			resolution: 'REGISTERED_IDENTITY',

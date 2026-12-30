@@ -63,6 +63,24 @@ class CompactOntologyCsrV1:
     writes_performed: bool = False
 
 
+@dataclass(frozen=True)
+class CompactOntologyCscV1:
+    """Derived incoming adjacency view; edge ordinals still address the CSR evidence table."""
+
+    schema: str
+    ontology_revision: str
+    node_count: int
+    edge_count: int
+    column_offsets: np.ndarray  # uint32 (N + 1,)
+    source_ordinals: np.ndarray  # uint16 (E,)
+    relation_types: np.ndarray  # uint8 (E,)
+    edge_ordinals: np.ndarray  # uint32 (E,)
+    source_csr_checksum: str
+    csc_checksum: str
+    canonical_authority: bool = False
+    writes_performed: bool = False
+
+
 def load_obo_catalog_v1(obo_path: str | Path) -> OntologyCatalogV1:
     """Parse [Term] and [Typedef] stanzas from an OBO file into a deterministic ordinal catalog."""
     path = Path(obo_path)
@@ -239,3 +257,67 @@ def csr_to_typed_graph_edges(
                 )
             )
     return edges
+
+
+def csr_to_csc_v1(csr: CompactOntologyCsrV1) -> CompactOntologyCscV1:
+    """Build deterministic incoming adjacency from the existing outgoing CSR."""
+    if (
+        len(csr.row_offsets) != csr.node_count + 1
+        or int(csr.row_offsets[0]) != 0
+        or int(csr.row_offsets[-1]) != csr.edge_count
+    ):
+        raise ValueError("ONTOLOGY_CSR_SHAPE_INVALID")
+    if any(len(values) != csr.edge_count for values in (
+        csr.neighbor_ordinals, csr.relation_types, csr.edge_ordinals,
+    )):
+        raise ValueError("ONTOLOGY_CSR_EDGE_ARRAY_LENGTH_INVALID")
+
+    incoming: list[list[tuple[int, int, int]]] = [[] for _ in range(csr.node_count)]
+    for source in range(csr.node_count):
+        start = int(csr.row_offsets[source])
+        end = int(csr.row_offsets[source + 1])
+        if start < 0 or end < start or end > csr.edge_count:
+            raise ValueError("ONTOLOGY_CSR_OFFSETS_INVALID")
+        for pos in range(start, end):
+            target = int(csr.neighbor_ordinals[pos])
+            if target < 0 or target >= csr.node_count:
+                raise ValueError("ONTOLOGY_CSR_NEIGHBOR_OUT_OF_RANGE")
+            edge_ordinal = int(csr.edge_ordinals[pos])
+            if edge_ordinal < 0 or edge_ordinal >= csr.edge_count:
+                raise ValueError("ONTOLOGY_CSR_EDGE_ORDINAL_OUT_OF_RANGE")
+            incoming[target].append((source, int(csr.relation_types[pos]), edge_ordinal))
+
+    column_offsets = np.zeros((csr.node_count + 1,), dtype=np.uint32)
+    source_ordinals = np.zeros((csr.edge_count,), dtype=np.uint16)
+    relation_types = np.zeros((csr.edge_count,), dtype=np.uint8)
+    edge_ordinals = np.zeros((csr.edge_count,), dtype=np.uint32)
+    cursor = 0
+    for target, rows in enumerate(incoming):
+        column_offsets[target] = cursor
+        for source, relation, edge_ordinal in sorted(rows):
+            source_ordinals[cursor] = source
+            relation_types[cursor] = relation
+            edge_ordinals[cursor] = edge_ordinal
+            cursor += 1
+    if cursor != csr.edge_count:
+        raise ValueError("ONTOLOGY_CSR_EDGE_COUNT_MISMATCH")
+    column_offsets[csr.node_count] = cursor
+
+    digest = hashlib.sha256()
+    digest.update(csr.csr_checksum.encode("ascii"))
+    digest.update(column_offsets.tobytes())
+    digest.update(source_ordinals.tobytes())
+    digest.update(relation_types.tobytes())
+    digest.update(edge_ordinals.tobytes())
+    return CompactOntologyCscV1(
+        schema="atlas.compact-ontology-csc.v1",
+        ontology_revision=csr.ontology_revision,
+        node_count=csr.node_count,
+        edge_count=csr.edge_count,
+        column_offsets=column_offsets,
+        source_ordinals=source_ordinals,
+        relation_types=relation_types,
+        edge_ordinals=edge_ordinals,
+        source_csr_checksum=csr.csr_checksum,
+        csc_checksum="sha256:" + digest.hexdigest(),
+    )

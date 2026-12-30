@@ -1,0 +1,119 @@
+{
+  "schema": "atlas.graphify-symbol-extractor-receipt.v1",
+  "routeReceipt": {
+    "total": 4,
+    "covered": 4,
+    "partial": 0,
+    "rejected": 0,
+    "outcomeCounts": {
+      "COMPLETE": 4
+    },
+    "completeByLanguage": {
+      "local:ts_js": 4
+    },
+    "accounting": {
+      "submitted": 4,
+      "dispositions": {
+        "CANDIDATE_OUTCOME:WOULD_EXTRACT": 4
+      },
+      "notInPool": [],
+      "reconciled": true
+    }
+  },
+  "frozenManifestChecksum": null,
+  "shard": null,
+  "frozenMemberChecks": null,
+  "shardCompletionProven": false,
+  "status": "SHARD_INCOMPLETE",
+  "fatalError": null,
+  "availableBytes": null,
+  "maxFilesPerRun": 250,
+  "shardSize": null,
+  "readbacks": [],
+  "generatedAt": "2026-12-29T19:39:28.278Z",
+  "apply": true,
+  "useLsp": false,
+  "limit": 50,
+  "workspaceIdFilter": null,
+  "workspaceRevisionFilter": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+  "admissionMode": "CANONICAL_WORKSPACE_SOURCE_BINDING",
+  "sourceReadMode": "WORKING_TREE",
+  "sourceReadSnapshotRevision": null,
+  "workspaceRevisionCount": 1,
+  "graphifyWorkspaceRevisionMismatchCount": 0,
+  "sourceRevisionMismatchCount": 0,
+  "candidatePoolRows": 4,
+  "supportedCandidatePoolRows": 4,
+  "precheckRowsExamined": 4,
+  "precheckRevisionMismatchRows": 0,
+  "precheckMissingSourceRows": 0,
+  "precheckReadErrorRows": 0,
+  "sourceRevisionRejectSample": [],
+  "candidatesConsidered": 4,
+  "skippedUnsupported": 0,
+  "unsupportedRouteCounts": {},
+  "unsupportedRouteSample": [],
+  "byFileKind": {
+    "ts_js": 4
+  },
+  "filesProcessed": 4,
+  "filesAttempted": 0,
+  "filesFailed": 0,
+  "totalSymbolsExtracted": 54,
+  "totalSymbolsInserted": 54,
+  "datastoreWriteAttempted": true,
+  "plan": [
+    {
+      "fileId": "929dad88-36ca-48f0-9dea-f1ce1feb1f94",
+      "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/qdrant-semantic-projection.ts",
+      "workspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+      "graphifyWorkspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:a889ede2e2001222f34e8b2c7f81e5e8d31d71169766eda7657e573d337170d2",
+      "sourceDigest": "sha256:a889ede2e2001222f34e8b2c7f81e5e8d31d71169766eda7657e573d337170d2",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 11,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "1ec39889-76e2-47ac-bf07-1600578e80de",
+      "sourceRef": "sveltekit-frontend/src/lib/server/db/client.ts",
+      "workspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+      "graphifyWorkspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:6673e02922026ca8e95de76fc146b97f9713ee94989e8532e86261dc7e106669",
+      "sourceDigest": "sha256:6673e02922026ca8e95de76fc146b97f9713ee94989e8532e86261dc7e106669",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 23,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "c2cb5966-0b42-4abb-9f19-0fceb2d6f780",
+      "sourceRef": "sveltekit-frontend/src/lib/server/llm/runtime-contract.ts",
+      "workspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+      "graphifyWorkspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:caf34917a28c20b6c39b4d9b3c0289072d7b924b196afe9f4012efc0fc0f3690",
+      "sourceDigest": "sha256:caf34917a28c20b6c39b4d9b3c0289072d7b924b196afe9f4012efc0fc0f3690",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 11,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "9b9b1488-c07a-4920-a6c3-84e45ed53c20",
+      "sourceRef": "sveltekit-frontend/tests/helpers/env-ports.ts",
+      "workspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+      "graphifyWorkspaceRevision": "sha256:931813920371ae20abd1e74db95f7ba0653759cbb32df5f56e2cbc806eaf1ae5",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:c80ec5ed8502788185ff513b776baa76185ce0cfeebbfa178af18b5ac8684850",
+      "sourceDigest": "sha256:c80ec5ed8502788185ff513b776baa76185ce0cfeebbfa178af18b5ac8684850",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 9,
+      "routeLanguage": null
+    }
+  ]
+}
