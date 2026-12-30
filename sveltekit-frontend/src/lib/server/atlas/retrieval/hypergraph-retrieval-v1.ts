@@ -66,6 +66,26 @@ export interface HypergraphFusionEvidenceV1 {
 	projectionHash: string;
 }
 
+/**
+ * Revision-bound HyperGraphRAG observations for an existing candidate set.
+ * `hypergraphPresent` is a graph-observation bit, never a relevance label.
+ * A truncated traversal leaves negative/aggregate observations unavailable.
+ */
+export interface HypergraphCandidateObservationV1 {
+	candidateId: string;
+	workspaceRevision: string;
+	sourceRevision: string;
+	graphRevision?: string;
+	queryRevision: string;
+	projectionHash: string;
+	hypergraphPresent: 0 | 1 | null;
+	relationCount: number | null;
+	entityCount: number | null;
+	evidenceRefCount: number | null;
+	structuralScore: number | null;
+	truncated: boolean;
+}
+
 function stableHash(value: unknown): string {
 	return `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
 }
@@ -246,4 +266,38 @@ export function buildHypergraphFusionEvidenceV1(
 		})
 		.filter((value): value is HypergraphFusionEvidenceV1 => value !== null)
 		.sort((a, b) => a.candidateId.localeCompare(b.candidateId));
+}
+
+/**
+ * Build nullable graph features aligned to an already frozen candidate set.
+ * Never convert a graph match into a binary relevance label or a retrieval vote.
+ */
+export function buildHypergraphCandidateObservationsV1(
+	result: HypergraphRetrievalResultV1,
+	candidateIds: readonly string[],
+): HypergraphCandidateObservationV1[] {
+	// CandidateOrdinalMap order is supplied by the caller. Preserve it exactly;
+	// sorting here would silently misalign a row-wise ranker feature matrix.
+	const candidateSet = [...new Set(candidateIds)];
+	return candidateSet.map((candidateId) => {
+		const relations = result.relations.filter((relation) => relation.participantIds.includes(candidateId));
+		const matched = relations.length > 0;
+		const complete = !result.truncated;
+		return {
+			candidateId,
+			workspaceRevision: result.workspaceRevision,
+			sourceRevision: result.sourceRevision,
+			...(result.graphRevision !== undefined ? { graphRevision: result.graphRevision } : {}),
+			queryRevision: result.queryRevision,
+			projectionHash: result.projectionHash,
+			hypergraphPresent: matched ? 1 : complete ? 0 : null,
+			relationCount: complete ? relations.length : null,
+			entityCount: complete ? new Set(relations.flatMap((relation) => relation.participantIds)).size : null,
+			evidenceRefCount: complete ? new Set(relations.flatMap((relation) => relation.evidenceRefs)).size : null,
+			structuralScore: complete && matched
+				? relations.reduce((sum, relation) => sum + relation.structuralScore, 0) / relations.length
+				: complete ? 0 : null,
+			truncated: result.truncated,
+		};
+	});
 }

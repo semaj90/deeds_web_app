@@ -8,7 +8,10 @@ const workspace = args.find(x => x.startsWith('--workspace-revision='))?.split('
 const output = args.find(x => x.startsWith('--output='))?.slice('--output='.length);
 const limitArg = args.find(x => x.startsWith('--limit='))?.slice('--limit='.length);
 const limit = limitArg === undefined ? null : Number(limitArg);
+const pageSizeArg = args.find(x => x.startsWith('--batch-size='))?.slice('--batch-size='.length);
+const pageSize = pageSizeArg === undefined ? 1000 : Number(pageSizeArg);
 if (limit !== null && (!Number.isSafeInteger(limit) || limit < 1 || limit > 10000)) throw new Error('INVALID_AUDIT_LIMIT');
+if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 5000) throw new Error('INVALID_AUDIT_BATCH_SIZE');
 if (!/^sha256:[a-f0-9]{64}$/.test(workspace ?? '')) throw new Error('WORKSPACE_REVISION_REQUIRED');
 const { Client } = createRequire(new URL('../../sveltekit-frontend/package.json', import.meta.url))('pg');
 const db = new Client({ connectionString: resolveDatabaseUrl(loadRepoEnv()) });
@@ -21,7 +24,7 @@ try {
   let cursor = null;
   let examined = 0;
   for (;;) {
-  const batchSize = Math.min(5000, limit === null ? 5000 : limit - examined);
+  const batchSize = limit === null ? pageSize : Math.min(pageSize, limit - examined);
   const { rows: batchRows } = await db.query(`
     WITH population AS MATERIALIZED (
       SELECT source_id, representation_id, model_revision, content_hash, relative_path, input_truncated,
@@ -49,9 +52,11 @@ try {
           WHERE l.chunk_row_id=c.id AND l.source_ref=c.source_ref AND l.source_revision=c.source_revision
             AND l.canonical_chunk_id=c.chunk_id AND l.revision_status='PROVEN'
             AND l.membership_status IN ('EXACT_SINGLE_MEMBER','EXACT_MULTI_MEMBER')
-            AND EXISTS (SELECT 1 FROM public.atlas_workspace_source_bindings w
+            -- The primary key identifies one binding per workspace and source. Read
+            -- its revision directly to avoid scanning other workspaces for the source.
+            AND c.source_revision = (SELECT w.source_revision FROM public.atlas_workspace_source_bindings w
               WHERE w.repo_id='deeds-web-app' AND w.workspace_revision=$1
-                AND w.canonical_source_ref=c.source_ref AND w.source_revision=c.source_revision)
+                AND w.canonical_source_ref=c.source_ref)
           LIMIT 2
         ) matches
       ) b
@@ -103,7 +108,7 @@ try {
   }
   await db.query('ROLLBACK');
   const report = { schema: 'atlas.eg2-workspace-coverage.v1', workspaceRevision: workspace, identity, rows,
-    scope: limit === null ? 'FULL_POPULATION' : 'ORDERED_PREFIX_DIAGNOSTIC', limit, examined, populationCount,
+    scope: limit === null ? 'FULL_POPULATION' : 'ORDERED_PREFIX_DIAGNOSTIC', limit, pageSize, examined, populationCount,
     canonicalPopulation, representationIntegrity,
     writesPerformed: false, admissionQualified: false };
   const json = JSON.stringify(report, null, 2);

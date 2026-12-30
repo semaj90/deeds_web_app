@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +34,34 @@ def read_feature_columns(path: Path) -> list[str]:
 
 
 class XgboostRerankerSidecarSchemaTests(unittest.TestCase):
+    def test_score_semantics_distinguish_binary_probabilities_from_regression(self):
+        self.assertEqual(serve_xgboost_reranker.score_semantics_for_objective('binary:logistic'), 'BINARY_PROBABILITY_UNCALIBRATED')
+        self.assertEqual(serve_xgboost_reranker.score_semantics_for_objective('reg:squarederror'), 'REGRESSION_SCORE')
+        self.assertEqual(serve_xgboost_reranker.score_semantics_for_objective('rank:pairwise'), 'RANKING_SCORE')
+        self.assertEqual(serve_xgboost_reranker.score_semantics_for_objective('binary:logitraw'), 'BINARY_MARGIN')
+
+    def test_binary_xgboost_requires_binary_labels_with_both_classes(self):
+        validate = train_xgboost_reranker.validate_objective_labels
+        validate([0.0, 1.0], 'binary:logistic', 'train')
+        with self.assertRaisesRegex(ValueError, 'XGB_BINARY_LABELS_REQUIRED:train'):
+            validate([0.0, 0.25, 1.0], 'binary:logistic', 'train')
+        with self.assertRaisesRegex(ValueError, 'XGB_BINARY_BOTH_CLASSES_REQUIRED:validation'):
+            validate([1.0, 1.0], 'binary:logistic', 'validation')
+
+    def test_binary_metrics_are_separate_from_ranking_metrics(self):
+        metrics = train_xgboost_reranker.binary_relevance_metrics_v1([0, 1, 1, 0], [0.1, 0.9, 0.4, 0.6])
+        self.assertAlmostEqual(metrics['accuracy_at_0_5'], 0.5)
+        self.assertAlmostEqual(metrics['precision_at_0_5'], 0.5)
+        self.assertAlmostEqual(metrics['recall_at_0_5'], 0.5)
+        self.assertGreater(metrics['logloss'], 0)
+        with self.assertRaisesRegex(ValueError, 'XGB_BINARY_METRIC_RANGE_INVALID'):
+            train_xgboost_reranker.binary_relevance_metrics_v1([0, 1], [0.1, 1.2])
+
+    def test_lightgbm_regression_path_refuses_xgboost_only_objectives(self):
+        with patch.object(sys, 'argv', ['train-xgboost-reranker.py', '--lightgbm', '--objective=binary:logistic']):
+            with self.assertRaises(SystemExit) as raised:
+                train_xgboost_reranker.main()
+        self.assertEqual(raised.exception.code, 2)
     def test_training_and_serving_feature_columns_are_identical(self):
         training = read_feature_columns(ROOT / 'scripts' / 'atlas' / 'train-xgboost-reranker.py')
         self.assertEqual(training, serve_xgboost_reranker.FEATURE_COLS)

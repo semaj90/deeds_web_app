@@ -42,6 +42,11 @@ export type LearnedRerankerKind = (typeof LEARNED_RERANKER_KINDS)[number];
 export const LEARNED_RERANKER_NORMALIZATION_KINDS = ['QUERY_LOCAL_RANK_PERCENTILE'] as const;
 export type LearnedRerankerNormalizationKind = (typeof LEARNED_RERANKER_NORMALIZATION_KINDS)[number];
 
+export const LEARNED_RERANKER_SCORE_SEMANTICS = [
+  'REGRESSION_SCORE', 'RANKING_SCORE', 'BINARY_PROBABILITY_UNCALIBRATED', 'BINARY_MARGIN', 'BINARY_CLASS_LABEL',
+] as const;
+export type LearnedRerankerScoreSemantics = (typeof LEARNED_RERANKER_SCORE_SEMANTICS)[number];
+
 export const BlendWeightsSchema = z
   .object({
     dense: z.number().min(0).max(1),
@@ -85,8 +90,8 @@ export const RerankCandidateSchema = z.object({
   // crossEncoder* — a tree-model score is not a cross-encoder score, and
   // must never be aliased as one (openspec parent-atlas-best-fit-score-fabric
   // finding FINDING-XGB-01). Never claim `learnedRerankerRawScore` is a
-  // probability: `learnedRerankerCalibrated`/`learnedRerankerIsProbability`
-  // exist specifically to keep that claim explicit and false-by-default.
+  // probability: objective semantics identify logistic outputs separately,
+  // while calibration and probability flags keep that claim explicit.
   learnedRerankerRawScore: z.number().finite().optional(),
   learnedRerankerScoreNormalized: z.number().min(0).max(1).optional(),
   learnedRerankerNormalizationKind: z.enum(LEARNED_RERANKER_NORMALIZATION_KINDS).optional(),
@@ -94,6 +99,7 @@ export const RerankCandidateSchema = z.object({
   learnedRerankerKind: z.enum(LEARNED_RERANKER_KINDS).optional(),
   learnedRerankerCalibrated: z.boolean().optional(),
   learnedRerankerIsProbability: z.boolean().optional(),
+  learnedRerankerScoreSemantics: z.enum(LEARNED_RERANKER_SCORE_SEMANTICS).optional(),
 });
 
 export type RerankCandidate = z.infer<typeof RerankCandidateSchema>;

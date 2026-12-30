@@ -92,6 +92,9 @@ napi_status napi_create_object(napi_env, napi_value*);
 #include "nes_lut_filter.h"
 #include "nes_lut_filter_avx2.h"
 #include "mrl_prefix_renorm_avx2.h"
+#if __has_include(<node_api.h>)
+#include "psw_chr3d_napi_v1.h"
+#endif
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
@@ -3461,6 +3464,9 @@ static napi_value Init(napi_env env, napi_value exports) {
   registerFn(env, exports, "nesLutFilterMaskAvx2", NesLutFilterMaskAvx2Wrapper);
   registerFn(env, exports, "getExecutionCounters", GetExecutionCountersWrapper);
   registerFn(env, exports, "resetExecutionCounters", ResetExecutionCountersWrapper);
+#if __has_include(<node_api.h>)
+  atlas::psw_napi::v1::RegisterPswChr3dNapiExports(env, exports);
+#endif
   // Register last so getBackendInfo can enumerate every other native export.
   registerFn(env, exports, "getBackendInfo", GetBackendInfoWrapper);
   return exports;

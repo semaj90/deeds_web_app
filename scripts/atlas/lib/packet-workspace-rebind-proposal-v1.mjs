@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { classifyChunkLineageMirrorCandidateV2 } from './chunk-lineage-mirror-policy-v2.mjs';
-import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1 } from './chunk-source-span-v1.mjs';
+import { qualifyNormalizedLineEndingSpanV1, verifyChunkSourceSpanReadbackV1, verifyNormalizedLineEndingSpanReadbackV1 } from './chunk-source-span-v1.mjs';
+import { bindingChecksum } from './workspace-source-binding-reconciliation-v1.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const stable = value => Array.isArray(value) ? '[' + value.map(stable).join(',') + ']'
@@ -58,6 +59,52 @@ export function comparePacketMembersV1(expected, actual) {
   if (!unique(expected) || !unique(actual)) return false;
   const byId = new Map(actual.map(row => [row.chunkRowId,row]));
   return expected.every(row => isDeepStrictEqual(row,byId.get(row.chunkRowId)));
+}
+
+/** Verify one fullrepo cohort member for an exact-source lineage CAS proposal. */
+export function verifyExactLineageCanaryMemberV1({ repo, packet, chunk, sourceBytes }) {
+  const sourceRevision = 'sha256:' + hash(sourceBytes);
+  const { source_ref: sourceRef, workspace_revision_key: workspaceRevision } = packet;
+  const digest = packet.content_digest?.replace(/^sha256:/, '');
+  if (sourceRevision !== packet.source_revision || digest !== sourceRevision.slice(7) ||
+    Number(packet.byte_length) !== sourceBytes.length || !packet.producer_revision ||
+    packet.binding_checksum !== bindingChecksum({
+      repoId: repo, workspaceRevision, sourceRef, sourceRevision, contentDigest: digest,
+      byteLength: sourceBytes.length, producerRevision: packet.producer_revision,
+    }) || packet.lineage_binding_checksum !== packet.binding_checksum ||
+    packet.packet_producer_revision !== packet.producer_revision) {
+    throw new Error('PACKET_SOURCE_BINDING_UNQUALIFIED');
+  }
+  if (chunk.chunk_source_ref !== sourceRef || chunk.chunk_source_revision !== sourceRevision ||
+    chunk.chunk_workspace_revision !== workspaceRevision ||
+    chunk.chunk_binding_checksum !== packet.binding_checksum ||
+    chunk.chunk_producer_revision !== packet.producer_revision) {
+    throw new Error('CHUNK_SOURCE_BINDING_UNQUALIFIED');
+  }
+  if (!chunk.representation_revision?.trim()) throw new Error('CHUNK_REPRESENTATION_REVISION_MISSING');
+  const ordinal = chunk.chunk_id?.split(':').at(-1);
+  const prefix = `fullrepo:${sourceRef}`;
+  if (!chunk.chunk_row_id || chunk.relative_path !== sourceRef ||
+    !/^(0|[1-9]\d*)$/.test(ordinal ?? '') ||
+    ![`${prefix}:${ordinal}`, `${prefix}@${sourceRevision}:${ordinal}`].includes(chunk.chunk_id) ||
+    chunk.file_content_hash !== digest || typeof chunk.content !== 'string' || !chunk.content ||
+    chunk.chunk_hash !== hash(`${sourceRef}:${ordinal}:${chunk.content}`)) {
+    throw new Error('CHUNK_PRODUCER_IDENTITY_UNQUALIFIED');
+  }
+  const span = chunk.source_span;
+  const readback = verifyChunkSourceSpanReadbackV1({
+    descriptor: span, sourceBytes, chunkBytes: Buffer.from(chunk.content),
+    expectedSourceRef: sourceRef, expectedSourceRevision: sourceRevision,
+  });
+  if (span?.method !== 'EXACT_PRODUCER_BYTE_RANGE' || !readback.verified ||
+    !/^sha256:[a-f0-9]{64}$/.test(chunk.extraction_recipe_revision ?? '')) {
+    throw new Error('CHUNK_PRODUCER_SPAN_UNQUALIFIED');
+  }
+  return {
+    chunkRowId: chunk.chunk_row_id, canonicalChunkId: chunk.chunk_id, expectedContentHash: chunk.chunk_hash,
+    representationRevision: chunk.representation_revision,
+    extractionRecipeRevision: chunk.extraction_recipe_revision, span,
+  };
 }
 
 export function verifyRebindChunkV1(expected, chunk, sourceBytes, binding, bridgeSourceRevisions) {

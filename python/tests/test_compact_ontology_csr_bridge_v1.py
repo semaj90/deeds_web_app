@@ -15,6 +15,7 @@ from atlas_compute.compact_ontology_csr_bridge_v1 import (
     CONCEPT_BITSET_BYTES,
     OntologyTupleV1,
     build_compact_ontology_csr_v1,
+    csr_to_csc_v1,
     csr_to_typed_graph_edges,
     load_obo_catalog_v1,
     pack_concept_membership_64b,
@@ -88,6 +89,17 @@ def test_obo_catalog_csr_and_typed_graph_runtime_bridge() -> None:
     assert csr_all.row_offsets.dtype == np.uint32
     assert csr_all.edge_count == 2
     assert csr_all.canonical_authority is False
+
+    csc = csr_to_csc_v1(csr_all)
+    assert csc.edge_count == csr_all.edge_count
+    assert csc.source_csr_checksum == csr_all.csr_checksum
+    assert csc.canonical_authority is False
+    assert csc.writes_performed is False
+    # Each incoming edge points back to the same evidence ordinal as outgoing CSR.
+    incoming_c2 = range(int(csc.column_offsets[catalog.concept_to_ordinal[c2]]),
+                        int(csc.column_offsets[catalog.concept_to_ordinal[c2] + 1]))
+    assert [int(csc.source_ordinals[pos]) for pos in incoming_c2] == [catalog.concept_to_ordinal[c0]]
+    assert sorted(int(value) for value in csc.edge_ordinals) == [0, 1]
 
     csr_rev = build_compact_ontology_csr_v1(tuples, catalog, require_reviewed=True)
     assert csr_rev.edge_count == 1

@@ -47,6 +47,7 @@ export interface ResolvedPacketIdentityV1 {
 	canonicalPacketKey: string;
 	storagePacketKey: string | null;
 	repositoryId: string;
+	sourceAuthorityRepoId: string;
 	sourceRef: string;
 	packetKind: PacketKindV2;
 	resolution: 'REGISTERED_IDENTITY' | 'EXPLICIT_ALIAS';
@@ -164,6 +165,7 @@ export async function resolvePacketIdentityRegistryCoreV1(
 		canonicalPacketKey,
 		storagePacketKey: storageKeys[0] ?? null,
 		repositoryId: row.repositoryId,
+		sourceAuthorityRepoId: repositoryAuthority.sourceAuthorityRepoId,
 		sourceRef: row.sourceRef,
 		packetKind: row.packetKind,
 		resolution: alias ? 'EXPLICIT_ALIAS' : 'REGISTERED_IDENTITY',

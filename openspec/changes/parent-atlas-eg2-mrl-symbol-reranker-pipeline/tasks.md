@@ -1195,8 +1195,8 @@ Open: the write path has never run in retitle mode. Also AST-BIND-03..09, DOC-13
 - Correction to the handoff above: the snapshot capture writes local files only, not `legal_ai_db`.
 
 What broke, and follow-ups:
-- [ ] EG2-ALIGN-02: the trusted authority reads the newest `.tmp/atlas/workspace-snapshot-scratch-v1` capture, so run `capture-scratch-workspace-snapshot-v1.mts` as part of admission (a stale one gave grant 503).
-- [ ] EG2-ALIGN-03: retitle receipts report `inserted`/`FP32_RECOVERED` for updates, and rehearsals report `writesPerformed:true`. Fix the labels.
+- [ ] EG2-ALIGN-02-FIX: the trusted authority reads the newest `.tmp/atlas/workspace-snapshot-scratch-v1` capture, so run `capture-scratch-workspace-snapshot-v1.mts` as part of admission (a stale one gave grant 503).
+- [ ] EG2-ALIGN-03-FIX: retitle receipts report `inserted`/`FP32_RECOVERED` for updates, and rehearsals report `writesPerformed:true`. Fix the labels.
 - [ ] EG2-ALIGN-04: one worker start allows one writer run, and each parent plan needs its own 100-row canary. Commit a cycle runner (session scratch `eg2-all.sh` did lease, launch, apply, verify).
 
 Backfill (needs its own admission, grant and write approval):
@@ -1207,7 +1207,7 @@ Backfill (needs its own admission, grant and write approval):
 
 ### EG2 backfill result (2026-12-22)
 
-- [x] EG2-BACKFILL-03 (bounded cohort): 9,370 new `semantic_768_eg2_trt_rtx_v1` vectors (fp32 + halfvec), plain path title, workspace revision `sha256:a79485b0…`. Six GPU runs verified; RTX vector rows 161,957 -> 171,327. Rollback rehearsal passed first.
+- [x] EG2-BACKFILL-03-DONE (bounded cohort): 9,370 new `semantic_768_eg2_trt_rtx_v1` vectors (fp32 + halfvec), plain path title, workspace revision `sha256:a79485b0…`. Six GPU runs verified; RTX vector rows 161,957 -> 171,327. Rollback rehearsal passed first.
 - Scope: 188,263 missing chunks had matching text; 167,092 are in files with no source binding, 9,410 `card:` rows need a prefixed source ref, 2,391 failed the provenance audit. The earlier 162,596 estimate was wrong.
 - [ ] EG2-BACKFILL-05: get source bindings for unbound files (most missing chunks), and repair stale chunk line ranges / binding mismatches.
 - [ ] Qdrant has none of the rows created since 2026-12-17; refresh needs approval.
