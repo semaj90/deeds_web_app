@@ -41,6 +41,13 @@ const ordinalMapPath = path.resolve(ROOT, arg('ordinal-map', '.tmp/atlas/current
 const reportPath = path.resolve(ROOT, arg('report', 'docs/reports/current-semantic-corpus-v1.json'));
 const membersPath = path.resolve(ROOT, arg('members', '.tmp/atlas/current-semantic-corpus-members-v1.json'));
 const boundMapPath = path.resolve(ROOT, arg('bound-map', '.tmp/atlas/current-chunk-ordinal-map-semantic-v1.json'));
+const useEg2 = process.argv.includes('--eg2');
+const eg2RepresentationId = arg('eg2-representation', 'semantic_768_eg2_trt_rtx_v1');
+const eg2ModelRevision = arg(
+  'eg2-model-revision',
+  'eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd',
+);
+const EG2_MODEL_ID = 'onnx-community/embeddinggemma2-fp32:epcontext/model_trt_ctx.onnx';
 
 const connectionString = process.env.DATABASE_URL
   || `postgresql://${process.env.DB_USER || process.env.PGUSER || 'legal_admin'}:${encodeURIComponent(process.env.DB_PASSWORD || process.env.PGPASSWORD || '')}@${process.env.DB_HOST || process.env.PGHOST || '127.0.0.1'}:${process.env.DB_PORT || process.env.PGPORT || '5434'}/${process.env.DB_NAME || process.env.PGDATABASE || 'legal_ai_db'}`;
@@ -124,7 +131,57 @@ async function main(): Promise<void> {
   let rows: LiveRow[] = [];
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const result = await client.query<LiveRow>(`
+    const querySql = useEg2
+      ? `
+      WITH requested AS (
+        SELECT *
+        FROM jsonb_to_recordset($1::jsonb) AS x(
+          "candidateOrdinal" integer,
+          "canonicalId" text,
+          "packetKey" text,
+          "sourceRef" text,
+          "sourceRevision" text
+        )
+      )
+      SELECT
+        r."candidateOrdinal" AS candidate_ordinal,
+        r."canonicalId" AS canonical_id,
+        l.packet_key::text AS packet_key,
+        l.source_ref::text AS source_ref,
+        l.source_revision::text AS source_revision,
+        b.workspace_revision::text AS workspace_revision,
+        c.id::text AS chunk_row_id,
+        c.chunk_id::text AS chunk_id,
+        c.relative_path::text AS relative_path,
+        c.content_hash::text AS content_hash,
+        c.content::text AS content,
+        $5::text AS embedding_model,
+        (e.representation_id || ':' || e.model_revision)::text AS embedding_version,
+        e.embedding_fp32::text AS vector_text,
+        vector_dims(e.embedding_fp32)::int AS dims
+      FROM requested r
+      JOIN public.atlas_packet_chunk_lineage l
+        ON l.canonical_chunk_id::text = r."canonicalId"
+       AND l.packet_key::text = r."packetKey"
+       AND l.source_ref::text = r."sourceRef"
+       AND l.source_revision::text = r."sourceRevision"
+       AND l.revision_status = 'PROVEN'
+      JOIN public.atlas_workspace_source_bindings b
+        ON b.canonical_source_ref::text = l.source_ref::text
+       AND b.source_revision::text = l.source_revision::text
+       AND b.workspace_revision::text = $2
+      JOIN public.codebase_chunk_index c
+        ON c.id = l.chunk_row_id
+       AND c.relative_path::text = l.source_ref::text
+      JOIN public.codebase_chunk_eg2_embeddings e
+        ON e.source_id = c.id
+       AND e.representation_id = $3
+       AND e.model_revision = $4
+       AND e.embedding_fp32 IS NOT NULL
+       AND e.input_truncated = false
+      ORDER BY r."candidateOrdinal", c.id
+    `
+      : `
       WITH requested AS (
         SELECT *
         FROM jsonb_to_recordset($1::jsonb) AS x(
@@ -167,7 +224,11 @@ async function main(): Promise<void> {
        AND c.relative_path::text = l.source_ref::text
       WHERE c.content_embedding_768 IS NOT NULL
       ORDER BY r."candidateOrdinal", c.id
-    `, [JSON.stringify(requested), ordinalMap.workspaceRevision]);
+    `;
+    const queryParams = useEg2
+      ? [JSON.stringify(requested), ordinalMap.workspaceRevision, eg2RepresentationId, eg2ModelRevision, EG2_MODEL_ID]
+      : [JSON.stringify(requested), ordinalMap.workspaceRevision];
+    const result = await client.query<LiveRow>(querySql, queryParams);
     rows = result.rows;
     await client.query('ROLLBACK');
   } catch (error) {
@@ -255,12 +316,16 @@ async function main(): Promise<void> {
     ordinalMap,
     members,
   });
-  const boundMap = bindSemanticCorpusToOrdinalMapV1({
-    ordinalMap,
-    members,
-    manifest,
-    producerRevision: 'current-semantic-corpus:v1',
-  });
+  const modelProvenanceResolved = manifest.modelProvenanceStatus !== 'UNRESOLVED';
+  if (!modelProvenanceResolved) blockers.push('SEMANTIC_MODEL_PROVENANCE_UNRESOLVED');
+  const boundMap = modelProvenanceResolved
+    ? bindSemanticCorpusToOrdinalMapV1({
+      ordinalMap,
+      members,
+      manifest,
+      producerRevision: 'current-semantic-corpus:v1',
+    })
+    : null;
 
   const report = {
     schema: 'atlas.current-semantic-corpus-audit.v1',
@@ -272,7 +337,7 @@ async function main(): Promise<void> {
     generatedAt: new Date().toISOString(),
     workspaceRevision: ordinalMap.workspaceRevision,
     sourceOrdinalMapChecksum: ordinalMap.ordinalMapChecksum,
-    boundOrdinalMapChecksum: boundMap.ordinalMapChecksum,
+    boundOrdinalMapChecksum: boundMap?.ordinalMapChecksum ?? null,
     requestedCandidateCount: requested.length,
     joinedRowCount: rows.length,
     admittedMemberCount: members.length,
@@ -292,18 +357,20 @@ async function main(): Promise<void> {
     canonicalAuthority: false,
     outputs: {
       members: path.relative(ROOT, membersPath).replaceAll('\\', '/'),
-      boundOrdinalMap: path.relative(ROOT, boundMapPath).replaceAll('\\', '/'),
+      boundOrdinalMap: boundMap ? path.relative(ROOT, boundMapPath).replaceAll('\\', '/') : null,
     },
-    nextGate: blockers.length === 0
+    nextGate: modelProvenanceResolved && blockers.length === 0
       ? 'ACE_LIVE_QUERY_BUNDLE_SHADOW'
       : 'SEMANTIC_CORPUS_PROVENANCE_RECONCILIATION',
   };
 
   await fs.mkdir(path.dirname(reportPath), { recursive: true });
   await fs.mkdir(path.dirname(membersPath), { recursive: true });
-  await fs.mkdir(path.dirname(boundMapPath), { recursive: true });
   await fs.writeFile(membersPath, `${JSON.stringify(members, null, 2)}\n`, 'utf8');
-  await fs.writeFile(boundMapPath, `${JSON.stringify(boundMap, null, 2)}\n`, 'utf8');
+  if (boundMap) {
+    await fs.mkdir(path.dirname(boundMapPath), { recursive: true });
+    await fs.writeFile(boundMapPath, `${JSON.stringify(boundMap, null, 2)}\n`, 'utf8');
+  }
   await fs.writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
   console.log(JSON.stringify({
     status: report.status,
