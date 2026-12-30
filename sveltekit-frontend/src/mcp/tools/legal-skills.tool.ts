@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { resolveLoadedLlamaModel } from '$lib/server/ai/llama-server-model-resolver.js';
 import { resolveCouchDbConfigV1 } from '$lib/server/config/couchdb-config.js';
-import { opinionCorpusLimitation, searchStatuteChunks, searchStatuteChunksText, toOrWebSearchQuery } from '$lib/server/legal/statute-search-v1.js';
+import { STATUTE_EG2_REPRESENTATION_ID, embedStatuteQueryEg2V1, opinionCorpusLimitation, searchStatuteChunksEg2, searchStatuteChunksText, toOrWebSearchQuery } from '$lib/server/legal/statute-search-v1.js';
 
 const LLAMA_SERVER_URL = process.env.LLAMA_SERVER_URL ?? 'http://127.0.0.1:8090';
 
@@ -696,7 +696,7 @@ Return JSON with exactly these fields:
     'legal.search_statutes',
     {
       description:
-        'Search California statutory and treatise text (legal_chunks, 60k chunks) with PostgreSQL pgvector (768-d embeddinggemma) plus an OR-style full-text fallback. Every hit carries sourceType (statute/treatise/unregistered), citation label, node and document ids. These are NOT judicial opinions.',
+        'Search California statutory and treatise text (legal_chunks, 60k chunks) with PostgreSQL pgvector (768-d EmbeddingGemma 2 chunks) plus an OR-style full-text fallback. Every hit carries sourceType (statute/treatise/unregistered), citation label, node and document ids. Text that is not in force today (repealed, inoperative or not yet operative) is left out. These are NOT judicial opinions.',
       inputSchema: {
         query: z.string().min(3).max(500).describe('Legal question or fact pattern'),
         limit: z.number().int().min(1).max(40).default(5).optional(),
@@ -704,33 +704,32 @@ Return JSON with exactly these fields:
     },
     async ({ query, limit = 5 }) => {
       const { Pool } = await import('pg');
+      const { ENV } = await import('$lib/server/env.server.js');
       const pool = new Pool({ connectionString: ENV.DATABASE_URL, max: 2 });
       try {
-        let embedding: unknown = null;
-        try {
-          const serverBase = process.env.ORIGIN ?? 'http://localhost:5173';
-          const embedRes = await fetch(`${serverBase}/api/embed`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: query }),
-            signal: AbortSignal.timeout(15_000),
-          });
-          if (embedRes.ok) embedding = ((await embedRes.json()) as { embedding?: unknown }).embedding;
-        } catch { /* fall through to full text */ }
-
-        const vector = embedding ? await searchStatuteChunks(pool, embedding, limit) : null;
-        if (vector && vector.status === 'OK' && vector.hits.length > 0) {
-          return { content: [{ type: 'text', text: JSON.stringify({ sourceType: 'statute', source: 'postgres_pgvector', ...vector, count: vector.hits.length }) }] };
+        const embedding = await embedStatuteQueryEg2V1(query);
+        let embeddingStatus = embedding ? 'NO_VECTOR_HITS' : 'EMBEDDING_UNAVAILABLE';
+        if (embedding) {
+          try {
+            const hits = await searchStatuteChunksEg2(pool, embedding, limit, { inForceOnly: true });
+            if (hits.length > 0) {
+              return { content: [{ type: 'text', text: JSON.stringify({ sourceType: 'statute', source: 'postgres_pgvector_eg2', status: 'OK', mode: 'vector', representationId: STATUTE_EG2_REPRESENTATION_ID, hits, count: hits.length }) }] };
+            }
+          } catch {
+            embeddingStatus = 'VECTOR_QUERY_FAILED';
+          }
         }
-        const text = await searchStatuteChunksText(pool, query, limit);
+        const text = await searchStatuteChunksText(pool, query, limit, { inForceOnly: true });
         return {
           content: [{
             type: 'text',
             text: JSON.stringify({
               sourceType: 'statute',
               source: 'postgres_fts',
-              embeddingStatus: vector ? vector.status : 'EMBEDDING_UNAVAILABLE',
-              ...text,
+              embeddingStatus,
+              status: text.status,
+              mode: 'text',
+              hits: text.hits,
               count: text.hits.length,
             }),
           }],
