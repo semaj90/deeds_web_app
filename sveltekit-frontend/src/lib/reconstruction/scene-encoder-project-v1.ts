@@ -29,7 +29,7 @@ const settings = z.object({
 	const keys = s.camera.keyframes;
 	if (s.camera.beatId !== ENCODER_TRACK_V1.beatId || keys.length !== ENCODER_TRACK_V1.keyframes.length ||
 		keys.some((k, i) => k.t !== ENCODER_TRACK_V1.keyframes[i]?.t || k.fov < 10 || k.fov > 120 ||
-			[...k.position, ...k.lookAt].some(v => Math.abs(v) > 500) ||
+			([...k.position, ...k.lookAt] as number[]).some(v => Math.abs(v) > 500) ||
 			k.position.every((v, axis) => v === k.lookAt[axis]))) {
 		ctx.addIssue({ code: 'custom', message: 'Invalid camera pose or unsupported timing' });
 	}

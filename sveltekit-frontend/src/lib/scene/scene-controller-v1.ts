@@ -43,10 +43,10 @@ export const transformStateV1Schema = z.object({
 	position: z.tuple([finiteNumber, finiteNumber, finiteNumber]),
 	rotation: z
 		.tuple([finiteNumber, finiteNumber, finiteNumber, finiteNumber])
-		.refine((q) => isValidUnitQuaternion(q), { message: 'rotation must be a unit quaternion' }),
+		.refine((q) => isValidUnitQuaternion(q as TransformStateV1['rotation']), { message: 'rotation must be a unit quaternion' }),
 	scale: z
 		.tuple([finiteNumber, finiteNumber, finiteNumber])
-		.refine((s) => s.every((v) => Math.abs(v) > 1e-9), { message: 'scale components must be non-zero' })
+		.refine((s) => (s as number[]).every((v) => Math.abs(v) > 1e-9), { message: 'scale components must be non-zero' })
 });
 
 export function assertValidTransformV1(transform: TransformStateV1): TransformStateV1 {
@@ -55,9 +55,9 @@ export function assertValidTransformV1(transform: TransformStateV1): TransformSt
 		throw new Error(`SCENE_INVALID_TRANSFORM:${parsed.error.issues[0]?.message ?? 'invalid'}`);
 	}
 	return {
-		position: [...parsed.data.position],
-		rotation: [...parsed.data.rotation],
-		scale: [...parsed.data.scale]
+		position: [...parsed.data.position] as TransformStateV1['position'],
+		rotation: [...parsed.data.rotation] as TransformStateV1['rotation'],
+		scale: [...parsed.data.scale] as TransformStateV1['scale']
 	};
 }
 
