@@ -19,6 +19,8 @@
 	import { compileReviewedPolygonMeshV1 } from '$lib/splat/reviewed-polygon-mesh-v1.js';
 	import { SceneTransformEditContextV1, yawTransformV1, type SceneObjectTransformEditV1 } from '$lib/reconstruction/scene-object-transform-edits-v1.js';
 	import { buildSceneObjectInspectorV1 } from '$lib/reconstruction/scene-object-inspector-v1.js';
+	import { PLACEABLE_PRIMITIVE_KINDS_V1, placePrimitiveObjectV1, removePlacedObjectV1, updatePlacedObjectTransformV1, type PlaceablePrimitiveKindV1 } from '$lib/reconstruction/scene-placed-objects-draft-v1.js';
+	import type { SceneGeometryRecipeV1, SceneObjectInstanceV1 } from '$lib/reconstruction/scene-object-contract-v1.js';
 	import { SceneDeformationBrushV1, type DeformationRevisionReceiptV1 } from '$lib/scene/scene-deformation-brush-v1.js';
 	import { planGoapWhatIfV1, type GoapOperatorV1, type GoapSimulationPlanV1 } from '$lib/splat/scene-goap-planner-v1.js';
 	import {
@@ -75,6 +77,12 @@
 	const hasUnsavedPolygonEdits = $derived(polygonDraftsReady && JSON.stringify(polygonEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.polygonEdits ?? []));
 	const hasUnsavedContourNotes = $derived(JSON.stringify(contourNotes) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.contourNotes ?? []));
 	let transformEdits = $state.raw<SceneObjectTransformEditV1[]>([]);
+	let authoredObjects = $state.raw<SceneObjectInstanceV1[]>([]);
+	let geometryRecipes = $state.raw<SceneGeometryRecipeV1[]>([]);
+	let placedObjectsError = $state('');
+	let activePlacedGroup: import('three').Group | null = null;
+	let rebuildPlacedGroup: ((objects: readonly SceneObjectInstanceV1[], recipes: readonly SceneGeometryRecipeV1[]) => void) | null = null;
+	const selectedPlacedObject = $derived(authoredObjects.find((item) => item.objectId === houseObject?.id) ?? null);
 	const selectedTransformEdit = $derived(transformEdits.find((edit) => edit.objectId === houseObject?.id) ?? null);
 	// Heading about the vertical axis; positive matches the "Turn left" button.
 	const turnLabel = ([x, y, z, w]: readonly number[]) => {
@@ -82,12 +90,16 @@
 		return degrees === 0 ? '0°' : `${Math.abs(degrees)}° ${degrees > 0 ? 'left' : 'right'}`;
 	};
 	const hasUnsavedTransformEdits =$derived(polygonDraftsReady && JSON.stringify(transformEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.transformEdits ?? []));
+	const hasUnsavedPlacedObjects = $derived(polygonDraftsReady && (
+		JSON.stringify(authoredObjects) !== JSON.stringify(saved?.manifest.authoredSceneObjects ?? []) ||
+		JSON.stringify(geometryRecipes) !== JSON.stringify(saved?.manifest.geometryRecipes ?? [])
+	));
 	let polygonSourceImageError = $state(false);
 	let dragMode = $state<'off' | 'move' | 'turn'>('off');
 	let dragBlockedByCue = $state(false);
 	let keepProportions = $state(true);
 	let activePolygonDrag: { ring: 'outer' | 'hole'; vertexIndex: number; holeIndex?: number } | null = null;
-	$effect(() => { onPolygonEditsChanged?.(hasUnsavedPolygonEdits || hasUnsavedContourNotes || hasUnsavedTransformEdits); });
+	$effect(() => { onPolygonEditsChanged?.(hasUnsavedPolygonEdits || hasUnsavedContourNotes || hasUnsavedTransformEdits || hasUnsavedPlacedObjects); });
 	let saveError = $state('');
 	let reportStatus = $state('');
 	let deformationReceipt = $state.raw<DeformationRevisionReceiptV1 | null>(null);
@@ -733,6 +745,59 @@
 		contourNoteText = '';
 	}
 
+	function addPlacedPrimitive(kind: PlaceablePrimitiveKindV1) {
+		if (saving || preparing || !polygonDraftsReady) return;
+		placedObjectsError = '';
+		try {
+			const result = placePrimitiveObjectV1({ kind, authoredObjects, geometryRecipes });
+			geometryRecipes = result.geometryRecipes;
+			authoredObjects = result.authoredObjects;
+			rebuildPlacedGroup?.(authoredObjects, geometryRecipes);
+			const nextHouseObject: HouseObject = {
+				id: result.placed.objectId,
+				label: result.placed.name,
+				room: 'Placed object (illustrative)'
+			};
+			houseObjects = [...houseObjects.filter((item) => item.id !== nextHouseObject.id), nextHouseObject];
+			selectHouseObject(nextHouseObject);
+		} catch (cause) {
+			placedObjectsError = cause instanceof Error ? cause.message : 'Primitive could not be placed.';
+		}
+	}
+
+	function moveSelectedPlacedAxis(axis: 0 | 1 | 2, value: number) {
+		if (!selectedPlacedObject || !Number.isFinite(value) || saving || preparing) return;
+		const nextPos: [number, number, number] = [...selectedPlacedObject.transform.position] as [number, number, number];
+		nextPos[axis] = value;
+		authoredObjects = updatePlacedObjectTransformV1({
+			authoredObjects,
+			objectId: selectedPlacedObject.objectId,
+			position: nextPos
+		});
+		rebuildPlacedGroup?.(authoredObjects, geometryRecipes);
+	}
+
+	function scaleSelectedPlacedUniform(value: number) {
+		if (!selectedPlacedObject || !Number.isFinite(value) || value <= 0 || saving || preparing) return;
+		authoredObjects = updatePlacedObjectTransformV1({
+			authoredObjects,
+			objectId: selectedPlacedObject.objectId,
+			scale: [value, value, value]
+		});
+		rebuildPlacedGroup?.(authoredObjects, geometryRecipes);
+	}
+
+	function deleteSelectedPlacedObject() {
+		if (!selectedPlacedObject || saving || preparing) return;
+		const removedId = selectedPlacedObject.objectId;
+		const next = removePlacedObjectV1({ authoredObjects, geometryRecipes, objectId: removedId });
+		authoredObjects = next.authoredObjects;
+		geometryRecipes = next.geometryRecipes;
+		rebuildPlacedGroup?.(authoredObjects, geometryRecipes);
+		houseObjects = houseObjects.filter((item) => item.id !== removedId);
+		selectHouseObject(null);
+	}
+
 	function exportPreview() {
 		const report = {
 			schema: 'parent-atlas.scene-preview-report/v1',
@@ -742,6 +807,8 @@
 			annotations: $state.snapshot(annotations),
 			...(contourNotes.length ? { contourNotes } : {}),
 			...(transformEdits.length ? { transformEdits } : {}),
+			...(geometryRecipes.length ? { geometryRecipes } : {}),
+			...(authoredObjects.length ? { authoredSceneObjects: authoredObjects } : {}),
 			imagePolygonDrafts: polygonEdits.map((edit) => ({ ...edit, coordinateSpace: 'SOURCE_IMAGE_PIXELS' }))
 		};
 		const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
@@ -805,6 +872,8 @@
 					revision: expectedRevision + 1, createdAt: new Date().toISOString(),
 					parentManifestSha256: saved?.manifestSha256 ?? null,
 					evidenceBindings: [...evidenceBindings.values()],
+					...(geometryRecipes.length ? { geometryRecipes } : {}),
+					...(authoredObjects.length ? { authoredSceneObjects: authoredObjects } : {}),
 					proceduralPreviewDraft: draft
 				});
 				pendingSave = { key, payload: JSON.stringify({ commandId: crypto.randomUUID(), expectedRevision, manifest }) };
@@ -851,6 +920,7 @@
 					import('three'), import('three/addons/controls/OrbitControls.js'), import('$lib/reconstruction/scene-runtime-three-v1.js'),
 					import('$lib/reconstruction/scene-browser-runtime-v1.js'), import('three/addons/controls/TransformControls.js')
 				]);
+				const { createPlacedSceneObjectsThreeV1 } = await import('$lib/reconstruction/scene-placed-objects-three-v1.js');
 				if (disposed) return;
 				runtime = runtimeModule.createSceneRuntimeThreeV1(recipe);
 				activeRuntime = runtime;
@@ -880,6 +950,33 @@
 					runtime.root.add(mesh);
 					polygonMeshes.set(item.objectId, mesh);
 				}
+				// COMP-03a/03b: saved + locally placed demonstrative objects (local until saved).
+				authoredObjects = [...(saved?.manifest.authoredSceneObjects ?? [])];
+				geometryRecipes = [...(saved?.manifest.geometryRecipes ?? [])];
+				const disposePlacedGroup = (group: import('three').Group | null) => {
+					if (!group) return;
+					const geometries = new Set<import('three').BufferGeometry>();
+					group.traverse((node) => {
+						const mesh = node as import('three').Mesh;
+						if (mesh.isMesh) {
+							if (mesh.geometry) geometries.add(mesh.geometry);
+							const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+							for (const mat of mats) mat?.dispose();
+						}
+					});
+					for (const geometry of geometries) geometry.dispose();
+					group.removeFromParent();
+				};
+				let placedSkippedCount = 0;
+				rebuildPlacedGroup = (objects, recipes) => {
+					if (!activeRuntime) return;
+					disposePlacedGroup(activePlacedGroup);
+					const nextPlaced = createPlacedSceneObjectsThreeV1(objects, recipes);
+					placedSkippedCount = nextPlaced.skipped.length;
+					activePlacedGroup = nextPlaced.group;
+					activeRuntime.root.add(nextPlaced.group);
+				};
+				rebuildPlacedGroup(authoredObjects, geometryRecipes);
 				polygonDraftsReady = true;
 				const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 2000);
 				if (recipe.environment.kind === 'four-bedroom-house') camera.position.set(14, 21, 17);
@@ -1046,7 +1143,7 @@
 				const prefabSuffix = runtime.prefabAssemblySummary.spawnedCount > 0
 					? ` · ${runtime.prefabAssemblySummary.spawnedCount} prefab components`
 					: '';
-				status = `Illustrative preview · ${rendererBackend} · ${runtime.environmentInstanceCount} repeated environment instances · 8 MiB authored-data target${prefabSuffix}`;
+				status = `Illustrative preview · ${rendererBackend} · ${runtime.environmentInstanceCount} repeated environment instances · 8 MiB authored-data target${prefabSuffix}${placedSkippedCount ? ` · ${placedSkippedCount} placed objects not drawn` : ''}`;
 				onPreviewReady?.();
 				const draw = (now: number) => {
 					if (disposed || !renderer) return;
@@ -1174,6 +1271,15 @@
 			</div>
 			<p>Frame intervals include display scheduling. Geometry bytes exclude textures, video, engine overhead, and GPU allocations. Releasing preview cache unloads only regenerable, unpinned cells and unused caches.</p>
 		</DossierBrutalModal>
+		<div class="placed-primitives" role="group" aria-label="Place demonstrative primitive">
+			<span>Place primitive (local until saved):</span>
+			{#each PLACEABLE_PRIMITIVE_KINDS_V1 as kind (kind)}
+				<button type="button" disabled={saving || preparing || !polygonDraftsReady} onclick={() => addPlacedPrimitive(kind)}>
+					+ {kind[0]!.toUpperCase() + kind.slice(1)}
+				</button>
+			{/each}
+			{#if placedObjectsError}<p class="error" role="alert">{placedObjectsError}</p>{/if}
+		</div>
 		{#if houseObjects.length}
 			<label>Scene object
 				<select value={houseObject?.id ?? ''} onchange={(event) => {
@@ -1193,6 +1299,32 @@
 					{#if selectedObjectInspector.object.description}<p>{selectedObjectInspector.object.description}</p>{/if}
 					{#if selectedObjectInspector.object.placement}<p>Planned position {selectedObjectInspector.object.placement.positionMeters.join(', ')} m · {selectedObjectInspector.coordinateStatus.replaceAll('_', ' ')}.</p>{/if}
 					{#if selectedTransformEdit}<p>Changed by reviewer: position {selectedTransformEdit.position.map((value) => Number(value.toFixed(3))).join(', ')} m · size ×{selectedTransformEdit.scale.map((value) => Number(value.toFixed(3))).join(', ')} · turn {turnLabel(selectedTransformEdit.rotation)}.</p>{/if}
+					{#if selectedPlacedObject}
+						<div class="placed-primitives" role="group" aria-label="Placed object transform controls" data-testid="comp03c-placed-controls">
+							{#each ['X', 'Y', 'Z'] as label, axis}
+								<label>{label} m
+									<input
+										type="number"
+										step="0.25"
+										value={selectedPlacedObject.transform.position[axis]}
+										onchange={(event) => moveSelectedPlacedAxis(axis as 0 | 1 | 2, (event.currentTarget as HTMLInputElement).valueAsNumber)}
+										style="width:4.5rem"
+									/>
+								</label>
+							{/each}
+							<label>Scale
+								<input
+									type="number"
+									min="0.1"
+									step="0.1"
+									value={selectedPlacedObject.transform.scale[0]}
+									onchange={(event) => scaleSelectedPlacedUniform((event.currentTarget as HTMLInputElement).valueAsNumber)}
+									style="width:4.2rem"
+								/>
+							</label>
+							<button type="button" disabled={saving || preparing} onclick={deleteSelectedPlacedObject}>Remove placed object</button>
+						</div>
+					{/if}
 					{#if selectedObjectInspector.object.sourceEvidenceId}<p>Mask source revision {selectedObjectInspector.object.sourceRevision} · review token {selectedObjectInspector.object.reviewRevision} · image-pixel plane, not scene-calibrated.</p>{/if}
 					<h4>Related event cues</h4>
 					{#if selectedObjectInspector.events.length}
@@ -1449,6 +1581,7 @@
 		{#if !persistenceEnabled}<p role="status">Saving is disabled because the scene persistence feature gate is off. Export the preview report to keep a local review copy.</p>{/if}
 		{#if hasUnsavedPolygonEdits}<p role="status">Contour edits are unsaved. Save the scene draft or export the preview report to keep a copy.</p>{/if}
 		{#if hasUnsavedContourNotes}<p role="status">Contour notes are unsaved.</p>{/if}
+		{#if hasUnsavedPlacedObjects}<p role="status">Placed primitive objects are unsaved. Save the scene draft or export the preview report to keep a copy.</p>{/if}
 		{#if saved}<a href={reopenHref} data-sveltekit-reload>Reopen saved revision {saved.manifest.revision}</a>{/if}
 		{#if saveError}<p role="alert">{saveError}</p>{/if}
 		<button type="button" onclick={exportPreview}>Export preview report (JSON)</button>
@@ -1461,6 +1594,7 @@
 </section>
 
 <style>
+	.placed-primitives{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin:.5rem 0;font-size:.76rem}.placed-primitives span{color:#536068}.placed-primitives button{padding:.25rem .55rem;background:#fff;border:1px solid #9aa8b0;border-radius:.25rem}
 	.object-inspector{margin:.65rem 0;padding:.75rem;background:#f4f7fa;border:1px solid #c5d1dc;border-left:4px solid #547da0;border-radius:.3rem}.object-inspector p{margin:.3rem 0;font-size:.78rem}.object-inspector h4{margin:.55rem 0 .2rem;font-size:.82rem}.object-inspector ul{margin:.25rem 0;padding-left:1.2rem;font-size:.76rem}.object-inspector li{margin:.25rem 0;overflow-wrap:anywhere}.object-inspector a{color:#245884;text-decoration:underline}
 	.cue-conflicts{padding:.55rem;background:#fff2e4;border:1px solid #d78b4b;border-left:3px solid #ba522c;font-size:.76rem}.cue-conflicts ul{margin:.25rem 0;padding-left:1.2rem}.cue-conflicts span{display:block;margin-top:.35rem}
 	.polygon-editor{margin:.7rem 0;padding:.7rem;background:#fff9e9;border:1px solid #d8bd7e;border-radius:.35rem}.polygon-editor>p{font-size:.78rem;color:#536068}.polygon-editor h4{margin:.55rem 0 .25rem}.polygon-source-preview{position:relative;width:min(100%,34rem);max-height:28rem;margin:.65rem auto;overflow:hidden;background:#202a31;border:1px solid #78848a;border-radius:.25rem;touch-action:none}.polygon-source-preview img,.polygon-source-preview svg{position:absolute;inset:0;width:100%;height:100%}.polygon-source-preview img{object-fit:fill}.polygon-source-preview svg{touch-action:none}.polygon-source-preview circle{cursor:grab}.polygon-source-preview circle:active{cursor:grabbing}.polygon-source-preview circle:focus{outline:none;filter:drop-shadow(0 0 3px #ffe27a)}.vertex-row{display:grid;grid-template-columns:5rem 1fr 1fr;gap:.4rem;align-items:center;padding:.25rem 0;border-bottom:1px solid #eee6d4}.vertex-row label{display:grid;gap:.15rem;font-size:.72rem}.vertex-row input{min-width:0;width:100%;box-sizing:border-box}.polygon-editor .actions{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}.polygon-editor .actions span{font-size:.7rem;overflow-wrap:anywhere}

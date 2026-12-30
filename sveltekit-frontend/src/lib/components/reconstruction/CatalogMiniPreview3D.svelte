@@ -44,6 +44,7 @@
 	let wireframe = $state(false);
 	let status = $state('');
 	let localLabel = $state<string | null>(null);
+	import { resolveCatalogPreviewIdentityV1 } from '$lib/reconstruction/catalog-preview-identity-v1.js';
 	let selectedBundledId = $state('');
 	let fxMode = $state<FxMode>('none');
 	let roomWidthScale = $state(1.0);
@@ -64,6 +65,12 @@
 		return findLegalDemonstrativePrimitiveV1(hit.id);
 	});
 	const activeLodManifest = $derived(findBundledCatalogModelV1(selectedBundledId)?.lodManifest ?? []);
+	const previewIdentity = $derived(resolveCatalogPreviewIdentityV1({
+		catalogAssetId: hit.id,
+		selectedBundledId,
+		localModelLabel: localLabel,
+		fxMode
+	}));
 	const isBedroomMode = $derived(!selectedBundledId && !localLabel && !activeLegalSpec && hit.id.includes('bedroom'));
 	const roomWidthMeters = $derived((2.2 * roomWidthScale).toFixed(2));
 	const roomDepthMeters = $derived((2.0 * roomDepthScale).toFixed(2));
@@ -1200,6 +1207,11 @@
 			</label>
 		</div>
 	</div>
+	{#if previewIdentity.previewDiffersFromCatalog}
+		<p class="viewer-title" role="status" data-testid="comp02-preview-override-notice" style="padding:0.25rem 0.6rem;background:#2b2416;color:#f2d08b;font-size:0.72rem;margin:0;border-bottom:1px solid #d8b26a;">
+			Preview override active (<code>{previewIdentity.previewAssetId}</code>) — catalog identity remains <code>{previewIdentity.catalogAssetId}</code> (not saved as scene instance).
+		</p>
+	{/if}
 	<div class="sub-bar">
 		<div class="toggle-group" role="group" aria-label="Projection view mode">
 			<button

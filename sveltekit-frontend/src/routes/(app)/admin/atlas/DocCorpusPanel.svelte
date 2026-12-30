@@ -2,6 +2,9 @@
 	import type { DocIntelligenceStudioSnapshotV1, DocSearchResult } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
 	import type { LocalChunkSnapshotPageV1 } from '$lib/server/atlas/docs/local-chunk-snapshot-v1.js';
 	import type { OkfWorkboardSummaryV1 } from '$lib/server/atlas/docs/local-doc-captures-v1.js';
+	import { renderCapturedMarkdownSafeV1 } from './doc-markdown-render-v1.js';
+	import AgentActivityDrawer from '$lib/components/atlas/agents/AgentActivityDrawer.svelte';
+	import EvaluationPanel from '$lib/components/atlas/agents/EvaluationPanel.svelte';
 
 	let {
 		snapshot = null,
@@ -93,6 +96,25 @@
 	let discovery = $state<{query:string;history:string;web:string;judge:{status:string;decision?:string;quote?:string;chunkId?:string;checksum?:string;reason?:string};nlp:{domain:string;candidate:string}|null;links:{title:string;url:string}[]}|null>(null);
 	$effect(()=>{ void query; publicSearch=false; discovery=null; message=''; });
 	let message = $state('');
+	let readerTab = $state<'docs' | 'raw' | 'provenance'>('docs');
+	const renderedExtract = $derived.by(() => {
+		const ex = snapshot?.localExtract as (Record<string, unknown> & { status?: string; verifiedPreview?: string; fullMarkdown?: string }) | null | undefined;
+		if (!ex || ex.status === 'BLOCKED') return null;
+		const source = typeof ex.fullMarkdown === 'string' && ex.fullMarkdown.length > 0
+			? ex.fullMarkdown
+			: (typeof ex.verifiedPreview === 'string' ? ex.verifiedPreview : '');
+		return renderCapturedMarkdownSafeV1(source);
+	});
+	const extractVersionChannel = $derived.by(() => {
+		const ex = snapshot?.localExtract as (Record<string, unknown> & { versionChannel?: string | null; site?: string | null; url?: string | null }) | null | undefined;
+		if (!ex) return null;
+		if (typeof ex.versionChannel === 'string' && ex.versionChannel) return ex.versionChannel;
+		if (typeof ex.url === 'string') {
+			const match = ex.url.match(/^https:\/\/dspy\.ai\/(3\.5\.0|3\.4\.0|current)\//);
+			if (match) return match[1];
+		}
+		return null;
+	});
 	async function discoverSources(){
 		busy=true;
 		discovery=null;
@@ -113,15 +135,35 @@
 			<h3 id="docs-corpus-title" class="text-[0.68rem] text-[#a39f90] font-bold uppercase tracking-wider">// Documentation Intelligence</h3>
 			<p class="mt-1 text-[0.62rem] text-[#a39f90] leading-relaxed">Canonical owner: PostgreSQL <code>atlas_external_doc_*</code>. Local captures are reference-only and are never shown as admitted.</p>
 		</div>
-		<div class="flex flex-wrap items-center gap-2 shrink-0">
+		<div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+			<AgentActivityDrawer />
 			<a data-sveltekit-reload href="/admin/atlas#docs-corpus" class="text-[0.62rem] text-[#d8b26a] underline whitespace-nowrap">Refresh inventory</a>
-			<a href="/api/admin/atlas/docs-corpus/review/review.html" target="_blank" rel="noopener" class="text-xs underline text-[#d8b26a]">Review WebGPU screenshots and citations ↗</a>
+			<a href="/api/admin/atlas/docs-corpus/review/review.html" target="_blank" rel="noopener" class="text-xs underline text-[#d8b26a] break-words">Review WebGPU screenshots and citations ↗</a>
 			<a href="/api/admin/atlas/docs-corpus/review/review.ndjson" download class="text-xs underline">Download dataset</a>
-			<span class="px-2 py-1 border border-[#5c594c] bg-[#1c1b18] text-[0.6rem] font-bold uppercase tracking-wider text-[#d1cdb8] whitespace-nowrap" data-testid="docs-corpus-status">
+			<span class="px-2 py-1 border border-[#5c594c] bg-[#1c1b18] text-[0.6rem] font-bold uppercase tracking-wider text-[#d1cdb8] max-w-full break-words" data-testid="docs-corpus-status">
 				{snapshot ? `${snapshot.validation.status} · PG ${snapshot.canonicalCorpus.status}` : 'SNAPSHOT_UNAVAILABLE'}
 			</span>
 		</div>
 	</div>
+
+	<div class="p-2.5 border border-[#7fae6b]/60 bg-[#1e271d] text-[0.68rem] text-[#d9e8d2] flex flex-col gap-2 min-w-0 overflow-hidden" role="status" data-testid="dspy-35-a2a-notice">
+		<div class="min-w-0 break-words">
+			<strong class="text-[#a8d394] uppercase tracking-wider block">DSPy 3.5.0 · A2A Runtime Active</strong>
+			<span class="block mt-1 text-[#d1cdb8] leading-relaxed break-words">
+				<code class="break-all">dspy==3.5.0</code> · <code class="break-all">gepa==0.1.4</code> · <code class="break-all">JSONAdapter(use_native_function_calling=False)</code> on <code>:8090</code> (<code>ornith-1.5-9b</code>, <code>PROPOSAL_ONLY</code>). Reading local docs never triggers an LLM call.
+			</span>
+			<p class="mt-1.5 text-[0.64rem] text-[#f2d08b] leading-relaxed break-words" data-testid="retrieval-8100-rollback-notice">
+				<strong>:8100 status:</strong> <code>b2f3f976</code> switch returned 6× <code class="break-all">503 ATLAS_RETRIEVAL_ADAPTER_UNAVAILABLE</code> and auto-rolled back cleanly (<code>ROLLBACK_HEALTHY</code>, previous pair serving <code>HTTP 200</code>, 3 chunks). Do not report <code>b2f3f976</code> as promoted until authenticated search validation passes.
+			</p>
+		</div>
+		<span class="self-start px-2 py-0.5 border border-[#7fae6b]/70 text-[0.6rem] font-mono uppercase text-[#a8d394] whitespace-nowrap">dspy==3.5.0 · LOCAL_UNADMITTED</span>
+	</div>
+
+	<EvaluationPanel
+		dspyVersion="3.5.0"
+		gepaVersion="0.1.4"
+		selectedDocUrl={snapshot?.localExtract && 'url' in snapshot.localExtract ? snapshot.localExtract.url : null}
+	/>
 
 	<details class="mt-3 p-3 border border-[#5c594c] text-xs">
 		<summary class="cursor-pointer text-[#d8b26a]">Domain ranking review · 40 domains · 57 known-item queries</summary>
@@ -195,16 +237,66 @@
 			{:else}<p class="mt-2 text-[#d8b26a]">Stored coverage unavailable.</p>{/if}
 		</details>
 		{#if extract}
-			<section id="docs-extract" class="p-3 text-xs bg-[#23221c] border border-[#5c594c] break-all" aria-label="Local extract">
+			{@const ex = extract as typeof extract & { title?: string; site?: string; versionChannel?: string | null; fullMarkdown?: string; integrityVerified?: boolean }}
+			<section id="docs-extract" class="p-3 text-xs bg-[#23221c] border border-[#5c594c] break-words space-y-2" aria-label="Local extract" data-testid="docs-embedded-reader">
 				{#if extract.status === 'BLOCKED'}
 					<p class="text-[#d8b26a]">Preview blocked. Refresh the inventory and check the capture size and checksums.</p>
 				{:else}
-					<h4 class="font-bold text-[#efede4]">Local extract · {extract.status}</h4>
-					<p class="my-1">{extract.url} · Markdown bytes [{extract.previewSourceByteStart}, {extract.previewSourceByteEnd})</p>
-					<pre class="whitespace-pre-wrap break-words text-[#efede4]">{extract.verifiedPreview}</pre>
-					<details class="mt-2"><summary class="cursor-pointer">Source checksums · {extract.snapshotId}</summary>
-						<p>HTML {extract.htmlSha256}</p><p>Markdown {extract.markdownSha256}</p><p>Manifest {extract.manifestSha256}</p>
-					</details>
+					<div class="flex flex-wrap items-start justify-between gap-2 border-b border-[#3f3e37] pb-2">
+						<div class="min-w-0 flex-1">
+							<h4 class="font-bold text-sm text-[#efede4]">{ex.title || extract.url}</h4>
+							<p class="mt-0.5 text-[0.65rem] text-[#a39f90] font-mono">
+								Local extract · {extract.status}
+								{#if extractVersionChannel} · DSPy {extractVersionChannel}{/if}
+								{#if ex.integrityVerified} · SHA-256 verified{/if}
+								· canonicalAuthority: false
+							</p>
+						</div>
+						<a href={extract.url} target="_blank" rel="noopener noreferrer" class="px-2 py-1 border border-[#5c594c] text-[0.65rem] text-[#d8b26a] underline whitespace-nowrap">Original source ↗</a>
+					</div>
+
+					{#if extractVersionChannel && extractVersionChannel !== '3.5.0'}
+						<p class="p-2 border border-[#d8b26a]/70 bg-[#2b2416] text-[#f2d08b] text-[0.68rem]" role="status" data-testid="dspy-version-mismatch-notice">
+							Viewing captured <strong>DSPy {extractVersionChannel}</strong> documentation. The live A2A runtime is <strong>DSPy 3.5.0</strong> — verify API signatures against <code>3.5.0</code> before using them in agents or evaluators.
+						</p>
+					{/if}
+
+					<div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Documentation reader view">
+						<button type="button" role="tab" aria-selected={readerTab === 'docs'} class="px-2.5 py-1 border text-[0.65rem] font-bold uppercase {readerTab === 'docs' ? 'border-[#d8b26a] bg-[#2e2a1e] text-[#efede4]' : 'border-[#3f3e37] text-[#a39f90]'}" onclick={() => { readerTab = 'docs'; }}>Documentation</button>
+						<button type="button" role="tab" aria-selected={readerTab === 'raw'} class="px-2.5 py-1 border text-[0.65rem] font-bold uppercase {readerTab === 'raw' ? 'border-[#d8b26a] bg-[#2e2a1e] text-[#efede4]' : 'border-[#3f3e37] text-[#a39f90]'}" onclick={() => { readerTab = 'raw'; }}>Raw Markdown</button>
+						<button type="button" role="tab" aria-selected={readerTab === 'provenance'} class="px-2.5 py-1 border text-[0.65rem] font-bold uppercase {readerTab === 'provenance' ? 'border-[#d8b26a] bg-[#2e2a1e] text-[#efede4]' : 'border-[#3f3e37] text-[#a39f90]'}" onclick={() => { readerTab = 'provenance'; }}>Provenance &amp; SHA-256</button>
+					</div>
+
+					{#if readerTab === 'docs' && renderedExtract}
+						<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_14rem] gap-3">
+							<article class="doc-rendered-markdown max-h-[34rem] overflow-y-auto p-3 border border-[#3f3e37] bg-[#191814] text-[#efede4] leading-relaxed" data-testid="docs-rendered-markdown">
+								{@html renderedExtract.html}
+							</article>
+							{#if renderedExtract.headings.length}
+								<nav class="max-h-[34rem] overflow-y-auto p-2.5 border border-[#3f3e37] bg-[#1c1b18] text-[0.65rem]" aria-label="Document outline">
+									<div class="font-bold uppercase text-[#a39f90] mb-1.5">Outline</div>
+									<ul class="space-y-1">
+										{#each renderedExtract.headings as heading (heading.id)}
+											<li style={`padding-left:${Math.max(0, heading.level - 1) * 0.55}rem`}>
+												<a href={'#' + heading.id} class="text-[#d1cdb8] hover:text-[#d8b26a] underline-offset-2 hover:underline">{heading.text}</a>
+											</li>
+										{/each}
+									</ul>
+								</nav>
+							{/if}
+						</div>
+					{:else if readerTab === 'raw'}
+						<pre class="max-h-[34rem] overflow-auto p-3 border border-[#3f3e37] bg-[#191814] whitespace-pre-wrap break-words text-[#efede4] font-mono text-[0.68rem]">{ex.fullMarkdown ?? extract.verifiedPreview}</pre>
+					{:else}
+						<dl class="grid grid-cols-1 gap-1 p-3 border border-[#3f3e37] bg-[#191814] font-mono text-[0.65rem]">
+							<div><dt class="text-[#a39f90]">Snapshot ID</dt><dd class="text-[#efede4]">{extract.snapshotId}</dd></div>
+							<div><dt class="text-[#a39f90]">Original URL</dt><dd class="text-[#d8b26a] break-all">{extract.url}</dd></div>
+							<div><dt class="text-[#a39f90]">HTML SHA-256</dt><dd class="text-[#efede4] break-all">{extract.htmlSha256}</dd></div>
+							<div><dt class="text-[#a39f90]">Markdown SHA-256</dt><dd class="text-[#efede4] break-all">{extract.markdownSha256}</dd></div>
+							<div><dt class="text-[#a39f90]">Manifest SHA-256</dt><dd class="text-[#efede4] break-all">{extract.manifestSha256}</dd></div>
+							<div><dt class="text-[#a39f90]">Admission / Authority</dt><dd class="text-[#efede4]">{extract.status} · canonicalAuthority=false · bytes [{extract.previewSourceByteStart}, {extract.previewSourceByteEnd})</dd></div>
+						</dl>
+					{/if}
 				{/if}
 			</section>
 		{/if}
@@ -217,11 +309,13 @@
 					<p class="my-1 text-[#d8b26a]">{corpus.method} · {corpus.snapshotId} · {coverage?.byManifest[corpus.manifestSha256] ?? 'Unknown'} URL matches{corpus.frontierExhausted === false ? ' · partial crawl' : ''}</p>
 					<ul class="max-h-64 overflow-y-auto">
 						{#each corpus.pages as page (page.url)}
-							<li class="flex gap-3 py-1">
+							<li class="flex items-center justify-between gap-2 py-1">
 								{#if page.extractId}
-									<a class="text-[#d8b26a] underline" data-sveltekit-preload-data="off" href={'/admin/atlas?extract=' + page.extractId + '#docs-extract'} aria-label={'Preview ' + (page.title || page.url)}>Preview</a>
+									<a class="text-[#efede4] hover:text-[#d8b26a] underline break-all" data-sveltekit-preload-data="off" href={'/admin/atlas?extract=' + page.extractId + '#docs-extract'} aria-label={'Read locally: ' + (page.title || page.url)}>{page.title || page.url}</a>
+								{:else}
+									<span class="text-[#a39f90] break-all">{page.title || page.url}</span>
 								{/if}
-								<a class="underline break-all" href={page.url} target="_blank" rel="noreferrer noopener">{page.title || page.url}</a>
+								<a class="text-[#a39f90] hover:text-[#d8b26a] shrink-0" href={page.url} target="_blank" rel="noreferrer noopener" title="Open original official source" aria-label={'Open original source: ' + (page.title || page.url)}>↗</a>
 							</li>
 						{/each}
 					</ul>
@@ -390,3 +484,51 @@
 	</details>
 
 </section>
+
+<style>
+	.doc-rendered-markdown :global(h1),
+	.doc-rendered-markdown :global(h2),
+	.doc-rendered-markdown :global(h3) {
+		color: #f4efe0;
+		font-weight: 700;
+		margin: 0.9rem 0 0.4rem;
+		line-height: 1.3;
+	}
+	.doc-rendered-markdown :global(h1) { font-size: 1.15rem; border-bottom: 1px solid #3f3e37; padding-bottom: 0.25rem; }
+	.doc-rendered-markdown :global(h2) { font-size: 0.98rem; }
+	.doc-rendered-markdown :global(h3) { font-size: 0.88rem; color: #d8b26a; }
+	.doc-rendered-markdown :global(p) { margin: 0.45rem 0; color: #e6e2d5; }
+	.doc-rendered-markdown :global(ul),
+	.doc-rendered-markdown :global(ol) { margin: 0.4rem 0; padding-left: 1.25rem; }
+	.doc-rendered-markdown :global(pre) {
+		background: #12110e;
+		border: 1px solid #3f3e37;
+		padding: 0.65rem;
+		overflow-x: auto;
+		margin: 0.5rem 0;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 0.72rem;
+	}
+	.doc-rendered-markdown :global(code) {
+		background: #2b2922;
+		padding: 0.08rem 0.28rem;
+		border-radius: 2px;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	}
+	.doc-rendered-markdown :global(pre code) { background: transparent; padding: 0; }
+	.doc-rendered-markdown :global(table) {
+		width: 100%;
+		border-collapse: collapse;
+		margin: 0.6rem 0;
+		font-size: 0.72rem;
+	}
+	.doc-rendered-markdown :global(th),
+	.doc-rendered-markdown :global(td) {
+		border: 1px solid #3f3e37;
+		padding: 0.35rem 0.5rem;
+		text-align: left;
+		vertical-align: top;
+	}
+	.doc-rendered-markdown :global(th) { background: #23221c; color: #d8b26a; }
+	.doc-rendered-markdown :global(a) { color: #d8b26a; text-decoration: underline; }
+</style>
