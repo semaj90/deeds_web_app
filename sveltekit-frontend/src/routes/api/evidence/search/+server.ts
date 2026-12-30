@@ -524,8 +524,20 @@ async function hybridSearch(
 		});
 	};
 
-	applyRRF(pgResults, 1.0);     // Vector weight
-	applyRRF(qdrantResults, 1.0);   // Qdrant weight
+	// pgvector and Qdrant run the same query vector: two executors of ONE semantic lane.
+	// Each document votes once, at its best position in either list (PostgreSQL hit preferred).
+	const semantic = new Map<string, { hit: SearchResult; index: number }>();
+	for (const results of [pgResults, qdrantResults]) {
+		results.forEach((hit, index) => {
+			const id = `${hit.evidenceId}:${hit.chunkIndex}`;
+			const best = semantic.get(id);
+			if (!best) semantic.set(id, { hit, index });
+			else if (index < best.index) best.index = index;
+		});
+	}
+	for (const [id, { hit, index }] of semantic) {
+		scoreMap.set(id, { hit, score: 1 / (k + index + 1) });
+	}
 	applyRRF(ftsResults, 0.8);     // Existing lexical weight; executor is PostgreSQL FTS.
 
 	return Array.from(scoreMap.values())
