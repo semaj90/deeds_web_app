@@ -1,0 +1,27 @@
+from __future__ import annotations
+
+from atlas_graph_runtime.curie_query_intent_v1 import (
+    extract_structured_query_kv_v1,
+    resolve_domain_slug_with_crosswalk_v1,
+    tokenize_curie_delimiters_v1,
+)
+
+
+def test_curie_delimiter_tokenization_and_crosswalk_resolution():
+    assert tokenize_curie_delimiters_v1("atlas_domain_ontology:retrieval") == "atlas domain ontology retrieval"
+    assert tokenize_curie_delimiters_v1("database.postgresql") == "database postgresql"
+    assert resolve_domain_slug_with_crosswalk_v1("ATLASALG:pagerank") == ("graph",)
+    assert resolve_domain_slug_with_crosswalk_v1("ATLASALG:hnsw") == ("retrieval", "database")
+    assert resolve_domain_slug_with_crosswalk_v1("ATLASDOM:database.postgresql") == ("database",)
+    assert resolve_domain_slug_with_crosswalk_v1("retrieval") == ("retrieval",)
+
+
+def test_extract_structured_query_kv():
+    kv = extract_structured_query_kv_v1(
+        "TURBOVEC_UNAVAILABLE 503 port 8793 calling fuseSearchRuntimeCandidates for ATLASALG:bm25"
+    )
+    assert kv["curies"] == ["ATLASALG:bm25"]
+    assert kv["crosswalkDomains"] == ["ATLASDOM:retrieval"]
+    assert kv["errorCodes"] == ["TURBOVEC_UNAVAILABLE"]
+    assert kv["portsOrStatuses"] == ["503", "8793"]
+    assert kv["symbols"] == ["fuseSearchRuntimeCandidates"]
