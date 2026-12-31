@@ -25,3 +25,12 @@ def test_extract_structured_query_kv():
     assert kv["errorCodes"] == ["TURBOVEC_UNAVAILABLE"]
     assert kv["portsOrStatuses"] == ["503", "8793"]
     assert kv["symbols"] == ["fuseSearchRuntimeCandidates"]
+
+
+def test_extract_acronym_prefixed_pascal_case_symbols():
+    kv = extract_structured_query_kv_v1(
+        "DSPy 3.5.0 BaseLM subclass raises LMUnsupportedFeatureError with JSONAdapter and API GPU"
+    )
+    assert kv["symbols"] == ["BaseLM", "JSONAdapter", "LMUnsupportedFeatureError"]
+    assert kv["errorCodes"] == []
+
