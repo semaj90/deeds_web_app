@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { generateHalton23JitterSequenceV1 } from '../spatial/taau-presets-v1.js';
 import { sha256Hex } from '../splat/spz-loader.js';
 import { applySceneCameraPoseV1 } from './scene-camera-cue-v1.js';
-import { ENCODER_FPS_V1, formatTimecodeV1, vehiclePositionAtV1 } from './scene-encoder-keyframes-v1.js';
+import { ENCODER_DURATION_MS_V1, ENCODER_FPS_V1, formatTimecodeV1, vehiclePositionAtV1 } from './scene-encoder-keyframes-v1.js';
 import { buildEncoderSceneV1, ENCODER_LAYERS_V1 } from './scene-encoder-scene-three-v1.js';
 import { projectPoseV1, type EncoderSettingsV1, type SceneLockV1 } from './scene-encoder-project-v1.js';
 
@@ -23,12 +23,12 @@ const phases = generateHalton23JitterSequenceV1(8);
 /** Reuse the preview context. Each sample is read synchronously, before WebGL discards its drawing buffer. */
 export function captureSceneFrameV1(renderer: THREE.WebGLRenderer, built: ReturnType<typeof buildEncoderSceneV1>,
 	s: EncoderSettingsV1, frame: number, stripped: boolean, still: boolean) {
-	const ms = frame * 1000 / ENCODER_FPS_V1;
+	const ms = frame * 1000 / (s.fps ?? ENCODER_FPS_V1);
 	const pose = projectPoseV1(s, ms);
 	const width = renderer.domElement.width, height = renderer.domElement.height;
 	const camera = new THREE.PerspectiveCamera(pose.fov, width / height, 0.1, 500);
 	applySceneCameraPoseV1(camera, new THREE.Vector3(), pose);
-	built.vehicle.position.set(...vehiclePositionAtV1(ms));
+	built.vehicle.position.set(...vehiclePositionAtV1(ms, s.durationMs));
 	const output = document.createElement('canvas');
 	output.width = width;
 	output.height = height;
@@ -65,9 +65,11 @@ async function glb(built: ReturnType<typeof buildEncoderSceneV1>, s: EncoderSett
 	const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
 	const animations: THREE.AnimationClip[] = [];
 	if (!s.blockoutPlan && built.vehicle.visible) {
-		const times = [0, 8];
-		animations.push(new THREE.AnimationClip('Synthetic approach', 8, [
-			new THREE.VectorKeyframeTrack(built.vehicle.name + '.position', times, times.flatMap(t => vehiclePositionAtV1(t * 1000)))
+		const seconds = (s.durationMs ?? ENCODER_DURATION_MS_V1) / 1000;
+		const times = [0, seconds];
+		animations.push(new THREE.AnimationClip('Synthetic approach', seconds, [
+			new THREE.VectorKeyframeTrack(built.vehicle.name + '.position', times,
+				times.flatMap(t => vehiclePositionAtV1(t * 1000, s.durationMs)))
 		]));
 	}
 	built.vehicle.position.set(...vehiclePositionAtV1(0));
@@ -80,7 +82,7 @@ async function glb(built: ReturnType<typeof buildEncoderSceneV1>, s: EncoderSett
 }
 
 export function referenceFramesV1(s: EncoderSettingsV1) {
-	return [...new Set([...s.camera.keyframes.map(k => k.t * ENCODER_FPS_V1 / 1000), ...s.criticalFrames])].sort((a,b) => a-b);
+	return [...new Set([...s.camera.keyframes.map(k => Math.round(k.t * (s.fps ?? ENCODER_FPS_V1) / 1000)), ...s.criticalFrames])].sort((a,b) => a-b);
 }
 
 export async function reviewBundleV1(renderer: THREE.WebGLRenderer, lock: SceneLockV1, progress: (message: string) => void) {

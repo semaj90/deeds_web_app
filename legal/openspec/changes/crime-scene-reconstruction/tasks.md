@@ -1399,3 +1399,19 @@ Note 2026-12-31 (SCENE-VIDEO-02/06/08; uncommitted):
 - 02 and 08: `scene-video-export-v1.spec.ts`, targeted vitest 8/8 (spawn is faked; the size cap is checked on the actual bytes, not the declared length). The worker path is now found by walking up from the module (`resolveSceneGradeWorkerPathV1`), not from the working directory. Tested with a mocked cwd and a build-style module path; no built server was run, and a deploy without `services/` beside it still fails with `SCENE_GRADE_WORKER_MISSING`.
 - 06: headless Chrome on the running dev server, both HTTP 200, 8.03 s, 1280x720, 0 page errors. Grade off: 2,062,074 bytes, colour. Grade on (saturation 0): 2,048,189 bytes, greyscale. Label seen in one frame of each.
 - Still open (03): the route calls `request.arrayBuffer()` after checking only the declared `content-length`, so the helper's cap applies after the whole body is buffered.
+
+## MEDIA: scene encoder media lanes (added 2026-12-31)
+
+Owner: `/demos/scene-encoder`. FreeCut (`.tmp/reference/freecut`) is a design reference only. One live renderer. Unchecked means not proven in the page.
+
+- [ ] MEDIA-01 Audio tracks: local file drop; clip in/out, gain, fades; mux through the export route's FFmpeg; ffprobe check.
+- [ ] MEDIA-02 Relief generation in the editor: image, mask, depth inputs; run `atlas_spatial.masked_relief_glb_v1`; load GLB; keep input and output SHA-256; confirm depth polarity on a real photo.
+- [ ] MEDIA-03 Asset drag and drop: GLB, OBJ, FBX, SPZ and shader/material entries from catalog search into the scene.
+- [ ] MEDIA-04 BVH controls: pick identity, selection shown in the timeline, rebuild/refit after asset changes.
+- [ ] MEDIA-05 SPZ tracks: multiple files, per-asset hash and transform, Gaussian alignment controls, disposal on remove.
+- [ ] MEDIA-06 LOD controls: near/mid/far mesh and texture targets with measured triangle, texture and memory budgets.
+- [ ] MEDIA-07 Editable keyframes in the page, including edited keys and easing in playback and export.
+- [ ] MEDIA-08 Export receipt shown to the user: keyframe times, audio mux details, FFmpeg identity, output SHA-256.
+- [ ] MEDIA-09 Path tracer: decide from the read-only report before any build.
+- [ ] MEDIA-10 Persist asset and track records in a scene revision (PostgreSQL 18, Drizzle) and read checksums back.
+- [ ] MEDIA-11 Browser proof of 01 to 08 with zero page errors; native type check.

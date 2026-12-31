@@ -7,6 +7,7 @@ with embedded PNG texture + LOD levels (lod0, lod1, lod2).
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import io
 import json
@@ -181,6 +182,41 @@ def split_geometry_by_tile(
             )
         )
     return parts
+
+
+# (name, mesh sample step, longest texture side; None keeps source resolution)
+RELIEF_VARIANTS: tuple[tuple[str, int, int | None], ...] = (
+    ("source", 1, None),
+    ("near", 2, 1024),
+    ("mid", 4, 512),
+    ("far", 8, 256),
+)
+
+
+def load_depth(depth_path: Path, size: tuple[int, int] | None = None, invert: bool = False) -> np.ndarray:
+    """Load depth (8/16-bit or float image, or 2-D .npy) as float32 [H,W]; larger value = nearer.
+
+    ``invert`` flips maps where larger means farther. ``size`` is the (width, height) of the
+    mask; a depth map of another resolution is resampled if its aspect ratio matches.
+    """
+    if Path(depth_path).suffix.lower() == ".npy":
+        depth = np.load(depth_path, allow_pickle=False).astype(np.float32)
+    else:
+        img = Image.open(depth_path)
+        # convert("L") would clip 16-bit and float depth to 255, so keep their native values.
+        if img.mode not in ("I", "F") and not img.mode.startswith("I;16"):
+            img = img.convert("L")
+        depth = np.asarray(img).astype(np.float32)
+    if depth.ndim != 2:
+        raise ValueError(f"depth must be 2-D, got shape {depth.shape}")
+    if not np.isfinite(depth).all():
+        raise ValueError("depth contains NaN or infinite values")
+    if size is not None and (depth.shape[1], depth.shape[0]) != size:
+        width, height = size
+        if abs(depth.shape[1] * height - depth.shape[0] * width) > max(width, height):
+            raise ValueError(f"depth {depth.shape[1]}x{depth.shape[0]} aspect differs from mask {width}x{height}")
+        depth = np.asarray(Image.fromarray(depth, mode="F").resize(size, Image.Resampling.BILINEAR))
+    return -depth if invert else depth
 
 
 def build_masked_relief_geometry(
@@ -358,7 +394,7 @@ def build_relief_lod_bundle(
     out_dir.mkdir(parents=True, exist_ok=True)
     rgb = np.asarray(Image.open(rgb_path).convert("RGB"))
     mask = np.asarray(Image.open(mask_path).convert("L")) > 127
-    depth = np.asarray(Image.open(depth_path).convert("L"))
+    depth = load_depth(depth_path, size=(mask.shape[1], mask.shape[0]))
 
     atlas = build_figure_ci4_tiles(rgb, mask, grid=tile_grid)
     tlut_bytes = atlas["tlut"]
@@ -432,10 +468,15 @@ def build_pii_filler_relief_glb(
     coarse silhouette and occlusion placement. Embeds a flat synthetic 4x4 neutral PNG.
     """
     mask = np.asarray(Image.open(mask_path).convert("L")) > 127
-    depth_img = Image.open(depth_path).convert("L")
+    depth = load_depth(depth_path, size=(mask.shape[1], mask.shape[0]))
     if depth_blur_radius > 0:
-        depth_img = depth_img.filter(ImageFilter.GaussianBlur(radius=depth_blur_radius))
-    depth = np.asarray(depth_img)
+        # Pillow blurs 8-bit images only; rescale wider depth ranges first.
+        if depth.min() < 0 or depth.max() > 255:
+            depth = (depth - depth.min()) * (255.0 / max(float(np.ptp(depth)), 1e-6))
+        blurred = Image.fromarray(np.rint(depth).astype(np.uint8)).filter(
+            ImageFilter.GaussianBlur(radius=depth_blur_radius)
+        )
+        depth = np.asarray(blurred)
 
     pos, uvs, idx = build_masked_relief_geometry(
         mask, depth, step=step, depth_scale=depth_scale, jump_threshold=jump_threshold
@@ -471,3 +512,128 @@ def build_pii_filler_relief_glb(
         "glbSha256": "sha256:" + hashlib.sha256(glb).hexdigest(),
         "texturePngSha256": "sha256:" + hashlib.sha256(tex_png).hexdigest(),
     }
+
+
+def _crop_texture(rgb: np.ndarray, mask: np.ndarray, max_side: int | None) -> Image.Image:
+    """Masked crop as an RGB image; pixels outside the mask become the mean masked colour."""
+    fill = np.rint(rgb[mask].mean(axis=0))
+    weight = mask.astype(np.float32)
+    height, width = mask.shape
+    scale = 1.0 if max_side is None else min(1.0, max_side / max(width, height))
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+
+    def shrink(a: np.ndarray) -> np.ndarray:
+        if size == (width, height):
+            return a
+        return np.asarray(Image.fromarray(a, mode="F").resize(size, Image.Resampling.BOX))
+
+    cov = shrink(weight)
+    out = np.stack([shrink(rgb[..., c].astype(np.float32) * weight) for c in range(3)], axis=-1)
+    out = np.where(cov[..., None] > 1e-6, out / np.maximum(cov, 1e-6)[..., None], fill)
+    return Image.fromarray(np.clip(np.rint(out), 0, 255).astype(np.uint8), mode="RGB")
+
+
+def build_relief_variants(
+    rgb_path: Path,
+    mask_path: Path,
+    depth_path: Path,
+    out_dir: Path,
+    *,
+    variants: tuple[tuple[str, int, int | None], ...] = RELIEF_VARIANTS,
+    depth_scale: float = 0.25,
+    jump_threshold: float = 0.08,
+    invert_depth: bool = False,
+) -> dict[str, Any]:
+    """Export full-colour textured relief .glb files (source/near/mid/far) + variants.json.
+
+    Every variant is sampled from the original inputs, never from another variant, and all
+    share one coordinate frame. Textures are cropped to the mask; no background is embedded.
+    """
+    rgb = np.asarray(Image.open(rgb_path).convert("RGB"))
+    mask = np.asarray(Image.open(mask_path).convert("L")) > 127
+    if rgb.shape[:2] != mask.shape:
+        raise ValueError(f"mask {mask.shape[1]}x{mask.shape[0]} does not match image {rgb.shape[1]}x{rgb.shape[0]}")
+    if not mask.any():
+        raise ValueError("mask is empty")
+    height, width = mask.shape
+    depth = load_depth(depth_path, size=(width, height), invert=invert_depth)
+
+    ys, xs = np.nonzero(mask)
+    x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+    built: list[tuple[dict[str, Any], bytes]] = []
+    for name, step, max_side in variants:
+        pos, uvs, idx = build_masked_relief_geometry(
+            mask, depth, step=step, depth_scale=depth_scale, jump_threshold=jump_threshold
+        )
+        if len(idx) == 0:
+            raise ValueError(f"variant {name!r} (step {step}) has no triangles")
+        pixel = uvs.astype(np.float64) * [max(width - 1, 1), max(height - 1, 1)]
+        crop_uvs = ((pixel + 0.5 - [x0, y0]) / [x1 - x0, y1 - y0]).astype(np.float32)
+        texture = _crop_texture(rgb[y0:y1, x0:x1], mask[y0:y1, x0:x1], max_side)
+        buf = io.BytesIO()
+        texture.save(buf, format="PNG")
+        glb = pack_glb_v2(pos, crop_uvs, idx, buf.getvalue())
+        entry = {
+            "name": name,
+            "step": step,
+            "vertices": int(len(pos)),
+            "triangles": int(len(idx) // 3),
+            "textureSize": list(texture.size),
+            "glbBytes": len(glb),
+            "glbPath": str(out_dir / f"relief-{name}.glb").replace("\\", "/"),
+            "glbSha256": "sha256:" + hashlib.sha256(glb).hexdigest(),
+        }
+        built.append((entry, glb))
+
+    # Write only after every variant built, so a failure leaves no partial set.
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for entry, glb in built:
+        Path(entry["glbPath"]).write_bytes(glb)
+    manifest = {
+        "schema": "atlas.masked-relief-glb-variants.v1",
+        "inputSha256": {
+            key: "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+            for key, path in (("rgb", rgb_path), ("mask", mask_path), ("depth", depth_path))
+        },
+        "sourceSize": [width, height],
+        "textureBbox": [x0, y0, x1, y1],
+        "depthScale": depth_scale,
+        "jumpThreshold": jump_threshold,
+        "invertDepth": invert_depth,
+        "canonicalAuthority": False,
+        "variants": [entry for entry, _ in built],
+    }
+    (out_dir / "variants.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI: print the resulting manifest as JSON; exit 2 on bad input."""
+    parser = argparse.ArgumentParser(prog="masked_relief_glb_v1", description="Masked 2.5D relief -> textured .glb")
+    parser.add_argument("--rgb", type=Path, required=True)
+    parser.add_argument("--mask", type=Path, required=True)
+    parser.add_argument("--depth", type=Path, required=True, help="8/16-bit image or .npy; larger = nearer")
+    parser.add_argument("--out", type=Path, required=True, help="output directory")
+    parser.add_argument("--depth-scale", type=float, default=0.25)
+    parser.add_argument("--jump-threshold", type=float, default=0.08)
+    parser.add_argument("--invert-depth", action="store_true", help="input uses larger = farther")
+    args = parser.parse_args(argv)
+    try:
+        manifest = build_relief_variants(
+            args.rgb,
+            args.mask,
+            args.depth,
+            args.out,
+            depth_scale=args.depth_scale,
+            jump_threshold=args.jump_threshold,
+            invert_depth=args.invert_depth,
+        )
+    except (OSError, ValueError) as error:
+        parser.exit(2, f"error: {error}\n")
+    print(json.dumps(manifest, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

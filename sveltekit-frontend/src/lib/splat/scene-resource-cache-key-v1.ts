@@ -11,7 +11,7 @@ const sceneResourceCacheIdentityV1Schema = z.object({
 	sceneRevision: z.number().int().positive(),
 	sourceBinding: z.object({ evidenceId: uuid, sourceRevision }).strict().nullable(),
 	assetSha256: sha256,
-	assetFormat: z.enum(['GLB', 'SOG', 'KTX2']),
+	assetFormat: z.enum(['GLB', 'SOG', 'KTX2', 'SPZ']),
 	resourceKind: z.enum(['geometry', 'material', 'texture', 'splat']),
 	lodTier: z.enum(['retro', 'balanced', 'detailed']),
 	codecRevision: z.string().trim().min(1).max(128),

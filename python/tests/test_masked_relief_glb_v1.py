@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import io
+import json
 import struct
 from pathlib import Path
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from atlas_spatial.masked_relief_glb_v1 import (
@@ -11,6 +14,9 @@ from atlas_spatial.masked_relief_glb_v1 import (
     build_masked_relief_geometry,
     build_pii_filler_relief_glb,
     build_relief_lod_bundle,
+    build_relief_variants,
+    load_depth,
+    main,
     pack_glb_v2,
     quantize_palette_rgba16_be,
 )
@@ -99,3 +105,82 @@ def test_figure_ci4_tiles_keep_rare_colour_ignore_background_and_fit_tmem():
     pal = np.asarray([[int(h[i : i + 2], 16) for i in (1, 3, 5)] for h in atlas["paletteHex"]])
     assert np.abs(pal - [200, 120, 90]).sum(axis=1).min() < 24
     assert np.abs(pal - [0, 255, 0]).sum(axis=1).min() > 100
+
+
+def _read_glb(path: Path) -> tuple[dict, bytes]:
+    data = path.read_bytes()
+    assert struct.unpack_from("<4sII", data, 0) == (b"glTF", 2, len(data))
+    json_len = struct.unpack_from("<I", data, 12)[0]
+    return json.loads(data[20 : 20 + json_len]), data[28 + json_len :]
+
+
+def _write_inputs(tmp_path: Path) -> tuple[Path, Path, Path]:
+    rgb = np.zeros((48, 64, 3), dtype=np.uint8)
+    rgb[:] = [0, 255, 0]  # background must never be embedded
+    rgb[8:40, 16:48] = [200, 40, 40]
+    mask = np.zeros((48, 64), dtype=np.uint8)
+    mask[8:40, 16:48] = 255
+    depth = np.tile(np.linspace(1000, 60000, 64).astype(np.uint16), (48, 1))
+    paths = tmp_path / "rgb.png", tmp_path / "mask.png", tmp_path / "depth.png"
+    for array, path in zip((rgb, mask, depth), paths):
+        Image.fromarray(array).save(path)
+    return paths
+
+
+def test_load_depth_keeps_16_bit_range_resizes_and_inverts(tmp_path: Path):
+    depth = np.tile(np.linspace(1000, 60000, 32).astype(np.uint16), (24, 1))
+    path = tmp_path / "depth.png"
+    Image.fromarray(depth).save(path)
+
+    loaded = load_depth(path)
+    assert np.array_equal(loaded, depth.astype(np.float32))
+    assert load_depth(path, size=(64, 48)).shape == (48, 64)
+    assert np.array_equal(load_depth(path, invert=True), -loaded)
+    np.save(tmp_path / "depth.npy", depth.astype(np.float32))
+    assert np.array_equal(load_depth(tmp_path / "depth.npy"), loaded)
+    with pytest.raises(ValueError, match="aspect"):
+        load_depth(path, size=(48, 48))
+    np.save(tmp_path / "bad.npy", np.full((4, 4), np.nan))
+    with pytest.raises(ValueError, match="NaN"):
+        load_depth(tmp_path / "bad.npy")
+
+
+def test_relief_variants_are_textured_measured_and_share_one_frame(tmp_path: Path):
+    rp, mp, dp = _write_inputs(tmp_path)
+    variants = (("source", 1, None), ("near", 2, 16), ("far", 4, 8))
+    manifest = build_relief_variants(rp, mp, dp, tmp_path / "out", variants=variants, jump_threshold=0.5)
+
+    rows = manifest["variants"]
+    assert [v["textureSize"] for v in rows] == [[32, 32], [16, 16], [8, 8]]
+    assert rows[0]["vertices"] == 32 * 32 and rows[0]["triangles"] == 31 * 31 * 2
+    assert rows[0]["vertices"] > rows[1]["vertices"] > rows[2]["vertices"]
+
+    bounds = []
+    for row in rows:
+        gltf, blob = _read_glb(Path(row["glbPath"]))
+        position, uv = gltf["accessors"][0], gltf["accessors"][1]
+        bounds.append(position["min"][:2])
+        view = gltf["bufferViews"][uv["bufferView"]]
+        uvs = np.frombuffer(blob, "<f4", uv["count"] * 2, view["byteOffset"])
+        assert uvs.min() >= 0.0 and uvs.max() <= 1.0
+        image = gltf["bufferViews"][gltf["images"][0]["bufferView"]]
+        png = blob[image["byteOffset"] : image["byteOffset"] + image["byteLength"]]
+        texture = np.asarray(Image.open(io.BytesIO(png)))
+        assert np.all(texture == [200, 40, 40])
+    # A coarse grid may stop up to step-1 pixels short of the mask edge (2/width units per pixel).
+    assert np.abs(np.asarray(bounds) - bounds[0]).max() <= 3 * 2 / 64 + 1e-6
+
+
+def test_cli_writes_variants_and_rejects_mismatched_mask(tmp_path: Path, capsys):
+    rp, mp, dp = _write_inputs(tmp_path)
+    args = ["--rgb", str(rp), "--mask", str(mp), "--depth", str(dp), "--jump-threshold", "0.5"]
+
+    assert main([*args, "--out", str(tmp_path / "cli")]) == 0
+    assert [v["name"] for v in json.loads(capsys.readouterr().out)["variants"]] == ["source", "near", "mid", "far"]
+    assert (tmp_path / "cli" / "variants.json").is_file()
+
+    Image.fromarray(np.full((10, 10), 255, dtype=np.uint8)).save(mp)
+    with pytest.raises(SystemExit) as exit_info:
+        main([*args, "--out", str(tmp_path / "bad")])
+    assert exit_info.value.code == 2
+    assert not (tmp_path / "bad").exists()

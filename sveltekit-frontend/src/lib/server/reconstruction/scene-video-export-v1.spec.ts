@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -11,9 +13,14 @@ const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock('node:child_process', async (original) => ({ ...(await original<object>()), spawn }));
 
 import {
+	buildSceneVideoReceiptV1,
 	encodeSceneFramesV1,
+	mp4VideoFrameCountV1,
+	readSceneFrameBytesV1,
 	resolveSceneGradeWorkerPathV1,
-	SCENE_VIDEO_MAX_BYTES_V1
+	SCENE_VIDEO_MAX_BYTES_V1,
+	SCENE_VIDEO_MAX_FRAMES_V1,
+	sceneVideoLimitsV1
 } from './scene-video-export-v1.js';
 
 const LABEL = 'Demonstrative reconstruction - not original footage';
@@ -115,5 +122,71 @@ describe('resolveSceneGradeWorkerPathV1', () => {
 	it('finds the worker from a build output inside the repo', () => {
 		const chunk = pathToFileURL(resolve(__dirname, '../../../../build/server/chunks/x.js')).href;
 		expect(resolveSceneGradeWorkerPathV1(chunk)).toBe(WORKER);
+	});
+});
+
+const FFMPEG = process.env.FFMPEG_PATH || 'C:/Users/james/.stacher/ffmpeg.exe';
+
+describe.skipIf(!existsSync(FFMPEG))('export receipt on a real MP4', () => {
+	it('records digests, the encoded frame count and an unverified client hash', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'scene-receipt-spec-'));
+		try {
+			const output = join(dir, 'a.mp4');
+			execFileSync(FFMPEG, [
+				'-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=64x32:r=30', '-f', 'lavfi', '-i', 'sine',
+				'-frames:v', '7', '-shortest', '-c:v', 'mpeg4', '-c:a', 'aac', '-movflags', '+faststart', output
+			]);
+			const video = readFileSync(output);
+			const receipt = buildSceneVideoReceiptV1({ frames: jpeg, video, fps: 30, clientManifestSha256: 'a'.repeat(64) });
+			expect(receipt).toEqual({
+				schema: 'scene-video-export-receipt.v1',
+				inputFramesSha256: `sha256:${createHash('sha256').update(jpeg).digest('hex')}`,
+				mp4Sha256: `sha256:${createHash('sha256').update(video).digest('hex')}`,
+				fps: 30,
+				frameCount: 7,
+				grade: null,
+				audio: [],
+				serverEncodeMs: null,
+				clientAsserted: { manifestSha256: 'a'.repeat(64), renderReport: null, verified: false }
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('refuses bytes without a video sample table', () => {
+		expect(() => mp4VideoFrameCountV1(Buffer.from('mp4'))).toThrow('SCENE_VIDEO_RECEIPT_FAILED');
+	});
+});
+
+describe('readSceneFrameBytesV1', () => {
+	const stream = (chunks: number, size: number, onCancel = () => {}) => {
+		let sent = 0;
+		return new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (sent++ < chunks) controller.enqueue(new Uint8Array(size));
+				else controller.close();
+			},
+			cancel: onCancel
+		});
+	};
+
+	it('joins the chunks up to the cap', async () => {
+		await expect(readSceneFrameBytesV1(stream(2, 4), 8)).resolves.toHaveLength(8);
+	});
+
+	it('stops reading once the received bytes pass the cap', async () => {
+		const cancelled = vi.fn();
+		await expect(readSceneFrameBytesV1(stream(1000, 4, cancelled), 8)).rejects.toThrow('SCENE_VIDEO_TOO_LARGE');
+		expect(cancelled).toHaveBeenCalled();
+	});
+});
+
+describe('sceneVideoLimitsV1', () => {
+	it('keeps the 8 s caps and scales them to 20 s', () => {
+		expect(sceneVideoLimitsV1()).toEqual({ maxBytes: SCENE_VIDEO_MAX_BYTES_V1, timeoutMs: 120_000 });
+		expect(sceneVideoLimitsV1(20000)).toEqual({ maxBytes: 600 * 256 * 1024, timeoutMs: 300_000 });
+		expect(SCENE_VIDEO_MAX_FRAMES_V1).toBe(600);
+		expect(() => sceneVideoLimitsV1(60000)).toThrow('SCENE_VIDEO_BAD_DURATION');
 	});
 });
