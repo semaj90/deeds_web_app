@@ -50,4 +50,25 @@ describe('atlasAgentEventV1Schema & mergeAgentEventsSafeV1', () => {
 		const merged = mergeAgentEventsSafeV1([e1, e2], [dup, stale]);
 		expect(merged.map((e) => e.eventId)).toEqual(['evt-1', 'evt-2']);
 	});
+
+	it('validates structured intent and verification event types with receipt evidence', () => {
+		const intentEvt = baseEvent({
+			eventId: 'evt-intent-1',
+			eventType: 'intent.classified',
+			message: 'Ordered intent proposal: EXPLAIN -> REVIEW (READ_ONLY)'
+		});
+		const verFailEvt = baseEvent({
+			eventId: 'evt-ver-1',
+			eventType: 'verification.failed',
+			severity: 'warning',
+			protocolState: 'FAILED',
+			message: 'KernelDagCandidate 3/3 proposals failed numeric edge-case verification',
+			evidence: {
+				receiptId: 'kernel-dag-verified-repair-receipt-v1',
+				receiptSha256: 'sha256:61e587d232580ac86bd00f8a9d73dffe1b350e3324d2683e3679a393887e3b1d'
+			}
+		});
+		expect(atlasAgentEventV1Schema.safeParse(intentEvt).success).toBe(true);
+		expect(atlasAgentEventV1Schema.safeParse(verFailEvt).success).toBe(true);
+	});
 });

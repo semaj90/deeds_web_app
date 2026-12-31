@@ -37,6 +37,17 @@ AtlasAgentEventTypeV1 = Literal[
     "service.health",
     "deployment.progress",
     "rollback.completed",
+    "runtime.discovered",
+    "intent.extracted",
+    "intent.classified",
+    "intent.ambiguous",
+    "policy.approval_required",
+    "retrieval.started",
+    "retrieval.completed",
+    "ace.packet.created",
+    "repair.proposed",
+    "verification.failed",
+    "verification.passed",
 ]
 
 AtlasEventSeverityV1 = Literal["info", "success", "warning", "error"]
