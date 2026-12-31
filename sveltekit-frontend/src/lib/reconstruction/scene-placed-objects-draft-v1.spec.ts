@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Mesh } from 'three';
 import {
+	floorPlacementPositionV1,
+	withPlacedObjectsV1,
 	placePrimitiveObjectV1,
 	PLACEABLE_PRIMITIVE_KINDS_V1,
 	removePlacedObjectV1,
@@ -8,6 +10,7 @@ import {
 } from './scene-placed-objects-draft-v1.js';
 import { createPlacedSceneObjectsThreeV1 } from './scene-placed-objects-three-v1.js';
 import { hashGeometryRecipeV1 } from './scene-object-registry-v1.js';
+import { createSceneQualityReceiptV1, sceneDocumentV1Schema, stableStringifySceneDocumentV1 } from '$lib/splat/scene-document-v1.js';
 
 describe('placePrimitiveObjectV1 (COMP-03b)', () => {
 	it('creates valid demonstrative recipes and instances for all four primitive kinds', () => {
@@ -110,5 +113,47 @@ describe('placePrimitiveObjectV1 (COMP-03b)', () => {
 		});
 		expect(afterAllDeleted.authoredObjects).toHaveLength(0);
 		expect(afterAllDeleted.geometryRecipes).toHaveLength(0);
+	});
+
+	const id = (n: number) => `00000000-0000-4000-8000-0000000000${n}`;
+	type PlaceInput = Parameters<typeof placePrimitiveObjectV1>[0];
+	const placeBox = (authoredObjects: PlaceInput['authoredObjects'], geometryRecipes: PlaceInput['geometryRecipes'], n: number) =>
+		placePrimitiveObjectV1({ kind: 'box', authoredObjects, geometryRecipes, createObjectId: () => id(n) });
+
+	it('keeps names, indices and floor slots unique when placing after a delete', () => {
+		const first = placeBox([], [], 30);
+		const second = placeBox(first.authoredObjects, first.geometryRecipes, 31);
+		const after = removePlacedObjectV1({ authoredObjects: second.authoredObjects, geometryRecipes: second.geometryRecipes, objectId: id(30) });
+		const third = placeBox(after.authoredObjects, after.geometryRecipes, 32);
+		expect(third.placed.name).toBe('Box 3');
+		expect(third.placed.instanceIndex).toBe(2);
+		expect(third.placed.transform.position).toEqual(first.placed.transform.position);
+		expect(third.placed.transform.position).not.toEqual(second.placed.transform.position);
+	});
+
+	it('puts a shape on the floor where the picking ray lands, or nowhere', () => {
+		const origin = { x: 1, y: 10, z: 2 };
+		expect(floorPlacementPositionV1({ kind: 'cone', origin, direction: { x: 0.6, y: -0.8, z: 0 } })).toEqual([8.5, 0.6, 2]);
+		for (const y of [0, 0.5]) {
+			expect(floorPlacementPositionV1({ kind: 'box', origin, direction: { x: 1, y, z: 0 } })).toBeNull();
+		}
+	});
+
+	it('keeps placed fields through the saved-manifest schema and drops them once all are deleted', () => {
+		const placed = placeBox([], [], 40);
+		const base = {
+			schema: 'parent-atlas.scene-document.v1' as const, sceneId: id(41), caseId: id(42), status: 'HYPOTHESIS' as const,
+			revision: 1, parentManifestSha256: null, createdAt: '2026-12-31T00:00:00.000Z', coordinateFrame: 'LOCAL_UNCALIBRATED' as const,
+			objects: [], animations: [], assets: [], quality: createSceneQualityReceiptV1({ derivedAssetBytes: 0, triangleCount: 0 })
+		};
+		const saved = sceneDocumentV1Schema.parse(withPlacedObjectsV1(base, placed.authoredObjects, placed.geometryRecipes));
+		const reread = sceneDocumentV1Schema.parse(JSON.parse(stableStringifySceneDocumentV1(saved)));
+		expect(reread.authoredSceneObjects).toEqual(placed.authoredObjects);
+		expect(reread.geometryRecipes).toEqual(placed.geometryRecipes);
+
+		const emptied = removePlacedObjectV1({ authoredObjects: placed.authoredObjects, geometryRecipes: placed.geometryRecipes, objectId: id(40) });
+		const next = withPlacedObjectsV1(reread, emptied.authoredObjects, emptied.geometryRecipes);
+		expect(next).not.toHaveProperty('authoredSceneObjects');
+		expect(next).not.toHaveProperty('geometryRecipes');
 	});
 });

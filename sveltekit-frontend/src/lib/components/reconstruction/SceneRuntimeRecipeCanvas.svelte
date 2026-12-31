@@ -19,7 +19,7 @@
 	import { compileReviewedPolygonMeshV1 } from '$lib/splat/reviewed-polygon-mesh-v1.js';
 	import { SceneTransformEditContextV1, yawTransformV1, type SceneObjectTransformEditV1 } from '$lib/reconstruction/scene-object-transform-edits-v1.js';
 	import { buildSceneObjectInspectorV1 } from '$lib/reconstruction/scene-object-inspector-v1.js';
-	import { PLACEABLE_PRIMITIVE_KINDS_V1, placePrimitiveObjectV1, removePlacedObjectV1, updatePlacedObjectTransformV1, type PlaceablePrimitiveKindV1 } from '$lib/reconstruction/scene-placed-objects-draft-v1.js';
+	import { PLACEABLE_PRIMITIVE_KINDS_V1, floorPlacementPositionV1, withPlacedObjectsV1, placePrimitiveObjectV1,removePlacedObjectV1, updatePlacedObjectTransformV1, type PlaceablePrimitiveKindV1 } from '$lib/reconstruction/scene-placed-objects-draft-v1.js';
 	import type { SceneGeometryRecipeV1, SceneObjectInstanceV1 } from '$lib/reconstruction/scene-object-contract-v1.js';
 	import { SceneDeformationBrushV1, type DeformationRevisionReceiptV1 } from '$lib/scene/scene-deformation-brush-v1.js';
 	import { planGoapWhatIfV1, type GoapOperatorV1, type GoapSimulationPlanV1 } from '$lib/splat/scene-goap-planner-v1.js';
@@ -80,6 +80,7 @@
 	let authoredObjects = $state.raw<SceneObjectInstanceV1[]>([]);
 	let geometryRecipes = $state.raw<SceneGeometryRecipeV1[]>([]);
 	let placedObjectsError = $state('');
+	let armedPrimitiveKind = $state<PlaceablePrimitiveKindV1 | null>(null);
 	let activePlacedGroup: import('three').Group | null = null;
 	let rebuildPlacedGroup: ((objects: readonly SceneObjectInstanceV1[], recipes: readonly SceneGeometryRecipeV1[]) => void) | null = null;
 	const selectedPlacedObject = $derived(authoredObjects.find((item) => item.objectId === houseObject?.id) ?? null);
@@ -745,11 +746,11 @@
 		contourNoteText = '';
 	}
 
-	function addPlacedPrimitive(kind: PlaceablePrimitiveKindV1) {
+	function addPlacedPrimitive(kind: PlaceablePrimitiveKindV1, position?: readonly [number, number, number]) {
 		if (saving || preparing || !polygonDraftsReady) return;
 		placedObjectsError = '';
 		try {
-			const result = placePrimitiveObjectV1({ kind, authoredObjects, geometryRecipes });
+			const result = placePrimitiveObjectV1({ kind, authoredObjects, geometryRecipes, position });
 			geometryRecipes = result.geometryRecipes;
 			authoredObjects = result.authoredObjects;
 			rebuildPlacedGroup?.(authoredObjects, geometryRecipes);
@@ -859,11 +860,12 @@
 			const draft = { schema: 'parent-atlas.scene-preview-draft/v1' as const, plan, annotations: $state.snapshot(annotations),
 				...(polygonEdits.length ? { polygonEdits } : {}), ...(contourNotes.length ? { contourNotes } : {}),
 				...(transformEdits.length ? { transformEdits } : {}) };
-			const key = JSON.stringify({ expectedRevision, draft });
+			// Placed objects are part of the key, so a retry after editing them does not resend the old payload.
+			const key = JSON.stringify({ expectedRevision, draft, authoredObjects, geometryRecipes });
 			if (pendingSave?.key !== key) {
 				const evidenceBindings = new Map((saved?.manifest.evidenceBindings ?? []).map((binding) => [binding.evidenceId, binding]));
 				for (const { evidenceId, sourceRevision } of plan.sources) evidenceBindings.set(evidenceId, { evidenceId, sourceRevision });
-				const manifest = sceneDocumentV1Schema.parse({
+				const manifest = sceneDocumentV1Schema.parse(withPlacedObjectsV1({
 					...(saved?.manifest ?? {
 						schema: 'parent-atlas.scene-document.v1', sceneId: plan.sceneId, caseId: plan.caseId,
 						status: 'HYPOTHESIS', coordinateFrame: 'LOCAL_UNCALIBRATED', objects: [], animations: [], assets: [],
@@ -872,10 +874,8 @@
 					revision: expectedRevision + 1, createdAt: new Date().toISOString(),
 					parentManifestSha256: saved?.manifestSha256 ?? null,
 					evidenceBindings: [...evidenceBindings.values()],
-					...(geometryRecipes.length ? { geometryRecipes } : {}),
-					...(authoredObjects.length ? { authoredSceneObjects: authoredObjects } : {}),
 					proceduralPreviewDraft: draft
-				});
+				}, authoredObjects, geometryRecipes));
 				pendingSave = { key, payload: JSON.stringify({ commandId: crypto.randomUUID(), expectedRevision, manifest }) };
 			}
 			const response = await fetch(`/api/cases/${plan.caseId}/scenes/${plan.sceneId}/revisions`, {
@@ -1121,6 +1121,12 @@
 						const rect = canvas.getBoundingClientRect();
 						cursor.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
 						raycaster.setFromCamera(cursor, camera);
+						if (armedPrimitiveKind) {
+							const spot = floorPlacementPositionV1({ kind: armedPrimitiveKind, origin: raycaster.ray.origin, direction: raycaster.ray.direction });
+							if (spot) addPlacedPrimitive(armedPrimitiveKind, spot);
+							else placedObjectsError = 'Click on the floor to place the shape.';
+							return;
+						}
 						let hit: import('three').Object3D | undefined = raycaster.intersectObject(runtime!.root, true)[0]?.object;
 						while (hit && hit !== runtime!.root && !hit.userData.houseObject &&
 							typeof hit.userData.objectId !== 'string' && typeof hit.userData.actorId !== 'string' && typeof hit.userData.assetId !== 'string') hit = hit.parent ?? undefined;
@@ -1274,10 +1280,15 @@
 		<div class="placed-primitives" role="group" aria-label="Place demonstrative primitive">
 			<span>Place primitive (local until saved):</span>
 			{#each PLACEABLE_PRIMITIVE_KINDS_V1 as kind (kind)}
-				<button type="button" disabled={saving || preparing || !polygonDraftsReady} onclick={() => addPlacedPrimitive(kind)}>
+				<button type="button" aria-pressed={armedPrimitiveKind === kind} disabled={saving || preparing || !polygonDraftsReady} onclick={() => { placedObjectsError = ''; armedPrimitiveKind = armedPrimitiveKind === kind ? null : kind; }}>
 					+ {kind[0]!.toUpperCase() + kind.slice(1)}
 				</button>
 			{/each}
+			{#if armedPrimitiveKind}
+				<span role="status">Click the floor to place a {armedPrimitiveKind}.</span>
+				<button type="button" disabled={saving || preparing || !polygonDraftsReady} onclick={() => addPlacedPrimitive(armedPrimitiveKind!)}>Add at next free spot</button>
+				<button type="button" onclick={() => { armedPrimitiveKind = null; }}>Stop placing</button>
+			{/if}
 			{#if placedObjectsError}<p class="error" role="alert">{placedObjectsError}</p>{/if}
 		</div>
 		{#if houseObjects.length}

@@ -80,10 +80,34 @@ export interface PlacePrimitiveResultV1 {
 	reusedRecipe: boolean;
 }
 
-function defaultStaggeredPosition(count: number, halfHeight: number): [number, number, number] {
-	const column = count % 4;
-	const row = Math.floor(count / 4);
-	return [Number((column * 1.6 - 2.4).toFixed(3)), halfHeight, Number((row * 1.6).toFixed(3))];
+/** First grid slot with no placed object on it, so placing after a delete does not stack shapes. */
+function defaultStaggeredPosition(objects: readonly SceneObjectInstanceV1[], halfHeight: number): [number, number, number] {
+	for (let slot = 0; ; slot += 1) {
+		const x = Number(((slot % 4) * 1.6 - 2.4).toFixed(3));
+		const z = Number((Math.floor(slot / 4) * 1.6).toFixed(3));
+		if (!objects.some(({ transform: { position } }) => Math.abs(position[0] - x) < 0.8 && Math.abs(position[2] - z) < 0.8)) {
+			return [x, halfHeight, z];
+		}
+	}
+}
+
+/**
+ * World position for a shape resting on the floor plane (y = 0) where a picking ray meets it.
+ * Returns null when the ray does not point down onto the floor within `maxDistance`.
+ */
+export function floorPlacementPositionV1(input: {
+	kind: PlaceablePrimitiveKindV1;
+	origin: { x: number; y: number; z: number };
+	direction: { x: number; y: number; z: number };
+	maxDistance?: number;
+}): [number, number, number] | null {
+	const { origin, direction } = input;
+	const distance = -origin.y / direction.y;
+	if (!(distance > 0) || distance > (input.maxDistance ?? 500)) return null;
+	const x = origin.x + direction.x * distance;
+	const z = origin.z + direction.z * distance;
+	if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+	return [Number(x.toFixed(3)), DEFAULT_PRIMITIVE_SPECS_V1[input.kind].halfHeight, Number(z.toFixed(3))];
 }
 
 /**
@@ -105,14 +129,17 @@ export function placePrimitiveObjectV1(input: PlacePrimitiveInputV1): PlacePrimi
 		})
 	);
 	const geometryRecipes = existingRecipe ? [...input.geometryRecipes] : [...input.geometryRecipes, recipe];
-	const sameKindCount = input.authoredObjects.filter((item) => item.recipeId === recipe.recipeId).length;
+	// One past the highest index in use, so names and indices stay unique after a delete.
+	const nextIndex = input.authoredObjects
+		.filter((item) => item.recipeId === recipe.recipeId)
+		.reduce((next, item) => Math.max(next, (item.instanceIndex ?? 0) + 1), 0);
 	const objectId = input.createObjectId?.() ?? crypto.randomUUID();
 	const position: [number, number, number] = input.position
 		? [input.position[0], input.position[1], input.position[2]]
-		: defaultStaggeredPosition(input.authoredObjects.length, spec.halfHeight);
+		: defaultStaggeredPosition(input.authoredObjects, spec.halfHeight);
 	const placed = sceneObjectInstanceV1Schema.parse({
 		objectId,
-		name: `${spec.label} ${sameKindCount + 1}`,
+		name: `${spec.label} ${nextIndex + 1}`,
 		recipeId: recipe.recipeId,
 		ontologyConceptId: spec.ontologyConceptId,
 		transform: {
@@ -122,7 +149,7 @@ export function placePrimitiveObjectV1(input: PlacePrimitiveInputV1): PlacePrimi
 		},
 		isInstanced: true,
 		instancedMeshKey: recipe.recipeId,
-		instanceIndex: sameKindCount
+		instanceIndex: nextIndex
 	});
 	return {
 		geometryRecipes,
@@ -160,16 +187,34 @@ export function updatePlacedObjectTransformV1(input: {
 }
 
 /**
+ * Writes the draft arrays into a manifest. An empty array removes the key, so objects
+ * deleted from a saved scene are not carried forward by spreading the previous manifest.
+ */
+export function withPlacedObjectsV1<T extends object>(
+	manifest: T,
+	authoredObjects: readonly SceneObjectInstanceV1[],
+	geometryRecipes: readonly SceneGeometryRecipeV1[]
+): T & { authoredSceneObjects?: SceneObjectInstanceV1[]; geometryRecipes?: SceneGeometryRecipeV1[] } {
+	const next: T & { authoredSceneObjects?: SceneObjectInstanceV1[]; geometryRecipes?: SceneGeometryRecipeV1[] } = { ...manifest };
+	delete next.authoredSceneObjects;
+	delete next.geometryRecipes;
+	if (authoredObjects.length) next.authoredSceneObjects = [...authoredObjects];
+	if (geometryRecipes.length) next.geometryRecipes = [...geometryRecipes];
+	return next;
+}
+
+/**
  * COMP-03c: removes a locally placed object and prunes its recipe only when no
- * remaining instance references that `recipeId`.
+ * remaining instance references that `recipeId`. Other recipes are left alone.
  */
 export function removePlacedObjectV1(input: {
 	authoredObjects: readonly SceneObjectInstanceV1[];
 	geometryRecipes: readonly SceneGeometryRecipeV1[];
 	objectId: string;
 }): { authoredObjects: SceneObjectInstanceV1[]; geometryRecipes: SceneGeometryRecipeV1[] } {
+	const removed = input.authoredObjects.find((item) => item.objectId === input.objectId);
 	const authoredObjects = input.authoredObjects.filter((item) => item.objectId !== input.objectId);
-	const referencedRecipeIds = new Set(authoredObjects.map((item) => item.recipeId));
-	const geometryRecipes = input.geometryRecipes.filter((recipe) => referencedRecipeIds.has(recipe.recipeId));
+	const orphaned = removed && !authoredObjects.some((item) => item.recipeId === removed.recipeId) ? removed.recipeId : null;
+	const geometryRecipes = input.geometryRecipes.filter((recipe) => recipe.recipeId !== orphaned);
 	return { authoredObjects, geometryRecipes };
 }

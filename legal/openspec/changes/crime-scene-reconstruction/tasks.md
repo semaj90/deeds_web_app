@@ -1333,7 +1333,7 @@ Audit level: file-name and text search only. Nothing was run, so "exists" means 
 - [ ] COMP-02 Keep `catalogAssetId`, `previewAssetId` and `sceneInstanceId` distinct, so a preview model cannot be saved as the catalog asset. First reproduce the reported oak-tree/detective-sample preview mix-up.
 - [ ] COMP-03 Catalog drag-and-drop plus a click-to-place alternative; payload is a reference, not mesh bytes. Placed objects are demonstrative, never evidence anchors.
 - [ ] COMP-04 Instance the shared geometry; update BVH bounds on move.
-- [ ] COMP-05 Save and reload test for the slice (a real save writes a permanent revision row; needs approval).
+- [x] COMP-05 Save and reload test for the slice (a real save writes a permanent revision row; needs approval). Proof 2026-12-31: headless Chrome, test case e24ea092, scene 3114f453: placed box/sphere/cylinder/cone, "Save scene draft" returned 201 revision 3 (sha256 4ad15c3b...4a74, 4 objects + 4 recipes, read back by API and SQL), reload listed and drew all four, 0 page errors. Temporary :5199 server with SCENE_PERSISTENCE_ENABLED=true, stopped afterwards.
 - [ ] COMP-06 After 01-05: docked inspector (non-modal) over the existing transform state; hierarchy list.
 - [ ] COMP-07 Later: LOD levels and texture palette profiles through existing owners, with measured triangle and byte counts.
 - [ ] COMP-08 Later: GLB/JSON/CHR3D export with digest checks.
@@ -1360,8 +1360,9 @@ COMP-03a (2026-12-30): `lib/reconstruction/scene-placed-objects-three-v1.ts` dra
 
 ### HANDOFF 2026-12-30 (scene composer) - nothing committed
 - [x] COMP-03a-code Draw and select saved box/sphere/cylinder/cone objects (2 unit tests; native check clean for these files).
-- [ ] COMP-03a-proof See it in a browser with a scene that has `authoredSceneObjects` (no UI creates them yet).
-- [ ] COMP-03b Click-to-place those four shapes: write `geometryRecipes` + `authoredSceneObjects`; local until saved. Start here.
+- [x] COMP-03a-proof See it in a browser with a scene that has `authoredSceneObjects` (no UI creates them yet). See COMP-05 proof.
+- [x] COMP-03b Click-to-place those four shapes: write `geometryRecipes` + `authoredSceneObjects`; local until saved. See COMP-05 proof.
+  - 2026-12-31: built and observed, left open (no execution receipt or real save/reload). Command, from `sveltekit-frontend`: `npx vitest run src/lib/reconstruction/scene-placed-objects src/lib/splat/scene-document-v1.spec.ts "scenes/[sceneId]/revisions"`. pick a shape, click the floor (plane y = 0, even where walls or props are in front), or "Add at next free spot". Fixed: deleting saved objects now drops them from the next manifest, a retry after editing objects no longer resends the old payload, and names/slots stay unique after a delete. 40 targeted tests pass, 1 PG18 scratch spec skipped (its setup fails without `caseId`). Headless `/demos/curfew-beach-scene` (persistence off, non-GET blocked): all four placed at the clicked spots, remove worked, no page errors. Not run: a real save and reload, native type check. Save route keeps both fields (read of code plus schema round-trip test); it does not check `recipeHash` or that an object's `recipeId` exists. Move, scale and remove controls for 03c already exist; turn and drag-and-drop do not.
 - [ ] COMP-03c Move/turn/resize/delete placed objects (today `transformEdits` accepts planned actors/primitives only), then drag-and-drop.
 - [ ] COMP-03d Other shapes (torus, wedge, stairs, etc.): recipe `primitiveKind` does not allow them; needs a format addition or GLB.
 - [ ] COMP-03e Load saved `glb` objects (Blender or nock3d props). Needs an asset reference design.
@@ -1374,7 +1375,7 @@ COMP-03a (2026-12-30): `lib/reconstruction/scene-placed-objects-three-v1.ts` dra
 Branch `session/2026-12-16-eg2-convergence`; nothing committed. Synthetic scene only.
 
 - [x] SCENE-VIDEO-01 `/demos/scene-encoder` "Export Video": browser renders 241 frames (1280x720 JPEG), `POST .../scene-encoder/export`, FFmpeg `h264_nvenc` burns in the demonstrative label, page plays and downloads the MP4. Files: `+page.svelte`, `export/+server.ts`, `src/lib/server/reconstruction/scene-video-export-v1.ts`. Proof: one headless Chrome run on the dev server (8.03 s, 2,062,074 bytes, 0 page errors, one frame checked by eye); `svelte-check-native` 2257 files, 0 errors.
-- [ ] SCENE-VIDEO-02 Spec for the export helper (rejects non-JPEG, size cap, label present).
+- [x] SCENE-VIDEO-02 Spec for the export helper (rejects non-JPEG, size cap, label present).
 - [ ] SCENE-VIDEO-03 Production `BODY_SIZE_LIMIT` not set or tested for the frame upload.
 - [x] SCENE-VIDEO-04 Dawn colour-grade + layer-mask pass: `services/scene-export-worker/` (`webgpu@0.6.2` exact, installed with `--ignore-scripts`; its postinstall is macOS-only). Export takes an optional grade (`?saturation&brightness&contrast`, page checkbox, default off); label is drawn after the grade; a missing, failing or no-output worker fails the export. Proof (2026-12-30): `node --test` 5/5, GPU vs CPU reference max channel difference 0 at 67x35 on the RTX 3060 Ti (neutral, graded, greyscale, layer mask); `encodeSceneFramesV1` run directly on 241 synthetic 1280x720 frames with `FFMPEG_PATH` (`.stacher/ffmpeg.exe`): off / neutral / graded all 241 frames, neutral vs off PSNR 41 dB, one frame checked by eye; `svelte-check-native` 2257 files, 0 errors. `.gitignore` now exempts the worker folder from `/services/*` (lock file stays ignored). Not proven (dev server :5173 was not answering): the HTTP route and page controls in a browser; the layer mask in the export (the browser sends no layer IDs). `tools/ffmpeg` on PATH cannot use NVENC with driver 580.88 (needs 610+).
 - [ ] SCENE-VIDEO-05 LibTorch alignment: deferred, not needed for a synthetic scene with an exact camera.
@@ -1382,3 +1383,35 @@ Branch `session/2026-12-16-eg2-convergence`; nothing committed. Synthetic scene 
 Also open from this session (details in chat only):
 - `origin/main`: `scripts/atlas/build-tier-b-task-draft-v1.mjs` and `run-final-integration-gate.ps1` fail to parse. Offered: new branch from `origin/main`, fix both, carry the harness `timingScope` line and notes from the harness and kanban branches, open a PR. Not yet approved.
 - Disk: `deeds-web-app-merged-check` worktree removed by the operator; harness and kanban removal commands offered, not run. C: about 8 GB free.
+
+### HANDOFF 2026-12-30 (late): pushed to main
+
+Start here. This replaces "nothing committed" in the notes above.
+
+- `origin/main` = `d12b16c1377` (181 files, no new file over 1 MB). Branch `session/2026-12-16-eg2-convergence` has two local commits, not pushed to its own remote.
+- Left uncommitted or unpushed: files over 10 MB (three tracked reports stay at older versions), `.archive/`, `.claude/settings.local.json`, changes inside submodules `claude-mem`, `granite-docling-258M`, `turbovec`, and this note.
+- [x] SCENE-VIDEO-06 Run "Export Video" in a browser with the grade checkbox off and on (dev server was not answering after the Dawn change).
+- [ ] SCENE-VIDEO-07 The layer mask is not used by the export: the browser sends no layer IDs.
+- [x] SCENE-VIDEO-08 The grade worker path resolves from the `sveltekit-frontend` working directory; a build started elsewhere returns `SCENE_GRADE_WORKER_MISSING`.
+- [ ] VIDEO-SYMBOL-01 `.tmp/video-catalog` packets (686 files) have transcript text and proposed domain/language labels, no symbol or AST fields. Idea, not designed: match identifiers from transcripts or OCR against the symbol registry, as ranking proposals only. Keep transcripts out of the public repo.
+
+Note 2026-12-31 (SCENE-VIDEO-02/06/08; uncommitted):
+- 02 and 08: `scene-video-export-v1.spec.ts`, targeted vitest 8/8 (spawn is faked; the size cap is checked on the actual bytes, not the declared length). The worker path is now found by walking up from the module (`resolveSceneGradeWorkerPathV1`), not from the working directory. Tested with a mocked cwd and a build-style module path; no built server was run, and a deploy without `services/` beside it still fails with `SCENE_GRADE_WORKER_MISSING`.
+- 06: headless Chrome on the running dev server, both HTTP 200, 8.03 s, 1280x720, 0 page errors. Grade off: 2,062,074 bytes, colour. Grade on (saturation 0): 2,048,189 bytes, greyscale. Label seen in one frame of each.
+- Still open (03): the route calls `request.arrayBuffer()` after checking only the declared `content-length`, so the helper's cap applies after the whole body is buffered.
+
+## MEDIA: scene encoder media lanes (added 2026-12-31)
+
+Owner: `/demos/scene-encoder`. FreeCut (`.tmp/reference/freecut`) is a design reference only. One live renderer. Unchecked means not proven in the page.
+
+- [ ] MEDIA-01 Audio tracks: local file drop; clip in/out, gain, fades; mux through the export route's FFmpeg; ffprobe check.
+- [ ] MEDIA-02 Relief generation in the editor: image, mask, depth inputs; run `atlas_spatial.masked_relief_glb_v1`; load GLB; keep input and output SHA-256; confirm depth polarity on a real photo.
+- [ ] MEDIA-03 Asset drag and drop: GLB, OBJ, FBX, SPZ and shader/material entries from catalog search into the scene.
+- [ ] MEDIA-04 BVH controls: pick identity, selection shown in the timeline, rebuild/refit after asset changes.
+- [ ] MEDIA-05 SPZ tracks: multiple files, per-asset hash and transform, Gaussian alignment controls, disposal on remove.
+- [ ] MEDIA-06 LOD controls: near/mid/far mesh and texture targets with measured triangle, texture and memory budgets.
+- [ ] MEDIA-07 Editable keyframes in the page, including edited keys and easing in playback and export.
+- [ ] MEDIA-08 Export receipt shown to the user: keyframe times, audio mux details, FFmpeg identity, output SHA-256.
+- [ ] MEDIA-09 Path tracer: decide from the read-only report before any build.
+- [ ] MEDIA-10 Persist asset and track records in a scene revision (PostgreSQL 18, Drizzle) and read checksums back.
+- [ ] MEDIA-11 Browser proof of 01 to 08 with zero page errors; native type check.

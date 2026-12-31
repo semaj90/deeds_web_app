@@ -79,6 +79,11 @@ class CandidateFeatureRowV1(BaseModel):
     feature_availability_mask: list[StrictBool] = Field(
         min_length=len(ATLAS_RANK_FEATURE_NAMES_V1), max_length=len(ATLAS_RANK_FEATURE_NAMES_V1)
     )
+    # Four-part row identity; the scorer rejects a partial set. Without these fields pydantic drops it.
+    packet_key: str | None = Field(default=None, min_length=1, max_length=512)
+    canonical_chunk_id: str | None = Field(default=None, min_length=1, max_length=256)
+    source_revision: str | None = Field(default=None, min_length=1, max_length=256)
+    workspace_revision: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class RankFeaturesRequestV1(BaseModel):

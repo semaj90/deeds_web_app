@@ -57,6 +57,8 @@ export function placeholderTriangleCountV1(kind: ScenePrimitiveKindV1, tier: Tes
 		case 'cylinder': return 4 * radial; // side band plus two caps
 		case 'sphere': return 2 * radial * (height - 1);
 		case 'torus': return 2 * tube * (radial * 2); // radial = tube segments x tubular segments (2 x radial)
+		case 'wedge': return 8; // bottom, back and slope quads plus two triangular sides
+		case 'stairs': return 4 * (radial <= 8 ? 6 : radial <= 16 ? 8 : 12); // tread and riser quad per step
 	}
 }
 

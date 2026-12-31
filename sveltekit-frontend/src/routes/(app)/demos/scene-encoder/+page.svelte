@@ -1,8 +1,32 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import * as THREE from 'three';
+	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+	import SceneCameraPanel from '$lib/components/reconstruction/SceneCameraPanel.svelte';
+	import SceneKeyframePanel from '$lib/components/reconstruction/SceneKeyframePanel.svelte';
+	import SceneExportDrawer from '$lib/components/reconstruction/SceneExportDrawer.svelte';
+	import TaauToggle from '$lib/components/reconstruction/TaauToggle.svelte';
+	import {
+		applyEvaluatedCameraV1, cameraKeyTimeV1, cameraPathSamplerV1, cameraPointFromViewV1, frameBoundingBoxV1,
+		splineToCameraTrackV1, timedCameraPointsV1,
+		type CameraProjectionV1, type CameraSplinePointV1, type EvaluatedCameraV1, type SuggestedViewV1
+	} from '$lib/reconstruction/scene-camera-spline-v1.js';
+	import {
+		createRenderCommandV1, defaultRenderSettingsV1, renderFeatureMaskV1, resolveRenderSettingsV1,
+		type RenderCapabilitiesV1, type RenderResolutionV1
+	} from '$lib/reconstruction/scene-render-contract-v1.js';
+	import { sceneHeaderJsonV1, type SceneRenderReportV1 } from '$lib/reconstruction/scene-render-report-v1.js';
+	import { lockSceneV1, initialEncoderSettingsV1 } from '$lib/reconstruction/scene-encoder-project-v1.js';
+	import type { TaauViewResultV1 } from '$lib/webgpu/taau-three-capture-v1.js';
 	import AssetFactoryPacketPanel from '$lib/components/reconstruction/AssetFactoryPacketPanel.svelte';
-	import { applySceneCameraPoseV1 } from '$lib/reconstruction/scene-camera-cue-v1.js';
+	import SceneMediaScaffoldPanel from '$lib/components/reconstruction/SceneMediaScaffoldPanel.svelte';
+	import SceneAudioTracks from '$lib/components/reconstruction/SceneAudioTracks.svelte';
+	import SceneAssetDropPanel from '$lib/components/reconstruction/SceneAssetDropPanel.svelte';
+	import SceneReliefPanel from '$lib/components/reconstruction/SceneReliefPanel.svelte';
+	import SceneLodPanel from '$lib/components/reconstruction/SceneLodPanel.svelte';
+	import { buildSceneExportFormV1, type SceneAudioSelectionV1 } from '$lib/reconstruction/scene-audio-track-v1.js';
+	import type { LoadedSceneAssetV1 } from '$lib/components/reconstruction/scene-asset-loader-three-v1.js';
+	import { createEncoderPickerV1, type EncoderPickV1 } from '$lib/reconstruction/scene-encoder-picking-v1.js';
 	import { buildEncoderSceneV1, ENCODER_LAYERS_V1, type EncoderLayerIdV1, type EncoderMaterialLookV1 } from '$lib/reconstruction/scene-encoder-scene-three-v1.js';
 	import { buildGasStationPresetV1, PromptBlockoutPlanV1Schema, type PromptBlockoutPlanV1 } from '$lib/reconstruction/prompt-blockout-v1.js';
 	import {
@@ -16,9 +40,10 @@
 		inferCarSpecFromPromptV1
 	} from '$lib/reconstruction/world-scene-taxonomy-v1.js';
 	import {
-		ENCODER_DURATION_MS_V1, ENCODER_FPS_V1, ENCODER_KEYFRAME_NAMES_V1, ENCODER_LAST_FRAME_V1, ENCODER_TRACK_V1,
-		activeKeyframeV1, buildKeyframeDocumentV1, clampFrameV1, encoderPoseAtV1, formatTimecodeV1, frameToMsV1,
-		gzipJsonV1, keyframeFrameV1, stepKeyframeFrameV1, vehiclePositionAtV1
+		ENCODER_DURATION_MS_V1, ENCODER_FPS_V1, ENCODER_KEYFRAME_NAMES_V1, ENCODER_TRACK_V1,
+		buildKeyframeDocumentV1, clampFrameV1, encoderFrameCountV1, encoderPoseAtV1, formatTimecodeV1,
+		frameKeyTimeV1, frameToMsV1, gzipJsonV1, isEncoderDurationV1, isEncoderFpsV1, objectTransformAtV1,
+		retimeKeysV1, vehiclePositionAtV1, type EncoderFpsV1, type ObjectTransformKeyV1
 	} from '$lib/reconstruction/scene-encoder-keyframes-v1.js';
 
 	let canvas: HTMLCanvasElement;
@@ -41,15 +66,70 @@
 	let streetAngle = $state(false);
 	let materialLook = $state<EncoderMaterialLookV1>('flat');
 	let materialStats = $state({ pages: 0, packedBytes: 0, decodedBytes: 0, cachedDecodedBytes: 0 });
+	let audioSelection = $state<SceneAudioSelectionV1>({ tracks: [], files: [], errors: [], ready: true });
+	let importedAssetStatus = $state('');
+	let selectedPick = $state<EncoderPickV1 | null>(null);
+	let sceneForLod = $state.raw<THREE.Scene | null>(null);
+	let lodRevision = $state(0);
+	let attachImportedAsset: (object: THREE.Object3D, assetId: string, dispose: () => void) => void = () => {};
+	let pickScene = $state<(event: MouseEvent) => void>(() => {});
 
-	const ms = $derived(frameToMsV1(frame));
-	const basePose = $derived(encoderPoseAtV1(ms));
-	const pose = $derived(
-		streetAngle
-			? { ...basePose, position: [10.5, 3.2, 13.5] as [number, number, number], lookAt: [0, 1.4, -1.0] as [number, number, number], fov: 50 }
-			: basePose
+	let durationMs = $state(ENCODER_DURATION_MS_V1);
+	let fps = $state<EncoderFpsV1>(ENCODER_FPS_V1);
+	let keyTrack = $state.raw(ENCODER_TRACK_V1.keyframes);
+	let splinePoints = $state.raw<CameraSplinePointV1[]>([]);
+	let splineIndex = $state(0);
+	let freeCamera = $state(false);
+	let projection = $state<CameraProjectionV1>('perspective');
+	let objectTracks = $state.raw<Record<string, ObjectTransformKeyV1[]>>({});
+	let trackTarget = $state('');
+	let trackOffset = $state({ x: 0, y: 0, z: 0, turn: 0, scale: 1 });
+	let timelineError = $state('');
+	let renderSettings = $state(defaultRenderSettingsV1());
+	let drawerOpen = $state(false);
+	let taauUnavailable = $state<string | null>(null);
+	let importedCount = $state(0);
+	let previewShown = $state(false);
+	let receiptText = $state('');
+	let overlay: HTMLCanvasElement;
+
+	const frameCount = $derived(encoderFrameCountV1(durationMs, fps));
+	const lastFrame = $derived(frameCount - 1);
+	const ms = $derived(frameToMsV1(frame, durationMs, fps));
+	/** One camera path drives preview, thumbnails and export. */
+	const cameraSource = $derived(streetAngle ? 'street' : splinePoints.length >= 2 ? 'spline' : 'keyframes');
+	const sampleSpline = $derived(splinePoints.length >= 2 ? cameraPathSamplerV1(splinePoints, durationMs) : null);
+	function poseAt(at: number): EvaluatedCameraV1 {
+		if (cameraSource === 'spline') return sampleSpline!(at);
+		const p = streetAngle
+			? { position: [10.5, 3.2, 13.5] as [number, number, number], lookAt: [0, 1.4, -1.0] as [number, number, number], fov: 50 }
+			: encoderPoseAtV1(at, keyTrack, 'cubic-in-out', durationMs);
+		const m = new THREE.Matrix4().lookAt(new THREE.Vector3(...p.position), new THREE.Vector3(...p.lookAt), new THREE.Vector3(0, 1, 0));
+		const q = new THREE.Quaternion().setFromRotationMatrix(m);
+		return {
+			position: p.position, lookAt: p.lookAt, fov: p.fov, quaternion: [q.x, q.y, q.z, q.w], near: 0.1, far: 500,
+			orthoHeight: 0, projection: 'perspective', keyIndex: 0
+		};
+	}
+	const pose = $derived(poseAt(ms));
+	const activeKeys = $derived<readonly { t: number }[]>(
+		cameraSource === 'spline' ? timedCameraPointsV1(splinePoints, durationMs) : keyTrack
 	);
-	const active = $derived(activeKeyframeV1(frame));
+	const frameOfTime = (t: number) => clampFrameV1(Math.round((t * fps) / 1000), durationMs, fps);
+	const active = $derived(activeKeys.reduce((found, k, i) => (frameOfTime(k.t) <= frame ? i : found), 0));
+	/** Position on the 30 fps key grid. The last frame stands for a key at the very end. */
+	const gridFrame = $derived(frame >= lastFrame ? encoderFrameCountV1(durationMs) : Math.round((ms * ENCODER_FPS_V1) / 1000));
+	const capabilities = $derived<RenderCapabilitiesV1>({
+		rayTraceUnavailable: importedCount
+			? 'Imported meshes are not part of the ray traced scene.'
+			: cameraSource === 'spline' && splinePoints.some((p) => p.projection === 'orthographic')
+				? 'The ray traced export has no orthographic spline camera.'
+				: null,
+		taauUnavailable: taauUnavailable ?? (cameraSource === 'spline' && splinePoints.some((p) => p.projection === 'orthographic')
+			? 'TAAU supports the perspective camera only.'
+			: null),
+		taauAcceptsRayFrames: false
+	});
 	const activeEnvironment = $derived(activeBlockout ? classifyWorldEnvironmentV1(activeBlockout.prompt) : null);
 	const activeCarSpec = $derived(activeBlockout ? inferCarSpecFromPromptV1(activeBlockout.prompt) : null);
 	const activeCarPrefab = $derived(activeCarSpec ? buildCarPrefabV1(activeCarSpec) : null);
@@ -79,7 +159,16 @@
 	let setBlockoutItemVisible: (id: string, visible: boolean) => void = () => {};
 	let setSceneryVisible: (visible: boolean) => void = () => {};
 	let raf = 0;
-	let renderExportFrames: (() => Promise<Blob>) | null = null;
+	type RenderedExport = { body: Blob; report: SceneRenderReportV1 };
+	let renderExportFrames: ((plan: RenderResolutionV1) => Promise<RenderedExport>) | null = null;
+	let upscalePreview: () => Promise<void> = async () => {};
+	let currentView: () => CameraSplinePointV1 | null = () => null;
+	let setFreeCamera: (enabled: boolean) => void = () => {};
+	let setProjection: (next: CameraProjectionV1) => void = () => {};
+	let suggestView: (view: SuggestedViewV1) => void = () => {};
+	let findTarget: (id: string) => THREE.Object3D | null = () => null;
+	/** Rest transforms of objects that carry a track, so removing the track puts them back. */
+	const rest = new Map<THREE.Object3D, { p: THREE.Vector3; y: number; s: THREE.Vector3 }>();
 
 	onMount(() => {
 		let renderer: THREE.WebGLRenderer;
@@ -90,35 +179,165 @@
 			return;
 		}
 		const built = buildEncoderSceneV1();
-		const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 500);
-		const target = new THREE.Vector3();
-		const render = (at: number) => {
-			built.vehicle.position.set(...vehiclePositionAtV1(at));
-			const p = streetAngle
-				? { ...encoderPoseAtV1(at), position: [10.5, 3.2, 13.5] as [number, number, number], lookAt: [0, 1.4, -1.0] as [number, number, number], fov: 50 }
-				: encoderPoseAtV1(at);
-			applySceneCameraPoseV1(camera, target, p);
-			renderer.render(built.scene, camera);
+		let picker = createEncoderPickerV1(built.scene);
+		const rebuildPicker = () => {
+			picker.dispose();
+			picker = createEncoderPickerV1(built.scene);
 		};
-		draw = () => render(frameToMsV1(frame));
+		const importedAssets = new Set<() => void>();
+		sceneForLod = built.scene;
+		attachImportedAsset = (object, assetId, dispose) => {
+			object.userData.sceneAssetId = assetId;
+			const bounds = new THREE.Box3().setFromObject(object);
+			const size = bounds.getSize(new THREE.Vector3());
+			const longest = Math.max(size.x, size.y, size.z, 0.001);
+			object.scale.multiplyScalar(5 / longest);
+			object.updateMatrixWorld(true);
+			const fitted = new THREE.Box3().setFromObject(object);
+			const center = fitted.getCenter(new THREE.Vector3());
+			object.position.x -= center.x;
+			object.position.y -= fitted.min.y;
+			object.position.z -= center.z;
+			built.scene.add(object);
+			importedAssets.add(dispose);
+			importedCount = importedAssets.size;
+			rebuildPicker();
+			lodRevision += 1;
+			draw();
+		};
+
+		findTarget = (id) => {
+			const [kind, name] = id.split('/');
+			if (kind !== 'blockout') return built.scene.getObjectByName(name!) ?? null;
+			let found: THREE.Object3D | null = null;
+			built.scene.traverse((o) => { if (o.userData.blockoutId === name) found ??= o; });
+			return found;
+		};
+		const animate = (at: number) => {
+			built.vehicle.position.set(...vehiclePositionAtV1(at, durationMs));
+			for (const [object, r] of rest) {
+				object.position.copy(r.p);
+				object.rotation.y = r.y;
+				object.scale.copy(r.s);
+			}
+			for (const [id, keys] of Object.entries(objectTracks)) {
+				const object = findTarget(id);
+				if (!object || !keys.length) continue;
+				if (!rest.has(object)) rest.set(object, { p: object.position.clone(), y: object.rotation.y, s: object.scale.clone() });
+				const t = objectTransformAtV1(keys, at);
+				object.position.set(...t.position);
+				object.rotation.y = THREE.MathUtils.degToRad(t.rotationYDeg);
+				object.scale.set(...t.scale);
+			}
+		};
+
+		const perspective = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 500);
+		const orthographic = new THREE.OrthographicCamera(-16, 16, 9, -9, 0.1, 500);
+		let viewCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera = perspective;
+		let controls: OrbitControls | null = null;
+		const size = new THREE.Vector2();
+		const keyed = (at: number) => {
+			const p = poseAt(at);
+			const camera = p.projection === 'orthographic' ? orthographic : perspective;
+			renderer.getSize(size);
+			applyEvaluatedCameraV1(camera, p, size.x || 16, size.y || 9);
+			return camera;
+		};
+		/** `free` shows the orbit camera. Thumbnails and export always pass false. */
+		const render = (at: number, free = false) => {
+			animate(at);
+			if (!free) viewCamera = keyed(at);
+			renderer.render(built.scene, viewCamera);
+		};
+		draw = () => {
+			previewShown = false;
+			render(frameToMsV1(frame, durationMs, fps), freeCamera);
+		};
+
+		const target = () => controls?.target ?? new THREE.Vector3(...poseAt(frameToMsV1(frame, durationMs, fps)).lookAt);
+		const openControls = (lookAt: THREE.Vector3) => {
+			controls?.dispose();
+			controls = new OrbitControls(viewCamera, canvas);
+			controls.target.copy(lookAt);
+			controls.update();
+			controls.addEventListener('change', () => { if (freeCamera) draw(); });
+		};
+		currentView = () => cameraPointFromViewV1(viewCamera, target());
+		setFreeCamera = (enabled) => {
+			const lookAt = target();
+			freeCamera = enabled;
+			if (enabled) openControls(lookAt);
+			else {
+				controls?.dispose();
+				controls = null;
+			}
+			draw();
+		};
+		const placeFree = (point: CameraSplinePointV1) => {
+			const ortho = point.projection === 'orthographic';
+			viewCamera = ortho ? orthographic : perspective;
+			renderer.getSize(size);
+			applyEvaluatedCameraV1(viewCamera, {
+				position: point.position, lookAt: point.lookAt, fov: point.fov ?? 45, near: 0.1, far: 500,
+				orthoHeight: point.orthoHeight ?? 0, projection: point.projection ?? 'perspective', keyIndex: 0,
+				quaternion: point.quaternion ?? poseAt(0).quaternion
+			}, size.x || 16, size.y || 9);
+			viewCamera.lookAt(...point.lookAt);
+			freeCamera = true;
+			openControls(new THREE.Vector3(...point.lookAt));
+			draw();
+		};
+		setProjection = (next) => {
+			if (projection === next) return;
+			const from = currentView()!;
+			projection = next;
+			const distance = new THREE.Vector3(...from.position).distanceTo(new THREE.Vector3(...from.lookAt));
+			const height = 2 * distance * Math.tan(THREE.MathUtils.degToRad(from.fov ?? 45) / 2);
+			placeFree({ ...from, projection: next, fov: 45, orthoHeight: next === 'orthographic' ? height : undefined });
+		};
+		suggestView = (view) => {
+			const box = new THREE.Box3().setFromObject(built.vehicle).expandByScalar(6);
+			placeFree(frameBoundingBoxV1(box, view, { projection, fov: 45, aspect: 16 / 9 }));
+		};
+
 		drawThumbnails = () => {
 			const small = document.createElement('canvas');
 			small.width = 320;
 			small.height = 180;
 			const context = small.getContext('2d');
 			if (!context) return;
-			thumbnails = ENCODER_TRACK_V1.keyframes.map((k) => {
-				render(k.t);
+			const kept = viewCamera.clone() as typeof viewCamera;
+			thumbnails = activeKeys.map((k) => {
+				render(frameToMsV1(frameOfTime(k.t), durationMs, fps));
 				context.drawImage(renderer.domElement, 0, 0, small.width, small.height);
 				return small.toDataURL('image/jpeg', 0.85);
 			});
+			if (freeCamera) {
+				viewCamera = viewCamera instanceof THREE.OrthographicCamera ? orthographic : perspective;
+				viewCamera.position.copy(kept.position);
+				viewCamera.quaternion.copy(kept.quaternion);
+			}
 			draw();
 		};
 		applyLayer = built.setLayer;
-		applyBlockout = (plan) => { materialStats = built.applyBlockoutPlan(plan); };
+		applyBlockout = (plan) => {
+			rest.clear();
+			objectTracks = Object.fromEntries(Object.entries(objectTracks).filter(([id]) => !id.startsWith('blockout/')));
+			trackTarget = '';
+			materialStats = built.applyBlockoutPlan(plan);
+			rebuildPicker();
+			lodRevision += 1;
+		};
 		applyMaterialLook = (look) => { materialStats = built.setMaterialLook(look); };
 		setBlockoutItemVisible = built.setBlockoutItemVisible;
 		setSceneryVisible = built.setSceneryVisible;
+		pickScene = (event) => {
+			const rect = canvas.getBoundingClientRect();
+			const pointer = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+			const raycaster = new THREE.Raycaster();
+			raycaster.setFromCamera(pointer, viewCamera);
+			selectedPick = picker.pick(raycaster);
+		};
 		for (const { id } of ENCODER_LAYERS_V1) applyLayer(id, !hidden.includes(id));
 
 		const resize = () => {
@@ -126,44 +345,163 @@
 			if (!w || !h) return;
 			renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 			renderer.setSize(w, h, false);
-			camera.aspect = w / h;
-			camera.updateProjectionMatrix();
+			perspective.aspect = w / h;
+			perspective.updateProjectionMatrix();
 			draw();
 		};
-		const observer = new ResizeObserver(resize);
-		observer.observe(canvas);
-		resize();
-		renderExportFrames = async () => {
+		const observer = new ResizeObserver(() => { if (!exporting) resize(); });
+
+		let taau: Extract<TaauViewResultV1, { ok: true }> | null = null;
+		let unmounted = false;
+		void import('$lib/webgpu/taau-three-capture-v1.js')
+			.then((m) => m.createTaauViewV1(renderer, overlay, { width: 1280, height: 720, scale: 2 }))
+			.then((made) => {
+				if (made.ok === false) taauUnavailable = made.reason;
+				else if (unmounted) made.dispose();
+				else taau = made;
+			})
+			.catch((error) => { taauUnavailable = `TAAU failed to start: ${error instanceof Error ? error.message : error}`; });
+
+		const output = () => {
+			observer.disconnect();
+			renderer.setPixelRatio(1);
+			renderer.setSize(1280, 720, false);
+		};
+		const restore = () => {
+			observer.observe(canvas);
+			resize();
+		};
+		const upscaled = async (at: number) => {
+			if (!taau) throw new Error('TAAU is not ready');
+			animate(at);
+			const camera = keyed(at);
+			if (!(camera instanceof THREE.PerspectiveCamera)) throw new Error('TAAU supports the perspective camera only');
+			// A fresh history per frame: the moving vehicle has no motion vectors.
+			taau.reset();
+			await taau.render(built.scene, camera, 8);
+		};
+		upscalePreview = async () => {
+			output();
+			try {
+				await upscaled(frameToMsV1(frame, durationMs, fps));
+				previewShown = true;
+			} finally {
+				observer.observe(canvas);
+			}
+		};
+
+		renderExportFrames = async (plan) => {
 			const out = document.createElement('canvas');
 			out.width = 1280;
 			out.height = 720;
 			const context = out.getContext('2d');
 			if (!context) throw new Error('2D canvas is unavailable');
+			const startedAt = performance.now();
+			const applied = { ...plan.applied };
+			const fallbacks = [...plan.fallbacks];
+			const count = frameCount;
+			const rate = fps;
+			const clipMs = durationMs;
 			const frames: Blob[] = [];
-			observer.disconnect();
-			renderer.setPixelRatio(1);
-			renderer.setSize(out.width, out.height, false);
-			camera.aspect = out.width / out.height;
-			camera.updateProjectionMatrix();
+			const polygons = { triangles: 0, drawCalls: 0 };
+			const toJpeg = () => new Promise<Blob>((resolve, reject) =>
+				out.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Frame capture failed'))), 'image/jpeg', 0.9));
+			const measure = () => {
+				polygons.triangles = Math.max(polygons.triangles, renderer.info.render.triangles);
+				polygons.drawCalls = Math.max(polygons.drawCalls, renderer.info.render.calls);
+			};
+			const n64Look = applied.n64Textures ? 'n64' : materialLook === 'n64' ? 'flat' : materialLook;
+			let body: Blob | null = null;
+			output();
 			try {
-				for (let f = 0; f <= ENCODER_LAST_FRAME_V1; f++) {
-					render(frameToMsV1(f));
-					context.drawImage(renderer.domElement, 0, 0);
-					frames.push(await new Promise<Blob>((resolve, reject) =>
-						out.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Frame capture failed'))), 'image/jpeg', 0.9)));
-					if (f % 15 === 0) encodeStatus = `Rendering frame ${f} of ${ENCODER_LAST_FRAME_V1}…`;
+				applyMaterialLook(n64Look);
+				for (let f = 0; f < count; f++) {
+					render(frameToMsV1(f, clipMs, rate));
+					measure();
+					if (applied.rayTraced) break;
+					if (applied.taauUpscale) {
+						try {
+							await upscaled(frameToMsV1(f, clipMs, rate));
+							context.drawImage(overlay, 0, 0);
+						} catch (error) {
+							// Restart at frame 0 so one clip never mixes two renderers.
+							applied.taauUpscale = false;
+							fallbacks.push({ feature: 'taauUpscale', reason: String(error instanceof Error ? error.message : error).slice(0, 240) });
+							frames.length = 0;
+							f = -1;
+							continue;
+						}
+					} else {
+						context.drawImage(renderer.domElement, 0, 0);
+					}
+					frames.push(await toJpeg());
+					if (f % 15 === 0) encodeStatus = `Rendering frame ${f} of ${count}…`;
+				}
+				if (applied.rayTraced) {
+					try {
+						const { renderRtExportBodyV1 } = await import('$lib/reconstruction/scene-rt-export-client-v1.js');
+						const { rayTraced: _r, taauUpscale: _t, ...tracer } = applied;
+						body = await renderRtExportBodyV1({
+							hiddenLayers: $state.snapshot(hidden), blockoutPlan: $state.snapshot(activeBlockout),
+							hiddenBlockoutIds: $state.snapshot(hiddenBlockoutIds), materialLook: n64Look,
+							keyframes: cameraSource === 'spline' ? splineToCameraTrackV1(splinePoints, clipMs).keyframes : keyTrack,
+							easing: cameraSource === 'spline' ? 'linear' : 'cubic-in-out',
+							cameraOverride: streetAngle ? { position: [10.5, 3.2, 13.5], lookAt: [0, 1.4, -1], fov: 50 } : undefined,
+							objectTransforms: Object.fromEntries(Object.entries(objectTracks).map(([id, keys]) => [id.split('/')[1]!, keys])),
+							width: 1280, height: 720, durationMs: clipMs, fps: rate, settings: tracer
+						}, { onProgress: () => { encodeStatus = 'Ray tracing…'; } });
+					} catch (error) {
+						applied.rayTraced = false;
+						applied.ambientOcclusion = false;
+						applied.shadows = false;
+						fallbacks.push({ feature: 'rayTraced', reason: String(error instanceof Error ? error.message : error).slice(0, 240) });
+						for (let f = 0; f < count; f++) {
+							render(frameToMsV1(f, clipMs, rate));
+							context.drawImage(renderer.domElement, 0, 0);
+							frames.push(await toJpeg());
+						}
+					}
 				}
 			} finally {
-				observer.observe(canvas);
-				resize();
+				applyMaterialLook(materialLook);
+				restore();
 			}
-			return new Blob(frames, { type: 'application/octet-stream' });
+			body ??= new Blob(frames, { type: 'application/octet-stream' });
+			const poseRecord = (f: number) => {
+				const p = poseAt(frameToMsV1(f, clipMs, rate));
+				return { ptsUs: Math.round((f * 1e6) / rate), position: p.position, lookAt: p.lookAt, fov: p.fov, orthoHeight: p.orthoHeight };
+			};
+			const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+			return {
+				body,
+				report: {
+					requested: plan.requested, applied,
+					requestedMask: plan.requestedMask, appliedMask: renderFeatureMaskV1(applied),
+					fallbacks, durationMs: clipMs, fps: rate, frameCount: count,
+					cameraSource,
+					cameraKeys: streetAngle ? [] : activeKeys.map((k, index) => ({ index, framePtsUs: Math.round((frameOfTime(k.t) * 1e6) / rate) })),
+					firstPose: poseRecord(0), lastPose: poseRecord(count - 1),
+					polygons,
+					memory: {
+						geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+						uploadBytes: body.size, jsHeapBytes: heap ?? null
+					},
+					timing: { renderMs: Math.round(performance.now() - startedAt) }
+				}
+			};
 		};
-		drawThumbnails();
+		untrack(() => {
+			observer.observe(canvas);
+			resize();
+			drawThumbnails();
+		});
 
 		return () => {
+			unmounted = true;
 			cancelAnimationFrame(raf);
 			observer.disconnect();
+			controls?.dispose();
+			taau?.dispose();
 			draw = drawThumbnails = () => {};
 			renderExportFrames = null;
 			if (videoUrl) URL.revokeObjectURL(videoUrl);
@@ -172,16 +510,159 @@
 			applyMaterialLook = () => {};
 			setBlockoutItemVisible = () => {};
 			setSceneryVisible = () => {};
+			attachImportedAsset = () => {};
+			pickScene = () => {};
+			picker.dispose();
+			sceneForLod = null;
+			for (const dispose of importedAssets) dispose();
+			importedAssets.clear();
+			rest.clear();
 			built.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
 		};
 	});
 
+	/** Rescales camera and object keys to the new length. A refused edit changes nothing. */
+	function setDuration(next: number) {
+		timelineError = '';
+		if (exporting || next === durationMs) return;
+		try {
+			if (!isEncoderDurationV1(next)) throw Error('Duration must be 8 to 20 whole seconds');
+			const scale = next / durationMs;
+			const track = retimeKeysV1(keyTrack, durationMs, next);
+			const points = splinePoints.length
+				? timedCameraPointsV1(splinePoints, durationMs).map((p) => ({ ...p, t: cameraKeyTimeV1(p.t * scale, fps) }))
+				: [];
+			if (points.some((p, i) => i > 0 && p.t <= points[i - 1]!.t)) throw Error('Two camera points would share a frame');
+			const tracks = Object.fromEntries(Object.entries(objectTracks).map(([id, keys]) => [id, retimeKeysV1(keys, durationMs, next)]));
+			const at = ms * scale;
+			pause();
+			keyTrack = track;
+			splinePoints = points;
+			objectTracks = tracks;
+			durationMs = next;
+			frame = clampFrameV1(Math.round((at * fps) / 1000), next, fps);
+			drawThumbnails();
+		} catch (error) {
+			timelineError = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	function setFps(next: number) {
+		if (exporting || !isEncoderFpsV1(next)) return;
+		const at = ms;
+		pause();
+		fps = next;
+		frame = clampFrameV1(Math.round((at * next) / 1000), durationMs, next);
+		drawThumbnails();
+	}
+
+	function setSpline(points: CameraSplinePointV1[]) {
+		splinePoints = points;
+		drawThumbnails();
+	}
+
+	/** Moves the final camera key onto the last rendered frame. Times of the frames do not change. */
+	function snapLastKey() {
+		timelineError = '';
+		const at = (lastFrame * 1000) / fps;
+		try {
+			if (splinePoints.length >= 2) {
+				const points = timedCameraPointsV1(splinePoints, durationMs);
+				const t = Math.floor(at);
+				if (t <= points[points.length - 2]!.t) throw Error('The previous camera point is at or after the last frame');
+				setSpline([...points.slice(0, -1), { ...points[points.length - 1]!, t }]);
+			} else {
+				const t = frameKeyTimeV1(Math.floor((at * ENCODER_FPS_V1) / 1000), durationMs);
+				if (t <= keyTrack[keyTrack.length - 2]!.t) throw Error('The previous keyframe is at or after the last frame');
+				keyTrack = [...keyTrack.slice(0, -1), { ...keyTrack[keyTrack.length - 1]!, t }];
+				drawThumbnails();
+			}
+		} catch (error) {
+			timelineError = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	function addObjectKey() {
+		const object = findTarget(trackTarget);
+		if (!object) return;
+		const r = rest.get(object) ?? { p: object.position.clone(), y: object.rotation.y, s: object.scale.clone() };
+		rest.set(object, r);
+		const t = frameKeyTimeV1(gridFrame, durationMs);
+		const key: ObjectTransformKeyV1 = {
+			t,
+			position: [r.p.x + trackOffset.x, r.p.y + trackOffset.y, r.p.z + trackOffset.z],
+			rotationYDeg: THREE.MathUtils.radToDeg(r.y) + trackOffset.turn,
+			scale: [r.s.x * trackOffset.scale, r.s.y * trackOffset.scale, r.s.z * trackOffset.scale]
+		};
+		const keys = [...(objectTracks[trackTarget] ?? []).filter((k) => k.t !== t), key].sort((a, b) => a.t - b.t);
+		if (keys.length > 16) return void (timelineError = 'At most 16 keys per object');
+		objectTracks = { ...objectTracks, [trackTarget]: keys };
+		draw();
+	}
+
+	function removeObjectTrack(id: string) {
+		objectTracks = Object.fromEntries(Object.entries(objectTracks).filter(([key]) => key !== id));
+		draw();
+	}
+
+	const trackTargets = $derived(
+		activeBlockout
+			? activeBlockout.items.map((i) => ({ id: 'blockout/' + i.id, label: i.label }))
+			: ENCODER_LAYERS_V1.filter((l) => l.id !== 'fog' && l.id !== 'tiles').map((l) => ({ id: 'demo/' + l.id, label: l.label }))
+	);
+
+	/** Digest of the scene revision manifest, or undefined when the saved format cannot hold this scene. */
+	async function manifestSha256(): Promise<string | undefined> {
+		try {
+			const { sha256 } = await lockSceneV1({
+				...initialEncoderSettingsV1(),
+				frame, streetAngle, hidden: $state.snapshot(hidden), hiddenBlockoutIds: $state.snapshot(hiddenBlockoutIds),
+				blockoutPlan: $state.snapshot(activeBlockout), materialLook,
+				camera: { beatId: ENCODER_TRACK_V1.beatId, keyframes: keyTrack },
+				cameraSpline: cameraSource === 'spline' ? splinePoints : undefined,
+				easing: 'cubic-in-out',
+				objectTracks: Object.entries(objectTracks).map(([id, keys]) => ({ id, keys })),
+				durationMs, fps
+			});
+			return sha256.replace(/^sha256:/, '');
+		} catch {
+			return undefined;
+		}
+	}
+
+	async function previewUpscale() {
+		if (exporting) return;
+		exporting = true;
+		pause();
+		try {
+			createRenderCommandV1({
+				type: 'UPSCALE_PREVIEW', frame, sceneRevision: (await manifestSha256()) ?? 'unsaved',
+				durationMs, fps, settings: $state.snapshot(renderSettings)
+			});
+			await upscalePreview();
+			drawerOpen = false;
+			encodeStatus = 'TAAU preview of the current frame. Any edit returns to the live view.';
+		} catch (error) {
+			encodeStatus = error instanceof Error ? error.message : String(error);
+		} finally {
+			exporting = false;
+		}
+	}
+
 	function seek(next: number) {
 		pause();
-		frame = clampFrameV1(next);
+		frame = clampFrameV1(next, durationMs, fps);
 		draw();
+	}
+
+	const seekGrid = (grid: number) => seek(Math.round((grid * fps) / ENCODER_FPS_V1));
+
+	function stepKey(direction: -1 | 1) {
+		const marks = activeKeys.map((k) => frameOfTime(k.t));
+		const found = direction === 1 ? marks.find((f) => f > frame) : [...marks].reverse().find((f) => f < frame);
+		seek(found ?? marks[direction === 1 ? marks.length - 1 : 0]!);
 	}
 
 	function pause() {
@@ -191,17 +672,17 @@
 
 	function togglePlay() {
 		if (playing) return pause();
-		const from = frame >= ENCODER_LAST_FRAME_V1 ? 0 : frame;
+		const from = frame >= lastFrame ? 0 : frame;
 		let start: number | null = null;
 		playing = true;
 		const tick = (now: number) => {
 			start ??= now;
-			const next = clampFrameV1(from + ((now - start) * ENCODER_FPS_V1) / 1000);
+			const next = clampFrameV1(from + ((now - start) * fps) / 1000, durationMs, fps);
 			if (next !== frame) {
 				frame = next;
 				draw();
 			}
-			if (next >= ENCODER_LAST_FRAME_V1) playing = false;
+			if (next >= lastFrame) playing = false;
 			else raf = requestAnimationFrame(tick);
 		};
 		raf = requestAnimationFrame(tick);
@@ -292,7 +773,7 @@
 
 	function toggleStreetAngle() {
 		streetAngle = !streetAngle;
-		draw();
+		drawThumbnails();
 	}
 
 	const toggle = (id: EncoderLayerIdV1) =>
@@ -324,27 +805,57 @@
 
 	async function exportVideo() {
 		if (!renderExportFrames || exporting) return;
+		if (!audioSelection.ready) {
+			encodeStatus = audioSelection.errors.join(' ') || 'Wait for audio files to finish loading.';
+			return;
+		}
+		if (audioSelection.tracks.some((t) => t.offsetMs >= durationMs)) {
+			encodeStatus = 'An audio track starts after the end of the clip. Move or remove it.';
+			return;
+		}
 		exporting = true;
+		drawerOpen = false;
+		receiptText = '';
 		pause();
 		try {
-			const body = await renderExportFrames();
+			const manifest = await manifestSha256();
+			const command = createRenderCommandV1({
+				type: 'EXPORT_MP4', sceneRevision: manifest ?? 'unsaved', durationMs, fps,
+				settings: $state.snapshot(renderSettings)
+			});
+			let plan = resolveRenderSettingsV1(command.settings, $state.snapshot(capabilities));
+			if (plan.applied.n64Textures && !activeBlockout) {
+				const applied = { ...plan.applied, n64Textures: false };
+				plan = {
+					...plan, applied, appliedMask: renderFeatureMaskV1(applied),
+					fallbacks: [...plan.fallbacks, { feature: 'n64Textures', reason: 'N64 textures apply to blockout primitives; the built-in scene has none.' }]
+				};
+			}
+			const { body, report } = await renderExportFrames(plan);
 			encodeStatus = 'Encoding video…';
-			const query = gradeOn
-				? `?${new URLSearchParams(Object.entries(grade).map(([key, value]) => [key, String(value)]))}`
-				: '';
-			const res = await fetch(`/demos/scene-encoder/export${query}`, {
+			const query = new URLSearchParams({
+				durationMs: String(report.durationMs), fps: String(report.fps),
+				...(gradeOn ? Object.fromEntries(Object.entries(grade).map(([key, value]) => [key, String(value)])) : {})
+			});
+			const headers: Record<string, string> = { 'X-Scene-Render-Report': sceneHeaderJsonV1(report) };
+			if (manifest) headers['X-Scene-Manifest-Sha256'] = manifest;
+			const res = await fetch(`/demos/scene-encoder/export?${query}`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/octet-stream' },
-				body
+				...(audioSelection.tracks.length
+					? { headers, body: buildSceneExportFormV1(body, audioSelection.tracks, audioSelection.files) }
+					: { headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body })
 			});
 			if (!res.ok) {
 				const detail = await res.json().catch(() => null);
-				throw new Error(`Export failed (HTTP ${res.status}) ${detail?.error ?? ''}`.trim());
+				throw new Error(`Export failed (HTTP ${res.status}) ${detail?.error ?? detail?.message ?? ''}`.trim());
 			}
 			const video = await res.blob();
 			if (videoUrl) URL.revokeObjectURL(videoUrl);
 			videoUrl = URL.createObjectURL(video);
-			encodeStatus = `Video ready: ${video.size.toLocaleString()} bytes.`;
+			receiptText = res.headers.get('X-Scene-Export-Receipt') ?? '';
+			const audioCount = audioSelection.tracks.length;
+			const dropped = report.fallbacks.map((f) => f.feature).join(', ');
+			encodeStatus = `Video ready: ${report.frameCount} frames · ${video.size.toLocaleString()} bytes${audioCount ? ` · ${audioCount} audio track${audioCount === 1 ? '' : 's'} mixed` : ''}${dropped ? ` · not applied: ${dropped}` : ''}${receiptText ? ' · export receipt attached' : ''}.`;
 		} catch (error) {
 			encodeStatus = error instanceof Error ? error.message : String(error);
 		} finally {
@@ -352,10 +863,32 @@
 		}
 	}
 
+	function downloadText(text: string, name: string) {
+		const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+		const link = document.createElement('a');
+		link.href = url;
+		link.download = name;
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	}
+
+	async function addReliefMesh(bytes: ArrayBuffer, name: string, assetId: string) {
+		try {
+			const { loadSceneAssetObjectV1 } = await import('$lib/components/reconstruction/scene-asset-loader-three-v1.js');
+			const loaded = await loadSceneAssetObjectV1({ format: 'glb', bytes: new Uint8Array(bytes) });
+			attachImportedAsset(loaded.object, assetId, loaded.dispose);
+			importedAssetStatus = `${name} added · GLB ${bytes.byteLength.toLocaleString()} bytes`;
+		} catch (error) {
+			importedAssetStatus = `Mesh load failed: ${error instanceof Error ? error.message : String(error)}`;
+		}
+	}
+
 	async function encode() {
 		try {
 			const payload = {
-				...buildKeyframeDocumentV1(hidden),
+				...buildKeyframeDocumentV1(hidden, keyTrack, durationMs, 'cubic-in-out', fps),
+				...(splinePoints.length >= 2 ? { cameraSpline: splinePoints } : {}),
+				...(Object.keys(objectTracks).length ? { objectTracks } : {}),
 				...(activeBlockout ? { blockoutPlan: activeBlockout, materialLook } : {})
 			};
 			const { blob, rawBytes } = await gzipJsonV1(payload);
@@ -389,6 +922,12 @@
 			<button type="button" class="se-primary" onclick={exportVideo} disabled={exporting || !!renderError}>
 				{exporting ? 'Exporting…' : 'Export Video'}
 			</button>
+			<SceneExportDrawer
+				bind:open={drawerOpen} bind:settings={renderSettings} {capabilities}
+				disabled={exporting || !!renderError} status={encodeStatus}
+				note="Ray tracing runs on the CPU and is much slower."
+				onpreview={previewUpscale} onexport={exportVideo}
+			/>
 		</div>
 	</header>
 	<p class="se-status" role="status">{encodeStatus}</p>
@@ -401,6 +940,8 @@
 			<label>Contrast <input type="range" min="0" max="2" step="0.05" bind:value={grade.contrast} /> {grade.contrast}</label>
 		{/if}
 	</fieldset>
+
+	<SceneMediaScaffoldPanel />
 
 	<form class="se-blockout-bar" onsubmit={generateBlockout}>
 		<label class="se-blockout-label" for="blockout-prompt">Prompt → Primitive Blockout</label>
@@ -455,15 +996,20 @@
 		<div class="se-main">
 			<section class="se-viewport" data-testid="viewport" data-frame={frame}>
 				<div class="se-viewbar">
-					<span>KF-0{active + 1} · {ENCODER_KEYFRAME_NAMES_V1[active]}</span>
+					<span>KF-{active + 1} · {ENCODER_KEYFRAME_NAMES_V1[active] ?? `Keyframe ${active + 1}`}</span>
+					<span>Camera: {cameraSource === 'spline' ? 'spline path' : cameraSource === 'street' ? 'street angle override' : 'keyframe track'}{freeCamera ? ' (viewing free camera)' : ''}</span>
 					<span>FOV {pose.fov.toFixed(0)}°</span>
 				</div>
 				<div class="se-screen">
-					<canvas bind:this={canvas} aria-label="Synthetic 3D street scene"></canvas>
-					<span class="se-hud se-left">{formatTimecodeV1(ms)} / {formatTimecodeV1(ENCODER_DURATION_MS_V1)}</span>
+					<canvas bind:this={canvas} aria-label="Synthetic 3D street scene" onclick={pickScene}></canvas>
+					<canvas bind:this={overlay} class="se-overlay" hidden={!previewShown} aria-label="TAAU upscale preview"></canvas>
+					<span class="se-hud se-left">{formatTimecodeV1(ms)} / {formatTimecodeV1(durationMs)}</span>
 					<span class="se-hud se-right">POS ({vec(pose.position)})</span>
 					<span class="se-hud se-top">Synthetic · not original footage</span>
 				</div>
+				<p class="se-small" aria-live="polite" data-testid="scene-pick-status">
+					{selectedPick ? `BVH pick ${selectedPick.id} · ${selectedPick.distance.toFixed(2)} m` : 'BVH picking · click a visible scene object'}
+				</p>
 				{#if renderError}<p class="se-error" role="alert">{renderError}</p>{/if}
 			</section>
 
@@ -473,43 +1019,81 @@
 					<!-- svelte-ignore a11y_media_has_caption -->
 					<video src={videoUrl} controls playsinline style="width:100%"></video>
 					<a href={videoUrl} download="scene-encoder-demonstrative.mp4">Download MP4</a>
+					{#if receiptText}<details><summary>Export receipt (client report is unverified)</summary><pre class="se-bsp-order" data-testid="export-receipt">{receiptText}</pre></details>{/if}
 				</section>
 			{/if}
 
 			<section class="se-card">
 				<div class="se-transport">
 					<button type="button" class="se-play" onclick={togglePlay}>{playing ? 'Pause' : 'Preview Sequence'}</button>
-					<button type="button" aria-label="Previous keyframe" onclick={() => seek(stepKeyframeFrameV1(frame, -1))}>Prev</button>
-					<button type="button" aria-label="Next keyframe" onclick={() => seek(stepKeyframeFrameV1(frame, 1))}>Next</button>
+					<button type="button" aria-label="Previous keyframe" onclick={() => stepKey(-1)}>Prev</button>
+					<button type="button" aria-label="Next keyframe" onclick={() => stepKey(1)}>Next</button>
 					<button type="button" aria-pressed={streetAngle} onclick={toggleStreetAngle}>
 						{streetAngle ? 'Keyframe Camera' : 'Street Angle'}
 					</button>
-					<span class="se-meta">{ENCODER_FPS_V1} FPS · cubic in-out · frame {frame} / {ENCODER_LAST_FRAME_V1}</span>
+					<span class="se-meta">{fps} FPS · {durationMs / 1000} s · {frameCount} frames · frame {frame} / {lastFrame}</span>
 				</div>
 				<input
-					type="range" min="0" max={ENCODER_LAST_FRAME_V1} step="1" value={frame}
+					type="range" min="0" max={lastFrame} step="1" value={frame}
 					aria-label="Timeline frame" oninput={(e) => seek((e.currentTarget as HTMLInputElement).valueAsNumber)}
 				/>
 				<div class="se-keyframes">
-					{#each ENCODER_TRACK_V1.keyframes as keyframe, i (keyframe.t)}
-						<button type="button" class="se-keyframe" class:se-active={active === i} aria-pressed={active === i} onclick={() => seek(keyframeFrameV1(i))}>
-							{#if thumbnails[i]}<img src={thumbnails[i]} alt="Render at {ENCODER_KEYFRAME_NAMES_V1[i]}" />{/if}
+					{#each activeKeys as keyframe, i (i)}
+						<button type="button" class="se-keyframe" class:se-active={active === i} aria-pressed={active === i} onclick={() => seek(frameOfTime(keyframe.t))}>
+							{#if thumbnails[i]}<img src={thumbnails[i]} alt="Render at keyframe {i + 1}" />{/if}
 							<span class="se-row"><b>KF-0{i + 1}</b><span>{formatTimecodeV1(keyframe.t)}</span></span>
-							<span>{ENCODER_KEYFRAME_NAMES_V1[i]}</span>
+							<span>{ENCODER_KEYFRAME_NAMES_V1[i] ?? `Keyframe ${i + 1}`}</span>
 						</button>
 					{/each}
 				</div>
 			</section>
+
+			{#if timelineError}<p class="se-blockout-error" role="alert">{timelineError}</p>{/if}
+			<TaauToggle bind:enabled={renderSettings.taauUpscale} shortcut="t" unavailableReason={capabilities.taauUnavailable ?? ''} />
+			<SceneCameraPanel
+				points={splinePoints} activeIndex={splineIndex} {freeCamera} {durationMs} {fps} {projection}
+				timeMs={ms} disabled={exporting}
+				getview={() => currentView()} onpoints={setSpline}
+				onindex={(i) => { splineIndex = i; const p = splinePoints[i]; if (p?.t !== undefined) seek(frameOfTime(p.t)); }}
+				onfreecamera={(on) => setFreeCamera(on)} onduration={setDuration} onfps={setFps}
+				onprojection={(p) => setProjection(p)} onsuggest={(v) => suggestView(v)}
+				onexport={(json) => downloadText(json, 'scene-camera-spline.json')}
+			/>
+			<SceneKeyframePanel
+				keys={keyTrack} frame={gridFrame} {durationMs} disabled={exporting} pick={selectedPick}
+				onchange={(keys) => { keyTrack = keys; drawThumbnails(); }} onseek={seekGrid}
+				getview={() => { const v = currentView(); return v ? { position: v.position, lookAt: v.lookAt, fov: v.fov } : null; }}
+			/>
+			<button type="button" onclick={snapLastKey} disabled={exporting}>Snap final camera key to last frame</button>
+			<section class="se-card" data-testid="scene-object-tracks">
+				<h2>Object animation <em>{Object.keys(objectTracks).length} tracks</em></h2>
+				<div class="se-transport">
+					<select aria-label="Object to animate" bind:value={trackTarget}>
+						<option value="">Choose an object</option>
+						{#each trackTargets as option (option.id)}<option value={option.id}>{option.label}</option>{/each}
+					</select>
+					{#each ['x', 'y', 'z', 'turn', 'scale'] as const as field (field)}
+						<label>{field} <input type="number" class="se-num" step="0.5" bind:value={trackOffset[field]} /></label>
+					{/each}
+					<button type="button" disabled={!trackTarget || exporting || !(trackOffset.scale > 0)} onclick={addObjectKey}>Add key at playhead</button>
+				</div>
+				{#each Object.entries(objectTracks) as [id, keys] (id)}
+					<p class="se-small">{id}: {keys.map((k) => formatTimecodeV1(k.t)).join(', ')} <button type="button" disabled={exporting} onclick={() => removeObjectTrack(id)}>Remove track</button></p>
+				{/each}
+				<p class="se-small">Offsets and turn are from the object's starting pose.</p>
+			</section>
+
+			<SceneAudioTracks {frame} {fps} {frameCount} onchange={(selection) => (audioSelection = selection)} />
 		</div>
 
 		<aside>
 			<section class="se-card">
-				<h2>Camera Transform <em>KF-0{active + 1}</em></h2>
+				<h2>Camera Transform <em>KF-{active + 1}</em></h2>
 				<dl>
 					<div class="se-wide"><dt>Position (x, y, z)</dt><dd data-testid="position">{vec(pose.position)}</dd></div>
 					<div class="se-wide"><dt>Target (x, y, z)</dt><dd data-testid="target">{vec(pose.lookAt)}</dd></div>
 					<div><dt>Timestamp</dt><dd>{formatTimecodeV1(ms)}</dd></div>
-					<div><dt>Easing</dt><dd>Cubic in-out</dd></div>
+					<div><dt>Easing</dt><dd>{cameraSource === 'spline' ? 'Catmull-Rom' : 'Cubic in-out'}</dd></div>
 				</dl>
 			</section>
 
@@ -549,7 +1133,7 @@
 				<h2>Encoding Spec</h2>
 				<dl>
 					<div><dt>Format</dt><dd>Keyframe JSON v1</dd></div>
-					<div><dt>Duration</dt><dd>{(ENCODER_DURATION_MS_V1 / 1000).toFixed(2)} s at {ENCODER_FPS_V1} fps</dd></div>
+					<div><dt>Duration</dt><dd>{(durationMs / 1000).toFixed(2)} s at {fps} fps · {frameCount} frames</dd></div>
 					<div><dt>Renderer</dt><dd>Three.js WebGL2</dd></div>
 					<div><dt>Compression</dt><dd>gzip</dd></div>
 				</dl>
@@ -571,6 +1155,20 @@
 				</section>
 			{/if}
 
+			<SceneAssetDropPanel onload={(asset, loaded: LoadedSceneAssetV1) => {
+				attachImportedAsset(loaded.object, asset.sha256.slice(7, 39), loaded.dispose);
+				importedAssetStatus = `${asset.name} added · ${asset.sha256.slice(0, 19)}…`;
+			}} />
+			<SceneReliefPanel onload={(bytes, meta) => addReliefMesh(bytes, `relief-${meta.name}`, meta.glbSha256.slice(7, 39))} />
+			{#if importedAssetStatus}<p class="se-small" role="status" data-testid="imported-asset-status">{importedAssetStatus}</p>{/if}
+			{#if sceneForLod}
+				<SceneLodPanel objects={[{ id: 'scene', object: sceneForLod, label: 'Whole scene' }]} revision={lodRevision} />
+			{/if}
+			<section class="se-card" data-testid="scene-splat-boundary">
+				<h2>SPZ / Gaussian splats</h2>
+				<p class="se-small">SPZ assets use the existing WebGPU splat viewer and placement controls. This scene encoder uses WebGL2, so it keeps SPZ loading out of this canvas.</p>
+				<a href="/demos/spz-renderer">Open SPZ renderer →</a>
+			</section>
 			<AssetFactoryPacketPanel />
 		</aside>
 	</div>
@@ -608,6 +1206,8 @@
 	.se-viewbar { display: flex; justify-content: space-between; padding: 6px 12px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; color: #FAF8F3; border-bottom: 1px solid rgba(201, 168, 106, 0.4); }
 	.se-encoder .se-viewbar span { color: #FAF8F3; }
 	.se-screen { position: relative; }
+	.se-overlay { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+	.se-num { width: 4.5rem; }
 	canvas { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 44vh; }
 	.se-hud { position: absolute; padding: 2px 7px; border: 1px solid rgba(201, 168, 106, 0.45); border-radius: 2px; background: rgba(20, 19, 18, 0.86); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-variant-numeric: tabular-nums; }
 	.se-encoder .se-hud { color: #FAF8F3; }

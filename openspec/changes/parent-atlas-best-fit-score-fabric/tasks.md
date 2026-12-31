@@ -6343,3 +6343,22 @@ Evidence: `scripts/atlas/prove-packet-digest-bridge-proposal-v1.mjs`,
 `docs/reports/workstation-progress-receipt-v1.json`, and
 `docs/reports/agentic-stdio-replay-receipt-v1.json`.
 
+
+## RANKER-SIBLING-01: carry chunk-level candidate identity into the custom ranker (2026-12-30)
+
+Already done in `sveltekit-frontend/src/lib/server/retrieval/canonical-rerank-executor.ts` (on `origin/main`):
+`pickPacketKey` returns `JSON.stringify([packet_key, canonical_chunk_id, source_revision, workspace_revision])` when all
+four are present, so sibling chunks that share a `packet_key` stay separate candidates and results keep the real
+`packet_key`. `canonical-rerank-executor.spec.ts`: 27/27 passed (2026-12-30).
+
+Open. "Custom ranker" is taken to mean `FourHeadAtlasRankerV1` (`python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py`);
+confirm before building (`AtlasGemmaRankV1` is the other reading, and its rank head is untrained).
+
+- [x] Key custom-ranker inputs and outputs by the same four-part identity, never by `packet_key` alone.
+  - Evidence (2026-12-31, FIXTURE_PROVEN, not live): `CUDA_VISIBLE_DEVICES=-1 py -3.13 -m pytest -q -p no:cacheprovider python/tests/{test_tree_node_ppr_hmm_multihead_ranker_v1,test_ml_cpu_01_ranker_ownership_v1,test_real_graph_sage_fusion_v3,test_contextual_25_to_rank_13_v1,test_qualified_rank_feature_projection_v1,test_frozen_eg2_ranker_feature_boundary_v1}.py python/atlas_graph_runtime/test_unembedded_eg2_ppr_priority_v1.py`: 70 passed. Rows without any chunk/revision part (including `packet_key`-only) still key on `chunk_id`. "Same run" below means this command.
+- [x] Test: two siblings under one `packet_key` both survive ranking, in order, with their own `canonical_chunk_id`.
+  - Evidence (2026-12-31): `test_rank_siblings_under_one_packet_key_both_survive_in_score_order` and `test_fastapi_rank_features_keeps_sibling_identity`, same run: 70 passed (untrained seeded ranker, so order proves wiring, not ranking quality).
+- [x] Missing any of the four parts: the executor still falls back to `packet_key`, which merges siblings. Decide whether the custom ranker rejects such rows instead.
+  - Evidence (2026-12-31): the ranker rejects (`PARTIAL_CANDIDATE_IDENTITY_AT_INDEX`) when any chunk/revision part is present and any of the four is missing or blank; `test_rank_rejects_partial_candidate_identity`, same run: 70 passed. The TypeScript executor is unchanged.
+- [x] Treat the composite string as a row key only. Do not store it as `packet_key` in PostgreSQL, Qdrant or caches that expect the real key.
+  - Evidence (2026-12-31, ranker only): the key is an in-memory tuple; output carries the real `packet_key` and the other parts as separate fields, asserted in the sibling test (same run: 70 passed). The executor's own rerank cache was not changed or audited here.

@@ -956,6 +956,23 @@ def assemble_13d_candidate_features_v1(candidates: Sequence[Mapping[str, Any]]) 
     return values
 
 
+_CHUNK_IDENTITY_PARTS_V1: tuple[str, ...] = ("canonical_chunk_id", "source_revision", "workspace_revision")
+_CANDIDATE_IDENTITY_PARTS_V1: tuple[str, ...] = ("packet_key", *_CHUNK_IDENTITY_PARTS_V1)
+
+
+def _candidate_chunk_identity_v1(cand: Mapping[str, Any], idx: int) -> tuple[str, ...] | None:
+    """Four-part row identity, or None for a row with no chunk/revision parts. Partial identity fails."""
+    if all(cand.get(name) is None for name in _CHUNK_IDENTITY_PARTS_V1):
+        return None
+    missing = [
+        name for name in _CANDIDATE_IDENTITY_PARTS_V1
+        if not isinstance(cand.get(name), str) or not cand[name].strip()
+    ]
+    if missing:
+        raise ValueError(f"PARTIAL_CANDIDATE_IDENTITY_AT_INDEX:{idx}:missing={','.join(missing)}")
+    return tuple(cand[name] for name in _CANDIDATE_IDENTITY_PARTS_V1)
+
+
 def validate_and_score_rank_feature_request_v1(
     payload: Mapping[str, Any],
     *,
@@ -981,6 +998,7 @@ def validate_and_score_rank_feature_request_v1(
 
     chunk_ids: list[str] = []
     tree_node_ids: list[str] = []
+    identities: list[tuple[str, ...] | None] = []
     for idx, cand in enumerate(candidates):
         cid = str(cand.get("chunk_id") or "").strip()
         tid = str(cand.get("tree_node_id") or "").strip()
@@ -988,8 +1006,15 @@ def validate_and_score_rank_feature_request_v1(
             raise ValueError(f"MISSING_CHUNK_OR_TREE_NODE_ID_AT_INDEX:{idx}")
         chunk_ids.append(cid)
         tree_node_ids.append(tid)
+        identities.append(_candidate_chunk_identity_v1(cand, idx))
 
-    if len(set(chunk_ids)) != len(chunk_ids):
+    # Row key: the four-part identity when carried (never packet_key alone), else chunk_id.
+    qualified = [identity for identity in identities if identity is not None]
+    if len(set(qualified)) != len(qualified):
+        raise ValueError("DUPLICATE_CANDIDATE_IDENTITY")
+    unqualified_ids = [cid for cid, identity in zip(chunk_ids, identities) if identity is None]
+    qualified_ids = {cid for cid, identity in zip(chunk_ids, identities) if identity is not None}
+    if len(set(unqualified_ids)) != len(unqualified_ids) or qualified_ids.intersection(unqualified_ids):
         raise ValueError("DUPLICATE_CANDIDATE_CHUNK_ID")
 
     x_np, availability = assemble_13d_candidate_feature_batch_v1(candidates)
@@ -1031,6 +1056,7 @@ def validate_and_score_rank_feature_request_v1(
         scored.append({
             "chunk_id": chunk_ids[idx],
             "tree_node_id": tree_node_ids[idx],
+            **(dict(zip(_CANDIDATE_IDENTITY_PARTS_V1, identities[idx])) if identities[idx] else {}),
             "featureAvailabilityMask": availability[idx].tolist(),
             **(prediction if prediction is not None else {
                 "relevance_score": None,
@@ -1048,6 +1074,7 @@ def validate_and_score_rank_feature_request_v1(
         r["relevance_score"] is None,
         -(r["relevance_score"] or 0.0),
         r["chunk_id"],
+        tuple(r.get(name, "") for name in _CANDIDATE_IDENTITY_PARTS_V1),
     ))
     return {
         "schema": "atlas.rank-feature-response.v1",

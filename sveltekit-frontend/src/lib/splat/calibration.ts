@@ -438,3 +438,52 @@ export function markerDiameterM(
 	}
 	return realObjectSizeM;
 }
+
+// ── Several splat assets, one scene frame ────────────────────────────────────
+
+export interface SplatAssetAlignmentInput {
+	assetId: string;
+	/**
+	 * Absent: anchors' `worldM` are scene metres. Set: anchors' `worldM` are points in that asset's
+	 * splat coordinates, for overlapping captures where only one of them was surveyed.
+	 */
+	relativeTo?: string;
+	fitAnchors: readonly CalibrationAnchor[];
+	checkAnchors: readonly CalibrationAnchor[];
+}
+
+/**
+ * Fit every asset straight into the scene frame (metres), so residuals and tolerance stay metric along a
+ * chain. A linked asset inherits its reference's error and never passes when the reference fails.
+ */
+export function alignSplatAssets(
+	assets: readonly SplatAssetAlignmentInput[],
+	toleranceM: number
+): Map<string, Similarity3dResult & { pass: boolean; referencePass: boolean }> {
+	const byId = new Map(assets.map((a) => [a.assetId, a]));
+	if (byId.size !== assets.length) throw new Error('CALIBRATION_ASSET_IDS_NOT_UNIQUE');
+	const solved = new Map<string, Similarity3dResult & { referencePass: boolean }>();
+	const visiting = new Set<string>();
+
+	const solve = (assetId: string): Similarity3dResult & { referencePass: boolean } => {
+		const done = solved.get(assetId);
+		if (done) return done;
+		const asset = byId.get(assetId);
+		if (!asset) throw new Error('CALIBRATION_REFERENCE_ASSET_UNKNOWN');
+		if (visiting.has(assetId)) throw new Error('CALIBRATION_REFERENCE_CYCLE');
+		visiting.add(assetId);
+		const reference = asset.relativeTo === undefined ? null : solve(asset.relativeTo);
+		const toScene = (anchors: readonly CalibrationAnchor[]) =>
+			reference
+				? anchors.map((a) => ({ ...a, worldM: applySimilarity3d(reference.transform, a.worldM) }))
+				: anchors;
+		const fit = calibrateSimilarity3d(toScene(asset.fitAnchors), toScene(asset.checkAnchors), toleranceM);
+		const referencePass = reference?.pass ?? true;
+		const result = { ...fit, referencePass, pass: fit.pass && referencePass };
+		solved.set(assetId, result);
+		return result;
+	};
+
+	for (const asset of assets) solve(asset.assetId);
+	return solved;
+}
