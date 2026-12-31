@@ -441,3 +441,91 @@ export function buildMaterialBankManifestV1() {
 		entries
 	};
 }
+
+export const N64_CI4_TLUT_RGBA16_BYTES_V1 = 32; // 16 entries * 2 bytes (big-endian RGBA 5-5-5-1)
+
+/**
+ * Encodes a 16-entry hex palette (`#RRGGBB` or `#RRGGBBAA`) into big-endian N64 `RGBA16` (5-5-5-1)
+ * TLUT bytes (`32 B`) compatible with Tiny3D (HailToDodongo) / libdragon `CI4` textures.
+ */
+export function encodePaletteToN64Rgba16BeV1(paletteHex: readonly string[]): Uint8Array {
+	if (paletteHex.length !== 16) {
+		throw new RangeError(`N64_CI4_TLUT_REQUIRES_16_COLORS:${paletteHex.length}`);
+	}
+	const out = new Uint8Array(N64_CI4_TLUT_RGBA16_BYTES_V1);
+	const view = new DataView(out.buffer);
+	for (let i = 0; i < 16; i++) {
+		const hex = paletteHex[i]!.trim().replace(/^#/, '');
+		if (hex.length !== 6 && hex.length !== 8) {
+			throw new RangeError(`INVALID_HEX_COLOR:${i}:${paletteHex[i]}`);
+		}
+		const r = Number.parseInt(hex.slice(0, 2), 16);
+		const g = Number.parseInt(hex.slice(2, 4), 16);
+		const b = Number.parseInt(hex.slice(4, 6), 16);
+		const a = hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) : 255;
+		if ([r, g, b, a].some((v) => !Number.isFinite(v))) {
+			throw new RangeError(`INVALID_HEX_COLOR:${i}:${paletteHex[i]}`);
+		}
+		const r5 = Math.round((r * 31) / 255) & 0x1f;
+		const g5 = Math.round((g * 31) / 255) & 0x1f;
+		const b5 = Math.round((b * 31) / 255) & 0x1f;
+		const a1 = a >= 128 ? 1 : 0;
+		view.setUint16(i * 2, (r5 << 11) | (g5 << 6) | (b5 << 1) | a1, false);
+	}
+	return out;
+}
+
+export interface Tiny3dCi4TextureAssetV1 {
+	readonly schema: 'atlas.tiny3d-ci4-texture.v1';
+	readonly id: string;
+	readonly width: 16 | 32 | 64;
+	readonly height: 16 | 32 | 64;
+	readonly format: 'CI4';
+	readonly tlutFormat: 'RGBA16_BE_5551';
+	readonly packedCi4Bytes: number;
+	readonly tlutBytes: 32;
+	readonly totalTmemBytes: number;
+	readonly fitsN64Tmem4KiB: true;
+	readonly ci4Sha256: string;
+	readonly tlutSha256: string;
+	readonly packedCi4: Uint8Array;
+	readonly tlutRgba16Be: Uint8Array;
+	readonly canonicalAuthority: false;
+}
+
+/**
+ * Builds a Tiny3D / N64 `4 KiB` TMEM-compliant `CI4` + big-endian `RGBA16` TLUT texture payload.
+ * Fails closed if the combined pixel + TLUT footprint exceeds `N64_TMEM_BYTES_V1` (`4,096 B`).
+ */
+export function buildTiny3dCi4TextureAssetV1(
+	id: string,
+	indices: Uint8Array,
+	size: 16 | 32 | 64 | 128,
+	paletteHex: readonly string[]
+): Tiny3dCi4TextureAssetV1 {
+	const packedCi4 = packCi4IndicesV1(indices, size);
+	const tlutRgba16Be = encodePaletteToN64Rgba16BeV1(paletteHex);
+	const totalTmemBytes = packedCi4.byteLength + tlutRgba16Be.byteLength;
+	if (totalTmemBytes > N64_TMEM_BYTES_V1 || size === 128) {
+		throw new RangeError(
+			`TINY3D_CI4_EXCEEDS_N64_TMEM_4KIB:${id}:${size}x${size}:${totalTmemBytes}`
+		);
+	}
+	return {
+		schema: 'atlas.tiny3d-ci4-texture.v1',
+		id,
+		width: size,
+		height: size,
+		format: 'CI4',
+		tlutFormat: 'RGBA16_BE_5551',
+		packedCi4Bytes: packedCi4.byteLength,
+		tlutBytes: 32,
+		totalTmemBytes,
+		fitsN64Tmem4KiB: true,
+		ci4Sha256: sha256BytesHexSync(packedCi4),
+		tlutSha256: sha256BytesHexSync(tlutRgba16Be),
+		packedCi4,
+		tlutRgba16Be,
+		canonicalAuthority: false
+	};
+}
