@@ -34,3 +34,22 @@ def test_extract_acronym_prefixed_pascal_case_symbols():
     assert kv["symbols"] == ["BaseLM", "JSONAdapter", "LMUnsupportedFeatureError"]
     assert kv["errorCodes"] == []
 
+
+def test_extract_snake_case_and_dotted_identifiers():
+    kv = extract_structured_query_kv_v1(
+        "why does use_native_function_calling fail in dspy.evaluate.answer_passage_match."
+    )
+    assert kv["symbols"] == [
+        "dspy.evaluate.answer_passage_match",
+        "use_native_function_calling",
+    ]
+
+
+def test_prose_versions_paths_and_curies_are_not_symbols():
+    kv = extract_structured_query_kv_v1(
+        "e.g. version 3.5.0 in scripts/atlas/build_index.py and notes.md, "
+        "see github.com/a_b/c.d for ATLASDOM:data_flow."
+    )
+    assert kv["symbols"] == []
+    assert kv["curies"] == ["ATLASDOM:data_flow"]
+

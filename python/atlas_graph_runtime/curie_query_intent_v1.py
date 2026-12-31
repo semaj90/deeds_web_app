@@ -24,6 +24,28 @@ _CAMEL_RE = re.compile(
     r"|[A-Z]{2,}(?:[a-z]{2,}|[a-z]+[A-Z])[a-zA-Z0-9]*)\b"
 )
 _DELIM_RE = re.compile(r"[:_.\-]+")
+# Dotted qualified names (dspy.evaluate.answer_passage_match). Each segment needs two or
+# more characters, so "e.g." and version numbers do not match; a neighbouring "/" means
+# a path or URL, not a symbol.
+_DOTTED_RE = re.compile(
+    r"(?<![\w./\\:-])[A-Za-z_]\w+(?:\.[A-Za-z_]\w+)+(?![\w/\\-])"
+)
+_SNAKE_RE = re.compile(r"(?<![\w./\\-])_*[a-z][a-z0-9]*(?:_[a-z0-9]+)+_*(?![\w/\\-])")
+_FILE_SUFFIXES = frozenset(
+    "py pyc js mjs cjs ts mts tsx jsx svelte json jsonl md yaml yml toml sql ps1 sh "
+    "go rs cpp obo txt csv html css arrow parquet pt onnx gguf com org io dev".split()
+)
+
+
+def _extract_symbols_v1(query: str) -> list[str]:
+    text = _CURIE_RE.sub(" ", query)
+    dotted = {
+        name for name in _DOTTED_RE.findall(text)
+        if name.rsplit(".", 1)[-1].lower() not in _FILE_SUFFIXES
+    }
+    return sorted(
+        set(_CAMEL_RE.findall(query)) | dotted | set(_SNAKE_RE.findall(text))
+    )
 
 
 def tokenize_curie_delimiters_v1(text: str) -> str:
@@ -52,7 +74,7 @@ def extract_structured_query_kv_v1(query: str) -> dict[str, list[str]]:
         "curies": sorted(set(_CURIE_RE.findall(query))),
         "errorCodes": sorted(set(_ERR_RE.findall(query))),
         "portsOrStatuses": sorted(set(_PORT_RE.findall(query))),
-        "symbols": sorted(set(_CAMEL_RE.findall(query))),
+        "symbols": _extract_symbols_v1(query),
         "crosswalkDomains": sorted({
             dom
             for curie in _CURIE_RE.findall(query)
