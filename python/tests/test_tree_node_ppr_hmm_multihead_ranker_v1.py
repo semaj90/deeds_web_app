@@ -382,3 +382,72 @@ def test_trained_hmm_belief_update_and_multibatch_onnx_parity(tmp_path: Path) ->
     )
     assert set(res["onnxParityByBatch"].keys()) == {"1", "8", "32"}
     assert res["onnxParityMaxAbsDiff"] < 1e-4
+
+
+def _sibling_row(chunk: str, value: float, **overrides) -> dict:
+    features = [value] * 13
+    features[ATLAS_RANK_FEATURE_NAMES_V1.index("explicit_symbol_hit")] = 1.0
+    return {
+        "chunk_id": chunk, "tree_node_id": f"tn_{chunk}", "features": features,
+        "feature_availability_mask": [True] * 13,
+        "packet_key": "packet:shared", "canonical_chunk_id": f"canonical:{chunk}",
+        "source_revision": "sha256:source", "workspace_revision": "sha256:workspace",
+        **overrides,
+    }
+
+
+def _rank(*rows) -> list[dict]:
+    return validate_and_score_rank_feature_request_v1({
+        "task_id": "t", "feature_revision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+        "representation_id": "semantic_768", "candidates": list(rows),
+    })["results"]
+
+
+def test_rank_siblings_under_one_packet_key_both_survive_in_score_order() -> None:
+    first, second = _sibling_row("c1", 0.9), _sibling_row("c2", 0.1)
+    ranked = _rank(first, second)
+    assert [r["canonical_chunk_id"] for r in ranked] == [r["canonical_chunk_id"] for r in _rank(second, first)]
+    assert ranked[0]["relevance_score"] > ranked[1]["relevance_score"]
+    assert {r["canonical_chunk_id"] for r in ranked} == {"canonical:c1", "canonical:c2"}
+    for row in ranked:
+        assert row["packet_key"] == "packet:shared"
+        assert row["canonical_chunk_id"] == f"canonical:{row['chunk_id']}"
+        # Each sibling keeps the score of its own features.
+        own = _rank(first if row["chunk_id"] == "c1" else second)[0]
+        assert row["relevance_score"] == pytest.approx(own["relevance_score"], abs=1e-5)
+
+
+def test_rank_row_key_uses_all_four_identity_parts() -> None:
+    base = _sibling_row("c1", 0.5)
+    for part in ("packet_key", "canonical_chunk_id", "source_revision", "workspace_revision"):
+        assert len(_rank(base, {**base, part: "other"})) == 2, part
+    with pytest.raises(ValueError, match="DUPLICATE_CANDIDATE_IDENTITY"):
+        _rank(base, {**base, "chunk_id": "c2"})
+
+
+@pytest.mark.parametrize("part", ["packet_key", "canonical_chunk_id", "source_revision", "workspace_revision"])
+@pytest.mark.parametrize("value", [None, "", "  "])
+def test_rank_rejects_partial_candidate_identity(part: str, value) -> None:
+    with pytest.raises(ValueError, match=f"PARTIAL_CANDIDATE_IDENTITY_AT_INDEX:0:missing={part}"):
+        _rank(_sibling_row("c1", 0.5, **{part: value}))
+
+
+def test_rank_packet_key_only_rows_keep_chunk_id_behavior() -> None:
+    features = [0.0] * 13
+    row = {"chunk_id": "c1", "tree_node_id": "tn1", "features": features, "packet_key": "packet:shared"}
+    ranked = _rank(row, {**row, "chunk_id": "c2"})
+    assert [r["chunk_id"] for r in ranked] == ["c1", "c2"]
+    assert all("packet_key" not in r and "canonical_chunk_id" not in r for r in ranked)
+    with pytest.raises(ValueError, match="DUPLICATE_CANDIDATE_CHUNK_ID"):
+        _rank(row, row)
+
+
+def test_fastapi_rank_features_keeps_sibling_identity() -> None:
+    req = RankFeaturesRequestV1(
+        task_id="t", feature_revision=ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+        feature_schema_sha256=atlas_rank_feature_schema_sha256_v1(), representation_id="semantic_768",
+        candidates=[CandidateFeatureRowV1(**_sibling_row(c, v)) for c, v in (("c1", 0.9), ("c2", 0.1))],
+    )
+    ranked = rank_features(req)["results"]
+    assert {r["canonical_chunk_id"] for r in ranked} == {"canonical:c1", "canonical:c2"}
+    assert {r["packet_key"] for r in ranked} == {"packet:shared"}

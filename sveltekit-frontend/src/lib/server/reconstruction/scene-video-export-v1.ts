@@ -3,9 +3,11 @@
  * The demonstrative label is burned in here, so a client cannot leave it out.
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve as resolvePath } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const SCENE_VIDEO_MAX_BYTES_V1 = 80 * 1024 * 1024;
 export const SCENE_VIDEO_MAX_FRAMES_V1 = 600;
@@ -17,6 +19,17 @@ function labelFilter(): string {
 }
 
 export type SceneColourGradeV1 = { saturation: number; brightness: number; contrast: number };
+
+/**
+ * The nearest `services/scene-export-worker/worker.mjs` above this module (source tree or a build
+ * inside the repo). The process working directory plays no part.
+ */
+export function resolveSceneGradeWorkerPathV1(moduleUrl: string = import.meta.url): string {
+	for (let dir = dirname(fileURLToPath(moduleUrl)); ; dir = dirname(dir)) {
+		const candidate = join(dir, 'services', 'scene-export-worker', 'worker.mjs');
+		if (existsSync(candidate) || dirname(dir) === dir) return candidate;
+	}
+}
 
 /** Frame size from the first JPEG's start-of-frame marker. */
 function jpegSize(data: Uint8Array): { width: number; height: number } {
@@ -96,7 +109,7 @@ export async function encodeSceneFramesV1(input: {
 		'-c:v', 'h264_nvenc', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output
 	];
 
-	const workerPath = input.workerPath ?? resolvePath(process.cwd(), '../services/scene-export-worker/worker.mjs');
+	const workerPath = input.workerPath ?? resolveSceneGradeWorkerPathV1();
 	const size = input.grade ? jpegSize(frames) : undefined;
 	if (input.grade) {
 		await access(workerPath).catch(() => { throw new Error(`SCENE_GRADE_WORKER_MISSING: ${workerPath}`); });
