@@ -492,9 +492,9 @@ async function writeOutput(envelopes, jobs) {
   const envelopeLines = envelopes.map(e => JSON.stringify(e)).join('\n');
   fs.writeFileSync('.tmp/summary-envelopes.ndjson', envelopeLines + '\n');
 
-  // Write jobs (NDJSON)
+  // Write jobs (NDJSON; model-neutral path, live synthesis model resolved from :8090/v1/models)
   const jobLines = jobs.map(j => JSON.stringify(j)).join('\n');
-  fs.writeFileSync('.tmp/rabbitmq-gemma4-summary-jobs.ndjson', jobLines + '\n');
+  fs.writeFileSync('.tmp/rabbitmq-summary-jobs.ndjson', jobLines + '\n');
 
   // Write audit report
   const report = {

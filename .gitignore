@@ -475,6 +475,7 @@ src/proto/**
 !/services/embedding-onnx-webgpu/
 !/services/atlas-gpu-8098/
 !/services/topology-gpu/
+!/services/scene-export-worker/
 !/services/go-health-aggregator/
 /services/go-health-aggregator/*
 !/services/go-health-aggregator/go.mod

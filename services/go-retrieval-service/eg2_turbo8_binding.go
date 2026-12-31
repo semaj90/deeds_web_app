@@ -61,7 +61,28 @@ type eg2Turbo8RepresentationBindings struct {
 	MRL  string
 }
 
-func assessEG2Turbo8RegisteredBinding(rows []eg2Turbo8BindingRow, projection, modelID, modelRevision, documentRevision string) bool {
+// eg2Turbo8CollectionPairAllowed accepts the default pair, or the side-by-side
+// pair built for exactly this workspace revision (both names carry its first 8
+// hex digits). The registry query still has to qualify whichever pair is used.
+func eg2Turbo8CollectionPairAllowed(full, mrl, workspaceRevision string) bool {
+	if full == DefaultEG2Semantic768Turbo8Collection && mrl == DefaultEG2MRL512Turbo8Collection {
+		return true
+	}
+	if !isSHA256Revision(workspaceRevision) {
+		return false
+	}
+	suffix := "_" + strings.TrimPrefix(workspaceRevision, "sha256:")[:8]
+	return full == DefaultEG2Semantic768Turbo8Collection+suffix && mrl == DefaultEG2MRL512Turbo8Collection+suffix
+}
+
+// collections is the {768, MRL512} pair the rows must name; omitted means the default pair.
+func assessEG2Turbo8RegisteredBinding(rows []eg2Turbo8BindingRow, projection, modelID, modelRevision, documentRevision string, collections ...string) bool {
+	fullCollection, mrlCollection := DefaultEG2Semantic768Turbo8Collection, DefaultEG2MRL512Turbo8Collection
+	if len(collections) == 2 {
+		fullCollection, mrlCollection = collections[0], collections[1]
+	} else if len(collections) != 0 {
+		return false
+	}
 	if len(rows) != 2 || projection != eg2Turbo8PairedProjectionRevision || strings.TrimSpace(modelID) == "" || strings.TrimSpace(modelRevision) == "" || strings.TrimSpace(documentRevision) == "" {
 		return false
 	}
@@ -69,11 +90,11 @@ func assessEG2Turbo8RegisteredBinding(rows []eg2Turbo8BindingRow, projection, mo
 	representations := map[string]bool{}
 	for _, row := range rows {
 		switch row.Collection {
-		case DefaultEG2Semantic768Turbo8Collection:
+		case fullCollection:
 			if row.Dimensions != 768 || row.Representation != eg2Semantic768RepresentationID {
 				return false
 			}
-		case DefaultEG2MRL512Turbo8Collection:
+		case mrlCollection:
 			if row.Dimensions != 512 || row.Representation != eg2MRL512RepresentationID {
 				return false
 			}
@@ -121,7 +142,8 @@ func (s *retrievalServer) registeredEG2Turbo8Binding(ctx context.Context, worksp
 		return empty, false
 	}
 	// The registry query below qualifies this specific pair of collections.
-	if s.cfg.EG2QdrantCollection != DefaultEG2Semantic768Turbo8Collection || s.cfg.EG2MRL512QdrantCollection != DefaultEG2MRL512Turbo8Collection {
+	fullCollection, mrlCollection := s.cfg.EG2QdrantCollection, s.cfg.EG2MRL512QdrantCollection
+	if !eg2Turbo8CollectionPairAllowed(fullCollection, mrlCollection, workspaceRevision) {
 		return empty, false
 	}
 	rows, err := s.pool.Query(ctx, `SELECT m.collection_name, m.representation_id, m.dimensions,
@@ -148,7 +170,7 @@ func (s *retrievalServer) registeredEG2Turbo8Binding(ctx context.Context, worksp
    AND rr.prompt_template_revision=r.prompt_template_revision
    AND rr.native_dimensions=768 AND rr.output_dimensions=m.dimensions AND rr.normalization='L2'
    AND rr.artifact_digest ~ '^sha256:[a-f0-9]{64}$' AND rr.tokenizer_revision ~ '^sha256:[a-f0-9]{64}$'`, workspaceRevision, eg2Semantic768RepresentationID,
-		DefaultEG2Semantic768Turbo8Collection, DefaultEG2MRL512Turbo8Collection, eg2DocumentModelID(s.cfg), eg2DocumentModelRevision(s.cfg))
+		fullCollection, mrlCollection, eg2DocumentModelID(s.cfg), eg2DocumentModelRevision(s.cfg))
 	if err != nil {
 		return empty, false
 	}
@@ -173,7 +195,7 @@ func (s *retrievalServer) registeredEG2Turbo8Binding(ctx context.Context, worksp
 		return empty, false
 	}
 	documentRevision := eg2DocumentModelRevision(s.cfg)
-	if !assessEG2Turbo8RegisteredBinding(bindings, projection, eg2DocumentModelID(s.cfg), s.cfg.EG2EmbedModelRevision, documentRevision) {
+	if !assessEG2Turbo8RegisteredBinding(bindings, projection, eg2DocumentModelID(s.cfg), s.cfg.EG2EmbedModelRevision, documentRevision, fullCollection, mrlCollection) {
 		return empty, false
 	}
 	var versions eg2Turbo8RepresentationBindings
@@ -182,7 +204,7 @@ func (s *retrievalServer) registeredEG2Turbo8Binding(ctx context.Context, worksp
 		if json.Unmarshal(row.Binding, &binding) != nil {
 			return empty, false
 		}
-		if row.Collection == DefaultEG2Semantic768Turbo8Collection {
+		if row.Collection == fullCollection {
 			versions.Full = binding.RepresentationRevision
 		} else {
 			versions.MRL = binding.RepresentationRevision

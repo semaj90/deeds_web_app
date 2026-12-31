@@ -91,7 +91,10 @@ describe('GET /api/evidence/[id]/video-frame/[frameIndex]', () => {
 	it('rejects a stale storybook frame locator before fetching bytes', async () => {
 		expect((await GET(event('0', '7', { analysisRevision: 'older-run', artifactSha256: FRAME_SHA }))).status).toBe(409);
 		expect((await GET(event('0', '7', { analysisRevision: 'analysis-1', artifactSha256: SOURCE_REVISION }))).status).toBe(409);
+		expect((await GET(event('0', '7', { timestampMs: '1201', caseId: CASE_ID }))).status).toBe(409);
+		expect((await GET(event('0', '7', { timestampMs: '1200', caseId: EVIDENCE_ID }))).status).toBe(409);
 		expect(mocks.objectReads).toBe(0);
-		expect((await GET(event('0', '7', { analysisRevision: 'analysis-1', artifactSha256: FRAME_SHA }))).status).toBe(200);
+		expect((await GET(event('0', '7', { analysisRevision: 'analysis-1', artifactSha256: FRAME_SHA,
+			timestampMs: '1200', caseId: CASE_ID }))).status).toBe(200);
 	});
 });

@@ -65,7 +65,7 @@
 		<div>
 			<div class="text-[11px] uppercase tracking-widest text-sky-400">TEX-01 · TEX-05 · Material Lab (CHR3D / CI4)</div>
 			<h2 class="text-sm font-bold" style="color: #f1f5f9;">
-				9-Material Procedural Bank · {bankManifest.totalPackedPixelBytes.toLocaleString()} B pixels + {bankManifest.totalPaletteBytes} B palettes
+				{bankManifest.materialCount}-Material Procedural Bank · {bankManifest.totalPackedPixelBytes.toLocaleString()} B pixels + {bankManifest.totalPaletteBytes} B palettes
 			</h2>
 		</div>
 		<div class="flex flex-wrap gap-1">

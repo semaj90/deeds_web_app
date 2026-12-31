@@ -1023,22 +1023,25 @@ type qdrantChunk struct {
 	BmuCol     *int32
 	// Atlas identity is forwarded when present in the projection payload.
 	// These fields are metadata, not canonical authority owned by Qdrant.
-	SymbolVersionID        string
-	PacketKey              string
-	SourceRef              string
-	CanonicalSourceRef     string
-	ContentHash            string
-	WorkspaceRevision      string
-	SourceRevision         string
-	RepresentationID       string
-	RepresentationRevision string
-	ModelRevision          string
-	EmbeddingRevision      string
-	InputSHA256            string
-	CandidateID            string
-	CandidateOrdinal       *int64
-	CanonicalLineageStatus string
-	CanonicalLineageReason string
+	SymbolVersionID         string
+	PacketKey               string
+	SourceRef               string
+	CanonicalSourceRef      string
+	ContentHash             string
+	WorkspaceRevision       string
+	SourceRevision          string
+	RepresentationID        string
+	RepresentationRevision  string
+	ModelRevision           string
+	EmbeddingRevision       string
+	InputSHA256             string
+	CandidateID             string
+	CandidateOrdinal        *int64
+	CanonicalLineageStatus  string
+	CanonicalLineageReason  string
+	CanonicalRowID          string
+	LineageBindingChecksum  string
+	LineageProducerRevision string
 }
 
 // codebaseIdentityStatus describes whether a projection result is safe for
@@ -1598,6 +1601,9 @@ func applyCanonicalChunkLineage(chunk *qdrantChunk, lineage canonicalChunkLineag
 	chunk.WorkspaceRevision = lineage.WorkspaceRevision
 	chunk.SourceRevision = lineage.SourceRevision
 	chunk.RepresentationRevision = lineage.RepresentationRevision
+	chunk.CanonicalRowID = lineage.ChunkRowID
+	chunk.LineageBindingChecksum = lineage.LineageBindingChecksum
+	chunk.LineageProducerRevision = lineage.LineageProducerRevision
 }
 
 func (s *retrievalServer) hydrateCanonicalChunkLineage(ctx context.Context, chunks []qdrantChunk) (int, error) {
@@ -3298,6 +3304,12 @@ func (s *retrievalServer) searchCodebaseWithStats(ctx context.Context, req *pb.C
 
 	protoChunks := make([]*pb.CodebaseChunk, len(chunks))
 	for i, c := range chunks {
+		if stats != nil && c.CanonicalLineageStatus == "QUALIFIED" {
+			if stats.canonicalChunks == nil {
+				stats.canonicalChunks = make(map[string]qdrantChunk)
+			}
+			stats.canonicalChunks[c.CandidateID] = c
+		}
 		protoChunks[i] = &pb.CodebaseChunk{
 			// Qdrant point IDs are projection IDs. Do not promote them to
 			// canonical chunk identity when the payload has no candidate ID.
@@ -4359,7 +4371,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		traceBM25 = false
 	}
 	json.NewEncoder(w).Encode(map[string]any{
-		"chunks":                         codebaseHTTPChunksWithProjectionV1(chunks, body.ProjectionRevision, failureCode == ""),
+		"chunks":                         codebaseHTTPChunksWithProjectionV1(chunks, body.ProjectionRevision, failureCode == "", filterStats.canonicalChunks),
 		"receipt":                        codebaseHTTPReceipt(resp.GetReceipt()),
 		"representation_used":            resp.GetRepresentationUsed(),
 		"representation_fallback_reason": resp.GetRepresentationFallbackReason(),
@@ -4378,17 +4390,27 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 
 // Preserve the qualified projection selector on each HTTP result. The protobuf
 // chunk remains the receipt's canonical candidate payload.
-func codebaseHTTPChunksWithProjectionV1(chunks []*pb.CodebaseChunk, projection string, qualified bool) any {
+func codebaseHTTPChunksWithProjectionV1(chunks []*pb.CodebaseChunk, projection string, qualified bool, bindings ...map[string]qdrantChunk) any {
 	if !qualified || projection == "" {
 		return chunks
 	}
 	type projectedChunk struct {
 		*pb.CodebaseChunk
-		ProjectionRevision string `json:"projection_revision"`
+		ProjectionRevision      string `json:"projection_revision"`
+		PhysicalChunkRowID      string `json:"physical_chunk_row_id,omitempty"`
+		LineageBindingChecksum  string `json:"lineage_binding_checksum,omitempty"`
+		LineageProducerRevision string `json:"lineage_producer_revision,omitempty"`
 	}
 	result := make([]projectedChunk, 0, len(chunks))
 	for _, chunk := range chunks {
-		result = append(result, projectedChunk{CodebaseChunk: chunk, ProjectionRevision: projection})
+		row := projectedChunk{CodebaseChunk: chunk, ProjectionRevision: projection}
+		if len(bindings) == 1 && chunk.GetCanonicalLineageStatus() == "QUALIFIED" {
+			lineage := bindings[0][chunk.GetCandidateId()]
+			row.PhysicalChunkRowID = lineage.CanonicalRowID
+			row.LineageBindingChecksum = lineage.LineageBindingChecksum
+			row.LineageProducerRevision = lineage.LineageProducerRevision
+		}
+		result = append(result, row)
 	}
 	return result
 }

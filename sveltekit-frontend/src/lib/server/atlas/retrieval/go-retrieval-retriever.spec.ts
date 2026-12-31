@@ -127,6 +127,38 @@ describe('HTTP ordinal read fence', () => {
 });
 
 describe('Go Retrieval retriever request and outcome contract', () => {
+  it('uses the query encoder while admitting only the bound stored chunk lineage', async () => {
+    const projectionRevision = `sha256:${'b'.repeat(64)}`;
+    const scoped = { ...context, workspaceRevision: `sha256:${'c'.repeat(64)}`, sourceRevision: `sha256:${'d'.repeat(64)}`,
+      representationId: 'semantic_768_eg2_trt_rtx_v1', representationIdentityRevision: `sha256:${'e'.repeat(64)}`, projectionRevision,
+      queryEncoder: { representationId: 'embeddinggemma2_768', embeddingModelId: 'cpu-eg2', embeddingModelRevision: 'cpu-eg2-revision' } };
+    const row = { candidate_id: 'fullrepo:src/a.ts:0', chunk_id: 'fullrepo:src/a.ts:0', packet_key: 'packet:a', source_ref: 'src/a.ts',
+      workspace_revision: scoped.workspaceRevision, source_revision: scoped.sourceRevision, representation_id: scoped.representationId,
+      representation_revision: scoped.representationIdentityRevision, projection_revision: projectionRevision,
+      content_hash: 'f'.repeat(64), score: 0.5, canonical_lineage_status: 'QUALIFIED',
+      physical_chunk_row_id: '0000136c-8cbb-4188-a860-28dce80d3b87', lineage_binding_checksum: '1'.repeat(64), lineage_producer_revision: 'fixture:v1' };
+    const fetchImpl = vi.fn(async (_url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      expect(typeof init?.body).toBe('string');
+      const body = JSON.parse(init?.body as string);
+      expect(body).toMatchObject({ representation_id: 'embeddinggemma2_768', embedding_model_id: 'cpu-eg2', projection_revision: projectionRevision });
+      return response({ request_id: scoped.requestId, task_id: scoped.taskId, representation_used: scoped.queryEncoder.representationId,
+        representation_revision: scoped.representationRevision, projection_revision: projectionRevision,
+        embedding_model_id: scoped.queryEncoder.embeddingModelId, embedding_model_revision: scoped.queryEncoder.embeddingModelRevision, chunks: [row] });
+    });
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test', fetchImpl });
+    const result = await adapter.retrieve({ query: 'fixture', limit: 2, context: scoped });
+    expect(result.hits[0]).toMatchObject({ representationId: scoped.representationId,
+      lineage: { physicalChunkRowId: row.physical_chunk_row_id, canonicalChunkId: row.candidate_id } });
+    row.source_revision = `sha256:${'a'.repeat(64)}`;
+    await expect(adapter.retrieve({ query: 'fixture', limit: 2, context: scoped })).resolves.toMatchObject({
+      errorCode: 'GO_RETRIEVAL_CANDIDATE_IDENTITY_MISMATCH', hits: [],
+    });
+    row.source_revision = scoped.sourceRevision;
+    row.physical_chunk_row_id = '';
+    await expect(adapter.retrieve({ query: 'fixture', limit: 2, context: scoped })).resolves.toMatchObject({
+      errorCode: 'GO_RETRIEVAL_CANDIDATE_LINEAGE_MISSING', hits: [],
+    });
+  });
   it('requires the independently verified query digest to be echoed by Go', async () => {
     const digest = `sha256:${'d'.repeat(64)}`;
     const bound = { ...context, expectedQueryVectorSha256: digest };

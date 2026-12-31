@@ -769,6 +769,7 @@ export class SearchRuntime {
       taskId?: string;
       embeddingModelId?: string;
       embeddingModelRevision?: string;
+      goQueryEncoder?: import('../atlas/retrieval/go-retrieval-retriever.js').GoRetrievalRequestContext['queryEncoder'];
       expectedQueryVectorSha256?: string;
       /** Exact source revisions for a multi-source, task-scoped retrieval. */
       sourceRevisionByRef?: Readonly<Record<string, string>>;
@@ -940,6 +941,7 @@ export class SearchRuntime {
         ...(goProjectionUnavailableReason ? { goProjectionUnavailableReason } : {}),
         ...(goRetrievalContext && (!explicitEg2 || goProjectionBinding)
           ? { goRetrievalContext: { ...goRetrievalContext, ...goProjectionBinding,
+              ...(executionContext.goQueryEncoder ? { queryEncoder: executionContext.goQueryEncoder } : {}),
               ...(executionContext.expectedQueryVectorSha256 ? { expectedQueryVectorSha256: executionContext.expectedQueryVectorSha256 } : {}) } }
           : {}),
       });
@@ -1044,14 +1046,14 @@ export class SearchRuntime {
 
       // Stage 2: Fuse candidates with RRF
       const fuseStart = Date.now();
-    const fused = await this.fuseCandidates(candidates);
+      const fused = await this.fuseCandidates(candidates, Boolean(validatedGrant));
       stageTiming.fuse = Date.now() - fuseStart;
 
       if (!legacyEmbeddingHealthy && !explicitEg2 && !this.lexicalOnly) {
         const fallbackCandidates = (function* () {
           for (const candidate of fused) {
             yield {
-              id: candidate.packetKey,
+              id: getRevisionQualifiedFusionIdentityKey(candidate),
               score: candidate.score,
               candidateOrdinal: (candidate as { candidateOrdinal?: number }).candidateOrdinal,
               data: candidate,
@@ -1177,10 +1179,12 @@ export class SearchRuntime {
         }
       }
       const { resolveAuthorityScore } = await import('./feature-matrix.js');
+      const fusedByIdentity = new Map(fused.map(candidate => [getRevisionQualifiedFusionIdentityKey(candidate), candidate]));
       const scoredValues = await scoreCandidates(
         query.text,
         fused.map(c => ({
           packetKey: c.packetKey,
+          candidateKey: getRevisionQualifiedFusionIdentityKey(c),
           sourceRef: c.sourceRef,
           fusionScore: c.fusionScore,
           rankBefore: c.rankBefore,
@@ -1193,9 +1197,8 @@ export class SearchRuntime {
         })) as any,
         this.scorerOptions,
       );
-      const fusedByPacketKey = new Map(fused.map((candidate) => [candidate.packetKey, candidate]));
       const scored = scoredValues.map((candidate) => {
-        const source = fusedByPacketKey.get(candidate.packetKey);
+        const source = candidate.candidateKey ? fusedByIdentity.get(candidate.candidateKey) : undefined;
         if (!source) return candidate;
         return {
           ...candidate,
@@ -1204,6 +1207,8 @@ export class SearchRuntime {
           treeNodeId: source.treeNodeId ?? null,
           workspaceRevision: source.workspaceRevision ?? null,
           sourceRevision: source.sourceRevision ?? null,
+          representationId: source.representationId ?? null,
+          representationRevision: source.representationRevision ?? null,
           content_hash: source.content_hash ?? null,
           contentHashRecipe: source.contentHashRecipe ?? null,
           canonicalChunkId: source.canonicalChunkId ?? null,
@@ -1220,7 +1225,7 @@ export class SearchRuntime {
       const scoredCandidates = (function* () {
         for (const candidate of scored) {
           yield {
-            id: candidate.packetKey,
+            id: candidate.candidateKey ?? candidate.packetKey,
             score: candidate.blendedScore,
             candidateOrdinal: (candidate as { candidateOrdinal?: number }).candidateOrdinal,
             data: candidate,
@@ -1323,9 +1328,11 @@ export class SearchRuntime {
       // Re-join reranked envelope order with scored candidates to produce ScoredCandidate[]
       const ppStart = Date.now();
       const scoredByKey = new Map(scored.map(s => [s.packetKey, s]));
+      const scoredByRowId = new Map(scored.flatMap(s =>
+        'physicalChunkRowId' in s && typeof s.physicalChunkRowId === 'string' ? [[s.physicalChunkRowId, s] as const] : []));
       const rerankedAsScored = reranked.map((env, idx) => {
         const key = env.packet_key ?? env.chunk_id ?? '';
-        const base = scoredByKey.get(key) ?? {
+        const base = scoredByRowId.get(env.chunk_id) ?? scoredByKey.get(key) ?? {
           packetKey: key,
           sourceRef: env.source_ref ?? '',
           fusionScore: 0,
@@ -1338,6 +1345,7 @@ export class SearchRuntime {
         };
         return {
           ...base,
+          hydratedEnvelope: env,
           blendedScore: this.injectedReranker
             ? env.blended_score ?? (reranked.length - idx) / reranked.length
             : base.blendedScore || (reranked.length - idx) / reranked.length,
@@ -1372,13 +1380,9 @@ export class SearchRuntime {
       }
 
       // Apply post-process ordering back to envelopes
-      const envByKey = new Map(
-        reranked.map(env => [env.packet_key ?? env.chunk_id ?? '', env] as const)
-      );
       const finalPackets = postProcessed
         .slice(0, query.topK)
-        .map(pp => envByKey.get(pp.packetKey))
-        .filter((env): env is (typeof reranked)[number] => env !== undefined);
+        .map(pp => pp.hydratedEnvelope);
 
       // Stage 6: Promotion (transactional outbox, non-blocking)
       const promoteStart = Date.now();
@@ -1686,6 +1690,12 @@ export class SearchRuntime {
       workspaceId: typeof lc.workspaceId === 'string' ? lc.workspaceId : undefined,
       workspaceRevision: typeof lc.workspaceRevision === 'string' ? lc.workspaceRevision : undefined,
       sourceRevision: typeof lc.sourceRevision === 'string' ? lc.sourceRevision : undefined,
+      canonicalChunkId: lc.canonicalChunkId,
+      physicalChunkRowId: lc.physicalChunkRowId,
+      content_hash: lc.contentHash ?? undefined,
+      contentHashRecipe: lc.contentHashRecipe,
+      lineageBindingChecksum: lc.lineageBindingChecksum,
+      lineageProducerRevision: lc.lineageProducerRevision,
       graphRevision: typeof lc.metadata?.['graph_revision'] === 'string' ? String(lc.metadata['graph_revision']) : undefined,
       representationId: typeof lc.representationId === 'string' ? lc.representationId : undefined,
       representationRevision: typeof lc.representationRevision === 'number' ? lc.representationRevision : undefined,
@@ -1941,8 +1951,8 @@ export class SearchRuntime {
    * Stage 2: Fuse candidates with RRF (Reciprocal Rank Fusion)
    * Only one fusion implementation. No other score combiners exist.
    */
-  private async fuseCandidates(candidates: Candidate[]): Promise<FusedCandidate[]> {
-    return fuseSearchRuntimeCandidates(candidates);
+  private async fuseCandidates(candidates: Candidate[], rejectConflictingSourceRevisions = false): Promise<FusedCandidate[]> {
+    return fuseSearchRuntimeCandidates(candidates, { rejectConflictingSourceRevisions });
   }
 
   private getFusionIdentityKey(candidate: Candidate): string {
@@ -2568,14 +2578,34 @@ function compareFusedCandidates(a: FusedCandidate, b: FusedCandidate): number {
  */
 export function fuseSearchRuntimeCandidates(
   candidates: Candidate[],
-  options: { method?: 'rrf' | 'dbsf' } = {},
+  options: { method?: 'rrf' | 'dbsf'; rejectConflictingSourceRevisions?: boolean } = {},
 ): FusedCandidate[] {
   // RRF is the production default. DBSF (mean +/- 3 sigma per lane, summed) is an evaluation challenger.
   const method = options.method ?? 'rrf';
   // Drop malformed candidates before grouping
-  const valid = candidates.filter(
+  const nonEmpty = candidates.filter(
     c => c.packetKey && c.packetKey.trim() !== '' && c.sourceRef && c.sourceRef.trim() !== ''
   );
+  // RF5 opt-in guard: when enabled, reject any candidate whose packetKey presents conflicting
+  // sourceRevisions across executors BEFORE lane grouping or RRF arithmetic.
+  let valid = nonEmpty;
+  if (options.rejectConflictingSourceRevisions) {
+    const revByPacketKey = new Map<string, string>();
+    const conflictingKeys = new Set<string>();
+    for (const c of nonEmpty) {
+      const rev = c.sourceRevision?.trim();
+      if (!rev) continue;
+      const prior = revByPacketKey.get(c.packetKey);
+      if (prior && prior !== rev) {
+        conflictingKeys.add(c.packetKey);
+      } else {
+        revByPacketKey.set(c.packetKey, rev);
+      }
+    }
+    if (conflictingKeys.size > 0) {
+      valid = nonEmpty.filter(c => !conflictingKeys.has(c.packetKey));
+    }
+  }
 
   interface LaneGroup {
     lane: LogicalRetrievalLane;

@@ -52,7 +52,8 @@ const KEY_PREFIX = 'atlas:hot-vector:';
 const VECTOR_FIELD = 'vector';
 const DIMENSIONS = 768;
 const DISTANCE_METRIC = 'COSINE';
-const REPRESENTATION_ID = 'embeddinggemma_300m_768_native_v1';
+const REPRESENTATION_ID =
+  process.env.ATLAS_HOT_VECTOR_REPRESENTATION_ID ?? 'semantic_768_eg2_trt_rtx_v1';
 
 const isApply = process.argv.includes('--apply');
 const isPreflight = process.argv.includes('--preflight') || !isApply; // default = preflight

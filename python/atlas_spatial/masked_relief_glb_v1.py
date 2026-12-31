@@ -42,6 +42,147 @@ def quantize_palette_rgba16_be(rgb: np.ndarray, colors: int = 16) -> tuple[list[
     return hex_list, bytes(tlut)
 
 
+def pack_tlut_rgba16_be(palette: np.ndarray) -> bytes:
+    """Pack 16 RGB colours into a big-endian N64 RGBA16 (5-5-5-1) TLUT."""
+    out = bytearray(N64_TLUT_RGBA16_BYTES)
+    for i, rgb in enumerate(palette):
+        r5, g5, b5 = (round(int(v) * 31 / 255) & 0x1F for v in rgb)
+        struct.pack_into(">H", out, i * 2, (r5 << 11) | (g5 << 6) | (b5 << 1) | 1)
+    return bytes(out)
+
+
+def build_balanced_palette(pixels: np.ndarray, colors: int = 16, iterations: int = 20) -> np.ndarray:
+    """Weighted k-means over 5-bit colours, so rare but distinct shades still get a slot.
+
+    Weighting each colour by sqrt(pixel count) keeps a large flat area from taking
+    most of the palette. Deterministic. Result is snapped to RGBA16 precision.
+    """
+    bins, counts = np.unique(pixels.reshape(-1, 3) >> 3, axis=0, return_counts=True)
+    pts = bins.astype(np.float64)
+    weight = np.sqrt(counts)
+    centres = [pts[int(np.argmax(weight))]]
+    dist = ((pts - centres[0]) ** 2).sum(axis=1)
+    for _ in range(colors - 1):
+        centres.append(pts[int(np.argmax(dist * weight))])
+        dist = np.minimum(dist, ((pts - centres[-1]) ** 2).sum(axis=1))
+    c = np.asarray(centres)
+    for _ in range(iterations):
+        label = ((pts[:, None, :] - c[None, :, :]) ** 2).sum(axis=-1).argmin(axis=1)
+        for k in range(colors):
+            pick = label == k
+            if pick.any():
+                c[k] = (pts[pick] * weight[pick, None]).sum(axis=0) / weight[pick].sum()
+    return np.rint(np.rint(c) * 255 / 31).astype(np.uint8)
+
+
+def _shrink_masked(crop: np.ndarray, weight: np.ndarray, size: int) -> np.ndarray:
+    """Mask-weighted downsample with figure colour dilated into empty texels."""
+
+    def shrink(a: np.ndarray) -> np.ndarray:
+        return np.asarray(Image.fromarray(a, mode="F").resize((size, size), Image.Resampling.BOX))
+
+    cov = shrink(weight)
+    small = np.stack([shrink(crop[..., c] * weight) for c in range(3)], axis=-1)
+    filled = cov > 1e-6
+    small = np.where(filled[..., None], small / np.maximum(cov, 1e-6)[..., None], 0.0)
+    while filled.any() and not filled.all():
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            moved = np.roll(filled, shift, axis=axis)
+            edge = [slice(None), slice(None)]
+            edge[axis] = 0 if shift == 1 else -1
+            moved[tuple(edge)] = False
+            take = moved & ~filled
+            small[take] = np.roll(small, shift, axis=axis)[take]
+            filled = filled | take
+    return small
+
+
+def build_figure_ci4_tiles(
+    rgb: np.ndarray, mask: np.ndarray, grid: tuple[int, int] = (4, 2), size: int = 64
+) -> dict[str, Any]:
+    """Split the mask bounding box into grid (cols, rows) CI4 tiles sharing one palette."""
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        raise ValueError("mask is empty")
+    x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    cols, rows = grid
+    x_edges = np.linspace(x0, x1, cols + 1).round().astype(int)
+    y_edges = np.linspace(y0, y1, rows + 1).round().astype(int)
+    palette = build_balanced_palette(rgb[mask])
+    pal_f = palette.astype(np.float32)
+
+    tiles: list[dict[str, Any]] = []
+    for row in range(rows):
+        for col in range(cols):
+            ax, bx = int(x_edges[col]), int(x_edges[col + 1])
+            ay, by = int(y_edges[row]), int(y_edges[row + 1])
+            weight = mask[ay:by, ax:bx].astype(np.float32)
+            if weight.size == 0 or not weight.any():
+                continue
+            small = _shrink_masked(rgb[ay:by, ax:bx].astype(np.float32), weight, size)
+            indices = ((small[..., None, :] - pal_f) ** 2).sum(axis=-1).argmin(axis=-1).astype(np.uint8)
+            flat = indices.reshape(-1)
+            tiles.append(
+                {
+                    "col": col,
+                    "row": row,
+                    "bbox": (ax, ay, bx, by),
+                    "preview": Image.fromarray(palette[indices], mode="RGB"),
+                    "ci4": ((flat[0::2] << 4) | flat[1::2]).astype(np.uint8).tobytes(),
+                }
+            )
+    return {
+        "bbox": (x0, y0, x1, y1),
+        "xEdges": x_edges,
+        "yEdges": y_edges,
+        "paletteHex": [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in palette.tolist()],
+        "tlut": pack_tlut_rgba16_be(palette),
+        "tiles": tiles,
+    }
+
+
+def split_geometry_by_tile(
+    positions: np.ndarray, uvs: np.ndarray, indices: np.ndarray, frame: tuple[int, int], atlas: dict[str, Any]
+) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, int]]:
+    """Group triangles by the tile under their centroid; return per-tile geometry with tile-local UVs.
+
+    Triangles in a tile the mask does not cover are impossible, since every vertex is a masked pixel
+    of the bounding box; a centroid that lands in an empty tile falls back to its first vertex's tile.
+    """
+    height, width = frame
+    tri = indices.reshape(-1, 3)
+    pix = uvs.astype(np.float64) * [width - 1, height - 1]
+    cols = len(atlas["xEdges"]) - 1
+    slot = {t["row"] * cols + t["col"]: n for n, t in enumerate(atlas["tiles"])}
+
+    def cell(points: np.ndarray) -> np.ndarray:
+        cx = np.clip(np.searchsorted(atlas["xEdges"], points[:, 0], side="right") - 1, 0, cols - 1)
+        cy = np.clip(np.searchsorted(atlas["yEdges"], points[:, 1], side="right") - 1, 0, len(atlas["yEdges"]) - 2)
+        return cy * cols + cx
+
+    owner = cell(pix[tri].mean(axis=1))
+    fallback = cell(pix[tri[:, 0]])
+    owner = np.where(np.isin(owner, list(slot)), owner, fallback)
+
+    parts: list[tuple[np.ndarray, np.ndarray, np.ndarray, int]] = []
+    for key, n in slot.items():
+        sel = tri[owner == key]
+        if len(sel) == 0:
+            continue
+        used, local = np.unique(sel, return_inverse=True)
+        ax, ay, bx, by = atlas["tiles"][n]["bbox"]
+        local_uv = (pix[used] + 0.5 - [ax, ay]) / [bx - ax, by - ay]
+        parts.append(
+            (
+                positions[used],
+                np.clip(local_uv, 0.0, 1.0).astype(np.float32),
+                local.reshape(-1).astype(np.uint32),
+                n,
+            )
+        )
+    return parts
+
+
 def build_masked_relief_geometry(
     mask: np.ndarray,
     depth: np.ndarray,
@@ -111,81 +252,86 @@ def pack_glb_v2(
     uvs: np.ndarray,
     indices: np.ndarray,
     texture_png: bytes,
+    nearest: bool = False,
 ) -> bytes:
-    """Pack geometry + embedded PNG baseColorTexture into a valid binary glTF 2.0 (.glb)."""
-    pos_b = positions.astype("<f4").tobytes()
-    uv_b = uvs.astype("<f4").tobytes()
-    idx_b = indices.astype("<u4").tobytes()
+    """Pack one textured primitive into a valid binary glTF 2.0 (.glb)."""
+    return pack_glb_primitives([(positions, uvs, indices, texture_png)], nearest=nearest)
 
+
+def pack_glb_primitives(
+    primitives: list[tuple[np.ndarray, np.ndarray, np.ndarray, bytes]], nearest: bool = False
+) -> bytes:
+    """Pack (positions, uvs, indices, png) primitives, each with its own texture, into one .glb."""
     chunks: list[bytes] = []
-    bv_defs: list[dict[str, Any]] = []
+    views: list[dict[str, Any]] = []
+    accessors: list[dict[str, Any]] = []
+    images: list[dict[str, Any]] = []
+    prims: list[dict[str, Any]] = []
     offset = 0
-    for data, target in ((pos_b, 34962), (uv_b, 34962), (idx_b, 34963), (texture_png, None)):
+
+    def add_view(data: bytes, target: int | None) -> int:
+        nonlocal offset
         padded = _pad4(data)
-        bv: dict[str, Any] = {"buffer": 0, "byteOffset": offset, "byteLength": len(data)}
+        view: dict[str, Any] = {"buffer": 0, "byteOffset": offset, "byteLength": len(data)}
         if target is not None:
-            bv["target"] = target
-        bv_defs.append(bv)
+            view["target"] = target
+        views.append(view)
         chunks.append(padded)
         offset += len(padded)
+        return len(views) - 1
+
+    for n, (positions, uvs, indices, texture_png) in enumerate(primitives):
+        pos_view = add_view(positions.astype("<f4").tobytes(), 34962)
+        uv_view = add_view(uvs.astype("<f4").tobytes(), 34962)
+        idx_view = add_view(indices.astype("<u4").tobytes(), 34963)
+        images.append({"bufferView": add_view(texture_png, None), "mimeType": "image/png"})
+        first = len(accessors)
+        accessors.append(
+            {
+                "bufferView": pos_view,
+                "componentType": 5126,
+                "count": int(len(positions)),
+                "type": "VEC3",
+                "min": [float(v) for v in (positions.min(axis=0) if len(positions) else (0, 0, 0))],
+                "max": [float(v) for v in (positions.max(axis=0) if len(positions) else (0, 0, 0))],
+            }
+        )
+        accessors.append({"bufferView": uv_view, "componentType": 5126, "count": int(len(uvs)), "type": "VEC2"})
+        accessors.append(
+            {"bufferView": idx_view, "componentType": 5125, "count": int(len(indices)), "type": "SCALAR"}
+        )
+        prims.append(
+            {"attributes": {"POSITION": first, "TEXCOORD_0": first + 1}, "indices": first + 2, "material": n}
+        )
 
     bin_blob = b"".join(chunks)
-    pmin = positions.min(axis=0).tolist() if len(positions) else [0.0, 0.0, 0.0]
-    pmax = positions.max(axis=0).tolist() if len(positions) else [0.0, 0.0, 0.0]
-
-    gltf = {
+    gltf: dict[str, Any] = {
         "asset": {"version": "2.0", "generator": "parent-atlas masked_relief_glb_v1"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}],
-        "meshes": [
-            {
-                "primitives": [
-                    {
-                        "attributes": {"POSITION": 0, "TEXCOORD_0": 1},
-                        "indices": 2,
-                        "material": 0,
-                    }
-                ]
-            }
-        ],
+        "meshes": [{"primitives": prims}],
         "materials": [
             {
                 "pbrMetallicRoughness": {
-                    "baseColorTexture": {"index": 0},
+                    "baseColorTexture": {"index": n},
                     "metallicFactor": 0.0,
                     "roughnessFactor": 1.0,
                 },
                 "doubleSided": True,
             }
+            for n in range(len(prims))
         ],
-        "textures": [{"source": 0}],
-        "images": [{"bufferView": 3, "mimeType": "image/png"}],
+        "textures": [{"source": n} for n in range(len(prims))],
+        "images": images,
         "buffers": [{"byteLength": len(bin_blob)}],
-        "bufferViews": bv_defs,
-        "accessors": [
-            {
-                "bufferView": 0,
-                "componentType": 5126,
-                "count": int(len(positions)),
-                "type": "VEC3",
-                "min": [float(v) for v in pmin],
-                "max": [float(v) for v in pmax],
-            },
-            {
-                "bufferView": 1,
-                "componentType": 5126,
-                "count": int(len(uvs)),
-                "type": "VEC2",
-            },
-            {
-                "bufferView": 2,
-                "componentType": 5125,
-                "count": int(len(indices)),
-                "type": "SCALAR",
-            },
-        ],
+        "bufferViews": views,
+        "accessors": accessors,
     }
+    if nearest:
+        gltf["samplers"] = [{"magFilter": 9728, "minFilter": 9728, "wrapS": 33071, "wrapT": 33071}]
+        for texture in gltf["textures"]:
+            texture["sampler"] = 0
 
     json_b = _pad4(json.dumps(gltf, separators=(",", ":")).encode("utf-8"), b" ")
     total_len = 12 + 8 + len(json_b) + 8 + len(bin_blob)
@@ -206,6 +352,7 @@ def build_relief_lod_bundle(
     out_dir: Path,
     steps: tuple[int, ...] = (2, 4, 8),
     jump_threshold: float = 0.08,
+    tile_grid: tuple[int, int] = (4, 2),
 ) -> dict[str, Any]:
     """Export 16-color palette/TLUT + 3 masked relief .glb LOD levels + manifest.json."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -213,20 +360,28 @@ def build_relief_lod_bundle(
     mask = np.asarray(Image.open(mask_path).convert("L")) > 127
     depth = np.asarray(Image.open(depth_path).convert("L"))
 
-    palette_hex, tlut_bytes = quantize_palette_rgba16_be(rgb, colors=16)
-    tex_buf = io.BytesIO()
-    Image.fromarray(rgb, mode="RGB").quantize(colors=16, method=Image.Quantize.MEDIANCUT).convert("RGB").save(
-        tex_buf, format="PNG"
-    )
-    tex_png = tex_buf.getvalue()
+    atlas = build_figure_ci4_tiles(rgb, mask, grid=tile_grid)
+    tlut_bytes = atlas["tlut"]
+    tile_pngs: list[bytes] = []
+    tile_entries: list[dict[str, Any]] = []
+    for n, tile in enumerate(atlas["tiles"]):
+        tex_buf = io.BytesIO()
+        tile["preview"].save(tex_buf, format="PNG")
+        tile_pngs.append(tex_buf.getvalue())
+        (out_dir / f"texture_tile_{n:02d}.png").write_bytes(tile_pngs[n])
+        tile_entries.append(
+            {"col": tile["col"], "row": tile["row"], "bbox": list(tile["bbox"]), "ci4Offset": n * len(tile["ci4"])}
+        )
 
     (out_dir / "palette_tlut_rgba16_be.bin").write_bytes(tlut_bytes)
-    (out_dir / "texture_16color.png").write_bytes(tex_png)
+    (out_dir / "texture_ci4.bin").write_bytes(b"".join(t["ci4"] for t in atlas["tiles"]))
+    ci4_per_tile = len(atlas["tiles"][0]["ci4"])
 
     lods: list[dict[str, Any]] = []
     for i, step in enumerate(steps):
         pos, uvs, idx = build_masked_relief_geometry(mask, depth, step=step, jump_threshold=jump_threshold)
-        glb = pack_glb_v2(pos, uvs, idx, tex_png)
+        parts = split_geometry_by_tile(pos, uvs, idx, mask.shape, atlas)
+        glb = pack_glb_primitives([(p_, u_, i_, tile_pngs[n]) for p_, u_, i_, n in parts], nearest=True)
         glb_path = out_dir / f"relief-lod{i}.glb"
         glb_path.write_bytes(glb)
         lods.append(
@@ -243,10 +398,15 @@ def build_relief_lod_bundle(
 
     manifest = {
         "schema": "atlas.masked-relief-glb-bundle.v1",
-        "paletteHex": palette_hex,
+        "paletteHex": atlas["paletteHex"],
         "tlutBytes": len(tlut_bytes),
         "tlutFormat": "RGBA16_BE_5551",
-        "fitsN64TmemWith64x64Ci4": (2048 + len(tlut_bytes)) <= N64_TMEM_BYTES,
+        "textureSize": [64, 64],
+        "textureBbox": list(atlas["bbox"]),
+        "tileGrid": list(tile_grid),
+        "tiles": tile_entries,
+        "ci4BytesPerTile": ci4_per_tile,
+        "fitsN64TmemWith64x64Ci4": ci4_per_tile + len(tlut_bytes) <= N64_TMEM_BYTES,
         "jumpThreshold": jump_threshold,
         "canonicalAuthority": False,
         "lods": lods,

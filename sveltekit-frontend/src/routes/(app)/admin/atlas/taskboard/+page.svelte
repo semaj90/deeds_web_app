@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import TaskScopedProposalReviewPanel from '$lib/components/atlas/TaskScopedProposalReviewPanel.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form?: ActionData } = $props();
@@ -37,6 +38,10 @@
 			<p class="error" role="alert">Board unavailable: {data.error}</p>
 		{/if}
 	</header>
+
+	<div class="dossier-card panel-block">
+		<TaskScopedProposalReviewPanel multimodal />
+	</div>
 
 	<section class="events dossier-card panel-block" aria-labelledby="existence-heading">
 		<h2 id="existence-heading">Does it exist? (0-100)</h2>

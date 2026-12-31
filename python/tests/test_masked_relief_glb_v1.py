@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 
 from atlas_spatial.masked_relief_glb_v1 import (
+    build_figure_ci4_tiles,
     build_masked_relief_geometry,
     build_pii_filler_relief_glb,
     build_relief_lod_bundle,
@@ -79,3 +80,22 @@ def test_pii_filler_relief_glb_embeds_no_source_rgb(tmp_path: Path):
     glb = out.read_bytes()
     magic, version, length = struct.unpack_from("<4sII", glb, 0)
     assert magic == b"glTF" and version == 2 and length == len(glb)
+
+
+def test_figure_ci4_tiles_keep_rare_colour_ignore_background_and_fit_tmem():
+    rgb = np.zeros((100, 120, 3), dtype=np.uint8)
+    rgb[:] = [0, 255, 0]  # background must never reach the palette
+    mask = np.zeros((100, 120), dtype=bool)
+    mask[10:90, 30:70] = True
+    ramp = np.linspace(0, 255, 80, dtype=np.uint8)
+    rgb[10:90, 30:70] = np.stack([ramp // 4, ramp // 4, ramp], axis=-1)[:, None, :]
+    rgb[12:18, 32:38] = [200, 120, 90]  # about 1% of the figure
+
+    atlas = build_figure_ci4_tiles(rgb, mask, grid=(2, 2))
+
+    assert atlas["bbox"] == (30, 10, 70, 90)
+    assert len(atlas["tiles"]) == 4 and len(atlas["tlut"]) == 32
+    assert all(len(t["ci4"]) == 2048 for t in atlas["tiles"])
+    pal = np.asarray([[int(h[i : i + 2], 16) for i in (1, 3, 5)] for h in atlas["paletteHex"]])
+    assert np.abs(pal - [200, 120, 90]).sum(axis=1).min() < 24
+    assert np.abs(pal - [0, 255, 0]).sum(axis=1).min() > 100

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { dev } from '$app/environment';
+	import GeminiPrivacyAvatarView from '$lib/components/evidence/GeminiPrivacyAvatarView.svelte';
 	import CutsceneModal from '$lib/components/reconstruction/CutsceneModal.svelte';
 	import CutsceneMarkerScene from '$lib/components/reconstruction/CutsceneMarkerScene.svelte';
 	import CrimeSceneViewer3D from '$lib/components/evidence/CrimeSceneViewer3D.svelte';
@@ -55,6 +57,7 @@ door,The side door,No cutscene has been written yet,2.6 0 -1.8,side-door
 	};
 	const kib = (bytes: number) => (bytes / 1024).toFixed(1);
 	let showMovement = $state(false);
+	let showPrivacy = $state(false);
 	let movementMs = $state(0);
 	let tileFloor = $state(false);
 	let floorTurn = $state(25);
@@ -99,9 +102,31 @@ door,The side door,No cutscene has been written yet,2.6 0 -1.8,side-door
 		<p data-testid="packed-sizes">Cart path: {cartPoses.length} poses, {cartClip.data.byteLength} bytes packed. Floor tiles: {kib(MODE7_FLOOR_MEMORY_V1.packedBytes)} KiB packed, {kib(MODE7_FLOOR_MEMORY_V1.decodedBytes)} KiB unpacked, about {kib(MODE7_FLOOR_MEMORY_V1.estimatedTextureBytes)} KiB as a texture (estimated, not measured).</p>
 		<p>Made-up movement, not reviewed. It does not show that any event happened.</p>
 	{/if}
+	{#if dev}
+		<h2>Gemini privacy preview</h2>
+		<p class="asset-handoffs">
+			<a href="/demos/catalog-search?q=ocean&amp;kind=texture">Ocean textures</a>
+			<a href="/demos/catalog-search?viewer=glb">Import a Nock3D GLB</a>
+		</p>
+		<button type="button" aria-expanded={showPrivacy} onclick={() => (showPrivacy = !showPrivacy)}>
+			{showPrivacy ? 'Close privacy preview' : 'Open privacy preview'}
+		</button>
+		{#if showPrivacy}
+			<div class="privacy-frame">
+				<CrimeSceneViewer3D>
+					{#snippet viewport()}
+						<GeminiPrivacyAvatarView />
+					{/snippet}
+				</CrimeSceneViewer3D>
+			</div>
+		{/if}
+	{/if}
 </main>
 
 <style>
+	.asset-handoffs { display: flex; flex-wrap: wrap; gap: 1rem; }
+	.asset-handoffs a { text-decoration: underline; }
+	.privacy-frame { max-width: 1000px; margin-top: 0.75rem; }
 	.moving-frame { height: min(56vh, 520px); margin: 0.75rem 0; }
 	main { padding: 2rem; }
 	button { min-height: 2.5rem; padding: 0 1rem; border: 1px solid currentColor; border-radius: 6px; }

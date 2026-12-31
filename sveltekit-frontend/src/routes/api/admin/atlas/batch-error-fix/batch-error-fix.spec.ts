@@ -4,8 +4,14 @@ import { pool } from '$lib/server/db/client.js';
 import { runTaskToAceVerticalSliceV1 } from '$lib/server/atlas/openspec-board/task-to-ace-vertical-slice-v1.js';
 import { findRepoRoot } from '$lib/server/atlas/admission/workspace-admission-panel-v1.js';
 import { createSearchRuntimeAgenticAdapterV1 } from '$lib/server/atlas/retrieval/search-runtime-agentic-adapter-v1.js';
+import { createLiveSourceFetchPortV1 } from '$lib/server/atlas/execution/live-source-fetch-port-v1.js';
+import { sourceRevisionOfBytes, spanChecksumOf } from '$lib/server/atlas/execution/topk-evidence-fetch-v1.js';
 
 vi.mock('$lib/server/db/client.js', () => ({ pool: { query: vi.fn() } }));
+vi.mock('$lib/server/atlas/execution/live-source-fetch-port-v1.js', async (importOriginal) => {
+	const original = await importOriginal<typeof import('$lib/server/atlas/execution/live-source-fetch-port-v1.js')>();
+	return { ...original, createLiveSourceFetchPortV1: vi.fn(original.createLiveSourceFetchPortV1) };
+});
 vi.mock('$lib/server/atlas/openspec-board/task-to-ace-vertical-slice-v1.js', () => ({
 	runTaskToAceVerticalSliceV1: vi.fn()
 }));
@@ -229,11 +235,19 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 
 	it('runs qualified EG2 SearchRuntime retrieval before returning the admitted ACE context', async () => {
 		const workspaceRev = `sha256:${'b'.repeat(64)}`;
+		const bytes = Buffer.from('qualified text here!unqualified remainder');
+		const sourceRevision = sourceRevisionOfBytes(bytes);
+		const text = bytes.subarray(0, 20).toString('utf8');
+		const spanChecksum = spanChecksumOf({ sourceRevision, byteStart: 0, byteEnd: 20, text });
+		vi.mocked(createLiveSourceFetchPortV1).mockImplementation((options) => ({
+			readBytes: () => bytes,
+			lookupSpan: (candidate) => options?.spanResolver?.(candidate) ?? null,
+		}));
 		searchRuntimeFusedCandidatesMock.mockResolvedValueOnce({
 			verifiedQueryVectorSha256: `sha256:${'b'.repeat(64)}`,
 			hits: [
-				{ id: 'chunk:example', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`, startByte: 0, endByte: 20, score: 0.7, rank: 1, lanes: ['eg2'] },
-				{ id: 'chunk:lexical', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`, startByte: 20, endByte: 40, score: 0.6, rank: 2, lanes: ['postgres_fts'] },
+				{ id: 'chunk:example', sourceRef: 'src/example.ts', sourceRevision, startByte: 0, endByte: 20, text, spanChecksum, score: 0.7, rank: 1, lanes: ['eg2'] },
+				{ id: 'chunk:lexical', sourceRef: 'src/example.ts', sourceRevision, startByte: 20, endByte: 40, text: 'tampered', spanChecksum, score: 0.6, rank: 2, lanes: ['postgres_fts'] },
 			],
 			qualifiedLanes: ['eg2', 'postgres_fts'], degradedLanes: ['bm42', 'ast_vec', 'graph_snapshot'],
 		});
@@ -270,24 +284,24 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 				taskId: 'task:ml-cpu-01',
 				chunks: [{
 					sourceRef: 'src/example.ts', packetKey: 'packet:example', canonicalChunkId: 'chunk:example',
-					chunkRowId: 'row:example', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					chunkRowId: 'row:example', sourceRevision,
 					workspaceRevision: workspaceRev, representationRevision: `sha256:${'e'.repeat(64)}`,
 					contentHash: `sha256:${'f'.repeat(64)}`, diskSha256Matched: true,
 					sourceSpan: { unit: 'bytes', start: 0, end: 20 },
 				}, {
 					sourceRef: 'src/example.ts', packetKey: 'packet:lexical', canonicalChunkId: 'chunk:lexical',
-					chunkRowId: 'row:lexical', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					chunkRowId: 'row:lexical', sourceRevision,
 					workspaceRevision: workspaceRev, representationRevision: `sha256:${'e'.repeat(64)}`,
 					contentHash: `sha256:${'f'.repeat(64)}`, diskSha256Matched: true,
 					sourceSpan: { unit: 'bytes', start: 20, end: 40 },
 				}],
 				ordinalMap: { candidates: [{
 					candidateOrdinal: 0, canonicalId: 'chunk:example', packetKey: 'packet:example',
-					sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					sourceRef: 'src/example.ts', sourceRevision,
 					graphRevision: `sha256:${'a'.repeat(64)}`,
 				}, {
 					candidateOrdinal: 1, canonicalId: 'chunk:lexical', packetKey: 'packet:lexical',
-					sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					sourceRef: 'src/example.ts', sourceRevision,
 					graphRevision: `sha256:${'a'.repeat(64)}`,
 				}] },
 				workspaceRevision: workspaceRev,
@@ -303,14 +317,14 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 				taskIdentity: { stableKey: 'task:ml-cpu-01' },
 				provenChunks: [{
 					sourceRef: 'src/example.ts', packetKey: 'packet:example', canonicalChunkId: 'chunk:example',
-					chunkRowId: 'row:example', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					chunkRowId: 'row:example', sourceRevision,
 					workspaceRevision: workspaceRev, representationRevision: `sha256:${'e'.repeat(64)}`,
 					contentHash: `sha256:${'f'.repeat(64)}`, diskSha256Matched: true,
 					sourceSpan: { unit: 'bytes', start: 0, end: 20 },
 				}],
 				ordinalMap: { candidates: [{
 					candidateOrdinal: 0, canonicalId: 'chunk:example', packetKey: 'packet:example',
-					sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					sourceRef: 'src/example.ts', sourceRevision,
 					graphRevision: `sha256:${'a'.repeat(64)}`,
 				}] },
 				representationRevision: `sha256:${'e'.repeat(64)}`,
@@ -340,6 +354,9 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		expect(body.canonicalAuthority).toBe(false);
 		expect(body.retrieval.qualifiedLanes).toEqual(['eg2', 'postgres_fts']);
 		expect(body.retrieval.degradedLanes).not.toContain('eg2');
+		expect(body.reviewEvidence.citations).toEqual([expect.objectContaining({
+			id: 'chunk:example', text, spanSha256: sourceRevisionOfBytes(bytes.subarray(0, 20)),
+		})]);
 		expect(createSearchRuntimeAgenticAdapterV1).toHaveBeenCalledOnce();
 		expect(findRepoRoot).toHaveBeenCalledOnce();
 		expect(runTaskToAceVerticalSliceV1).toHaveBeenCalledWith(expect.objectContaining({
@@ -368,7 +385,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		expect(searchRuntimeFusedCandidatesMock).toHaveBeenCalledWith(expect.objectContaining({
 			taskId: 'task:ml-cpu-01', workspaceRevision: workspaceRev, representationId: 'eg2_768', limit: 10,
 			expectedQueryVectorSha256: `sha256:${'b'.repeat(64)}`,
-			admittedSourceBindings: [{ sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}` }],
+			admittedSourceBindings: [{ sourceRef: 'src/example.ts', sourceRevision }],
 		}));
 		expect(pool.query).toHaveBeenCalledTimes(3); // Source-read, pre-search and final fresh grant checks.
 	});

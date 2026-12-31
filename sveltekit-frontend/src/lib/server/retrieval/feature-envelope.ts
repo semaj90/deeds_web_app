@@ -213,6 +213,7 @@ export const FeatureEnvelopeSchema = z.object({
   // Identity
   // ─────────────────────────────────────────────────────────
   chunk_id: z.string().describe('Foreign key to codebase_chunk_index.id'),
+  canonical_chunk_id: z.string().optional().describe('Canonical chunk ID verified through packet membership'),
   packet_key: z.string().optional().describe('Canonical packet identity if already assigned'),
   symbol_version_id: z.string().optional().describe('Exact version-bound symbol identity if already assigned'),
   content_hash: z.string().optional().describe('Immutable content revision identity for the hydrated packet'),

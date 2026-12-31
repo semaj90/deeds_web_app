@@ -1,0 +1,546 @@
+; ======================================================================
+;  ci_ink.n64rsp - the ink and the print: a picture's outlines, dots and hatching, found by the RSP
+; ======================================================================
+;  Edges from the depth of a finished picture: Takafumi Saito and Tokiichiro Takahashi, "Comprehensible Rendering of 3-D
+;  Shapes", 1990. Cartoon rendering of 3D scenes: Philippe Decaudin, "Cartoon-Looking Rendering of 3D-Scenes", 1996. This program
+;  is an independent implementation in PureMetal for the Nintendo 64, made from the public description of the ideas.
+;
+;  WHAT GOES IN. The RDP has drawn the scene into the LIGHT PICTURE, 320 x 240 x 16 bits: red (bits 15-11) the number of the ink a
+;  surface has, green (10-6) how much light falls on it, 0 - 31. And its Z buffer.
+;  WHAT COMES OUT. One byte a pixel, a place in a palette of 256: ink x 8 + 0 flat, 1 a dot of the half shade, 2 the dark, 3 a
+;  line of the dark's hatching; 255 where an outline runs. The RDP then turns the bytes into colours (comic_ink.n64).
+;
+;  THE NUMBER U of a pixel is ($3FFFF - its depth) / 2 + 1, held to 32,767. With the near plane at 0.5 and the far one far away
+;  that is 65,536 / w for a point w units in front of the camera, and across a flat face 1 / w, so U too, changes evenly
+;  from pixel to pixel (w does not). The Z word is a small floating number - 3 bits of exponent, 11 of mantissa, 2 of dz - and with
+;  c = its upper 14 bits turned round U is made of straight pieces, each twice as steep as the one before, so it is the greatest of
+;      c / 2,  c - $800,  2 (c - $1000),  4 (c - $1800),  8 (c - $2000)
+;  Nearer than 2 units U stays at its top and no line is found: the cameras keep 2 units away.
+;
+;  WHERE A LINE RUNS. Along a row (and in the same way down a column) take the pixel's U, c, and those d pixels to both sides, l and r:
+;      g1 = c - l,  g2 = r - c,  s = g2 - g1            s is 0 across a flat face at any slope
+;  A CREASE. The face to the left lies at the slope t1 = f x g1 / U against the line of sight, the one to the right at t2 = f x g2 / U
+;  (f: the lens, in pixels). The angle between them has the tangent |t2 - t1| / (1 + t1 t2), and ink is wanted above k = 1.19, 50
+;  degrees: more than the 30 between two sides of a round thing of twelve. Without a division, times U x U / 64:
+;      |s| x f/8k x U/8  -  U/8 x U/8  -  (g1 x f/8) x (g2 x f/8)  >  0
+;  The products add up in the accumulator, 48 bits wide, so the sign is exact.
+;  A STEP. |s| x 16 > U: one thing in front of another, a sixteenth of the distance or more. The crease finds most of these too, but not
+;  behind a face seen nearly edge on.
+;  THE LINE'S WEIGHT. d = 1 gives ink on both sides of a step, 2 pixels; d = 2 gives 4. For the thin line the far side of a step
+;  is left out: s x 16 >= U there (the surroundings are nearer than the pixel).
+;
+;  Physical addresses all. The registers are kept in the scratch, 2,512 up. The order of the instructions inside a block is that of the
+;  RSP's two pipelines (tools/rsp_sched.py): one of the scalar unit beside one of the vector unit, no result read too soon.
+; ======================================================================
+
+; CiStamp: 8 bytes to RspqArg 0: the RCP's clock (62.5 MHz, 24 bits) and DPC_END, how far the RDP has been given commands. They go out from
+; the arguments' own place: the scratch may still be the 3D pipeline's.
+#RSP_SEGMENT_CiStamp = #CI_SEG_PLAIN
+ProcedureNaked CiStamp()
+  ASM
+    lw k1, global_rspqarg+0(zero)
+    mfc0 t0, $12
+    mfc0 t1, $9
+    addiu k0, zero, global_rspqarg+0
+    sw t0, global_rspqarg+0(zero)
+    sw t1, global_rspqarg+4(zero)
+    j rspqk_dma_out                         ; it returns to our caller
+    addiu v0, zero, 7
+  EndASM
+EndProcedure
+
+; CiPlain: the plain picture, for comparison: the light in eight even steps, scattered by a 4 x 4 pattern, no outline and no print.
+; RspqArg 0 the light picture, 1 the bytes, 2 the pattern (four rows of eight, 0 to 255), 3 the part, as CiInk's. A byte: ink x 8 + step.
+; SCRATCH: 0 a line of the light picture; 640 a line of the result; 960 the pattern.
+#RSP_SEGMENT_CiPlain = #CI_SEG_PLAIN
+ProcedureNaked CiPlain()
+  ASM
+    ctc2 zero, $0
+    ctc2 zero, $2
+    sw ra, global_rspq_scratch+2512(zero)
+    addiu k0, zero, global_rspq_scratch+960
+    lw k1, global_rspqarg+8(zero)
+    jal rspqk_dma_in
+    addiu v0, zero, 63
+    lbu t9, global_rspqarg+12(zero)
+    lbu t3, global_rspqarg+13(zero)         ; y
+    lbu a4, global_rspqarg+14(zero)
+    lbu a3, global_rspqarg+15(zero)         ; y1
+    subu a4, a4, t9
+    sll a4, a4, 3                           ; the width
+    sll t9, t9, 3
+    sll t0, t3, 8
+    sll t1, t3, 6
+    addu t0, t0, t1
+    addu t0, t0, t9
+    lw t2, global_rspqarg+4(zero)
+    lw t1, global_rspqarg+0(zero)
+    addu t2, t2, t0
+    sll t0, t0, 1
+    addu t1, t1, t0
+    ori t0, zero, 0xF800
+    mtc2 t0, $v31[0]
+    addiu t0, zero, 0x07C0
+    mtc2 t0, $v31[2]
+    addiu t0, zero, 0x07FF
+    mtc2 t0, $v31[4]
+    addiu t0, zero, 0x0700
+    mtc2 t0, $v31[6]
+cip_line:
+    addiu k0, zero, global_rspq_scratch
+    addu k1, t1, zero
+    sll v0, a4, 1
+    jal rspqk_dma_in
+    addiu v0, v0, -1
+    andi t0, t3, 3
+    sll t0, t0, 4
+    addiu t0, t0, global_rspq_scratch+960
+    lqv $v30[0], 0(t0)
+    addiu a5, zero, global_rspq_scratch
+    addiu a0, zero, global_rspq_scratch+640
+    addu t8, a0, a4
+cip_pixels:
+    lqv $v0[0], 0(a5)
+    lqv $v4[0], 16(a5)
+    addiu a5, a5, 32
+    addiu a0, a0, 16
+    vand $v1, $v0, $v31[1]                  ; the light, 64 a step
+    vand $v5, $v4, $v31[1]
+    vand $v0, $v0, $v31[0]                  ; the ink's number
+    vand $v4, $v4, $v31[0]
+    vadd $v1, $v1, $v30
+    vadd $v5, $v5, $v30
+    vlt $v1, $v1, $v31[2]
+    vlt $v5, $v5, $v31[2]
+    vand $v1, $v1, $v31[3]                  ; the step
+    vand $v5, $v5, $v31[3]
+    vor $v0, $v0, $v1
+    vor $v4, $v4, $v5
+    spv $v0[0], -16(a0)
+    bne a0, t8, cip_pixels
+    spv $v4[0], -8(a0)
+    addiu k0, zero, global_rspq_scratch+640
+    addu k1, t2, zero
+    jal rspqk_dma_out
+    addiu v0, a4, -1
+    addiu t3, t3, 1
+    addiu t1, t1, 640
+    bne t3, a3, cip_line
+    addiu t2, t2, 320
+    lw ra, global_rspq_scratch+2512(zero)
+    jr ra
+    nop
+  EndASM
+EndProcedure
+
+; CiInk: RspqArg 0 the Z buffer, 1 the light picture (320 x 240 x 16 both), 2 the bytes (320 x 240), 3 the table below, 4 the part of the
+; picture: x0 / 8, y0, x1 / 8, y1, a byte each (8 pixels at least away from the picture's edges, its width a multiple of 16), 5 the
+; lens: f / 8 in the upper half, f / 8k in the lower, 6 d, 16 for the thin line (else 0), the least light that prints flat, the least that prints
+; as dots, a byte each.
+; THE TABLE, 288 bytes: the dots' eight rows of eight (0 or $100, 16 bits each), the lines' eight rows ($200 or $300), then two vectors:
+;     $4000 $2000 -$800 -$1000 -$1800 -$2000 4 8            $F800 $07C0 $FF00 $2000 -1 0 0 0
+; THE PART is worked through in columns of 80 pixels, 8 more on both sides.
+; SCRATCH: 0 a ring of 8 lines of U, 192 bytes each: y - 2 to y + 2 and the one coming in; 1536 two lines of the light picture, 160
+; bytes each; 1856 two lines of the result, 80 each; 2016 the table; 2304 the lens' vector: f/8, -f/8, f/8k, 16, thin, dots, flat, 0.
+#RSP_SEGMENT_CiInk = #CI_SEG_INK
+ProcedureNaked CiInk()
+  ASM
+    ctc2 zero, $0
+    ctc2 zero, $2
+    addiu k0, zero, global_rspq_scratch+2016
+    lw k1, global_rspqarg+12(zero)
+    sw ra, global_rspq_scratch+2512(zero)
+    sw s0, global_rspq_scratch+2516(zero)
+    sw s1, global_rspq_scratch+2520(zero)
+    sw s2, global_rspq_scratch+2524(zero)
+    sw s3, global_rspq_scratch+2528(zero)
+    sw s4, global_rspq_scratch+2532(zero)
+    sw s5, global_rspq_scratch+2536(zero)
+    sw s6, global_rspq_scratch+2540(zero)
+    sw s7, global_rspq_scratch+2544(zero)
+    jal rspqk_dma_in
+    addiu v0, zero, 287
+    lh t1, global_rspqarg+20(zero)
+    vxor $v29, $v29, $v29
+    lbu a3, global_rspqarg+26(zero)
+    lbu a4, global_rspqarg+27(zero)
+    lh t2, global_rspqarg+22(zero)
+    lbu t3, global_rspqarg+25(zero)
+    lbu s7, global_rspqarg+24(zero)
+    addiu t0, zero, global_rspq_scratch+2304
+    subu a5, zero, t1
+    addiu a0, zero, 16
+    sll a3, a3, 6
+    sll a4, a4, 6
+    sh t1, 0(t0)
+    sh a5, 2(t0)
+    sh t2, 4(t0)
+    sh a0, 6(t0)
+    sh t3, 8(t0)
+    sh a4, 10(t0)
+    sh a3, 12(t0)
+    sh zero, 14(t0)
+    lbu t9, global_rspqarg+16(zero)
+    sll s7, s7, 1                           ; d in bytes
+    lqv $v30[0], 0(t0)
+    lqv $v31[0], -32(t0)
+    lqv $v28[0], -16(t0)
+    lbu s4, global_rspqarg+19(zero)         ; y1
+    sll t9, t9, 3                           ; x
+ci_tile:
+    lbu t0, global_rspqarg+18(zero)
+    sll t0, t0, 3
+    subu s5, t0, t9                         ; the column's width: what is left, 80 at most
+    slti at, s5, 81
+    bne at, zero, ci_width
+    lbu s3, global_rspqarg+17(zero)         ; y
+    addiu s5, zero, 80
+ci_width:
+    sll t0, s3, 8
+    sll t1, s3, 6
+    lw s2, global_rspqarg+8(zero)
+    addu t0, t0, t1
+    addu t0, t0, t9                         ; the first pixel's number
+    lw s0, global_rspqarg+0(zero)
+    lw s1, global_rspqarg+4(zero)
+    addu s2, s2, t0                         ; the bytes' line
+    sll t0, t0, 1
+    addu s0, s0, t0
+    addu s1, s1, t0                         ; the light picture's
+    addiu s0, s0, -1296                     ; the Z buffer's, two lines up and 8 pixels to the left
+    addiu s6, s3, -2
+ci_first:                                   ; lines y - 2 to y + 2
+    andi a6, s6, 7
+    sll at, a6, 7
+    sll a6, a6, 6
+    addu a6, a6, at
+    addiu a6, a6, global_rspq_scratch
+    addu k0, a6, zero
+    addu k1, s0, zero
+    jal rspqk_dma_in
+    addiu v0, zero, 191
+    jal ci_usable
+    addiu s0, s0, 640
+    addiu s6, s6, 1
+    addiu at, s3, 3
+    bne s6, at, ci_first
+    nop
+    andi t0, s3, 1
+    sll k0, t0, 7
+    sll at, t0, 5
+    addu k0, k0, at
+    addiu k0, k0, global_rspq_scratch+1536
+    addu k1, s1, zero
+    jal rspqk_dma_in
+    addiu v0, zero, 159
+ci_line:                                    ; line y; y + 3 of the Z buffer and y + 1 of the light picture come in beside it
+    addiu a6, s3, 3
+    andi a6, a6, 7
+    sll at, a6, 7
+    sll a6, a6, 6
+    addu a6, a6, at
+    addiu a6, a6, global_rspq_scratch
+    addu k0, a6, zero
+    addu k1, s0, zero
+    jal rspqk_dma_in_async
+    addiu v0, zero, 191
+    andi t8, s3, 1
+    xori t0, t8, 1
+    sll k0, t0, 7
+    sll at, t0, 5
+    addu k0, k0, at
+    addiu k0, k0, global_rspq_scratch+1536
+    addiu k1, s1, 640
+    jal rspqk_dma_in_async
+    addiu v0, zero, 159
+    andi t1, s3, 7
+    sll a0, t1, 4                           ; the pattern's row
+    srl a5, s7, 1
+    sll at, t1, 7
+    subu t2, s3, a5
+    sll t1, t1, 6
+    andi t2, t2, 7
+    addu t1, t1, at
+    sll at, t2, 7
+    addu t3, s3, a5
+    sll t2, t2, 6
+    andi t3, t3, 7
+    addu t2, t2, at
+    sll at, t3, 7
+    sll t3, t3, 6
+    addu t3, t3, at
+    sll a3, t8, 7
+    sll at, t8, 5
+    addu a3, a3, at
+    sll a4, t8, 6
+    sll at, t8, 4
+    addu a4, a4, at
+    addiu a0, a0, global_rspq_scratch+2016
+    addiu t1, t1, global_rspq_scratch+16    ; the pixels
+    addiu a4, a4, global_rspq_scratch+1856  ; the result
+    lqv $v27[0], 0(a0)                      ; dots
+    lqv $v26[0], 128(a0)                    ; lines
+    addiu t2, t2, global_rspq_scratch+16    ; those above
+    addiu t3, t3, global_rspq_scratch+16    ; those below
+    subu a1, t1, s7                         ; to the left
+    addu a2, t1, s7                         ; to the right
+    addiu a3, a3, global_rspq_scratch+1536  ; the light
+    addu a7, a4, zero
+    addu a5, a4, s5
+ci_pixels:                                  ; sixteen of them, eight a vector; the comments are the first eight's
+    lqv $v0[0], 0(t1)                       ; c
+    lqv $v3[0], 0(t2)                       ; above
+    lqv $v4[0], 0(t3)                       ; below
+    lqv $v12[0], 16(t1)
+    lqv $v16[0], 16(t3)
+    vmudl $v5, $v0, $v28[3]                 ; U / 8
+    lqv $v15[0], 16(t2)
+    vsub $v3, $v0, $v3                      ; down: g1
+    lqv $v14[0], 16(a2)
+    vsub $v4, $v4, $v0                      ; down: g2
+    vmudl $v17, $v12, $v28[3]
+    lqv $v2[0], 0(a2)                       ; r
+    vsub $v16, $v16, $v12
+    lrv $v14[0], 32(a2)
+    vsub $v15, $v12, $v15
+    lqv $v1[0], 0(a1)                       ; l
+    vsub $v9, $v4, $v3                      ; down: s
+    lrv $v1[0], 16(a1)
+    vmudh $v3, $v3, $v30[0]                 ; down: g1 x f / 8
+    lqv $v13[0], 16(a1)
+    vsub $v14, $v14, $v12
+    lrv $v13[0], 32(a1)
+    lrv $v2[0], 16(a2)
+    vsub $v21, $v16, $v15
+    vabs $v10, $v9, $v9                     ; down: |s|
+    vsub $v1, $v0, $v1                      ; across: g1
+    vsub $v13, $v12, $v13
+    vmudh $v16, $v16, $v30[1]
+    vabs $v22, $v21, $v21
+    vsub $v2, $v2, $v0                      ; across: g2
+    vsub $v18, $v14, $v13
+    vmudh $v11, $v10, $v30[2]               ; down: |s| x f / 8k
+    vmudh $v9, $v9, $v30[4]                 ; down: s x 16 for the thin line, else 0
+    vmudh $v21, $v21, $v30[4]
+    vabs $v19, $v18, $v18
+    vsub $v6, $v2, $v1                      ; across: s
+    vmudh $v15, $v15, $v30[0]
+    vmudh $v23, $v22, $v30[2]
+    vsub $v9, $v0, $v9                      ; down: the thin line's far side
+    vmudh $v18, $v18, $v30[4]
+    vmudh $v20, $v19, $v30[2]
+    vabs $v7, $v6, $v6                      ; across: |s|
+    vmudh $v13, $v13, $v30[0]
+    vmudh $v2, $v2, $v30[1]                 ; across: g2 x -f / 8
+    vmudh $v10, $v10, $v30[3]               ; down: |s| x 16
+    vsub $v11, $v11, $v5
+    vmudh $v8, $v7, $v30[2]                 ; across: |s| x f / 8k
+    vmudh $v1, $v1, $v30[0]                 ; across: g1 x f / 8
+    vsub $v21, $v12, $v21
+    vmudh $v6, $v6, $v30[4]                 ; across: s x 16 for the thin line, else 0
+    vmudh $v7, $v7, $v30[3]                 ; across: |s| x 16
+    vsub $v20, $v20, $v17
+    vmudh $v22, $v22, $v30[3]
+    vsub $v8, $v8, $v5
+    vsub $v10, $v10, $v0                    ; down: the step
+    addiu t1, t1, 32
+    vmudh $v4, $v4, $v30[1]                 ; down: g2 x -f / 8
+    vsub $v23, $v23, $v17
+    addiu a2, a2, 32
+    vmudh $v14, $v14, $v30[1]
+    vsub $v6, $v0, $v6                      ; across: the thin line's far side
+    vmudh $v19, $v19, $v30[3]
+    vsub $v7, $v7, $v0                      ; across: the step
+    vmudh $v8, $v8, $v5                     ; across: the crease
+    vmadh $v8, $v1, $v2
+    vmudh $v20, $v20, $v17
+    vmadh $v20, $v13, $v14
+    lqv $v1[0], 0(a3)                       ; the light picture's words
+    vmudh $v11, $v11, $v5                   ; down: the crease
+    lqv $v13[0], 16(a3)
+    vmadh $v11, $v3, $v4
+    vsub $v22, $v22, $v12
+    vsub $v19, $v19, $v12
+    vand $v14, $v13, $v28[1]
+    vge $v11, $v11, $v10                    ; down: either
+    vand $v2, $v1, $v28[1]                  ; the light
+    vmudh $v23, $v23, $v17
+    vmadh $v23, $v15, $v16
+    addiu a3, a3, 32
+    vge $v8, $v8, $v7                       ; across: either
+    vge $v20, $v20, $v19
+    vsub $v18, $v12, $v18
+    vge $v23, $v23, $v22
+    vlt $v8, $v8, $v6                       ; across: is left out
+    addiu t3, t3, 32
+    vlt $v11, $v11, $v9                     ; down: is left out
+    vand $v13, $v13, $v28[0]
+    vge $v6, $v2, $v30[5]                   ; enough for dots?
+    vmrg $v3, $v27, $v26                    ; dots, or lines
+    vlt $v23, $v23, $v21
+    vlt $v20, $v20, $v18
+    vand $v1, $v1, $v28[0]                  ; the ink's number
+    vge $v18, $v14, $v30[5]
+    vmrg $v15, $v27, $v26
+    vge $v6, $v2, $v30[6]                   ; enough for flat?
+    vmrg $v3, $v29, $v3
+    vge $v18, $v14, $v30[6]
+    vmrg $v15, $v29, $v15
+    vge $v8, $v8, $v11                      ; above 0: ink
+    vor $v1, $v1, $v3
+    vge $v20, $v20, $v23
+    vor $v13, $v13, $v15
+    vge $v6, $v29, $v8                      ; no outline?
+    vmrg $v1, $v1, $v28[2]                  ; or 255
+    vge $v18, $v29, $v20
+    addiu t2, t2, 32
+    addiu a1, a1, 32
+    vmrg $v13, $v13, $v28[2]
+    spv $v1[0], 0(a4)
+    spv $v13[0], 8(a4)
+    addiu a4, a4, 16
+    bne a4, a5, ci_pixels
+    nop
+    jal rspqk_dma_idle                      ; the two lines are here, the last result gone
+    nop
+    addu k0, a7, zero
+    addu k1, s2, zero
+    jal rspqk_dma_out_async
+    addiu v0, s5, -1
+    jal ci_usable
+    addiu s0, s0, 640
+    addiu s2, s2, 320
+    addiu s3, s3, 1
+    bne s3, s4, ci_line
+    addiu s1, s1, 640
+    lbu t0, global_rspqarg+18(zero)
+    addu t9, t9, s5
+    sll t0, t0, 3
+    bne t9, t0, ci_tile
+    nop
+    jal rspqk_dma_idle
+    nop
+    lw s6, global_rspq_scratch+2540(zero)
+    lw s5, global_rspq_scratch+2536(zero)
+    lw s4, global_rspq_scratch+2532(zero)
+    lw s3, global_rspq_scratch+2528(zero)
+    lw s2, global_rspq_scratch+2524(zero)
+    lw s1, global_rspq_scratch+2520(zero)
+    lw s0, global_rspq_scratch+2516(zero)
+    lw ra, global_rspq_scratch+2512(zero)
+    jr ra
+    lw s7, global_rspq_scratch+2544(zero)
+    ; ---- 96 words of the Z buffer at a6, in place: U. Six vectors side by side, twice.
+ci_usable:
+    addu t0, a6, zero
+    addiu t1, a6, 192
+ci_u:
+    lqv $v9[0], 48(t0)
+    lqv $v3[0], 16(t0)
+    lqv $v12[0], 64(t0)
+    lqv $v15[0], 80(t0)
+    lqv $v0[0], 0(t0)
+    vnor $v9, $v9, $v9
+    lqv $v6[0], 32(t0)
+    vnor $v3, $v3, $v3
+    vnor $v12, $v12, $v12
+    vnor $v15, $v15, $v15
+    vnor $v0, $v0, $v0                      ; turned round
+    vmudl $v4, $v3, $v31[1]
+    vmudl $v10, $v9, $v31[1]
+    vmudl $v3, $v3, $v31[0]
+    vmudl $v13, $v12, $v31[1]
+    vmudl $v16, $v15, $v31[1]
+    vnor $v6, $v6, $v6
+    vmudl $v12, $v12, $v31[0]
+    vmudl $v15, $v15, $v31[0]
+    vadd $v5, $v3, $v31[2]
+    vmudl $v9, $v9, $v31[0]
+    vmudl $v7, $v6, $v31[1]
+    vmudl $v1, $v0, $v31[1]                 ; c / 2
+    vmudl $v6, $v6, $v31[0]
+    vadd $v11, $v9, $v31[2]
+    vmudl $v0, $v0, $v31[0]                 ; c (dz falls off)
+    vge $v4, $v4, $v5
+    vadd $v14, $v12, $v31[2]
+    vadd $v17, $v15, $v31[2]
+    vadd $v5, $v3, $v31[3]
+    vadd $v8, $v6, $v31[2]
+    vadd $v2, $v0, $v31[2]                  ; c - $800
+    vge $v10, $v10, $v11
+    vge $v13, $v13, $v14
+    vge $v7, $v7, $v8
+    vadd $v11, $v9, $v31[3]
+    vge $v1, $v1, $v2
+    vadd $v5, $v5, $v5
+    vadd $v2, $v0, $v31[3]                  ; c - $1000
+    vadd $v8, $v6, $v31[3]
+    vge $v16, $v16, $v17
+    vadd $v17, $v15, $v31[3]
+    vadd $v14, $v12, $v31[3]
+    vadd $v8, $v8, $v8
+    vge $v4, $v4, $v5
+    vadd $v17, $v17, $v17
+    vadd $v14, $v14, $v14
+    vadd $v2, $v2, $v2
+    vge $v7, $v7, $v8
+    vadd $v5, $v3, $v31[4]
+    vadd $v11, $v11, $v11
+    vge $v1, $v1, $v2
+    vadd $v8, $v6, $v31[4]
+    vge $v13, $v13, $v14
+    vge $v16, $v16, $v17
+    vadd $v14, $v12, $v31[4]
+    vmudh $v8, $v8, $v31[6]
+    vmudh $v5, $v5, $v31[6]
+    vadd $v2, $v0, $v31[4]                  ; c - $1800
+    vge $v10, $v10, $v11
+    vadd $v17, $v15, $v31[4]
+    vmudh $v14, $v14, $v31[6]
+    vadd $v11, $v9, $v31[4]
+    vge $v7, $v7, $v8
+    vge $v4, $v4, $v5
+    vmudh $v17, $v17, $v31[6]
+    vmudh $v2, $v2, $v31[6]
+    vge $v13, $v13, $v14
+    vmudh $v11, $v11, $v31[6]
+    vadd $v5, $v3, $v31[5]
+    vge $v1, $v1, $v2
+    vadd $v2, $v0, $v31[5]                  ; c - $2000
+    vadd $v14, $v12, $v31[5]
+    vge $v10, $v10, $v11
+    vadd $v8, $v6, $v31[5]
+    vge $v16, $v16, $v17
+    vmudh $v5, $v5, $v31[7]
+    vadd $v17, $v15, $v31[5]
+    vadd $v11, $v9, $v31[5]
+    vmudh $v2, $v2, $v31[7]
+    vmudh $v8, $v8, $v31[7]
+    vmudh $v14, $v14, $v31[7]
+    vmudh $v17, $v17, $v31[7]
+    vge $v4, $v4, $v5
+    vmudh $v11, $v11, $v31[7]
+    vge $v7, $v7, $v8
+    vge $v16, $v16, $v17
+    vge $v13, $v13, $v14
+    vge $v1, $v1, $v2
+    vsub $v7, $v7, $v28[4]
+    vsub $v16, $v16, $v28[4]
+    vge $v10, $v10, $v11
+    vsub $v13, $v13, $v28[4]
+    vsub $v1, $v1, $v28[4]                  ; + 1
+    vsub $v4, $v4, $v28[4]
+    sqv $v7[0], 32(t0)
+    vsub $v10, $v10, $v28[4]
+    sqv $v16[0], 80(t0)
+    sqv $v13[0], 64(t0)
+    sqv $v1[0], 0(t0)
+    sqv $v4[0], 16(t0)
+    sqv $v10[0], 48(t0)
+    addiu t0, t0, 96
+    bne t0, t1, ci_u
+    nop
+    jr ra
+    nop
+  EndASM
+EndProcedure

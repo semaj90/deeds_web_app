@@ -1,0 +1,11 @@
+# Promotes legal-ai-go-retrieval (:8100) to the lineage-qualified, snapshotted,
+# 1.000-Recall@10 side-by-side EG2 collections for workspace revision b2f3f976.
+# Layer after atlas-workstation-retrieval-cpu-query.override.yml.
+# Rollback: omit this file and recreate --no-deps go-retrieval-service.
+# Evidence: .tmp/review/eg2-8100-promotion-preflight-b2f3f976-v1.json
+#   sha256:674cfce849450eeab82f3d2950c93132398555ccd826ea50e5f0373859651188
+services:
+  go-retrieval-service:
+    environment:
+      EG2_QDRANT_COLLECTION: codebase_chunks_eg2_768_turbo8_b2f3f976
+      EG2_MRL512_QDRANT_COLLECTION: codebase_chunks_eg2_mrl512_turbo8_b2f3f976

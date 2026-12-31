@@ -81,3 +81,23 @@ func TestEG2DocumentIdentityIsIndependentOfCPUQueryWorker(t *testing.T) {
 		t.Fatal("unqualified CPU configuration must not imply RTX compatibility")
 	}
 }
+
+func TestEG2Turbo8CollectionPairAllowed(t *testing.T) {
+	workspace := "sha256:b2f3f976" + strings.Repeat("0", 56)
+	full, mrl := DefaultEG2Semantic768Turbo8Collection, DefaultEG2MRL512Turbo8Collection
+	for _, tc := range []struct {
+		full, mrl, workspace string
+		want                 bool
+	}{
+		{full, mrl, "", true},
+		{full + "_b2f3f976", mrl + "_b2f3f976", workspace, true},
+		{full + "_b2f3f976", mrl, workspace, false},
+		{full, mrl + "_b2f3f976", workspace, false},
+		{full + "_deadbeef", mrl + "_deadbeef", workspace, false},
+		{full + "_b2f3f976", mrl + "_b2f3f976", "not-a-revision", false},
+	} {
+		if got := eg2Turbo8CollectionPairAllowed(tc.full, tc.mrl, tc.workspace); got != tc.want {
+			t.Errorf("pair(%q, %q, %q) = %v, want %v", tc.full, tc.mrl, tc.workspace, got, tc.want)
+		}
+	}
+}

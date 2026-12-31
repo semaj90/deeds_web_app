@@ -111,6 +111,24 @@ describe('canonical rerank executor', () => {
     expect(result.results.every((row) => row.model_version !== 'mixedbread-ai/mxbai-rerank-base-v2')).toBe(true);
   });
 
+  it('retains both proven siblings under their shared packet key', async () => {
+    delete process.env.MIXEDBREAD_RERANK_MODE;
+    const siblings = envelopes.map((envelope, index) => ({
+      ...envelope,
+      packet_key: 'shared-packet',
+      canonical_chunk_id: `fullrepo:src/lib/example.ts:${index}`,
+      source_ref: 'src/lib/example.ts',
+      source_revision: `sha256:${'a'.repeat(64)}`,
+      workspace_revision: `sha256:${'b'.repeat(64)}`,
+    }));
+
+    const result = await rerankCanonicalFeatureEnvelopes('query', siblings, { cachePolicy: 'disabled', topK: 2 });
+
+    expect(result.results.map(row => row.packet_key)).toEqual(['shared-packet', 'shared-packet']);
+    expect(result.results.map(row => row.canonical_chunk_id)).toEqual(siblings.map(row => row.canonical_chunk_id));
+    expect(result.results.map(row => row.rank_after)).toEqual([1, 2]);
+  });
+
   it('hydrates the canonical envelope spine and writes a cache entry on miss', async () => {
     const get = vi.fn().mockResolvedValue(null);
     const setex = vi.fn().mockResolvedValue('OK');

@@ -28,6 +28,8 @@ def clamp01(value: float) -> float:
 def cosine(left: list[float], right: list[float]) -> float:
     if not left or len(left) != len(right):
         return 0.0
+    if not all(map(math.isfinite, (*left, *right))):
+        return 0.0  # min/max would turn NaN into 1.0
     dot = sum(a * b for a, b in zip(left, right))
     ln = math.sqrt(sum(a * a for a in left))
     rn = math.sqrt(sum(b * b for b in right))

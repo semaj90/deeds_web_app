@@ -3,6 +3,10 @@
 	import * as THREE from 'three';
 	import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 	import {
+		buildCi4LodPyramidV1, decodeCi4ToRgbaV1, generateMaterialIndicesV1,
+		PROCEDURAL_MATERIAL_BANK_V1, unpackCi4IndicesV1
+	} from '$lib/spatial/procedural-material-bank-v1.js';
+	import {
 		applyLookToMaterial,
 		makeRetroMaterial
 	} from '$lib/courtroom/n64/retro-shader.js';
@@ -31,11 +35,13 @@
 	let {
 		hit,
 		initialBundledId = '',
-		initialViewMode = '3d'
+		initialViewMode = '3d',
+		initialFxMode = 'none'
 	}: {
 		hit: CatalogHitViewV1;
 		initialBundledId?: string;
 		initialViewMode?: '3d' | '2d';
+		initialFxMode?: FxMode;
 	} = $props();
 
 	type FxMode = 'none' | 'snow' | 'rain' | 'fire' | 'ocean';
@@ -226,6 +232,10 @@
 	let orthoCamera: THREE.OrthographicCamera | null = null;
 	let controls: OrbitControls | null = null;
 	let currentGroup: THREE.Group | null = null;
+	let animationMixer: THREE.AnimationMixer | null = null;
+	let localAnimationCount = $state(0);
+	let modelLoad = 0;
+	let oceanTextureLevel = $state<number | null>(null);
 	let activeMaterials: THREE.Material[] = [];
 	let activeTextures: THREE.Texture[] = [];
 	let sharedAssetReleases: Array<() => void> = [];
@@ -303,32 +313,14 @@
 		return tex;
 	}
 
-	/** Tiny 32×32 seamless cyan wave/foam tile (4 KB) for ocean preview mode. */
-	function createWaveTileTexture(): THREE.CanvasTexture {
-		const size = 32;
-		const c = document.createElement('canvas');
-		c.width = size;
-		c.height = size;
-		const ctx = c.getContext('2d');
-		if (ctx) {
-			ctx.fillStyle = '#1b6d94';
-			ctx.fillRect(0, 0, size, size);
-			ctx.fillStyle = 'rgba(130, 214, 240, 0.45)';
-			for (let y = 0; y < size; y += 8) {
-				ctx.fillRect((y * 2) % size, y, 12, 2);
-				ctx.fillRect(((y * 2) % size) - size, y, 12, 2);
-			}
-			ctx.fillStyle = 'rgba(226, 246, 255, 0.65)';
-			for (let y = 3; y < size; y += 12) {
-				ctx.fillRect((y * 3) % size, y, 6, 1);
-			}
-		}
-		const tex = new THREE.CanvasTexture(c);
+	function createWaveTileTexture(pixels: Uint8Array, size: number): THREE.DataTexture {
+		const tex = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
 		tex.colorSpace = THREE.SRGBColorSpace;
 		tex.wrapS = THREE.RepeatWrapping;
 		tex.wrapT = THREE.RepeatWrapping;
 		tex.repeat.set(3, 3);
 		tex.generateMipmaps = false;
+		tex.needsUpdate = true;
 		return tex;
 	}
 
@@ -348,6 +340,7 @@
 		if (fxGroup && scene) scene.remove(fxGroup);
 		fxGroup = null;
 		fxUpdateFn = null;
+		oceanTextureLevel = null;
 		for (const fn of fxDisposeFns) fn();
 		fxDisposeFns = [];
 	}
@@ -484,9 +477,24 @@
 		} else if (mode === 'ocean') {
 			const geo = new THREE.PlaneGeometry(4.4, 4.4, 16, 16);
 			geo.rotateX(-Math.PI / 2);
-			const tex = createWaveTileTexture();
+			const material = PROCEDURAL_MATERIAL_BANK_V1.find((entry) => entry.id === 'ocean_swell')!;
+			const rungs = buildCi4LodPyramidV1(
+				generateMaterialIndicesV1(material.id, 128, material.defaultSeed), material.id
+			);
+			const textures = new Map<number, THREE.DataTexture>();
+			function texture(size: number) {
+				const cached = textures.get(size);
+				if (cached) return cached;
+				const rung = rungs.find((entry) => entry.size === size)!;
+				const rgba = decodeCi4ToRgbaV1(unpackCi4IndicesV1(rung.packedBlob, rung.size), material.paletteHex);
+				const next = createWaveTileTexture(rgba, rung.size);
+				textures.set(size, next);
+				return next;
+			}
+			let tex = texture(64);
+			oceanTextureLevel = 64;
 			const mat = new THREE.MeshStandardMaterial({
-				color: '#3498c2',
+				color: '#c4e6ed',
 				map: tex,
 				transparent: true,
 				opacity: 0.78,
@@ -499,6 +507,13 @@
 			group.add(water);
 			const baseY = Float32Array.from({ length: geo.attributes.position.count }, () => 0);
 			fxUpdateFn = (dt, elapsed) => {
+				const distance = controls?.object.position.distanceTo(controls.target) ?? 4;
+				const size = distance < 2.6 ? 128 : distance < 5 ? 64 : distance < 8 ? 32 : 16;
+				if (oceanTextureLevel !== size) {
+					tex = texture(size);
+					mat.map = tex;
+					oceanTextureLevel = size;
+				}
 				tex.offset.x += dt * 0.12;
 				tex.offset.y += dt * 0.06;
 				const arr = geo.attributes.position.array as Float32Array;
@@ -510,7 +525,11 @@
 				geo.attributes.position.needsUpdate = true;
 				geo.computeVertexNormals();
 			};
-			fxDisposeFns.push(() => { geo.dispose(); mat.dispose(); tex.dispose(); });
+			fxDisposeFns.push(() => {
+				geo.dispose();
+				mat.dispose();
+				for (const entry of textures.values()) entry.dispose();
+			});
 		}
 
 		scene.add(group);
@@ -851,8 +870,27 @@
 		});
 	}
 
+	function disposeLoadedModelResources(group: THREE.Group) {
+		const materials = new Set<THREE.Material>();
+		const textures = new Set<THREE.Texture>();
+		group.traverse((object) => {
+			if (!(object instanceof THREE.Mesh)) return;
+			object.geometry.dispose();
+			for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+				materials.add(material);
+				for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+			}
+		});
+		for (const material of materials) material.dispose();
+		for (const texture of textures) texture.dispose();
+	}
+
 	function disposeGroup(group: THREE.Group | null) {
 		if (!group) return;
+		animationMixer?.stopAllAction();
+		animationMixer?.uncacheRoot(group);
+		animationMixer = null;
+		localAnimationCount = 0;
 		group.traverse((obj) => {
 			if ((obj as THREE.Mesh).isMesh || (obj as THREE.InstancedMesh).isInstancedMesh) {
 				const mesh = obj as THREE.Mesh;
@@ -976,13 +1014,18 @@
 				const mats = Array.isArray(m.material) ? m.material : [m.material];
 				for (const mat of mats) {
 					if (mat && 'wireframe' in mat) (mat as THREE.MeshStandardMaterial).wireframe = wireframe;
-					if (mat) activeMaterials.push(mat);
+					if (!mat || activeMaterials.includes(mat)) continue;
+					activeMaterials.push(mat);
+					for (const value of Object.values(mat)) {
+						if (value instanceof THREE.Texture && !activeTextures.includes(value)) activeTextures.push(value);
+					}
 				}
 			}
 		});
 	}
 
 	async function loadBundledModel(id: string) {
+		const load = ++modelLoad;
 		selectedBundledId = id;
 		if (!scene) return;
 		if (!id) {
@@ -1007,12 +1050,13 @@
 				const gltf = await new GLTFLoader().parseAsync(buffer, '');
 				loaded = gltf.scene;
 			}
-			registerLoadedMaterials(loaded);
+			if (load !== modelLoad || !scene) { disposeLoadedModelResources(loaded); return; }
 			fitAndReplaceGroup(loaded);
+			registerLoadedMaterials(loaded);
 			localLabel = `${entry.label} (${formatBundledModelSizeV1(entry.bytes)})`;
 			status = '';
 		} catch (err) {
-			status = err instanceof Error ? err.message : 'Failed to load bundled 3D model.';
+			if (load === modelLoad) status = err instanceof Error ? err.message : 'Failed to load bundled 3D model.';
 		}
 	}
 
@@ -1020,11 +1064,14 @@
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		if (!file || !scene) return;
+		const load = ++modelLoad;
+		input.value = '';
 		status = `Loading ${file.name}...`;
 		try {
 			const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
 			const buffer = await file.arrayBuffer();
 			let loaded: THREE.Group;
+			let clips: THREE.AnimationClip[] = [];
 			if (ext === 'obj') {
 				const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
 				loaded = new OBJLoader().parse(new TextDecoder().decode(buffer));
@@ -1035,19 +1082,24 @@
 				const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
 				const gltf = await new GLTFLoader().parseAsync(buffer, '');
 				loaded = gltf.scene;
+				clips = gltf.animations;
 			} else {
 				status = 'Unsupported format — use .glb, .gltf, .obj, or .fbx.';
 				return;
 			}
-			registerLoadedMaterials(loaded);
+			if (load !== modelLoad || !scene) { disposeLoadedModelResources(loaded); return; }
 			fitAndReplaceGroup(loaded);
+			registerLoadedMaterials(loaded);
+			if (clips.length) {
+				animationMixer = new THREE.AnimationMixer(loaded);
+				for (const clip of clips) animationMixer.clipAction(clip).play();
+				localAnimationCount = clips.length;
+			}
 			selectedBundledId = '';
 			localLabel = file.name;
 			status = '';
 		} catch (err) {
-			status = err instanceof Error ? err.message : 'Failed to load local 3D file.';
-		} finally {
-			input.value = '';
+			if (load === modelLoad) status = err instanceof Error ? err.message : 'Failed to load local 3D file.';
 		}
 	}
 
@@ -1114,7 +1166,8 @@
 						currentHit.kind === 'ontology' || currentHit.kind === 'environment'
 							? buildTaxonomyPrimitiveRecipeV1(currentHit.id).defaultFx
 							: 'none';
-					const defaultFx: FxMode = currentHit.id.includes('fire-pit') ? 'fire' : hintFx;
+					const defaultFx: FxMode = initialFxMode !== 'none' ? initialFxMode
+						: currentHit.id.includes('fire-pit') ? 'fire' : hintFx;
 					fitAndReplaceGroup(buildProceduralGroup(currentHit));
 					applyFxMode(defaultFx);
 				}
@@ -1129,6 +1182,7 @@
 				const dt = Math.min((now - prevTime) / 1000, 0.05);
 				prevTime = now;
 				fxUpdateFn?.(dt, (now - startTime) / 1000);
+				animationMixer?.update(dt);
 				controls?.update();
 				const activeCam = viewMode === '2d' && orthoCamera ? orthoCamera : camera;
 				if (renderer && scene && activeCam) renderer.render(scene, activeCam);
@@ -1139,6 +1193,7 @@
 		}
 
 		return () => {
+			modelLoad += 1;
 			cancelAnimationFrame(raf);
 			disposeFx();
 			disposeGroup(currentGroup);
@@ -1172,6 +1227,8 @@
 	<div class="viewer-bar">
 		<span class="viewer-title">
 			{localLabel ? `Local Preview: ${localLabel}` : 'Interactive 3D Preview (drag to orbit, scroll to zoom)'}
+			{#if localAnimationCount} · {localAnimationCount} animation clips{/if}
+			{#if oceanTextureLevel} · Ocean Swell {oceanTextureLevel} × {oceanTextureLevel}{/if}
 		</span>
 		<div class="viewer-actions">
 			<select

@@ -69,7 +69,7 @@ import { writeFileSync, mkdirSync, readFileSync, existsSync, realpathSync } from
 import { execFileSync } from 'node:child_process';
 import path      from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveBoundedPacketSourceRevisionV1, resolvePacketSourceRevisionV1 } from './lib/packet-source-revision-admission-v1.mjs';
+import { resolvePacketSourceRevisionV1, verifyPacketRegistrationLineageV1 } from './lib/packet-source-revision-admission-v1.mjs';
 import { assertApplyAuthorized, classifyV2AdmissionLiveState, isCanonicalGraphifyExecution, loadPacketKeyV2AdmissionManifest } from './lib/packet-key-v2-admission-v1.mjs';
 import { assertLegacyPacketKeyCorpusV1, legacyPacketKeyFromSourceRef } from './lib/canonical-source-ref.mjs';
 import { qualifyChunkLineageRowsV1 } from './lib/chunk-source-span-v1.mjs';
@@ -86,6 +86,7 @@ const CAPTURE_LINEAGE = process.argv.includes('--capture-lineage');
 const REQUIRE_LINEAGE = process.argv.includes('--require-lineage');
 const VERBOSE   = process.argv.includes('--verbose');
 const DRY_RUN   = !APPLY;
+const REPORT_ARG = process.argv.find(a => a.startsWith('--report='));
 const LIMIT_ARG = process.argv.find(a => a.startsWith('--limit='));
 const MAX_ROWS  = LIMIT_ARG ? parseInt(LIMIT_ARG.split('=')[1], 10) : 100_000;
 
@@ -162,7 +163,8 @@ const BOUNDED_LINEAGE_RECEIPT = BOUNDED_LINEAGE_RECEIPT_ARG
       if (!parsed || parsed.schema !== 'atlas.bounded-lineage-snapshot.v1') {
         throw new Error(`BOUNDED_LINEAGE_RECEIPT_INVALID: ${filePath} schema must be atlas.bounded-lineage-snapshot.v1`);
       }
-      if (parsed.status !== 'BOUNDED_LINEAGE_SNAPSHOT_PROVEN') {
+      if (parsed.status !== 'BOUNDED_LINEAGE_SNAPSHOT_PROVEN' &&
+          !(DRY_RUN && parsed.status === 'BOUNDED_LINEAGE_SNAPSHOT_PROPOSAL')) {
         throw new Error(`BOUNDED_LINEAGE_RECEIPT_NOT_PROVEN: status = ${parsed.status ?? 'undefined'}`);
       }
       if (!Array.isArray(parsed.targetSourceRefs) || parsed.targetSourceRefs.length === 0 || !Array.isArray(parsed.bindings)) {
@@ -281,7 +283,8 @@ function inferDomainClass(sourceRef) {
 function writeReport(report) {
   try {
     mkdirSync(REPORT_DIR, { recursive: true });
-    const reportPath = path.join(REPORT_DIR, 'chunk-registration-report.json');
+    const reportPath = REPORT_ARG ? path.resolve(ROOT, REPORT_ARG.slice('--report='.length))
+      : path.join(REPORT_DIR, 'chunk-registration-report.json');
     writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
     console.log(`\nReport: ${reportPath}`);
   } catch (err) {
@@ -311,7 +314,7 @@ function assertFreshSnapshotReceipt() {
 }
 
 function assertBoundedLineageReceipt() {
-  if (!(APPLY && CAPTURE_LINEAGE && BOUNDED_LINEAGE_RECEIPT)) return;
+  if (!(CAPTURE_LINEAGE && BOUNDED_LINEAGE_RECEIPT)) return;
   const receipt = BOUNDED_LINEAGE_RECEIPT.parsed;
   const requested = [...SOURCE_REFS_ALLOWLIST].sort();
   const captured = [...new Set(receipt.targetSourceRefs.map((value) => String(value).trim().replaceAll('\\', '/')))].sort();
@@ -320,9 +323,7 @@ function assertBoundedLineageReceipt() {
   }
   for (const binding of receipt.bindings) {
     const sourceRef = String(binding.sourceRef);
-    const absolute = path.resolve(ROOT, sourceRef);
-    if (!existsSync(absolute)) throw new Error(`TARGET_SOURCE_MISSING:${sourceRef}`);
-    const bytes = readFileSync(absolute);
+    const bytes = readWorkspaceSourceBytes(sourceRef);
     const currentDigest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
     if (currentDigest !== `sha256:${String(binding.contentDigest).replace(/^sha256:/i, '').toLowerCase()}`) {
       throw new Error(`TARGET_SOURCE_CONTENT_DRIFT:${sourceRef}`);
@@ -462,10 +463,11 @@ async function main() {
         FROM codebase_chunk_index cci
         WHERE NULLIF(BTRIM(cci.relative_path), '') IS NOT NULL
           AND cci.relative_path = ANY($1::text[])
-          AND cci.relative_path NOT IN (SELECT source_ref FROM atlas_packets WHERE source_ref IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM public.atlas_packets p WHERE p.source_ref = cci.relative_path
+            AND ($3::boolean IS FALSE OR NULLIF(BTRIM(p.packet_key), '') IS NOT NULL))
         ORDER BY cci.relative_path
         LIMIT $2
-      `, [[...SOURCE_REFS_ALLOWLIST], MAX_ROWS]);
+      `, [[...SOURCE_REFS_ALLOWLIST], MAX_ROWS, Boolean(BOUNDED_LINEAGE_RECEIPT && CAPTURE_LINEAGE)]);
       orphans = rows;
       const foundSet = new Set(rows.map((r) => r.source_ref));
       allowlistStats = {
@@ -544,6 +546,8 @@ async function main() {
             source_ref: binding.sourceRef,
             canonical_chunk_id: chunk.canonicalChunkId,
             chunk_row_id: chunk.chunkRowId,
+            chunk_content_hash: chunk.chunkContentHash,
+            chunk_preimage_checksum: chunk.chunkPreimageChecksum,
             workspace_id: BOUNDED_LINEAGE_RECEIPT.parsed.workspaceId,
             source_revision: binding.sourceRevision,
             source_ref_binding: binding.sourceRef,
@@ -638,7 +642,8 @@ async function main() {
 
     const lineageStats = {
       enabled: CAPTURE_LINEAGE,
-      evidenceSource: GRAPHIFY_SNAPSHOT_RECEIPT ? 'graphify_execution_file_membership_v2' : (CAPTURE_LINEAGE ? 'graphify_files_legacy_bridge' : null),
+      evidenceSource: BOUNDED_LINEAGE_RECEIPT ? 'bounded_snapshot_and_workspace_source_bindings'
+        : GRAPHIFY_SNAPSHOT_RECEIPT ? 'graphify_execution_file_membership_v2' : (CAPTURE_LINEAGE ? 'graphify_files_legacy_bridge' : null),
       snapshotReceiptExecutionId: GRAPHIFY_SNAPSHOT_RECEIPT?.executionId ?? null,
       sourceRefsWithNamespace: 0,
       sourceRefsWithoutNamespace: 0,
@@ -651,7 +656,7 @@ async function main() {
     };
 
     const admittedSourceRevisionByRef = new Map();
-    if (APPLY && CAPTURE_LINEAGE) {
+    if (CAPTURE_LINEAGE && (APPLY || BOUNDED_LINEAGE_RECEIPT)) {
       if (toRegister.length > MAX_CHUNK_LINEAGE_BATCH_FILES) {
         throw new Error('CHUNK_LINEAGE_BATCH_FILE_LIMIT_EXCEEDED');
       }
@@ -660,17 +665,7 @@ async function main() {
       for (const registration of toRegister) {
         const candidates = lineageBySourceRef.get(registration.source_ref) ?? [];
         const sourceRevision = BOUNDED_LINEAGE_RECEIPT
-          ? resolveBoundedPacketSourceRevisionV1({
-              sourceRef: registration.source_ref,
-              workspaceRevision: BOUNDED_LINEAGE_RECEIPT.parsed.workspaceRevisionAtCapture,
-              rows: candidates.map((row) => ({
-                sourceRef: row.source_ref_binding,
-                sourceRevision: row.source_revision,
-                workspaceRevision: row.workspace_revision,
-                contentDigest: row.content_digest,
-                bindingChecksum: row.binding_checksum,
-              })),
-            })
+          ? candidates[0]?.source_revision
           : resolvePacketSourceRevisionV1({
               sourceRef: registration.source_ref,
               executionId: GRAPHIFY_SNAPSHOT_RECEIPT.executionId,
@@ -777,6 +772,35 @@ async function main() {
     }
 
     if (DRY_RUN) {
+      const boundSources = [];
+      if (CAPTURE_LINEAGE && BOUNDED_LINEAGE_RECEIPT) {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+          const { rows: [profile] } = await client.query(`SELECT current_database() AS database, current_user AS actor,
+            current_schema() AS schema, current_setting('search_path') AS search_path,
+            current_setting('transaction_read_only') AS read_only`);
+          for (const registration of toRegister) {
+            const sourceRef = registration.source_ref;
+            const candidates = lineageBySourceRef.get(sourceRef) ?? [];
+            try {
+              const binding = BOUNDED_LINEAGE_RECEIPT.parsed.bindings.find(row => row.sourceRef === sourceRef);
+              if (candidates.length !== binding?.chunks?.length) throw new Error('BOUNDED_LINEAGE_MEMBER_SET_INCOMPLETE');
+              const lineage = await verifyPacketRegistrationLineageV1(client, {
+                sourceRef, sourceRevision: admittedSourceRevisionByRef.get(sourceRef),
+                workspaceRevision: BOUNDED_LINEAGE_RECEIPT.parsed.workspaceRevisionAtCapture,
+                workspaceId: BOUNDED_LINEAGE_RECEIPT.parsed.workspaceId,
+                sourceBytes: readWorkspaceSourceBytes(sourceRef), candidates,
+              });
+              boundSources.push({ profile, sourceRef, packetKey: registration.packet_key, ...lineage });
+            } catch (error) {
+              boundSources.push({ profile, sourceRef, refused: error.message });
+            }
+          }
+        } finally {
+          try { await client.query('ROLLBACK'); } finally { client.release(); }
+        }
+      }
       console.log(`\n(Dry-run) Would register ${toRegister.length} chunks:`);
       if (VERBOSE && toRegister.length <= 20) {
         for (const reg of toRegister.slice(0, 20)) {
@@ -791,8 +815,10 @@ async function main() {
         generated: new Date().toISOString(),
         mode: 'dry-run',
         orphaned_found: toRegister.length,
-        would_register: toRegister.length,
-        status: 'dry_run_complete',
+        would_register: BOUNDED_LINEAGE_RECEIPT ? boundSources.filter(row => !row.refused).length : toRegister.length,
+        status: boundSources.some(row => row.refused) ? 'dry_run_lineage_refused' : 'dry_run_complete',
+        boundSources,
+        writesPerformed: false,
         allowlist: allowlistStats,
         lineage: CAPTURE_LINEAGE ? buildLineagePreview(toRegister, lineageBySourceRef, lineageStats) : lineageStats,
       });
@@ -811,49 +837,60 @@ async function main() {
         if (!namespace) {
           lineageStats.sourceRefsWithoutNamespace += 1;
           lineageStats.membershipsSkipped += candidates.length;
-        } else {
-          lineageStats.sourceRefsWithNamespace += 1;
-          lineageStats.membershipsPlanned += candidates.length;
+          failed += 1;
+          console.error(`Source refused (${registration.source_ref}): CHUNK_LINEAGE_MEMBERSHIP_EMPTY`);
+          continue;
         }
+        lineageStats.sourceRefsWithNamespace += 1;
+        lineageStats.membershipsPlanned += candidates.length;
         const client = await pool.connect();
         try {
           await client.query('BEGIN');
-          const packetResult = await client.query(
-            `INSERT INTO atlas_packets (packet_id, packet_key, source_ref, source_revision, directory_path, feature_id, domain_class, source_kind, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), now())`,
-            [`packet_${createHash('sha256').update(registration.packet_key).digest('hex').slice(0, 24)}`, registration.packet_key, registration.source_ref, admittedSourceRevisionByRef.get(registration.source_ref), registration.directory_path, registration.feature_id, registration.domain_class, registration.source_kind],
-          );
-          registered += packetResult.rowCount ?? 0;
-          if (namespace) {
-            const membershipStatus = candidates.length === 1 ? 'EXACT_SINGLE_MEMBER' : 'EXACT_MULTI_MEMBER';
-            for (const row of candidates) {
-              // chunk_ordinal is intentionally NULL, not the array-iteration
-              // index -- per PACKET-CHUNK-LINEAGE-CONTRACT-01 (frozen), no
-              // ordinal is invented for this field. codebase_chunk_index has
-              // no verified-unique per-file sequence signal (line_start is
-              // ~30% populated and non-unique even where present); membership
-              // identity uses the sorted, deduplicated canonicalChunkId set
-              // instead, which is order-independent by construction.
-              const result = await client.query(
-                `INSERT INTO atlas_packet_chunk_lineage
-                   (packet_key, canonical_chunk_id, chunk_row_id, source_ref, source_namespace, source_revision, membership_status, revision_status, chunk_ordinal, lineage_producer_revision, evidence_refs)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-                 ON CONFLICT (packet_key, canonical_chunk_id) DO UPDATE SET
-                   chunk_row_id = EXCLUDED.chunk_row_id,
-                   source_ref = EXCLUDED.source_ref,
-                   source_namespace = EXCLUDED.source_namespace,
-                   source_revision = EXCLUDED.source_revision,
-                   membership_status = EXCLUDED.membership_status,
-                   revision_status = EXCLUDED.revision_status,
-                   chunk_ordinal = EXCLUDED.chunk_ordinal,
-                   lineage_producer_revision = EXCLUDED.lineage_producer_revision,
-                   evidence_refs = EXCLUDED.evidence_refs`,
-                [registration.packet_key, row.canonical_chunk_id, row.chunk_row_id, registration.source_ref, `workspace:${row.workspace_id}`, row.source_revision ?? null, membershipStatus, row.source_revision ? 'PROVEN' : 'UNPROVEN', null, 'register-orphaned-chunks:lineage-capture:v1', ['scripts/atlas/register-orphaned-chunks.mjs']],
-              );
-              lineageStats.membershipsWritten += result.rowCount ?? 0;
+          if (BOUNDED_LINEAGE_RECEIPT) {
+            const binding = BOUNDED_LINEAGE_RECEIPT.parsed.bindings.find(row => row.sourceRef === registration.source_ref);
+            if (candidates.length !== binding?.chunks?.length) throw new Error('BOUNDED_LINEAGE_MEMBER_SET_INCOMPLETE');
+            if (candidates.some(row => !row.chunk_content_hash || !row.chunk_preimage_checksum)) {
+              throw new Error('BOUNDED_LINEAGE_CHUNK_PREIMAGE_REQUIRED');
             }
           }
+          const sourceRevision = admittedSourceRevisionByRef.get(registration.source_ref);
+          const workspaceRevision = namespace.workspace_revision;
+          const lineage = await verifyPacketRegistrationLineageV1(client, {
+            sourceRef: registration.source_ref,
+            sourceRevision,
+            workspaceRevision,
+            workspaceId: namespace.workspace_id,
+            sourceBytes: readWorkspaceSourceBytes(registration.source_ref),
+            candidates,
+            lock: true,
+          });
+          const packetResult = await client.query(
+            `INSERT INTO public.atlas_packets (packet_id, packet_key, source_ref, source_revision, directory_path, feature_id,
+                domain_class, source_kind, workspace_id, workspace_revision_key, lineage_binding_checksum, lineage_producer_revision,
+                created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())`,
+            [`packet_${createHash('sha256').update(registration.packet_key).digest('hex').slice(0, 24)}`, registration.packet_key,
+              registration.source_ref, sourceRevision, registration.directory_path, registration.feature_id, registration.domain_class,
+              registration.source_kind, namespace.workspace_id, workspaceRevision, lineage.bindingChecksum, lineage.producerRevision],
+          );
+          let written = 0;
+          const membershipStatus = candidates.length === 1 ? 'EXACT_SINGLE_MEMBER' : 'EXACT_MULTI_MEMBER';
+          for (const row of candidates) {
+            // PACKET-CHUNK-LINEAGE-CONTRACT-01 defines membership by canonical chunk ID.
+            // This writer has no verified producer ordinal to store.
+            const result = await client.query(
+              `INSERT INTO public.atlas_packet_chunk_lineage
+                 (packet_key, canonical_chunk_id, chunk_row_id, source_ref, source_namespace, source_revision, membership_status, revision_status, chunk_ordinal, lineage_producer_revision, evidence_refs)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULL,$9,$10)`,
+              [registration.packet_key, row.canonical_chunk_id, row.chunk_row_id, registration.source_ref, `workspace:${row.workspace_id}`,
+                sourceRevision, membershipStatus, 'PROVEN', lineage.producerRevision, ['scripts/atlas/register-orphaned-chunks.mjs']],
+            );
+            written += result.rowCount ?? 0;
+          }
+          if (packetResult.rowCount !== 1 || written !== candidates.length) throw new Error('PACKET_MEMBERSHIP_WRITE_COUNT_MISMATCH');
           await client.query('COMMIT');
+          registered += 1;
+          lineageStats.membershipsWritten += written;
         } catch (err) {
           await client.query('ROLLBACK');
           failed += 1;

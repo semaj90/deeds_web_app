@@ -5,7 +5,9 @@ import * as THREE from 'three';
 export const RETRO_VERTEX_SHADER_GLSL = /* glsl */ `
   varying vec3 vNormalView;
   varying vec3 vPositionView;
+  varying vec2 vUv;
   void main() {
+    vUv = uv;
     vec4 posView = modelViewMatrix * vec4(position, 1.0);
     vNormalView = normalize(normalMatrix * normal);
     vPositionView = posView.xyz;
@@ -22,6 +24,9 @@ export const RETRO_FRAGMENT_SHADER_GLSL = /* glsl */ `
   uniform float uSpecPower;
   uniform float uRim;
   uniform float uDither;
+  uniform sampler2D uMap;
+  uniform float uUseMap;
+  varying vec2 vUv;
   varying vec3 vNormalView;
   varying vec3 vPositionView;
 
@@ -48,7 +53,8 @@ export const RETRO_FRAGMENT_SHADER_GLSL = /* glsl */ `
     vec3 reflected = reflect(-L, N);
     float spec = pow(max(dot(reflected, V), 0.0), uSpecPower) * uSpecular;
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0) * uRim;
-    vec3 color = uBaseColor * shade + vec3(spec) + vec3(0.22, 0.62, 0.78) * fresnel;
+    vec3 base = uUseMap > 0.5 ? uBaseColor * texture2D(uMap, vUv).rgb : uBaseColor;
+    vec3 color = base * shade + vec3(spec) + vec3(0.22, 0.62, 0.78) * fresnel;
     gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -61,7 +67,7 @@ export const LOOKS = Object.freeze({
   toon: { steps: 4, specular: 0.12, specPower: 30, rim: 0.38, dither: 0, scale: 1.0 },
 });
 
-export function makeRetroMaterial(sourceColor = new THREE.Color('#60e0bb')) {
+export function makeRetroMaterial(sourceColor = new THREE.Color('#60e0bb'), map: THREE.Texture | null = null) {
   return new THREE.ShaderMaterial({
     vertexShader: RETRO_VERTEX_SHADER_GLSL,
     fragmentShader: RETRO_FRAGMENT_SHADER_GLSL,
@@ -73,6 +79,8 @@ export function makeRetroMaterial(sourceColor = new THREE.Color('#60e0bb')) {
       uSpecPower: { value: 14 },
       uRim: { value: 0.01 },
       uDither: { value: 0.3 },
+      uMap: { value: map },
+      uUseMap: { value: map ? 1 : 0 },
     },
     toneMapped: true,
   });
@@ -106,6 +114,41 @@ export async function warmRetroLook(
   probe.material.dispose();
   done.add(key);
   return true;
+}
+
+/**
+ * Screen pass for a look: draw the scene at `LOOKS[look].scale` into a nearest-filtered target,
+ * then this quantizes it to 5 bits per channel (N64 RGBA16) with the ordered 4x4 threshold.
+ */
+export function makeRetroScreenMaterial(look: keyof typeof LOOKS = 'n64') {
+  return new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uColor;
+      uniform float uDither;
+      uniform vec2 uSourceSize;
+      varying vec2 vUv;
+      float ordered4(vec2 pixel) {
+        vec2 p = mod(floor(pixel), 4.0);
+        return (8.0 * mod(p.x, 2.0) + 4.0 * mod(p.y, 2.0) + 2.0 * floor(p.x / 2.0) + floor(p.y / 2.0)) / 15.0;
+      }
+      void main() {
+        gl_FragColor = vec4(texture2D(uColor, vUv).rgb, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        float threshold = (ordered4(vUv * uSourceSize) - 0.5) * uDither;
+        gl_FragColor.rgb = floor(clamp(gl_FragColor.rgb + threshold / 8.0, 0.0, 1.0) * 31.0 + 0.5) / 31.0;
+      }
+    `,
+    uniforms: {
+      uColor: { value: null },
+      uDither: { value: LOOKS[look].dither },
+      uSourceSize: { value: new THREE.Vector2(1, 1) },
+    },
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: true,
+  });
 }
 
 export function applyLookToMaterial(material, look) {

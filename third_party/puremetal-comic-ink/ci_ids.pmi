@@ -1,0 +1,14 @@
+; ======================================================================
+;  ci_ids.pmi - the numbers the program and its RSP program share
+; ======================================================================
+;  Edges from the depth of a finished picture: Takafumi Saito and Tokiichiro Takahashi, "Comprehensible Rendering of 3-D
+;  Shapes", 1990. Cartoon rendering of 3D scenes: Philippe Decaudin, "Cartoon-Looking Rendering of 3D-Scenes", 1996. This program
+;  is an independent implementation in PureMetal for the Nintendo 64, made from the public description of the ideas.
+; ======================================================================
+; The queue's commands: 0 - 3 are the kernel's, 96 - 127 the 3D pipeline's.
+#CI_CMD_INK = 32                  ; CiInk
+#CI_CMD_PLAIN = 33                ; CiPlain
+#CI_CMD_STAMP = 34                ; CiStamp
+; The code segments. The 3D pipeline has 4 - 9, 11 and 13; without the audio mixer 1, 2 and 3 are free.
+#CI_SEG_INK = 1
+#CI_SEG_PLAIN = 2

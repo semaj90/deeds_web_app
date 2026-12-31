@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import BinAtlasRegistryPanel from '$lib/components/reconstruction/BinAtlasRegistryPanel.svelte';
 	import CatalogMiniPreview3D from '$lib/components/reconstruction/CatalogMiniPreview3D.svelte';
+	import CatalogTextureLodPreview from '$lib/components/reconstruction/CatalogTextureLodPreview.svelte';
+	import { PROCEDURAL_MATERIAL_BANK_V1 } from '$lib/spatial/procedural-material-bank-v1.js';
 	import type { ShaderSpec } from '$lib/gpu/shader-registry.js';
 	import {
 		CATALOG_KIND_META_V1,
@@ -60,6 +62,12 @@
 	);
 	const selectedWgslText = $derived(selectedWgslFile?.source ?? selectedShaderSpec?.source.trim() ?? null);
 	const selectedKindMeta = $derived(selectedHit ? CATALOG_KIND_META_V1[selectedHit.kind] : null);
+	const selectedTexture = $derived.by(() => {
+		const hit = selectedHit;
+		return hit?.kind === 'texture'
+			? PROCEDURAL_MATERIAL_BANK_V1.find((material) => 'texture:' + material.id === hit.id)
+			: undefined;
+	});
 
 	async function performSearch() {
 		const reqId = ++activeRequestId;
@@ -170,6 +178,11 @@
 	}
 
 	onMount(() => {
+		const params = new URLSearchParams(window.location.search);
+		searchQuery = (params.get('q') ?? '').slice(0, 200);
+		const kind = CATALOG_KIND_ORDER_V1.find((entry) => entry === params.get('kind'));
+		if (kind) selectedKind = kind;
+		if (params.get('viewer') === 'glb') openBundledModelViewer();
 		void performSearch();
 	});
 </script>
@@ -178,7 +191,7 @@
 	<title>3D Catalog &amp; Shader Search</title>
 	<meta
 		name="description"
-		content="Search shaders, parametric primitives, asset blueprints, Three.js primitives, world environments, and pa:* scene ontology concepts via /api/reconstruction/catalog-search."
+		content="Search shaders, procedural textures, parametric primitives, asset blueprints, world environments, and scene ontology concepts."
 	/>
 </svelte:head>
 
@@ -188,8 +201,7 @@
 			<span class="eyebrow">UNIFIED CATALOG &amp; SHADER INDEX · DETERMINISTIC SCORING</span>
 			<h1 class="masthead-title">Catalog &amp; Shader Search</h1>
 			<p class="subtitle">
-				Searches all five canonical owners in one read-only index — real WGSL source previews,
-				no synthetic scores, no expiring 24h Redis shader cache.
+				Find shaders, scene assets, and procedural textures. Inspect WGSL or preview and download indexed texture LODs.
 			</p>
 		</div>
 		<div class="masthead-actions">
@@ -216,7 +228,7 @@
 		>
 			<span class="stat-value">{hasLoaded ? overallCount : '—'}</span>
 			<span class="stat-label">All Matches</span>
-			<span class="stat-sub">5 owners</span>
+			<span class="stat-sub">6 sources</span>
 		</button>
 		{#each CATALOG_KIND_ORDER_V1 as kind (kind)}
 			{@const meta = CATALOG_KIND_META_V1[kind]}
@@ -246,7 +258,7 @@
 				id="catalog-query"
 				type="text"
 				class="search-input"
-				placeholder="Search shaders, primitives, blueprints, environments, or pa:* concepts..."
+				placeholder="Search shaders, textures, primitives, blueprints, or pa:* concepts..."
 				bind:value={searchQuery}
 			/>
 			<button type="submit" class="action-btn primary" disabled={isSearching}>
@@ -375,7 +387,7 @@
 
 						<div class="card-footer">
 							<span class="source-tag">{hit.source}</span>
-							<span class="inspect-link">{wgslPreview ? 'Inspect WGSL →' : glsl ? 'Inspect GLSL →' : 'Inspect →'}</span>
+							<span class="inspect-link">{wgslPreview ? (wgslFile?.language === 'glsl' ? 'Inspect GLSL →' : 'Inspect WGSL →') : glsl ? 'Inspect GLSL →' : 'Inspect →'}</span>
 						</div>
 					</button>
 				{/each}
@@ -415,7 +427,15 @@
 			<div class="dialog-body">
 				<p class="dialog-summary">{selectedHit.summary}</p>
 
-				{#if supportsCatalogMiniPreview3D(selectedHit)}
+				{#if selectedTexture}
+					{#key selectedTexture.id}
+						<CatalogTextureLodPreview material={selectedTexture} />
+					{/key}
+					{#if selectedTexture.id === 'ocean_swell'}
+						<CatalogMiniPreview3D hit={selectedHit} initialFxMode="ocean" />
+						<p>Ocean reference: <a href="https://github.com/ajtaji/PureMetal-N64-Demo-Cartridges/tree/main/Ocean" target="_blank" rel="noopener noreferrer">PureMetal Ocean</a></p>
+					{/if}
+				{:else if supportsCatalogMiniPreview3D(selectedHit)}
 					<CatalogMiniPreview3D hit={selectedHit} />
 				{/if}
 
@@ -490,7 +510,7 @@
 				{#if selectedWgslText}
 					<section class="dialog-section">
 						<div class="section-head">
-							<h3>WGSL Source</h3>
+							<h3>{selectedWgslFile?.language === 'glsl' ? 'GLSL Source' : 'WGSL Source'}</h3>
 							<div class="head-right">
 								{#if selectedWgslFile}
 									<code class="preset-path">{selectedWgslFile.sourcePath}</code>
@@ -498,9 +518,9 @@
 								<button
 									type="button"
 									class="action-btn"
-									onclick={() => copyText(selectedWgslText, 'WGSL source')}
+									onclick={() => copyText(selectedWgslText, 'Shader source')}
 								>
-									Copy WGSL
+									Copy source
 								</button>
 							</div>
 						</div>
@@ -687,7 +707,7 @@
 
 	.stats-strip {
 		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
+		grid-template-columns: repeat(8, minmax(0, 1fr));
 		margin-top: 1rem;
 		border: 1px solid var(--dossier-hairline, #1a1917);
 		border-radius: 2px;

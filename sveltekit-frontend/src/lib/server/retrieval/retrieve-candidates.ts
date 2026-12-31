@@ -520,7 +520,7 @@ export async function retrieveAllCandidatesWithReceipts(
             throw new Error(errorCode);
           }
           return outcome.hits.map((hit) => ({
-            id: hit.packetKey,
+            id: hit.lineage?.physicalChunkRowId ?? hit.packetKey,
             packetKey: hit.packetKey,
             sourceRef: hit.sourceRef,
             content_hash: hit.contentHash,
@@ -532,6 +532,7 @@ export async function retrieveAllCandidatesWithReceipts(
             sourceRevision: hit.sourceRevision,
             representationId: hit.representationId,
             representationRevision: hit.representationRevision,
+            ...hit.lineage,
             retrievalExecutor: 'go-retrieval',
           }));
         },

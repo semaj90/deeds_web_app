@@ -53,3 +53,18 @@ def test_prose_versions_paths_and_curies_are_not_symbols():
     assert kv["symbols"] == []
     assert kv["curies"] == ["ATLASDOM:data_flow"]
 
+
+
+def test_bare_uppercase_words_are_acronyms_not_error_codes():
+    kv = extract_structured_query_kv_v1("does TURBOVEC or POSTGRES raise SQLSTATE 23505")
+    assert kv["errorCodes"] == ["23505"]
+    assert kv["acronyms"] == ["POSTGRES", "TURBOVEC"]
+
+
+def test_exception_classes_and_spans_point_into_original_query():
+    query = "ATLASDOM:retrieval then dspy.utils.AdapterParseError in my_module.run_it"
+    kv = extract_structured_query_kv_v1(query)
+    assert kv["exceptionClasses"] == ["AdapterParseError"]
+    assert "dspy.utils.AdapterParseError" in kv["symbols"]
+    for span in kv["spans"]:
+        assert query[span["start"]:span["end"]] == span["text"]

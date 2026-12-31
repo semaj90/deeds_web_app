@@ -105,7 +105,10 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 			.limit(1);
 
 		// Keep the not-found response identical for absent and unauthorized evidence.
-		if (!source) return response('ERROR', evidenceId, { error: 'EVIDENCE_NOT_FOUND' }, 404);
+		const expectedCaseId = query?.get('caseId') ?? null;
+		if (!source || (expectedCaseId !== null && source.caseId !== expectedCaseId)) {
+			return response('ERROR', evidenceId, { error: 'EVIDENCE_NOT_FOUND' }, 404);
+		}
 		const sourceRevision = sha256Revision(source.hash);
 		if (!sourceRevision) return response('ERROR', evidenceId, { error: 'SOURCE_REVISION_INVALID' }, 409);
 		if (maskRequest?.success && maskRequest.data.sourceRevision !== sourceRevision) {

@@ -528,6 +528,9 @@ function pickEnvelopeContent(envelope: CanonicalRerankEnvelope, maxLength: numbe
 }
 
 function pickPacketKey(envelope: CanonicalRerankEnvelope, fallbackIndex: number): string {
+  if (envelope.packet_key && envelope.canonical_chunk_id && envelope.source_revision && envelope.workspace_revision) {
+    return JSON.stringify([envelope.packet_key, envelope.canonical_chunk_id, envelope.source_revision, envelope.workspace_revision]);
+  }
   return (
     envelope.packet_key ??
     envelope.feature_id ??

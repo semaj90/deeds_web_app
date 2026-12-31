@@ -29,6 +29,7 @@ import type { SourceKind } from '../classifier/source-kind-classifier.js';
 /** Minimal view of a fused candidate that the scorer needs. */
 export interface FusedCandidateInput {
   packetKey: string;
+  candidateKey?: string;
   sourceRef: string;
   fusionScore: number;     // RRF output [0,∞), higher = better
   rankBefore: number;      // 1-based rank from RRF
@@ -134,7 +135,7 @@ function normaliseFusionScores(candidates: FusedCandidateInput[]): Map<string, n
   const range = max - min;
   const result = new Map<string, number>();
   for (const c of candidates) {
-    result.set(c.packetKey, range === 0 ? 0.5 : (c.fusionScore - min) / range);
+    result.set(c.candidateKey ?? c.packetKey, range === 0 ? 0.5 : (c.fusionScore - min) / range);
   }
   return result;
 }
@@ -201,7 +202,7 @@ export async function scoreCandidates(
 
   const normFusion = shouldNorm
     ? normaliseFusionScores(candidates)
-    : new Map(candidates.map(c => [c.packetKey, c.fusionScore]));
+    : new Map(candidates.map(c => [c.candidateKey ?? c.packetKey, c.fusionScore]));
 
   // Attempt learned model scorer
   if (options.modelScorer) {
@@ -223,7 +224,7 @@ export async function scoreCandidates(
   // Deterministic fallback
   return candidates.map(c => ({
     ...c,
-    blendedScore: deterministicScore(c, normFusion.get(c.packetKey) ?? 0, weights),
+    blendedScore: deterministicScore(c, normFusion.get(c.candidateKey ?? c.packetKey) ?? 0, weights),
     scorerVersion: 'deterministic-v1',
     modelScored: false,
   }));

@@ -14,6 +14,12 @@ export interface LaneCandidate {
   workspaceId?: string;     // canonical workspace identity when available
   workspaceRevision?: string | null;
   sourceRevision?: string | null;
+  canonicalChunkId?: string | null;
+  physicalChunkRowId?: string | null;
+  contentHash?: string | null;
+  contentHashRecipe?: string | null;
+  lineageBindingChecksum?: string | null;
+  lineageProducerRevision?: string | null;
   representationId?: string | null;
   representationRevision?: number | null;
 

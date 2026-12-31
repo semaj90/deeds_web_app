@@ -57,6 +57,9 @@
 	import type { SceneSnapshot } from '$lib/server/scene-markers/scene-snapshot-v1.js';
 	import type { CaseSurfaceAnchorV1 } from './case-model-surface-v1.js';
 	import SceneToolbar from '$lib/components/scene/SceneToolbar.svelte';
+	import SceneObjectList from './SceneObjectList.svelte';
+	import type { SceneObjectEntry } from './CrimeSceneViewer3D.svelte';
+	import type { FigureLook, FigurePart } from './figure-look-v1.js';
 
 	// Theme: 'dark' (Noir Obsidian/Gold) | 'light' (Image 2 Crisp White/Slate)
 	let theme = $state<'dark' | 'light'>('light');
@@ -362,6 +365,64 @@
 	const CASE_MARKER_SCENE_KEY = 'main-scene';
 	const sceneMarkers = $derived(sceneSnapshot?.markers.filter((marker) => marker.sceneKey === CASE_MARKER_SCENE_KEY) ?? []);
 	let activeCaseMarkerId = $state<string | null>(null);
+	let sceneObjects = $state<SceneObjectEntry[]>([]);
+	// Derived 2.5D relief of a generated toon keyframe. Demo scene only; it is not evidence.
+	const KEYFRAME_FIGURE = {
+		key: 'KEYFRAME_FIGURE',
+		label: 'Keyframe figure (demonstrative)',
+		url: '/models/reconstruction/keyframe-08ae3f97-relief-v1.glb',
+		labelsUrl: '/models/reconstruction/keyframe-08ae3f97-relief-v1.labels.json'
+	};
+	const hasKeyframeFigure = $derived(sceneObjects.some((object) => object.key === KEYFRAME_FIGURE.key));
+	let keyframeFigureError = $state<string | null>(null);
+	const FIGURE_LOOKS: { id: FigureLook; label: string }[] = [
+		{ id: 'texture', label: 'Texture' },
+		{ id: 'lit', label: 'Lit' },
+		{ id: 'toon', label: 'Toon' },
+		{ id: 'comic', label: 'Comic ink' },
+		{ id: 'n64', label: 'N64 (whole scene)' }
+	];
+	let figureLookChoice = $state<FigureLook>('texture');
+	let figureParts = $state<FigurePart[]>([]);
+
+	/** Keys as in the three.js editor: W move, E turn, R resize, F focus, Ctrl+Z undo, Ctrl+Shift+Z redo. */
+	function handleSceneKey(event: KeyboardEvent) {
+		if (!crimeViewerRef || event.altKey) return;
+		if ((event.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+		const key = event.key.toLowerCase();
+		if (event.ctrlKey || event.metaKey) {
+			if (key !== 'z') return;
+			event.preventDefault();
+			if (event.shiftKey) crimeViewerRef.redoSceneCommand();
+			else crimeViewerRef.undoSceneCommand();
+		} else if (key === 'w') transformMode = 'translate';
+		else if (key === 'e') transformMode = 'rotate';
+		else if (key === 'r') transformMode = 'scale';
+		else if (key === 'f') crimeViewerRef.focusSelectedObject();
+	}
+
+	function chooseFigureLook(look: FigureLook) {
+		figureLookChoice = look;
+		crimeViewerRef?.setFigureLook(look);
+	}
+
+	async function addKeyframeFigure() {
+		keyframeFigureError = null;
+		figureLookChoice = 'texture';
+		try {
+			await crimeViewerRef?.addDemonstrativeModel(
+				KEYFRAME_FIGURE.key, KEYFRAME_FIGURE.label, KEYFRAME_FIGURE.url, undefined, KEYFRAME_FIGURE.labelsUrl
+			);
+			figureParts = crimeViewerRef?.getFigureParts() ?? [];
+		} catch {
+			keyframeFigureError = 'The keyframe figure could not be loaded.';
+		}
+	}
+	const listedSceneObjects = $derived(
+		sceneObjects.map((object) => object.kind === 'case-marker'
+			? { ...object, label: sceneMarkers.find((marker) => marker.id === object.key)?.markerKey ?? object.label }
+			: object)
+	);
 	const activeMarker = $derived(sceneMarkers.find((marker) => marker.id === activeCaseMarkerId) ?? sceneMarkers[0] ?? null);
 	const crimeEvidenceE002 = $derived({
 		id: activeMarker?.evidenceId ?? '',
@@ -892,6 +953,8 @@
 		nodeDragOffset = { x: canvasX - node.x, y: canvasY - node.y };
 	}
 </script>
+
+<svelte:window onkeydown={handleSceneKey} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
@@ -1792,6 +1855,7 @@
 								inspectorMode = 'evidence-e002';
 								selectedCrimeMarker = 1;
 							}}
+							onSceneObjectsChange={(objects) => (sceneObjects = objects)}
 							onSelectScenePrimitive={(selection) => {
 								selectedScenePrimitive = selection;
 								inspectorMode = selection.type === 'EXHIBIT_OBB' ? 'evidence-e002' : 'scene-primitive';
@@ -1801,6 +1865,35 @@
 								if (m > 0) inspectorMode = 'scene-primitive';
 							}}
 						/>
+
+						<SceneObjectList
+							objects={listedSceneObjects}
+							selectedKey={demoMode ? selectedScenePrimitive?.id : activeCaseMarkerId}
+							onSelect={(key) => crimeViewerRef?.selectSceneObject(key)}
+							addLabel={demoMode && !hasKeyframeFigure ? 'Add keyframe figure' : null}
+							onAdd={addKeyframeFigure}
+						/>
+						{#if hasKeyframeFigure}
+							<div class="demonstrative-caption">Demonstrative reconstruction — not original footage</div>
+							<div class="figure-look" role="group" aria-label="Figure look">
+								{#each FIGURE_LOOKS as look (look.id)}
+									<button type="button" aria-pressed={figureLookChoice === look.id} onclick={() => chooseFigureLook(look.id)}>{look.label}</button>
+								{/each}
+								{#if figureParts.length}
+									<button type="button" aria-pressed={figureLookChoice === 'parts'} onclick={() => chooseFigureLook('parts')}>Parts</button>
+								{/if}
+							</div>
+							{#if figureLookChoice === 'parts'}
+								<ul class="figure-parts" aria-label="Part colors (proposed, not reviewed)">
+									{#each figureParts as part (part.name)}
+										<li><span style:background={part.color}></span>{part.name}</li>
+									{/each}
+									<li>Proposed labels, not reviewed</li>
+								</ul>
+							{/if}
+						{:else if keyframeFigureError}
+							<div class="demonstrative-caption" role="alert">{keyframeFigureError}</div>
+						{/if}
 
 						{#if !demoMode}
 							<details class="case-scene-layers">
@@ -2650,6 +2743,66 @@
 		border-radius: 6px;
 		font-size: 0.8rem;
 	}
+	.demonstrative-caption {
+		position: absolute;
+		left: 50%;
+		top: 4rem;
+		transform: translateX(-50%);
+		margin: 0;
+		padding: 0.3rem 0.75rem;
+		background: #141312;
+		color: #faf6f0;
+		border-radius: 4px;
+		font-size: 0.8rem;
+		white-space: nowrap;
+		pointer-events: none;
+		z-index: 20;
+	}
+	.figure-look {
+		position: absolute;
+		left: 50%;
+		top: 6.25rem;
+		transform: translateX(-50%);
+		display: flex;
+		gap: 0.25rem;
+		padding: 0.25rem;
+		background: #141312;
+		border-radius: 6px;
+		white-space: nowrap;
+		z-index: 20;
+	}
+	.figure-look button {
+		background: none;
+		border: 1px solid transparent;
+		border-radius: 4px;
+		color: #faf6f0;
+		padding: 0.2rem 0.6rem;
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+	/* Outline, because the theme repaints button backgrounds. */
+	.figure-look button[aria-pressed='true'] { outline: 3px solid #e8822a; outline-offset: -3px; font-weight: 700; }
+	.figure-parts {
+		position: absolute;
+		left: 50%;
+		top: 9rem;
+		transform: translateX(-50%);
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.25rem 0.75rem;
+		width: max-content;
+		max-width: 90%;
+		margin: 0;
+		padding: 0.25rem 0.6rem;
+		list-style: none;
+		background: #141312;
+		color: #faf6f0;
+		border-radius: 6px;
+		font-size: 0.75rem;
+		z-index: 20;
+	}
+	.figure-parts span { display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.3rem; }
 	.case-scene-layers summary { cursor: pointer; }
 	.case-scene-layers label { display: block; margin-top: 0.35rem; }
 	.case-scene-layers .guide-action { display: grid; gap: 0.2rem; }
