@@ -1,0 +1,255 @@
+"""Build masked 2.5D depth-relief glTF 2.0 (.glb) meshes + N64 16-color CI4/RGBA16 TLUT.
+
+Pure CPU, zero GPU/DB/LLM calls. Cuts triangles across depth jumps so background
+cliffs never stretch across the silhouette, and emits valid binary glTF 2.0 (.glb)
+with embedded PNG texture + LOD levels (lod0, lod1, lod2).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import struct
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from PIL import Image
+
+N64_TMEM_BYTES = 4096
+N64_TLUT_RGBA16_BYTES = 32
+
+
+def quantize_palette_rgba16_be(rgb: np.ndarray, colors: int = 16) -> tuple[list[str], bytes]:
+    """Quantize an RGB uint8 image to <=16 hex colors + big-endian N64 RGBA16 (5-5-5-1, 32 B) TLUT."""
+    if colors != 16:
+        raise ValueError(f"CI4 palette requires 16 colors, got {colors}")
+    pal_img = Image.fromarray(rgb, mode="RGB").quantize(colors=16, method=Image.Quantize.MEDIANCUT)
+    raw = pal_img.getpalette() or []
+    hex_list: list[str] = []
+    tlut = bytearray(N64_TLUT_RGBA16_BYTES)
+    for i in range(16):
+        r = raw[i * 3] if i * 3 + 2 < len(raw) else 0
+        g = raw[i * 3 + 1] if i * 3 + 2 < len(raw) else 0
+        b = raw[i * 3 + 2] if i * 3 + 2 < len(raw) else 0
+        hex_list.append(f"#{r:02x}{g:02x}{b:02x}")
+        r5 = round(r * 31 / 255) & 0x1F
+        g5 = round(g * 31 / 255) & 0x1F
+        b5 = round(b * 31 / 255) & 0x1F
+        word = (r5 << 11) | (g5 << 6) | (b5 << 1) | 1
+        struct.pack_into(">H", tlut, i * 2, word)
+    return hex_list, bytes(tlut)
+
+
+def build_masked_relief_geometry(
+    mask: np.ndarray,
+    depth: np.ndarray,
+    step: int = 2,
+    depth_scale: float = 0.25,
+    jump_threshold: float = 0.08,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return (positions [N,3] f32, uvs [N,2] f32, indices [M] u32) for masked pixels.
+
+    Triangles spanning a normalized depth jump > ``jump_threshold`` are cut cleanly.
+    """
+    h, w = mask.shape
+    m = mask[::step, ::step].astype(bool)
+    z_raw = depth[::step, ::step].astype(np.float64)
+    gh, gw = m.shape
+
+    if not np.any(m):
+        return (
+            np.zeros((0, 3), dtype=np.float32),
+            np.zeros((0, 2), dtype=np.float32),
+            np.zeros((0,), dtype=np.uint32),
+        )
+
+    lo, hi = np.percentile(z_raw[m], [1, 99])
+    z_norm = np.clip((z_raw - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
+
+    vid_grid = np.full((gh, gw), -1, dtype=np.int64)
+    ys, xs = np.nonzero(m)
+    vid_grid[ys, xs] = np.arange(len(ys), dtype=np.int64)
+
+    px = (xs * step - w / 2.0) * (2.0 / w)
+    py = -(ys * step - h / 2.0) * (2.0 / w)
+    pz = depth_scale * z_norm[ys, xs]
+    positions = np.stack([px, py, pz], axis=1).astype(np.float32)
+
+    uv_u = (xs * step) / max(w - 1, 1)
+    uv_v = (ys * step) / max(h - 1, 1)
+    uvs = np.stack([uv_u, uv_v], axis=1).astype(np.float32)
+
+    tris: list[tuple[int, int, int]] = []
+    for gy in range(gh - 1):
+        for gx in range(gw - 1):
+            a = int(vid_grid[gy, gx])
+            b = int(vid_grid[gy, gx + 1])
+            c = int(vid_grid[gy + 1, gx])
+            d = int(vid_grid[gy + 1, gx + 1])
+            if a >= 0 and b >= 0 and c >= 0:
+                za, zb, zc = z_norm[gy, gx], z_norm[gy, gx + 1], z_norm[gy + 1, gx]
+                if max(abs(za - zb), abs(za - zc), abs(zb - zc)) <= jump_threshold:
+                    tris.append((a, c, b))
+            if b >= 0 and c >= 0 and d >= 0:
+                zb, zc, zd = z_norm[gy, gx + 1], z_norm[gy + 1, gx], z_norm[gy + 1, gx + 1]
+                if max(abs(zb - zc), abs(zb - zd), abs(zc - zd)) <= jump_threshold:
+                    tris.append((b, c, d))
+
+    indices = np.asarray(tris, dtype=np.uint32).reshape(-1)
+    return positions, uvs, indices
+
+
+def _pad4(b: bytes, fill: bytes = b"\x00") -> bytes:
+    rem = len(b) % 4
+    return b if rem == 0 else b + fill * (4 - rem)
+
+
+def pack_glb_v2(
+    positions: np.ndarray,
+    uvs: np.ndarray,
+    indices: np.ndarray,
+    texture_png: bytes,
+) -> bytes:
+    """Pack geometry + embedded PNG baseColorTexture into a valid binary glTF 2.0 (.glb)."""
+    pos_b = positions.astype("<f4").tobytes()
+    uv_b = uvs.astype("<f4").tobytes()
+    idx_b = indices.astype("<u4").tobytes()
+
+    chunks: list[bytes] = []
+    bv_defs: list[dict[str, Any]] = []
+    offset = 0
+    for data, target in ((pos_b, 34962), (uv_b, 34962), (idx_b, 34963), (texture_png, None)):
+        padded = _pad4(data)
+        bv: dict[str, Any] = {"buffer": 0, "byteOffset": offset, "byteLength": len(data)}
+        if target is not None:
+            bv["target"] = target
+        bv_defs.append(bv)
+        chunks.append(padded)
+        offset += len(padded)
+
+    bin_blob = b"".join(chunks)
+    pmin = positions.min(axis=0).tolist() if len(positions) else [0.0, 0.0, 0.0]
+    pmax = positions.max(axis=0).tolist() if len(positions) else [0.0, 0.0, 0.0]
+
+    gltf = {
+        "asset": {"version": "2.0", "generator": "parent-atlas masked_relief_glb_v1"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [
+            {
+                "primitives": [
+                    {
+                        "attributes": {"POSITION": 0, "TEXCOORD_0": 1},
+                        "indices": 2,
+                        "material": 0,
+                    }
+                ]
+            }
+        ],
+        "materials": [
+            {
+                "pbrMetallicRoughness": {
+                    "baseColorTexture": {"index": 0},
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 1.0,
+                },
+                "doubleSided": True,
+            }
+        ],
+        "textures": [{"source": 0}],
+        "images": [{"bufferView": 3, "mimeType": "image/png"}],
+        "buffers": [{"byteLength": len(bin_blob)}],
+        "bufferViews": bv_defs,
+        "accessors": [
+            {
+                "bufferView": 0,
+                "componentType": 5126,
+                "count": int(len(positions)),
+                "type": "VEC3",
+                "min": [float(v) for v in pmin],
+                "max": [float(v) for v in pmax],
+            },
+            {
+                "bufferView": 1,
+                "componentType": 5126,
+                "count": int(len(uvs)),
+                "type": "VEC2",
+            },
+            {
+                "bufferView": 2,
+                "componentType": 5125,
+                "count": int(len(indices)),
+                "type": "SCALAR",
+            },
+        ],
+    }
+
+    json_b = _pad4(json.dumps(gltf, separators=(",", ":")).encode("utf-8"), b" ")
+    total_len = 12 + 8 + len(json_b) + 8 + len(bin_blob)
+    header = struct.pack("<4sII", b"glTF", 2, total_len)
+    return (
+        header
+        + struct.pack("<I4s", len(json_b), b"JSON")
+        + json_b
+        + struct.pack("<I4s", len(bin_blob), b"BIN\x00")
+        + bin_blob
+    )
+
+
+def build_relief_lod_bundle(
+    rgb_path: Path,
+    mask_path: Path,
+    depth_path: Path,
+    out_dir: Path,
+    steps: tuple[int, ...] = (2, 4, 8),
+    jump_threshold: float = 0.08,
+) -> dict[str, Any]:
+    """Export 16-color palette/TLUT + 3 masked relief .glb LOD levels + manifest.json."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rgb = np.asarray(Image.open(rgb_path).convert("RGB"))
+    mask = np.asarray(Image.open(mask_path).convert("L")) > 127
+    depth = np.asarray(Image.open(depth_path).convert("L"))
+
+    palette_hex, tlut_bytes = quantize_palette_rgba16_be(rgb, colors=16)
+    tex_buf = io.BytesIO()
+    Image.fromarray(rgb, mode="RGB").quantize(colors=16, method=Image.Quantize.MEDIANCUT).convert("RGB").save(
+        tex_buf, format="PNG"
+    )
+    tex_png = tex_buf.getvalue()
+
+    (out_dir / "palette_tlut_rgba16_be.bin").write_bytes(tlut_bytes)
+    (out_dir / "texture_16color.png").write_bytes(tex_png)
+
+    lods: list[dict[str, Any]] = []
+    for i, step in enumerate(steps):
+        pos, uvs, idx = build_masked_relief_geometry(mask, depth, step=step, jump_threshold=jump_threshold)
+        glb = pack_glb_v2(pos, uvs, idx, tex_png)
+        glb_path = out_dir / f"relief-lod{i}.glb"
+        glb_path.write_bytes(glb)
+        lods.append(
+            {
+                "lod": i,
+                "step": step,
+                "vertices": int(len(pos)),
+                "triangles": int(len(idx) // 3),
+                "glbBytes": len(glb),
+                "glbPath": str(glb_path).replace("\\", "/"),
+                "glbSha256": "sha256:" + hashlib.sha256(glb).hexdigest(),
+            }
+        )
+
+    manifest = {
+        "schema": "atlas.masked-relief-glb-bundle.v1",
+        "paletteHex": palette_hex,
+        "tlutBytes": len(tlut_bytes),
+        "tlutFormat": "RGBA16_BE_5551",
+        "fitsN64TmemWith64x64Ci4": (2048 + len(tlut_bytes)) <= N64_TMEM_BYTES,
+        "jumpThreshold": jump_threshold,
+        "canonicalAuthority": False,
+        "lods": lods,
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest

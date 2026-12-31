@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import struct
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from atlas_spatial.masked_relief_glb_v1 import (
+    build_masked_relief_geometry,
+    build_relief_lod_bundle,
+    pack_glb_v2,
+    quantize_palette_rgba16_be,
+)
+
+
+def test_depth_jump_cuts_triangles_and_excludes_unmasked_pixels():
+    mask = np.zeros((10, 10), dtype=bool)
+    mask[2:8, 2:8] = True
+    depth = np.zeros((10, 10), dtype=np.uint8)
+    depth[2:8, 2:5] = 20
+    depth[2:8, 5:8] = 240  # cliff jump between col 4 and col 5
+
+    pos_cut, uvs_cut, idx_cut = build_masked_relief_geometry(mask, depth, step=1, jump_threshold=0.08)
+    pos_raw, _, idx_raw = build_masked_relief_geometry(mask, depth, step=1, jump_threshold=2.0)
+
+    assert len(pos_cut) == int(mask.sum())
+    assert uvs_cut.shape == (len(pos_cut), 2)
+    assert len(idx_cut) < len(idx_raw)
+
+
+def test_quantize_and_pack_glb_v2_and_lod_bundle(tmp_path: Path):
+    rgb = np.zeros((32, 32, 3), dtype=np.uint8)
+    rgb[:, :16] = [255, 0, 0]
+    rgb[:, 16:] = [0, 0, 255]
+    mask = np.zeros((32, 32), dtype=np.uint8)
+    mask[4:28, 4:28] = 255
+    depth = np.tile(np.linspace(0, 255, 32, dtype=np.uint8), (32, 1))
+
+    hex_pal, tlut = quantize_palette_rgba16_be(rgb, colors=16)
+    assert len(hex_pal) == 16
+    assert len(tlut) == 32
+
+    rp, mp, dp = tmp_path / "rgb.png", tmp_path / "mask.png", tmp_path / "depth.png"
+    Image.fromarray(rgb).save(rp)
+    Image.fromarray(mask).save(mp)
+    Image.fromarray(depth).save(dp)
+
+    manifest = build_relief_lod_bundle(rp, mp, dp, tmp_path / "out", steps=(1, 2, 4))
+    assert manifest["fitsN64TmemWith64x64Ci4"] is True
+    verts = [l["vertices"] for l in manifest["lods"]]
+    assert verts[0] > verts[1] > verts[2]
+
+    glb = (tmp_path / "out" / "relief-lod0.glb").read_bytes()
+    magic, version, length = struct.unpack_from("<4sII", glb, 0)
+    assert magic == b"glTF"
+    assert version == 2
+    assert length == len(glb)
