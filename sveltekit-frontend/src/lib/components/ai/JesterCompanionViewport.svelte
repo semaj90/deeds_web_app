@@ -6,19 +6,41 @@
 		busy?: boolean;
 		confidence?: number | null;
 		objUrl?: string;
+		/** Wander across the canvas with holographic sprite particles. */
+		roam?: boolean;
+		/** Draw with Three's WebGPU renderer. Read once on mount; remount to change it. */
+		gpu?: boolean;
 	}
+
+	// Closed loop control points: x is a fraction of the visible half-width, y and z are scene units.
+	const ROAM_POINTS: [number, number, number][] = [
+		[-1, -0.1, 0],
+		[-0.5, 0.2, -0.7],
+		[0, -0.05, 0.4],
+		[0.5, 0.25, -0.5],
+		[1, -0.1, 0],
+		[0.45, -0.2, 0.5],
+		[-0.45, 0.1, 0.3]
+	];
+	const ROAM_SECONDS = 14;
 
 	let {
 		stateLabel = 'Listening',
 		busy = false,
 		confidence = null,
-		objUrl = '/models/courtroom/jester_accessories_v1.obj'
+		objUrl = '/models/courtroom/jester_accessories_v1.obj',
+		roam = false,
+		gpu = false
 	}: Props = $props();
 
 	let canvasEl: HTMLCanvasElement | undefined = $state();
 	let containerEl: HTMLDivElement | undefined = $state();
 	let status = $state<'loading' | 'ready' | 'fallback'>('loading');
-	let backend = $state<'webgl2' | 'webgl' | 'none'>('none');
+	let taauCanvas: HTMLCanvasElement | undefined = $state();
+	let taauOn = $state(false);
+	let taauNote = $state('');
+	let toggleTaau = $state<(() => Promise<void>) | null>(null);
+	let backend = $state<'webgpu' | 'webgl2' | 'webgl' | 'none'>('none');
 	let errorMsg = $state<string | null>(null);
 
 	let rimLightRef: { color: { setHex: (hex: number) => void } } | null = null;
@@ -45,27 +67,38 @@
 
 		(async () => {
 			try {
-				const THREE = await import('three');
+				const webgpu = gpu ? await import('three/webgpu') : null;
+				const THREE = (webgpu ?? (await import('three'))) as typeof import('three');
 				const [{ OBJLoader }, { OrbitControls }] = await Promise.all([
 					import('three/addons/loaders/OBJLoader.js'),
 					import('three/addons/controls/OrbitControls.js')
 				]);
 				if (disposed || !canvasEl || !containerEl) return;
 
-				const gl2 = canvasEl.getContext('webgl2', { antialias: true, alpha: false });
-				const gl = gl2 ?? canvasEl.getContext('webgl', { antialias: true, alpha: false });
-				if (!gl) {
-					status = 'fallback';
-					backend = 'none';
-					errorMsg = 'WebGL unavailable';
-					return;
-				}
-				backend = gl2 ? 'webgl2' : 'webgl';
 
 				const width = Math.max(containerEl.clientWidth, 240);
 				const height = Math.max(containerEl.clientHeight, 200);
 
-				const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, context: gl, antialias: true });
+				let renderer: import('three').WebGLRenderer;
+				if (webgpu) {
+					const made = new webgpu.WebGPURenderer({ canvas: canvasEl, antialias: true });
+					await made.init();
+					// Three falls back to WebGL2 by itself; report what actually started.
+					backend = (made.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
+					renderer = made as unknown as import('three').WebGLRenderer;
+					if (disposed) return renderer.dispose();
+				} else {
+					const gl2 = canvasEl.getContext('webgl2', { antialias: true, alpha: false });
+					const gl = gl2 ?? canvasEl.getContext('webgl', { antialias: true, alpha: false });
+					if (!gl) {
+						status = 'fallback';
+						backend = 'none';
+						errorMsg = 'WebGL unavailable';
+						return;
+					}
+					backend = gl2 ? 'webgl2' : 'webgl';
+					renderer = new THREE.WebGLRenderer({ canvas: canvasEl, context: gl, antialias: true });
+				}
 				renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 				renderer.setSize(width, height, false);
 				renderer.setClearColor(0x0b0c18, 1);
@@ -134,6 +167,34 @@
 					roughness: 0.42,
 					metalness: 0.18
 				});
+				// Roaming jester wears a harlequin diamond texture drawn here, sampled without filtering.
+				if (roam) {
+					const tile = document.createElement('canvas');
+					tile.width = tile.height = 256;
+					const paint = tile.getContext('2d');
+					if (paint) {
+						// Drawn in 64-unit coordinates, at four times the resolution for clean edges.
+						paint.scale(4, 4);
+						paint.fillStyle = '#7a1f3d';
+						paint.fillRect(0, 0, 64, 64);
+						paint.fillStyle = '#e0b45a';
+						for (const [x, y] of [[16, 16], [48, 48]]) {
+							paint.beginPath();
+							paint.moveTo(x, y - 16);
+							paint.lineTo(x + 16, y);
+							paint.lineTo(x, y + 16);
+							paint.lineTo(x - 16, y);
+							paint.fill();
+						}
+						const map = new THREE.CanvasTexture(tile);
+						map.colorSpace = THREE.SRGBColorSpace;
+						map.wrapS = map.wrapT = THREE.RepeatWrapping;
+						map.magFilter = THREE.NearestFilter;
+						map.repeat.set(3, 3);
+						mat.map = map;
+						mat.color.set(0xffffff);
+					}
+				}
 				loaded.traverse((child) => {
 					const mesh = child as { isMesh?: boolean; material?: unknown };
 					if (mesh.isMesh) mesh.material = mat;
@@ -142,9 +203,36 @@
 				const pivot = new THREE.Group();
 				pivot.position.set(0, 0, 0);
 				pivot.add(loaded);
+				if (roam) pivot.scale.setScalar(0.75);
 				scene.add(pivot);
 
 				status = 'ready';
+
+				let taau: { render: (s: typeof scene, c: typeof camera) => Promise<void>; dispose: () => void } | null = null;
+				let taauPending = false;
+				const stopTaau = (note = '') => {
+					taauOn = false;
+					taauNote = note;
+					taau?.dispose();
+					taau = null;
+				};
+				toggleTaau = async () => {
+					if (taauOn) return stopTaau();
+					if (!taauCanvas || !containerEl) return;
+					taauNote = 'Starting TAAU…';
+					const { createTaauViewV1 } = await import('$lib/webgpu/taau-three-capture-v1.js');
+					const ratio = renderer.getPixelRatio();
+					const made = await createTaauViewV1(renderer, taauCanvas, {
+						width: Math.round(containerEl.clientWidth * ratio),
+						height: Math.round(containerEl.clientHeight * ratio),
+						scale: 1.5
+					});
+					if (made.ok === false) return stopTaau(made.reason);
+					if (disposed) return made.dispose();
+					taau = made;
+					taauOn = true;
+					taauNote = '';
+				};
 
 				const resizeObserver = new ResizeObserver(() => {
 					if (disposed || !containerEl) return;
@@ -153,10 +241,16 @@
 					camera.aspect = w / h;
 					camera.updateProjectionMatrix();
 					renderer.setSize(w, h, false);
+					// The upscaler has a fixed output size; turn it off rather than stretch it.
+					if (taau) stopTaau('TAAU off after resize');
 				});
 				resizeObserver.observe(containerEl);
 
 				const clock = new THREE.Clock();
+				let path: InstanceType<typeof THREE.CatmullRomCurve3> | null = null;
+				let pathReach = -1;
+				const heading = new THREE.Vector3();
+				const stillMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 				const animate = () => {
 					if (disposed) return;
 					rafId = requestAnimationFrame(animate);
@@ -164,14 +258,39 @@
 					const speed = busyRef ? 1.4 : 0.4;
 					pivot.rotation.y = Math.sin(t * speed * 0.65) * 0.35;
 					pivot.position.y = Math.sin(t * (busyRef ? 3.2 : 1.2)) * 0.05;
+					if (roam && !stillMotion) {
+						// Visible half-width at the model's depth, so the path stays on screen.
+						const reach = Math.max(Math.tan((camera.fov * Math.PI) / 360) * camera.position.z * camera.aspect - 0.8, 0);
+						// Rebuilt only on resize, so arc-length speed stays even at any width.
+						if (reach !== pathReach) {
+							pathReach = reach;
+							path = new THREE.CatmullRomCurve3(
+								ROAM_POINTS.map(([x, y, z]) => new THREE.Vector3(x * reach, y, z)),
+								true,
+								'centripetal'
+							);
+						}
+						const u = (t / ROAM_SECONDS) % 1;
+						path!.getPointAt(u, pivot.position);
+						path!.getTangentAt(u, heading);
+						pivot.rotation.y = heading.x * 0.9;
+					}
 					stars.rotation.y = t * 0.015;
 					controls.update();
-					renderer.render(scene, camera);
+					if (!taau) renderer.render(scene, camera);
+					else if (!taauPending) {
+						taauPending = true;
+						taau.render(scene, camera)
+							.catch((err) => stopTaau(err instanceof Error ? err.message : 'TAAU failed'))
+							.finally(() => (taauPending = false));
+					}
 				};
 				animate();
 
 				cleanup = () => {
 					resizeObserver.disconnect();
+					taau?.dispose();
+					mat.map?.dispose();
 					controls.dispose();
 					starGeo.dispose();
 					starMat.dispose();
@@ -200,6 +319,24 @@
 
 <div class="jester-viewport" bind:this={containerEl}>
 	<canvas bind:this={canvasEl} class="jester-canvas" aria-label="3D AI Contextual Assistant companion"></canvas>
+
+	{#if roam}
+		<canvas bind:this={taauCanvas} class="taau-out" class:on={taauOn} aria-hidden="true"></canvas>
+		<button type="button" class="taau-btn" aria-pressed={taauOn} disabled={status !== 'ready' || gpu} title={gpu ? 'TAAU capture needs the WebGL renderer' : undefined} onclick={() => toggleTaau?.()}>
+			{taauOn ? 'TAAU on' : 'TAAU off'}{taauNote ? ` · ${taauNote}` : ''}
+		</button>
+		<div class="holo" aria-hidden="true">
+			{#each { length: 28 } as _, i}
+				<span
+					style:left="{(i * 37) % 100}%"
+					style:--size="{6 + (i % 5) * 3}px"
+					style:--dur="{4 + (i % 7)}s"
+					style:--delay="{-(i % 11)}s"
+					style:--hue="{170 + ((i * 29) % 150)}"
+				></span>
+			{/each}
+		</div>
+	{/if}
 
 	<div class="viewport-hud top">
 		<span class="badge state" data-busy={busy}>{stateLabel}</span>
@@ -232,6 +369,64 @@
 		overflow: hidden;
 		background: radial-gradient(circle at 35% 30%, #1d1938 0%, #0b0c18 75%);
 		border: 1px solid rgba(214, 182, 118, 0.36);
+	}
+
+	.holo {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		mix-blend-mode: screen;
+	}
+
+	.holo span {
+		position: absolute;
+		top: 100%;
+		width: var(--size);
+		height: var(--size);
+		background: linear-gradient(135deg, hsl(var(--hue) 100% 75%), transparent 45%, hsl(calc(var(--hue) + 90) 100% 70%));
+		clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+		filter: drop-shadow(0 0 5px hsl(var(--hue) 100% 65%));
+		animation: holo-rise var(--dur) linear var(--delay) infinite;
+	}
+
+	@keyframes holo-rise {
+		0% { transform: translate(0, 0) rotate(0deg) scale(0.6); opacity: 0; }
+		15% { opacity: 0.95; }
+		50% { transform: translate(18px, -160px) rotate(180deg) scale(1.15); }
+		100% { transform: translate(-12px, -320px) rotate(360deg) scale(0.5); opacity: 0; filter: hue-rotate(180deg); }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.holo {
+			display: none;
+		}
+	}
+
+	.taau-out {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+		visibility: hidden;
+	}
+
+	.taau-out.on {
+		visibility: visible;
+	}
+
+	.taau-btn {
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.45rem;
+		z-index: 1;
+		padding: 0.2rem 0.6rem;
+		border-radius: 999px;
+		border: 1px solid rgba(214, 182, 118, 0.45);
+		background: rgba(15, 23, 42, 0.75);
+		color: #f6e7c6;
+		font: 0.72rem ui-monospace, SFMono-Regular, monospace;
+		cursor: pointer;
 	}
 
 	.jester-canvas {

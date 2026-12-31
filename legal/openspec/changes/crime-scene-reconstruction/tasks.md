@@ -1415,3 +1415,34 @@ Owner: `/demos/scene-encoder`. FreeCut (`.tmp/reference/freecut`) is a design re
 - [ ] MEDIA-09 Path tracer: decide from the read-only report before any build.
 - [ ] MEDIA-10 Persist asset and track records in a scene revision (PostgreSQL 18, Drizzle) and read checksums back.
 - [ ] MEDIA-11 Browser proof of 01 to 08 with zero page errors; native type check.
+
+## HANDOFF 2026-12-31 (scene encoder; no boxes ticked)
+
+State
+- Pushed to `origin/main` as `ad9d845c069`; session branch commit `cf8bd47bc4f`. The GitHub repository is public.
+- Checks: `svelte-check-native` 0 errors; scene specs 1083 passed, 2 failed, 1 skipped; C++ tracer parity passed.
+- Page wiring was stopped mid-task: not reviewed, not tried in a browser or on a GPU. No 8 s or 20 s MP4 was verified.
+
+Next, in order
+- [ ] HANDOFF-01 Review `demos/scene-encoder/+page.svelte` for what got wired (camera, keyframes, export drawer, duration/fps, object tracks, TAAU, ray tracing) and finish the rest. One writer only.
+- [ ] HANDOFF-02 Fix the failing `SceneSplatPanel.spec.ts` and `gan-validation-gate.spec.ts`.
+- [ ] HANDOFF-03 One canonical camera track; `-v2` manifest only when a spline exists, with golden hashes proving v1 is unchanged.
+- [ ] HANDOFF-04 Spline bug: points at t=0 and 10 ms share a grid key and the first is dropped (`scene-camera-spline-v1.ts`; confirm it is still there).
+- [ ] HANDOFF-05 Real exports: 8 s at 24 fps with two audio tracks (192 frames) and 20 s at 24 fps (480 frames), checked with ffprobe and SHA-256.
+- [ ] HANDOFF-06 Then the workspace layout; WebGPU, SPZ, TAAU on GPU and the native tracer are separate later phases.
+- [ ] HANDOFF-07 Legal task matching (existing / partial / missing / needs operator), one change at a time, starting here; reuse existing data and owners.
+
+Local model drafts
+- `.tmp/review/legal-scaffold-2026-12-31/` holds `ornith-1.5-9b` drafts (PROPOSAL_ONLY, file paths are guesses); `receipts.ndjson` lists each batch. The run skips existing files, so rerunning it resumes.
+- Set `BODY_SIZE_LIMIT` for production; the default 512 KB is too small for uploads and exports.
+
+## HANDOFF 2026-12-31 (jester companion and batch tracker on /demos/agentic-errors; no boxes ticked)
+
+State: roaming jester (spline path, holographic CSS particles, harlequin texture), TAAU button (WebGL only), WebGPU/WebGL toggle, speech bubble on newly ticked `tasks.md` boxes, scaffold batch tracker. "Ticked" means declared, not verified. Screenshot: `docs/screenshots/2026-12-31-jester-companion.png`.
+
+- [ ] JESTER-01 Custom WebGPU shaders for the jester (TSL or WGSL node material: harlequin pattern, holographic rim, N64 posterize/dither) in the WebGPU path; keep `courtroom/n64/retro-shader.ts` as the single look owner and `shader-cache-manager.ts` as the WGSL cache; WebGL fallback stays.
+- [ ] JESTER-02 TAAU in the WebGPU path: feed `taau-resolve-v1` from WebGPU render targets instead of the GLSL capture and CPU readback.
+- [ ] JESTER-03 Browser checks: real tick triggers the bubble, resize turns TAAU off cleanly, reduced-motion stops roaming, repeated backend toggles free GPU resources.
+- [ ] JESTER-04 Evidence tracker (not started): reuse `server/observability/valkey-hll-sketch.ts` / `atlas-hll-telemetry.ts`; HyperLogLog is approximate telemetry only; `evidence` in PG18 is already indexed (880 rows on 2026-12-31).
+- [ ] JESTER-05 Optional A2A notification of ticked tasks on top of `openspec-completions`.
+- [ ] JESTER-06 Other uncommitted scene-encoder edits (media scaffold, audio tracks, plan builder) belong to another session and had one type error at 10:43; review before committing.
