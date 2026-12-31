@@ -68,6 +68,20 @@ export function spanChecksumOf(args: { sourceRevision: string; byteStart: number
   return canonicalSha256V1({ schema: 'atlas.qualified-evidence-span.v1', ...args });
 }
 
+/** Verify and decode the exact half-open byte interval under the pinned source digest. */
+export function verifySourceExcerptV1(bytes: Uint8Array, sourceRevision: string, start: number, end: number) {
+  if (sourceRevisionOfBytes(bytes) !== sourceRevision) return { error: 'SOURCE_REVISION_STALE' as const };
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start || end > bytes.length) {
+    return { error: 'SPAN_OUT_OF_RANGE' as const };
+  }
+  const span = bytes.subarray(start, end);
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(span), spanSha256: sourceRevisionOfBytes(span) };
+  } catch {
+    return { error: 'SPAN_NOT_UTF8_BOUNDARY' as const };
+  }
+}
+
 export function lineSpanToBytes(bytes: Uint8Array, startLine: number, endLine: number): { start: number; end: number } | null {
   if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || endLine < startLine) return null;
   let line = 1;
@@ -101,7 +115,6 @@ export function resolveTopKEvidenceV1(params: {
   const maxItems = params.maxItems ?? TOPK_EVIDENCE_TARGET;
   const qualified: QualifiedEvidenceV1[] = [];
   const rejected: RejectedEvidenceV1[] = [];
-  const decoder = new TextDecoder('utf-8', { fatal: true });
 
   for (const pick of [...params.selected].sort((a, b) => a.rank - b.rank)) {
     if (qualified.length >= maxItems) break;
@@ -121,12 +134,12 @@ export function resolveTopKEvidenceV1(params: {
     if (span.sourceRef !== candidate.sourceRef) { reject('SPAN_SOURCE_REF_MISMATCH'); continue; }
     const bytes = params.port.readBytes(span.sourceRef);
     if (!bytes) { reject('SOURCE_UNREADABLE'); continue; }
-    if (sourceRevisionOfBytes(bytes) !== candidate.sourceRevision) { reject('SOURCE_REVISION_STALE'); continue; }
 
     const range = span.unit === 'bytes' ? { start: span.start, end: span.end } : lineSpanToBytes(bytes, span.start, span.end);
-    if (!range || !Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 || range.end <= range.start || range.end > bytes.length) { reject('SPAN_OUT_OF_RANGE'); continue; }
-    let text: string;
-    try { text = decoder.decode(bytes.subarray(range.start, range.end)); } catch { reject('SPAN_NOT_UTF8_BOUNDARY'); continue; }
+    if (!range) { reject('SPAN_OUT_OF_RANGE'); continue; }
+    const excerpt = verifySourceExcerptV1(bytes, candidate.sourceRevision, range.start, range.end);
+    if ('error' in excerpt) { reject(excerpt.error); continue; }
+    const { text } = excerpt;
 
     qualified.push({
       schema: QUALIFIED_EVIDENCE_SCHEMA,

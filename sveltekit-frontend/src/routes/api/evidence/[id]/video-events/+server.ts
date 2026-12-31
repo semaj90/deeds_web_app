@@ -76,7 +76,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 			return result ? json({ ...result, error: null }, { headers }) : fail('The reviewed caption source changed or is unavailable', 409);
 		}
 		const parsed = videoEventTimelineV1Schema.safeParse(video.eventTimeline);
-		const timeline = parsed.success && parsed.data.evidenceId === evidenceId && parsed.data.sourceRevision === sourceRevision &&
+		const timeline = parsed.success && parsed.data.evidenceId === evidenceId && parsed.data.caseId === item.caseId && parsed.data.sourceRevision === sourceRevision &&
 			parsed.data.analysisRevision === video.analysisRevision ? parsed.data : null;
 		if (chapterEvent !== null) {
 			const chapter = item.caseId && sourceRevision ? buildReviewedVideoStorybookChapterV1({ caseId: item.caseId,

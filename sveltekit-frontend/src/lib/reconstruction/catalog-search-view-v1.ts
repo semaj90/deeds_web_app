@@ -4,6 +4,7 @@ import crtPostprocessWgsl from '$lib/gpu/shaders/crt-postprocess.wgsl?raw';
 import ps1PostprocessWgsl from '$lib/gpu/shaders/ps1-postprocess.wgsl?raw';
 import pagerankWgsl from '$lib/webgpu/pagerank.wgsl?raw';
 import taauResolveWgsl from '$lib/webgpu/taau-resolve-v1.wgsl?raw';
+import comicInkGlsl from '$lib/gpu/shaders/comic-ink.frag.glsl?raw';
 import {
 	LOOKS,
 	RETRO_FRAGMENT_SHADER_GLSL,
@@ -13,12 +14,16 @@ import { buildTaxonomyPrimitiveRecipeV1 } from './taxonomy-primitive-builders-v1
 
 export interface CatalogWgslFileSourceV1 {
 	id: string;
-	language: 'wgsl';
+	language: 'wgsl' | 'glsl';
 	sourcePath: string;
 	source: string;
 }
 
 const WGSL_FILE_SOURCES_V1: Readonly<Record<string, { sourcePath: string; source: string }>> = {
+	'shader:comic-ink': {
+		sourcePath: 'src/lib/gpu/shaders/comic-ink.frag.glsl',
+		source: comicInkGlsl
+	},
 	'shader:ps1-postprocess': {
 		sourcePath: 'src/lib/gpu/shaders/ps1-postprocess.wgsl',
 		source: ps1PostprocessWgsl
@@ -61,6 +66,7 @@ export type CatalogKindV1 =
 	| 'parametric_primitive'
 	| 'blueprint'
 	| 'authoring_primitive'
+	| 'texture'
 	| 'shader';
 
 export type CatalogSourceV1 = 'static' | 'pg';
@@ -99,6 +105,7 @@ export interface CatalogKindMetaV1 {
 
 export const CATALOG_KIND_ORDER_V1: readonly CatalogKindV1[] = [
 	'shader',
+	'texture',
 	'parametric_primitive',
 	'blueprint',
 	'authoring_primitive',
@@ -107,6 +114,14 @@ export const CATALOG_KIND_ORDER_V1: readonly CatalogKindV1[] = [
 ];
 
 export const CATALOG_KIND_META_V1: Record<CatalogKindV1, CatalogKindMetaV1> = {
+	texture: {
+		kind: 'texture',
+		label: 'Procedural Textures',
+		shortLabel: 'Textures',
+		description: 'Palette-indexed material textures with four downloadable LODs',
+		badgeBg: '#E3F0ED',
+		badgeText: '#144743'
+	},
 	shader: {
 		kind: 'shader',
 		label: 'Shaders (WGSL & Presets)',
@@ -210,7 +225,7 @@ export function resolveCatalogWgslFileV1(hitId: string): CatalogWgslFileSourceV1
 	if (!entry) return null;
 	return {
 		id: hitId,
-		language: 'wgsl',
+		language: entry.sourcePath.endsWith('.glsl') ? 'glsl' : 'wgsl',
 		sourcePath: entry.sourcePath,
 		source: entry.source.trim()
 	};

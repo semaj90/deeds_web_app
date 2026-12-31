@@ -1,0 +1,34 @@
+; ======================================================================
+;  ci_prog.n64rsp - the RSP program: the library's 3D pipeline and the comic's three commands
+; ======================================================================
+;  Edges from the depth of a finished picture: Takafumi Saito and Tokiichiro Takahashi, "Comprehensible Rendering of 3-D
+;  Shapes", 1990. Cartoon rendering of 3D scenes: Philippe Decaudin, "Cartoon-Looking Rendering of 3D-Scenes", 1996. This program
+;  is an independent implementation in PureMetal for the Nintendo 64, made from the public description of the ideas.
+;
+;  ONE PROGRAM. The library's queue keeps the lower 1,536 bytes of the RSP's 4,096 for what stays, and loads one segment of up
+;  to 2,560 bytes above it when a command needs it. The 3D pipeline has eight segments; this program adds two (ci_ink.n64rsp): the
+;  ink and the print; the plain picture and the time stamp. The pipeline draws lists of things (LpmT3dListDraw)
+;  and leaves skinned meshes out.
+; ======================================================================
+XIncludeFile "ci_ids.pmi"
+XIncludeFile "Mips/Lib/LibPureMetalN64/rspq_program.n64rsp"
+XIncludeFile "Mips/Lib/LibPureMetalN64/lpm_t3d_opts.pmi"
+#LPM_T3D_OPTIONS = (#LPM_T3D_OPT_ALL & ~#LPM_T3D_OPT_SKIN) | #LPM_T3D_OPT_LIST
+#LPM_SEG_PROGRAM = (1 << #CI_SEG_INK) | (1 << #CI_SEG_PLAIN)
+XIncludeFile "Mips/Lib/LibPureMetalN64/lpm_t3d.n64rsp"
+XIncludeFile "ci_ink.n64rsp"
+
+Procedure RspqCommand(id.l)
+  Select id
+    Case #T3D_DRAW
+      T3dDraw()
+    Case #CI_CMD_INK
+      If RspqSegment(#CI_SEG_INK) : CiInk() : EndIf
+    Case #CI_CMD_PLAIN
+      If RspqSegment(#CI_SEG_PLAIN) : CiPlain() : EndIf
+    Case #CI_CMD_STAMP
+      If RspqSegment(#CI_SEG_PLAIN) : CiStamp() : EndIf
+  EndSelect
+EndProcedure
+
+LpmRspqKernel()

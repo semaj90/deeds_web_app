@@ -1,6 +1,8 @@
 <script module lang="ts">
 	export const CASE_EXHIBIT_DRAG_TYPE = 'application/x-atlas-case-exhibit';
 	export type DetectiveGuideAction = 'Idle' | 'Walk' | 'Inspect' | 'Interact';
+	/** One thing in the scene that can be picked, in the viewer or from an object list. */
+	export type SceneObjectEntry = { key: string; label: string; kind: 'evidence' | 'marker' | 'actor' | 'case-marker' | 'model' };
 	export type ReviewedWalkJointSample = {
 		framePtsUs: number;
 		root: [number, number, number];
@@ -10,7 +12,9 @@
 </script>
 
 <script lang="ts">
-	import { onMount, onDestroy, untrack } from 'svelte';
+	import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
+	import { createFigureLook, type FigureLook, type FigurePart } from './figure-look-v1.js';
+	import type { MeshConceptLabelsV1 } from '$lib/reconstruction/mesh-concept-labels-v1.js';
 	import * as THREE from 'three';
 	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -60,6 +64,7 @@
 	};
 
 	interface Props {
+		viewport?: Snippet;
 		activeEvidenceId?: string;
 		selectedMarker?: number;
 		sceneLayers?: {
@@ -91,6 +96,7 @@
 		onSelectEvidence?: (evidence: any) => void;
 		onSelectMarker?: (markerId: number) => void;
 		onSelectScenePrimitive?: (selection: ScenePrimitiveSnapshot) => void;
+		onSceneObjectsChange?: (objects: SceneObjectEntry[]) => void;
 		caseMarkers?: readonly CaseMarker[];
 		indexedFloor?: boolean;
 		/** Illustrative repeating tile floor. Takes the place of `indexedFloor`. */
@@ -112,6 +118,7 @@
 	}
 
 	let {
+		viewport,
 		activeEvidenceId = 'E-002',
 		selectedMarker = 1,
 		sceneLayers = {
@@ -140,6 +147,7 @@
 		onSelectEvidence,
 		onSelectMarker,
 		onSelectScenePrimitive,
+		onSceneObjectsChange,
 		caseMarkers,
 		indexedFloor = false,
 		mode7Floor = null,
@@ -561,6 +569,160 @@
 
 	function rebuildPickBvh(): void {
 		pickBvhManager.build(pickables.map((pickable) => pickable.object));
+		// Deferred: a new tent is registered just after this call, and the caller may be an effect.
+		queueMicrotask(() => onSceneObjectsChange?.(listSceneObjects()));
+	}
+
+	export function listSceneObjects(): SceneObjectEntry[] {
+		return pickables.map((pick) => {
+			const primitiveId = primitiveIdForPick(pick);
+			const key = primitiveId ?? String(pick.id);
+			const label = (primitiveId && scenePrimitiveManager.get(primitiveId)?.metadata?.label) || key;
+			return { key, label, kind: pick.type as SceneObjectEntry['kind'] };
+		});
+	}
+
+	/**
+	 * Adds a derived, demonstrative model (never an evidence mesh) and makes it selectable.
+	 * Its longest side is scaled to `sizeMeters` and its lowest point rests on the floor.
+	 */
+	export async function addDemonstrativeModel(
+		key: string, label: string, url: string, sizeMeters = 1.7, labelsUrl?: string
+	): Promise<boolean> {
+		if (!scene) return false;
+		if (scenePrimitiveManager.get(key)) return selectSceneObject(key);
+		const response = await fetch(url);
+		if (!response.ok) throw new Error(`MODEL_FETCH_${response.status}`);
+		const bytes = await response.arrayBuffer();
+		const labels = labelsUrl ? await loadPartLabels(labelsUrl, bytes) : null;
+		const model = (await new GLTFLoader().parseAsync(bytes, '')).scene;
+		// The viewer may have closed, or a second click may have added it, while loading.
+		if (!scene || !renderer || scenePrimitiveManager.get(key)) return false;
+		model.traverse((object) => {
+			const mesh = object as THREE.Mesh;
+			if (!mesh.isMesh) return;
+			const source = mesh.material as THREE.MeshStandardMaterial;
+			// Unlit, so the palette texture reads as drawn under the dim scene lights.
+			mesh.material = new THREE.MeshBasicMaterial({ map: source.map, side: THREE.DoubleSide, fog: false });
+			source.dispose();
+		});
+		const bounds = new THREE.Box3().setFromObject(model);
+		const size = bounds.getSize(new THREE.Vector3());
+		const center = bounds.getCenter(new THREE.Vector3());
+		const scale = sizeMeters / Math.max(size.x, size.y, size.z);
+		model.scale.setScalar(scale);
+		model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+		const hitBox = new THREE.Mesh(
+			new THREE.BoxGeometry(size.x * scale, size.y * scale, size.z * scale),
+			new THREE.MeshBasicMaterial({ visible: false })
+		);
+		hitBox.position.y = (size.y * scale) / 2;
+		const root = new THREE.Group();
+		root.position.set(0.6, 0, 0.6);
+		root.add(model, hitBox);
+		scene.add(root);
+		figureLook = createFigureLook(model, labels);
+		// Slot 200 is clear of the fixed objects (0-4) and added marker tents (5 upward).
+		scenePrimitiveManager.register({ id: key, slotIndex: 200, type: 'ACTOR_PAWN', mesh: root, metadata: { label } });
+		pickables.push({ object: hitBox, type: 'model', id: key });
+		rebuildPickBvh();
+		return selectSceneObject(key);
+	}
+
+	let figureLook: ReturnType<typeof createFigureLook> | null = null;
+
+	export function setFigureLook(look: FigureLook): void {
+		figureLook?.set(look);
+	}
+
+	export function getFigureParts(): FigurePart[] {
+		return figureLook?.parts ?? [];
+	}
+
+	/** Labels count only when they were written for exactly these model bytes. */
+	async function loadPartLabels(url: string, model: ArrayBuffer): Promise<MeshConceptLabelsV1 | null> {
+		try {
+			const { meshConceptLabelsSchemaV1 } = await import('$lib/reconstruction/mesh-concept-labels-v1.js');
+			const labels = meshConceptLabelsSchemaV1.parse(await (await fetch(url)).json());
+			const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', model));
+			const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+			return labels.modelSha256 === `sha256:${hex}` ? labels : null;
+		} catch {
+			return null;
+		}
+	}
+
+	/** Turns the camera to the selected object and moves close enough to see all of it. */
+	export function focusSelectedObject(): boolean {
+		const config = selectedPrimitiveId ? scenePrimitiveManager.get(selectedPrimitiveId) : null;
+		if (!config || !camera || !controls) return false;
+		const sphere = new THREE.Box3().setFromObject(config.mesh).getBoundingSphere(new THREE.Sphere());
+		if (!(sphere.radius > 0)) return false;
+		const distance = THREE.MathUtils.clamp(
+			(sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2)) * 1.1,
+			controls.minDistance, controls.maxDistance
+		);
+		const direction = camera.position.clone().sub(controls.target).normalize();
+		controls.target.copy(sphere.center);
+		camera.position.copy(sphere.center).addScaledVector(direction, distance);
+		controls.update();
+		return true;
+	}
+
+	/** The command history edits its own record, so copy that record back onto the meshes. */
+	function applyHistoryToScene(changed: boolean): boolean {
+		if (!changed) return false;
+		for (const { key } of listSceneObjects()) {
+			const record = sceneController.getContext().getObject(key);
+			const config = scenePrimitiveManager.get(key);
+			if (!record || !config) continue;
+			config.mesh.position.fromArray(record.transform.position);
+			config.mesh.quaternion.fromArray(record.transform.rotation);
+			config.mesh.scale.fromArray(record.transform.scale);
+			config.mesh.updateWorldMatrix(true, true);
+			scenePrimitiveManager.writeMatrixToArena(config.slotIndex, config.mesh.matrixWorld);
+		}
+		pickBvhManager.refit();
+		if (selectedPrimitiveId) publishPrimitiveSnapshot(selectedPrimitiveId);
+		return true;
+	}
+
+	/** Same effect as clicking the object in the 3D view. */
+	export function selectSceneObject(key: string): boolean {
+		const pick = pickables.find((item) => (primitiveIdForPick(item) ?? String(item.id)) === key);
+		if (!pick) return false;
+		selectPick(pick);
+		return true;
+	}
+
+	function selectPick(pick: { type: string; id: any }): string | null {
+		if (pick.type === 'case-marker') {
+			if (sceneLayers.markers) onCaseMarkerSelect?.(pick.id);
+			return null;
+		}
+		const primitiveId = primitiveIdForPick(pick);
+		if (primitiveId) {
+			selectedPrimitiveId = primitiveId;
+			scenePrimitiveManager.focusExhibit(primitiveId);
+			publishPrimitiveSnapshot(primitiveId);
+			// ENG-01: Attach TransformControls gizmo to picked mesh when in a transform mode.
+			// The gizmo handles its own pointer capture; suspend OrbitControls via 'dragging-changed'.
+			const primConfig = scenePrimitiveManager.get(primitiveId);
+			if (primConfig && transformControls) {
+				if (transformMode === 'translate' || transformMode === 'rotate' || transformMode === 'scale') {
+					transformControls.attach(primConfig.mesh);
+					transformControls.setMode(transformMode as 'translate' | 'rotate' | 'scale');
+				} else {
+					transformControls.detach();
+				}
+			}
+		}
+		if (pick.type === 'evidence') {
+			onSelectEvidence?.({ id: pick.id, title: 'Bloodstain', type: 'Bloodstain (Image2D)' });
+		} else if (pick.type === 'marker') {
+			onSelectMarker?.(pick.id);
+		}
+		return primitiveId;
 	}
 
 	$effect(() => {
@@ -1261,39 +1423,14 @@
 			transformControls.addEventListener('mouseDown', () => {
 				const target = transformControls?.object;
 				if (!target || !selectedPrimitiveId) return;
-				const p = target.position;
-				const q = target.quaternion;
-				const s = target.scale;
-				const snapshot = {
-					position: [p.x, p.y, p.z] as [number, number, number],
-					rotation: [q.x, q.y, q.z, q.w] as [number, number, number, number],
-					scale: [s.x, s.y, s.z] as [number, number, number]
-				};
-				if (!sceneController.getContext().getObject(selectedPrimitiveId)) {
-					sceneController.getContext().addObject({
-						id: selectedPrimitiveId,
-						kind: 'primitive',
-						name: selectedPrimitiveId,
-						transform: snapshot,
-						visible: target.visible
-					});
-				}
-				sceneController.beginTransformDrag(selectedPrimitiveId);
+				beginHistory(selectedPrimitiveId, target);
 			});
 			// On drag end: commit exactly one undoable TransformObjectCommand and refit world bounds.
 			transformControls.addEventListener('mouseUp', () => {
 				const target = transformControls?.object;
 				if (!target || !selectedPrimitiveId) return;
 				target.updateWorldMatrix(true, false);
-				const p = target.position;
-				const q = target.quaternion;
-				const s = target.scale;
-				sceneController.previewTransformDrag({
-					position: [p.x, p.y, p.z],
-					rotation: [q.x, q.y, q.z, q.w],
-					scale: [s.x, s.y, s.z]
-				});
-				sceneController.commitTransformDrag();
+				commitHistory(target);
 				// Keep BVH and primitive registry in sync (TLAS refit; local BLAS stays intact).
 				const config = scenePrimitiveManager.get(selectedPrimitiveId);
 				if (config) {
@@ -1537,7 +1674,8 @@
 					}
 				} else {
 					if (sceneCameraDirector.state.policy === 'TIMELINE_CINEMATIC') sceneCameraDirector.setPolicy('ORBIT_EDITOR');
-					controls!.enabled = true;
+					// A drag in progress keeps the camera still.
+					controls!.enabled = !transformControls?.dragging && !primitiveDrag;
 					cameraTrackError = null;
 				}
 				controls?.update();
@@ -1546,7 +1684,8 @@
 					controls!.enabled = false;
 				}
 				updateShotActor();
-				renderer?.render(scene!, camera!);
+				if (figureLook && renderer) figureLook.render(renderer, scene!, camera!, transformControls?.getHelper());
+				else renderer?.render(scene!, camera!);
 			};
 			animate();
 			sceneReady = true;
@@ -1616,6 +1755,7 @@
 		if (pick.type === 'evidence') return 'EXHIBIT_E002';
 		if (pick.type === 'marker') return `MARKER_0${pick.id}`;
 		if (pick.type === 'actor') return 'INVESTIGATOR_PAWN';
+		if (pick.type === 'model') return pick.id;
 		return null;
 	}
 
@@ -1628,8 +1768,38 @@
 		if (snapshot) onSelectScenePrimitive?.(snapshot);
 	}
 
+	function transformOf(object: THREE.Object3D) {
+		const { position: p, quaternion: q, scale: s } = object;
+		return {
+			position: [p.x, p.y, p.z] as [number, number, number],
+			rotation: [q.x, q.y, q.z, q.w] as [number, number, number, number],
+			scale: [s.x, s.y, s.z] as [number, number, number]
+		};
+	}
+
+	/** Records where an object was before a drag, from the gizmo or from its body. */
+	function beginHistory(id: string, object: THREE.Object3D): void {
+		const record = sceneController.getContext().getObject(id);
+		if (!record) {
+			sceneController.getContext().addObject({
+				id, kind: 'primitive', name: id, transform: transformOf(object), visible: object.visible
+			});
+		} else {
+			// The record can lag behind the mesh, so the undo point is taken from the mesh.
+			sceneController.getContext().setObjectTransform(id, transformOf(object));
+		}
+		sceneController.beginTransformDrag(id);
+	}
+
+	function commitHistory(object: THREE.Object3D): void {
+		sceneController.previewTransformDrag(transformOf(object));
+		sceneController.commitTransformDrag();
+	}
+
 	function handlePointerDown(e: PointerEvent) {
 		if (!canvasEl || !camera || !scene) return;
+		// A press on a gizmo handle belongs to the gizmo alone.
+		if (transformControls?.axis) return;
 		if (transformMode === 'marker' && caseMarkers) {
 			if (e.button === 0) selectCaseGroundPoint(e);
 			return;
@@ -1689,32 +1859,7 @@
 			const hit = intersects[0].object;
 			const pick = pickables.find((p) => p.object === hit);
 			if (pick) {
-				if (pick.type === 'case-marker') {
-					if (sceneLayers.markers) onCaseMarkerSelect?.(pick.id);
-					return;
-				}
-				const primitiveId = primitiveIdForPick(pick);
-				if (primitiveId) {
-					selectedPrimitiveId = primitiveId;
-					scenePrimitiveManager.focusExhibit(primitiveId);
-					publishPrimitiveSnapshot(primitiveId);
-					// ENG-01: Attach TransformControls gizmo to picked mesh when in a transform mode.
-					// The gizmo handles its own pointer capture; suspend OrbitControls via 'dragging-changed'.
-					const primConfig = scenePrimitiveManager.get(primitiveId);
-					if (primConfig && transformControls) {
-						if (transformMode === 'translate' || transformMode === 'rotate' || transformMode === 'scale') {
-							transformControls.attach(primConfig.mesh);
-							transformControls.setMode(transformMode as 'translate' | 'rotate' | 'scale');
-						} else {
-							transformControls.detach();
-						}
-					}
-				}
-				if (pick.type === 'evidence') {
-					onSelectEvidence?.({ id: pick.id, title: 'Bloodstain', type: 'Bloodstain (Image2D)' });
-				} else if (pick.type === 'marker') {
-					onSelectMarker?.(pick.id);
-				}
+				const primitiveId = selectPick(pick);
 				if ((transformMode === 'translate' || transformMode === 'rotate' || transformMode === 'scale') && primitiveId) {
 					const config = scenePrimitiveManager.get(primitiveId);
 					if (config) {
@@ -1776,8 +1921,23 @@
 
 	function finishPrimitiveDrag(e: PointerEvent): void {
 		if (!primitiveDrag || e.pointerId !== primitiveDrag.pointerId) return;
-		const id = primitiveDrag.id;
+		const { id, startPosition, startRotation, startScale } = primitiveDrag;
 		primitiveDrag = null;
+		const mesh = scenePrimitiveManager.get(id)?.mesh;
+		if (
+			mesh &&
+			!(mesh.position.equals(startPosition) && mesh.rotation.equals(startRotation) && mesh.scale.equals(startScale))
+		) {
+			const end = mesh.clone(false);
+			mesh.position.copy(startPosition);
+			mesh.rotation.copy(startRotation);
+			mesh.scale.copy(startScale);
+			beginHistory(id, mesh);
+			mesh.position.copy(end.position);
+			mesh.quaternion.copy(end.quaternion);
+			mesh.scale.copy(end.scale);
+			commitHistory(mesh);
+		}
 		if (controls) controls.enabled = true;
 		pickBvhManager.refit();
 		publishPrimitiveSnapshot(id);
@@ -1817,15 +1977,16 @@
 
 	/** Undo the last scene command (TransformObjectCommand, AddObjectCommand, etc.) */
 	export function undoSceneCommand(): boolean {
-		return sceneController.undo();
+		return applyHistoryToScene(sceneController.undo());
 	}
 
 	/** Redo the last undone scene command */
 	export function redoSceneCommand(): boolean {
-		return sceneController.redo();
+		return applyHistoryToScene(sceneController.redo());
 	}
 
 	onMount(() => {
+		if (viewport) return;
 		initScene();
 		window.addEventListener('resize', handleResize);
 		const resizeObs = new ResizeObserver(() => handleResize());
@@ -1859,6 +2020,8 @@
 		scenePrimitiveManager.clear(false);
 		pickBvhManager.dispose();
 		if (animId) cancelAnimationFrame(animId);
+		figureLook?.dispose();
+		figureLook = null;
 		// ENG-01: Dispose TransformControls gizmo and its helper before OrbitControls
 		if (transformControls) {
 			transformControls.detach();
@@ -1899,6 +2062,9 @@
 	});
 </script>
 
+{#if viewport}
+	{@render viewport()}
+{:else}
 <div class="crime-scene-3d-wrapper" bind:this={containerEl}>
 	{#if caseMarkers && !sceneReady && isWebGLAvailable}
 		<div class="case-scene-loading" role="status">Preparing the 3D scene…</div>
@@ -1966,6 +2132,8 @@
 		</div>
 	{/if}
 </div>
+
+{/if}
 
 <style>
 	.case-guide-fallback {

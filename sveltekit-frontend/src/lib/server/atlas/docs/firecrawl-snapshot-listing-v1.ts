@@ -34,6 +34,7 @@ export interface FirecrawlSnapshotRow {
 	site: string;
 	corpusId: string;
 	snapshotId: string;
+	versionChannel?: string | null;
 	manifestSha256: string;
 	generatedAt: string;
 	admissionState: 'LOCAL_UNADMITTED';
@@ -70,15 +71,17 @@ export function readFirecrawlSnapshots(root: string): FirecrawlSnapshotRow[] {
 				const entries = oak ? m.pages : m.pages.filter(p => p.status === 'FETCHED').map(p => ({ title: p.title, url: p.canonicalUrl }));
 				if (!Number.isFinite(Date.parse(generatedAt)) || fetched !== entries.length ||
 					new Set(entries.map(p => p.url)).size !== fetched || entries.some(p => !new URL(p.url).href.startsWith(prefix))) continue;
+				const supportedDspyChannels = new Set(['3.5.0', '3.4.0', 'current']);
+				const versionChannel = oak ? null : m.versionChannel;
 				rows.push({
-					site, snapshotId, manifestSha256, generatedAt, fetched,
+					site, snapshotId, versionChannel, manifestSha256, generatedAt, fetched,
 					corpusId: oak ? m.site : m.corpusId, admissionState: 'LOCAL_UNADMITTED',
 					method: oak ? 'Site capture' : m.captureMethod,
 					frontierExhausted: oak ? m.frontierExhausted : null,
 					failed: oak ? m.failureCount : m.failedPageCount,
 					pages: entries.map(({ title, url }) => ({
 						title: title ?? '', url,
-						extractId: oak || (m.versionChannel === '3.5.0' && url.startsWith(prefix + '3.5.0/'))
+						extractId: oak || (versionChannel !== null && supportedDspyChannels.has(versionChannel) && url.startsWith(prefix + versionChannel + '/'))
 							? digest(JSON.stringify([site, snapshotId, manifestSha256, url])) : null
 					}))
 				});
@@ -101,9 +104,19 @@ export function extractCapturedPage(root: string, rows: FirecrawlSnapshotRow[], 
 			if (capture.manifestSha256 !== row.manifestSha256 ||
 				'sha256:' + digest(capture.markdown) !== capture.sourceRevision) return blocked;
 			return {
-				status: 'LOCAL_UNADMITTED' as const, url: page.url, snapshotId: row.snapshotId,
-				manifestSha256: row.manifestSha256, markdownSha256: capture.sourceRevision,
-				htmlSha256: capture.htmlSha256, canonicalAuthority: false as const,
+				status: 'LOCAL_UNADMITTED' as const,
+				site: row.site,
+				corpusId: row.corpusId,
+				title: page.title || capture.title || page.url,
+				versionChannel: row.versionChannel ?? capture.productVersion ?? null,
+				url: page.url,
+				snapshotId: row.snapshotId,
+				manifestSha256: row.manifestSha256,
+				markdownSha256: capture.sourceRevision,
+				htmlSha256: capture.htmlSha256,
+				integrityVerified: true as const,
+				canonicalAuthority: false as const,
+				fullMarkdown: capture.markdown,
 				...buildVerifiedCitationPreviewV1({ verifiedText: capture.markdown, sourceStartByte: 0, query: '' })
 			};
 		} catch { return blocked; }

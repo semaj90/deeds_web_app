@@ -1,5 +1,5 @@
 /**
- * TEX-01 / TEX-02 / TEX-06: Deterministic 9-Material CI4 (4bpp) Procedural Bank,
+ * TEX-01 / TEX-02 / TEX-06: Deterministic CI4 (4bpp) Procedural Material Bank,
  * Exact 32-byte `MaterialDescriptor32B_v1` Codec, and `128×128 → 64×64 → 32×32 → 16×16`
  * SNES/N64 TMEM LOD Texture Pyramid.
  *
@@ -25,7 +25,8 @@ export type ProceduralMaterialKindV1 =
 	| 'emissive_panel'
 	| 'brick'
 	| 'road_markings'
-	| 'brushed_steel';
+	| 'brushed_steel'
+	| 'ocean_swell';
 
 export type PixelEncodingKindV1 = '2bpp' | '4bpp' | '8bpp' | 'rgba8';
 export type RenderModeIdV1 = 'pbr' | 'toon' | 'n64_memory' | 'technical_evidence';
@@ -69,8 +70,7 @@ export interface MaterialDescriptorV1 {
 	readonly reserved: number; // u16 @30 (MUST be 0)
 }
 
-// 9 reusable gas-station / world materials: 4×(64×64 @ 4bpp = 2,048 B) + 5×(32×32 @ 4bpp = 512 B)
-// = 10,752 B (10.5 KiB exact) packed pixels + 9×64 B = 576 B palettes = 11,328 B total.
+// Material ordinals are stable across scene packets. Append new recipes.
 export const PROCEDURAL_MATERIAL_BANK_V1: readonly ProceduralMaterialSpecV1[] = Object.freeze([
 	{
 		materialOrdinal: 1, textureOrdinal: 1, id: 'asphalt', label: 'Asphalt',
@@ -125,6 +125,12 @@ export const PROCEDURAL_MATERIAL_BANK_V1: readonly ProceduralMaterialSpecV1[] = 
 		generatorKind: 8, width: 32, height: 32, defaultSeed: 909, paletteOrdinal: 8,
 		uvScaleU: 1, uvScaleV: 1, roughness: 78, metallic: 230, emissive: 0, opacity: 255, shaderKind: 0,
 		paletteHex: ['#5c6168', '#666c74', '#707780', '#7b828b', '#868e97', '#929aa4', '#9ea6b0', '#aab2bc', '#b6bec8', '#c2cad3', '#ced6de', '#dae1e8', '#52575e', '#767d86', '#8c949e', '#e4eaf0']
+	},
+	{
+		materialOrdinal: 10, textureOrdinal: 10, id: 'ocean_swell', label: 'Ocean Swell',
+		generatorKind: 9, width: 64, height: 64, defaultSeed: 1010, paletteOrdinal: 9,
+		uvScaleU: 1, uvScaleV: 1, roughness: 96, metallic: 0, emissive: 0, opacity: 255, shaderKind: 0,
+		paletteHex: ['#092733', '#0d3343', '#104151', '#145064', '#195d72', '#206b7b', '#29798a', '#338994', '#41999d', '#50a8a8', '#65b7b0', '#7cc6bb', '#97d4c8', '#b3e1d4', '#d1ecde', '#f1f7ec']
 	}
 ]);
 
@@ -174,6 +180,7 @@ export function generateMaterialIndicesV1(
 	seed: number
 ): Uint8Array {
 	const out = new Uint8Array(size * size);
+	const phase = kind === 'ocean_swell' ? Math.PI * 2 * hash2d(0, 0, seed) : 0;
 	for (let y = 0; y < size; y++) {
 		for (let x = 0; x < size; x++) {
 			const n = hash2d(x, y, seed);
@@ -236,6 +243,17 @@ export function generateMaterialIndicesV1(
 					idx = Math.min(15, Math.floor(streak * 11 + n * 4));
 					break;
 				}
+				case 'ocean_swell': {
+					// Integer wave frequencies make this original texture wrap across both axes.
+					const u = Math.PI * 2 * (x + 0.5) / size;
+					const v = Math.PI * 2 * (y + 0.5) / size;
+					const swell = 0.58 * Math.sin(u + 3 * v + phase)
+						+ 0.27 * Math.sin(3 * u - 2 * v + phase * 1.7)
+						+ 0.15 * Math.sin(7 * u + 5 * v + phase * 2.3);
+					const foam = Math.max(0, (swell - 0.64) * 2.4);
+					idx = Math.min(15, Math.max(0, Math.round(6 + 5 * swell + 8 * foam)));
+					break;
+				}
 			}
 			out[y * size + x] = idx & 0x0f;
 		}
@@ -288,7 +306,7 @@ export interface Ci4LodRungV1 {
 
 /**
  * SNES/N64 CI4 4bpp LOD texture ladder (`128² → 64² → 32² → 16²`, total `10,880 B` packed).
- * Downsamples by deterministic top-left/majority 2×2 box pick keeping indices strictly in `0..15`.
+ * Downsamples by deterministic top-left sampling, keeping indices strictly in `0..15`.
  */
 export function buildCi4LodPyramidV1(
 	baseIndices128: Uint8Array,
@@ -439,5 +457,93 @@ export function buildMaterialBankManifestV1() {
 		descriptorDict256Bytes: 256 * MATERIAL_DESCRIPTOR_BYTES_V1,
 		canonicalAuthority: false,
 		entries
+	};
+}
+
+export const N64_CI4_TLUT_RGBA16_BYTES_V1 = 32; // 16 entries * 2 bytes (big-endian RGBA 5-5-5-1)
+
+/**
+ * Encodes a 16-entry hex palette (`#RRGGBB` or `#RRGGBBAA`) into big-endian N64 `RGBA16` (5-5-5-1)
+ * TLUT bytes (`32 B`) compatible with Tiny3D (HailToDodongo) / libdragon `CI4` textures.
+ */
+export function encodePaletteToN64Rgba16BeV1(paletteHex: readonly string[]): Uint8Array {
+	if (paletteHex.length !== 16) {
+		throw new RangeError(`N64_CI4_TLUT_REQUIRES_16_COLORS:${paletteHex.length}`);
+	}
+	const out = new Uint8Array(N64_CI4_TLUT_RGBA16_BYTES_V1);
+	const view = new DataView(out.buffer);
+	for (let i = 0; i < 16; i++) {
+		const hex = paletteHex[i]!.trim().replace(/^#/, '');
+		if (hex.length !== 6 && hex.length !== 8) {
+			throw new RangeError(`INVALID_HEX_COLOR:${i}:${paletteHex[i]}`);
+		}
+		const r = Number.parseInt(hex.slice(0, 2), 16);
+		const g = Number.parseInt(hex.slice(2, 4), 16);
+		const b = Number.parseInt(hex.slice(4, 6), 16);
+		const a = hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) : 255;
+		if ([r, g, b, a].some((v) => !Number.isFinite(v))) {
+			throw new RangeError(`INVALID_HEX_COLOR:${i}:${paletteHex[i]}`);
+		}
+		const r5 = Math.round((r * 31) / 255) & 0x1f;
+		const g5 = Math.round((g * 31) / 255) & 0x1f;
+		const b5 = Math.round((b * 31) / 255) & 0x1f;
+		const a1 = a >= 128 ? 1 : 0;
+		view.setUint16(i * 2, (r5 << 11) | (g5 << 6) | (b5 << 1) | a1, false);
+	}
+	return out;
+}
+
+export interface Tiny3dCi4TextureAssetV1 {
+	readonly schema: 'atlas.tiny3d-ci4-texture.v1';
+	readonly id: string;
+	readonly width: 16 | 32 | 64;
+	readonly height: 16 | 32 | 64;
+	readonly format: 'CI4';
+	readonly tlutFormat: 'RGBA16_BE_5551';
+	readonly packedCi4Bytes: number;
+	readonly tlutBytes: 32;
+	readonly totalTmemBytes: number;
+	readonly fitsN64Tmem4KiB: true;
+	readonly ci4Sha256: string;
+	readonly tlutSha256: string;
+	readonly packedCi4: Uint8Array;
+	readonly tlutRgba16Be: Uint8Array;
+	readonly canonicalAuthority: false;
+}
+
+/**
+ * Builds a Tiny3D / N64 `4 KiB` TMEM-compliant `CI4` + big-endian `RGBA16` TLUT texture payload.
+ * Fails closed if the combined pixel + TLUT footprint exceeds `N64_TMEM_BYTES_V1` (`4,096 B`).
+ */
+export function buildTiny3dCi4TextureAssetV1(
+	id: string,
+	indices: Uint8Array,
+	size: 16 | 32 | 64 | 128,
+	paletteHex: readonly string[]
+): Tiny3dCi4TextureAssetV1 {
+	const packedCi4 = packCi4IndicesV1(indices, size);
+	const tlutRgba16Be = encodePaletteToN64Rgba16BeV1(paletteHex);
+	const totalTmemBytes = packedCi4.byteLength + tlutRgba16Be.byteLength;
+	if (totalTmemBytes > N64_TMEM_BYTES_V1 || size === 128) {
+		throw new RangeError(
+			`TINY3D_CI4_EXCEEDS_N64_TMEM_4KIB:${id}:${size}x${size}:${totalTmemBytes}`
+		);
+	}
+	return {
+		schema: 'atlas.tiny3d-ci4-texture.v1',
+		id,
+		width: size,
+		height: size,
+		format: 'CI4',
+		tlutFormat: 'RGBA16_BE_5551',
+		packedCi4Bytes: packedCi4.byteLength,
+		tlutBytes: 32,
+		totalTmemBytes,
+		fitsN64Tmem4KiB: true,
+		ci4Sha256: sha256BytesHexSync(packedCi4),
+		tlutSha256: sha256BytesHexSync(tlutRgba16Be),
+		packedCi4,
+		tlutRgba16Be,
+		canonicalAuthority: false
 	};
 }

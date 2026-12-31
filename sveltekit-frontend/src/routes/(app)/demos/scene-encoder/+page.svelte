@@ -28,6 +28,10 @@
 	let hiddenBlockoutIds = $state<string[]>([]);
 	let thumbnails = $state<string[]>([]);
 	let encodeStatus = $state('');
+	let videoUrl = $state('');
+	let exporting = $state(false);
+	let gradeOn = $state(false);
+	let grade = $state({ saturation: 1, brightness: 0, contrast: 1 });
 	let renderError = $state('');
 	let blockoutPrompt = $state('');
 	let isGeneratingBlockout = $state(false);
@@ -75,6 +79,7 @@
 	let setBlockoutItemVisible: (id: string, visible: boolean) => void = () => {};
 	let setSceneryVisible: (visible: boolean) => void = () => {};
 	let raf = 0;
+	let renderExportFrames: (() => Promise<Blob>) | null = null;
 
 	onMount(() => {
 		let renderer: THREE.WebGLRenderer;
@@ -128,12 +133,40 @@
 		const observer = new ResizeObserver(resize);
 		observer.observe(canvas);
 		resize();
+		renderExportFrames = async () => {
+			const out = document.createElement('canvas');
+			out.width = 1280;
+			out.height = 720;
+			const context = out.getContext('2d');
+			if (!context) throw new Error('2D canvas is unavailable');
+			const frames: Blob[] = [];
+			observer.disconnect();
+			renderer.setPixelRatio(1);
+			renderer.setSize(out.width, out.height, false);
+			camera.aspect = out.width / out.height;
+			camera.updateProjectionMatrix();
+			try {
+				for (let f = 0; f <= ENCODER_LAST_FRAME_V1; f++) {
+					render(frameToMsV1(f));
+					context.drawImage(renderer.domElement, 0, 0);
+					frames.push(await new Promise<Blob>((resolve, reject) =>
+						out.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Frame capture failed'))), 'image/jpeg', 0.9)));
+					if (f % 15 === 0) encodeStatus = `Rendering frame ${f} of ${ENCODER_LAST_FRAME_V1}…`;
+				}
+			} finally {
+				observer.observe(canvas);
+				resize();
+			}
+			return new Blob(frames, { type: 'application/octet-stream' });
+		};
 		drawThumbnails();
 
 		return () => {
 			cancelAnimationFrame(raf);
 			observer.disconnect();
 			draw = drawThumbnails = () => {};
+			renderExportFrames = null;
+			if (videoUrl) URL.revokeObjectURL(videoUrl);
 			applyLayer = () => {};
 			applyBlockout = () => {};
 			applyMaterialLook = () => {};
@@ -289,6 +322,36 @@
 		);
 	};
 
+	async function exportVideo() {
+		if (!renderExportFrames || exporting) return;
+		exporting = true;
+		pause();
+		try {
+			const body = await renderExportFrames();
+			encodeStatus = 'Encoding video…';
+			const query = gradeOn
+				? `?${new URLSearchParams(Object.entries(grade).map(([key, value]) => [key, String(value)]))}`
+				: '';
+			const res = await fetch(`/demos/scene-encoder/export${query}`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/octet-stream' },
+				body
+			});
+			if (!res.ok) {
+				const detail = await res.json().catch(() => null);
+				throw new Error(`Export failed (HTTP ${res.status}) ${detail?.error ?? ''}`.trim());
+			}
+			const video = await res.blob();
+			if (videoUrl) URL.revokeObjectURL(videoUrl);
+			videoUrl = URL.createObjectURL(video);
+			encodeStatus = `Video ready: ${video.size.toLocaleString()} bytes.`;
+		} catch (error) {
+			encodeStatus = error instanceof Error ? error.message : String(error);
+		} finally {
+			exporting = false;
+		}
+	}
+
 	async function encode() {
 		try {
 			const payload = {
@@ -321,9 +384,23 @@
 				This scene is synthetic: it is built from primitives and depicts no real place, person or event.
 			</p>
 		</div>
-		<button type="button" class="se-primary" onclick={encode}>Encode Scene Keyframes</button>
+		<div>
+			<button type="button" class="se-primary" onclick={encode}>Encode Scene Keyframes</button>
+			<button type="button" class="se-primary" onclick={exportVideo} disabled={exporting || !!renderError}>
+				{exporting ? 'Exporting…' : 'Export Video'}
+			</button>
+		</div>
 	</header>
 	<p class="se-status" role="status">{encodeStatus}</p>
+
+	<fieldset class="se-grade" disabled={exporting}>
+		<label><input type="checkbox" bind:checked={gradeOn} /> Colour grade on export</label>
+		{#if gradeOn}
+			<label>Saturation <input type="range" min="0" max="2" step="0.05" bind:value={grade.saturation} /> {grade.saturation}</label>
+			<label>Brightness <input type="range" min="-0.5" max="0.5" step="0.01" bind:value={grade.brightness} /> {grade.brightness}</label>
+			<label>Contrast <input type="range" min="0" max="2" step="0.05" bind:value={grade.contrast} /> {grade.contrast}</label>
+		{/if}
+	</fieldset>
 
 	<form class="se-blockout-bar" onsubmit={generateBlockout}>
 		<label class="se-blockout-label" for="blockout-prompt">Prompt → Primitive Blockout</label>
@@ -389,6 +466,15 @@
 				</div>
 				{#if renderError}<p class="se-error" role="alert">{renderError}</p>{/if}
 			</section>
+
+			{#if videoUrl}
+				<section class="se-card">
+					<h2>Exported video</h2>
+					<!-- svelte-ignore a11y_media_has_caption -->
+					<video src={videoUrl} controls playsinline style="width:100%"></video>
+					<a href={videoUrl} download="scene-encoder-demonstrative.mp4">Download MP4</a>
+				</section>
+			{/if}
 
 			<section class="se-card">
 				<div class="se-transport">
@@ -467,7 +553,7 @@
 					<div><dt>Renderer</dt><dd>Three.js WebGL2</dd></div>
 					<div><dt>Compression</dt><dd>gzip</dd></div>
 				</dl>
-				<p class="se-small">The download holds camera keyframes, the vehicle move and hidden layers. It is not a video.</p>
+				<p class="se-small">The download holds camera keyframes, the vehicle move and hidden layers. Export Video makes a separate MP4.</p>
 			</section>
 
 			{#if bspReport}
@@ -560,6 +646,7 @@
 	.se-tag { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 9px; letter-spacing: 0.04em; color: #6B6150; }
 	.se-encoder .se-tag { color: #6B6150; }
 	.se-encoder .se-tag.se-illustrative { color: #67140F; font-weight: 700; }
+	.se-grade { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0; padding: 0; border: 0; font-size: 11px; }
 	.se-small { margin: 8px 0 0; padding-left: 8px; border-left: 3px solid #67140F; font-size: 11px; color: #483D36; }
 	.se-bsp-order { font-size: 10px; line-height: 1.45; word-break: break-word; font-weight: 600; }
 </style>

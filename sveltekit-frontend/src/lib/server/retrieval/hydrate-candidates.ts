@@ -737,9 +737,10 @@ function buildFeatureEnvelope(input: {
     ...(row.metadata || {}),
     // Canonical identity (source_ref is the primary key from retrieval)
     chunk_id: row.id,
-    packet_key: (row.metadata?.packet_key as string) || candidate.packetKey || row.id,
+    ...(candidate.lineageBindingChecksum && candidate.canonicalChunkId ? { canonical_chunk_id: candidate.canonicalChunkId } : {}),
+    packet_key: candidate.lineageBindingChecksum ? candidate.packetKey : (row.metadata?.packet_key as string) || candidate.packetKey || row.id,
     symbol_version_id: rowIdentity.symbolVersionId
-      || (!candidate.functionRegistryEvidence ? candidate.symbolVersionId : undefined),
+      || (!candidate.functionRegistryEvidence ? candidate.symbolVersionId ?? undefined : undefined),
     source_ref: row.source_ref || row.relative_path,
     content_hash: row.content_hash || '',
     workspace_revision: rowIdentity.workspaceRevision || candidate.workspaceRevision || null,

@@ -208,20 +208,20 @@ function applyDislikePenalty(
  * `updatedAtMap`: optional map of packetKey → last-updated Date for freshness.
  * `clusterMap`:   optional map of packetKey → cluster label for anti-cluster.
  */
-export function postProcessCandidates(
-  candidates: ScoredCandidate[],
+export function postProcessCandidates<T extends ScoredCandidate>(
+  candidates: T[],
   config: Partial<PostProcessConfig> = {},
   updatedAtMap: ReadonlyMap<string, Date> = new Map(),
   clusterMap: ReadonlyMap<string, string> = new Map(),
   audit?: { requestId: string; decisions: PostProcessDecision[] },
   latent256Map: ReadonlyMap<string, readonly number[]> = new Map(),
-): PostProcessedCandidate[] {
+): (T & PostProcessedCandidate)[] {
   if (candidates.length === 0) return [];
 
   const cfg: PostProcessConfig = { ...DEFAULT_POST_PROCESS_CONFIG, ...config };
 
   // Step 1: compute adjusted scores + adjustment metadata (no reorder yet)
-  type WithAdj = ScoredCandidate & {
+  type WithAdj = T & {
     cluster?: string;
     finalScore: number;
     adjustments: PostProcessAdjustments;

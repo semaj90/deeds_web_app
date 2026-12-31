@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveBoundedPacketSourceRevisionV1, resolvePacketSourceRevisionV1 } from './packet-source-revision-admission-v1.mjs';
+import { createHash } from 'node:crypto';
+import { resolveBoundedPacketSourceRevisionV1, resolvePacketSourceRevisionV1, verifyPacketRegistrationLineageV1 } from './packet-source-revision-admission-v1.mjs';
 
 const scope = { sourceRef: 'src/a.ts', executionId: 'exec-1', workspaceRevision: `sha256:${'a'.repeat(64)}` };
 const rev1 = `sha256:${'b'.repeat(64)}`;
@@ -52,4 +53,39 @@ test('preserves an exact bounded source-binding revision and rejects workspace o
   assert.equal(resolveBoundedPacketSourceRevisionV1({ sourceRef: scope.sourceRef, workspaceRevision: scope.workspaceRevision, rows: [binding, { ...binding }] }), rev1);
   assert.throws(() => resolveBoundedPacketSourceRevisionV1({ sourceRef: scope.sourceRef, workspaceRevision: `sha256:${'d'.repeat(64)}`, rows: [binding] }), /PACKET_SOURCE_WORKSPACE_MISMATCH/);
   assert.throws(() => resolveBoundedPacketSourceRevisionV1({ sourceRef: scope.sourceRef, workspaceRevision: scope.workspaceRevision, rows: [{ ...binding, contentDigest: 'c'.repeat(64) }] }), /PACKET_SOURCE_CONTENT_DIGEST_MISMATCH/);
+});
+test('validates two exact physical siblings and refuses a different row or binding before admission', async () => {
+  const sourceBytes = Buffer.from('first section\nsecond section\n');
+  const sourceRevision = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
+  const sourceRef = 'docs/fabric.md';
+  const workspaceRevision = `sha256:${'a'.repeat(64)}`;
+  const workspaceId = 'workspace';
+  const binding = {
+    canonical_source_ref: sourceRef, workspace_revision: workspaceRevision, source_revision: sourceRevision,
+    content_digest: sourceRevision.slice(7), binding_checksum: 'b'.repeat(64),
+    producer_revision: 'source-binding:v1', byte_length: sourceBytes.length, repo_id: 'repo',
+  };
+  const candidates = [1, 2].map(index => ({
+    chunk_row_id: `11111111-1111-1111-1111-11111111111${index}`,
+    canonical_chunk_id: `fullrepo:${sourceRef}:${index}`,
+    workspace_id: workspaceId, source_ref: sourceRef, workspace_revision: workspaceRevision,
+    source_revision: sourceRevision, binding_checksum: binding.binding_checksum,
+  }));
+  const rows = candidates.map((candidate, index) => ({
+    id: candidate.chunk_row_id, chunk_id: candidate.canonical_chunk_id,
+    source_ref: sourceRef, source_revision: sourceRevision, workspace_revision: workspaceRevision,
+    repo_id: null, content: ['first section', 'second section'][index],
+    lineage_binding_checksum: binding.binding_checksum, lineage_producer_revision: binding.producer_revision,
+  }));
+  let currentRows = rows;
+  const db = { query: async (sql) => ({ rows: sql.includes('workspace_source_bindings') ? [binding] : currentRows }) };
+  const input = { sourceRef, sourceRevision, workspaceRevision, workspaceId, sourceBytes, candidates };
+  const qualified = await verifyPacketRegistrationLineageV1(db, input);
+  assert.deepEqual(qualified.members.map(member => member.canonicalChunkId), candidates.map(row => row.canonical_chunk_id));
+  assert.equal(qualified.bindingChecksum, binding.binding_checksum);
+  await assert.rejects(verifyPacketRegistrationLineageV1(db, {
+    ...input, candidates: [{ ...candidates[0], binding_checksum: '0'.repeat(64) }, candidates[1]],
+  }), /PACKET_SOURCE_BINDING_READBACK_MISMATCH/);
+  currentRows = [{ ...rows[0], workspace_revision: `sha256:${'0'.repeat(64)}` }, rows[1]];
+  await assert.rejects(verifyPacketRegistrationLineageV1(db, input), /PACKET_CHUNK_PHYSICAL_BINDING_MISMATCH/);
 });

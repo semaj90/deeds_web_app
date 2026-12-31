@@ -89,3 +89,36 @@ describe('fuseSearchRuntimeCandidates diagnostics (DIR-INDEX-10D)', () => {
     expect(a.fusionScore).toBeCloseTo(2 / (RRF_K + 1), 10);
   });
 });
+
+describe('fuseSearchRuntimeCandidates RF5 conflict rejection (opt-in)', () => {
+  it('separates full-sha256 conflicting sourceRevisions by default and drops them before fusion when enabled', () => {
+    const ws = 'sha256:' + 'a'.repeat(64);
+    const revA = 'sha256:' + '1'.repeat(64);
+    const revStale = 'sha256:' + '2'.repeat(64);
+    const revB = 'sha256:' + '3'.repeat(64);
+    const candidates = [
+      cand('A', 'qdrant_768', 0.9, { workspaceRevision: ws, sourceRevision: revA, identityStatus: 'canonical' }),
+      cand('A', 'qdrant_768', 0.95, { workspaceRevision: ws, sourceRevision: revStale, identityStatus: 'canonical' }),
+      cand('B', 'qdrant_768', 0.8, { workspaceRevision: ws, sourceRevision: revB, identityStatus: 'canonical' }),
+    ];
+    // Default keeps full-digest conflicting canonical outputKeys separate (2 entries)
+    const defaultFused = fuseCandidates(candidates);
+    expect(defaultFused.filter((f) => f.packetKey === 'A')).toHaveLength(2);
+
+    // With rejectConflictingSourceRevisions=true, conflicting packetKey 'A' is rejected BEFORE fusion
+    const guardedFused = fuseCandidates(candidates, { rejectConflictingSourceRevisions: true });
+    expect(guardedFused.map((f) => f.packetKey)).toEqual(['B']);
+    expect(guardedFused[0]!.fusionScore).toBeCloseTo(1 / (RRF_K + 1), 10);
+  });
+
+  it('also rejects conflicting non-64-hex sourceRevisions before fusion when enabled', () => {
+    const candidates = [
+      cand('A', 'qdrant_768', 0.9, { sourceRevision: 'sha256:revA', identityStatus: 'canonical' }),
+      cand('A', 'qdrant_768', 0.95, { sourceRevision: 'sha256:revSTALE', identityStatus: 'canonical' }),
+      cand('B', 'qdrant_768', 0.8, { sourceRevision: 'sha256:revB', identityStatus: 'canonical' }),
+    ];
+    const guardedFused = fuseCandidates(candidates, { rejectConflictingSourceRevisions: true });
+    expect(guardedFused.map((f) => f.packetKey)).toEqual(['B']);
+    expect(guardedFused[0]!.fusionScore).toBeCloseTo(1 / (RRF_K + 1), 10);
+  });
+});

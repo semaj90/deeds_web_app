@@ -4,6 +4,8 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
 import { SHADER_REGISTRY } from '$lib/gpu/shader-registry.js';
+import { PROCEDURAL_MATERIAL_BANK_V1 } from '$lib/spatial/procedural-material-bank-v1.js';
+import type { CatalogKindV1 } from '$lib/reconstruction/catalog-search-view-v1.js';
 import {
 	CUSTOM_SHADERS_V1,
 	ORIGINAL_PRIMITIVE_SHADERS_V1
@@ -19,10 +21,10 @@ import { pool, withCanonicalReadOnlyQueryBudget } from '$lib/server/db/client.js
 
 export interface CatalogSearchHitV1 {
 	id: string;
-	kind: 'ontology' | 'environment' | 'parametric_primitive' | 'blueprint' | 'authoring_primitive' | 'shader';
+	kind: CatalogKindV1;
 	label: string;
 	summary: string;
-	source: 'scene-ontology-catalog-v1' | 'world-scene-taxonomy-v1' | 'asset-factory-static' | 'pg18' | 'scene-authoring-catalog-v1' | 'shader-registry';
+	source: 'scene-ontology-catalog-v1' | 'world-scene-taxonomy-v1' | 'asset-factory-static' | 'pg18' | 'scene-authoring-catalog-v1' | 'shader-registry' | 'procedural-material-bank-v1';
 	score: number;
 	meta: Record<string, unknown>;
 }
@@ -31,7 +33,7 @@ const QuerySchema = z.object({
 	q: z.string().max(200).default(''),
 	limit: z.coerce.number().int().min(1).max(200).default(40),
 	source: z.enum(['static', 'pg']).default('static'),
-	kind: z.enum(['ontology', 'environment', 'parametric_primitive', 'blueprint', 'authoring_primitive', 'shader']).optional()
+	kind: z.enum(['ontology', 'environment', 'parametric_primitive', 'blueprint', 'authoring_primitive', 'shader', 'texture']).optional()
 });
 
 let cachedOntology: Array<{ id: string; label: string; category?: string; aliases?: string[] }> | null = null;
@@ -71,12 +73,13 @@ function scoreMatch(terms: readonly string[], id: string, label: string, haystac
 }
 
 /**
- * Unified read-only 3D catalog search merging all 5 master owners:
+ * Unified read-only 3D catalog search:
  *   1. `scene-ontology-catalog-v1.json` (506 `pa:*` concepts)
  *   2. `WORLD_SCENE_ENVIRONMENTS_V1` (6 environments mapped to `pa:*`)
  *   3. `PARAMETRIC_PRIMITIVES_V1` + `STARTER_ASSET_BLUEPRINTS_V1` (or live PG 18.7 `?source=pg`)
  *   4. `SCENE_AUTHORING_CATALOG_V1` (8 Three.js primitives)
  *   5. `SHADER_REGISTRY` + original/custom crime-scene shader IDs
+ *   6. `PROCEDURAL_MATERIAL_BANK_V1` (CI4 texture recipes)
  */
 export const GET: RequestHandler = async ({ url }) => {
 	const search = url?.searchParams ?? new URLSearchParams();
@@ -215,7 +218,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			}
 		}
 
-		// 4. Scene authoring primitives (8 Three.js kinds) — scored with the same scoreMatch() scale
+		// 4. Scene authoring primitives use the same scoreMatch scale
 		for (const entry of searchSceneAuthoringCatalogV1(q, 20)) {
 			const hay = `${entry.id} ${entry.kind} ${entry.label} ${entry.searchTerms.join(' ')} three.js primitive`;
 			const score = scoreMatch(terms, entry.id, entry.label, hay);
@@ -260,6 +263,37 @@ export const GET: RequestHandler = async ({ url }) => {
 					meta: { shaderGroup: (ORIGINAL_PRIMITIVE_SHADERS_V1 as readonly string[]).includes(sid) ? 'original' : 'custom' }
 				});
 			}
+		}
+
+		{
+			const score = scoreMatch(terms, 'comic-ink', 'Comic ink', 'comic ink outline cel toon dots hatching crime scene reconstruction postprocess glsl shader');
+			if (score >= 0) {
+				hits.push({
+					id: 'shader:comic-ink',
+					kind: 'shader',
+					label: 'Comic ink',
+					summary: 'Depth outlines, stepped colour, dots and hatching (demonstrative stylization)',
+					source: 'shader-registry',
+					score,
+					meta: { language: 'glsl', pass: 'screen-space', license: 'MIT (PureMetal Labs)' }
+				});
+			}
+		}
+
+		for (const material of PROCEDURAL_MATERIAL_BANK_V1) {
+			const id = `texture:${material.id}`;
+			const topic = material.id === 'ocean_swell' ? 'water waves swell foam ocean' : '';
+			const score = scoreMatch(terms, id, material.label, `${topic} ci4 4bpp n64 lod texture material`);
+			if (score < 0) continue;
+			hits.push({
+				id,
+				kind: 'texture',
+				label: material.label,
+				summary: 'Deterministic CI4 texture with 128, 64, 32 and 16 px LODs',
+				source: 'procedural-material-bank-v1',
+				score,
+				meta: { defaultSeed: material.defaultSeed, format: 'CI4', lodSizes: [128, 64, 32, 16], paletteBytes: 64 }
+			});
 		}
 
 		hits.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

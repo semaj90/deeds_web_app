@@ -203,7 +203,7 @@ def main():
         max_tokens=args.max_tokens,
         use_json_response_format=True,
     )
-    dspy.configure(lm=lm, adapter=dspy.JSONAdapter())
+    dspy.configure(lm=lm, adapter=dspy.JSONAdapter(use_native_function_calling=False))
     predict = ace.build_compose_program_v1()
 
     live_results = [
@@ -219,7 +219,7 @@ def main():
                 max_tokens=args.max_tokens,
                 simulate_mode=mode,
             )
-            with dspy.context(lm=adv_lm, adapter=dspy.JSONAdapter()):
+            with dspy.context(lm=adv_lm, adapter=dspy.JSONAdapter(use_native_function_calling=False)):
                 adversarial_results.append(
                     run_typed_trial(ace, predict, adv_lm, header, ranked, 0)
                 )

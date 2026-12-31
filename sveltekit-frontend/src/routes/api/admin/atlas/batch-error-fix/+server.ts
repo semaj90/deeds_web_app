@@ -13,6 +13,7 @@ import { PostgresActorWorkspaceGrantProviderV1 } from '$lib/server/atlas/authori
 import { ActorWorkspaceGrantV1Schema, type ActorWorkspaceGrantV1 } from '$lib/server/atlas/authorization/actor-workspace-grant-v1.js';
 import { findRepoRoot } from '$lib/server/atlas/admission/workspace-admission-panel-v1.js';
 import { createLiveSourceFetchPortV1 } from '$lib/server/atlas/execution/live-source-fetch-port-v1.js';
+import { spanChecksumOf, verifySourceExcerptV1 } from '$lib/server/atlas/execution/topk-evidence-fetch-v1.js';
 import { createSearchRuntimeAgenticAdapterV1 } from '$lib/server/atlas/retrieval/search-runtime-agentic-adapter-v1.js';
 import { readCanonicalEg2EvidenceV1 } from '$lib/server/atlas/openspec-board/canonical-eg2-evidence-reader-v1.js';
 import { getGemma4Invoker } from '$lib/server/ace/gemma4-invocation.js';
@@ -342,10 +343,32 @@ export const POST: RequestHandler = async (event) => {
 
 	if (!retrieval || !eg2Binding) return blocked('BLOCKED_RETRIEVAL', 'QUALIFIED_EG2_SEARCHRUNTIME_RETRIEVAL_MISSING', verticalSlice);
 
+	const sourcePort = createLiveSourceFetchPortV1({ baseDirectories: [repoRoot] });
+	const reviewCitations = [];
+	const reviewHits = z.array(z.object({
+		id: z.string(), sourceRef: z.string(), sourceRevision: z.string(),
+		startByte: z.number().int(), endByte: z.number().int(),
+		text: z.string(), spanChecksum: z.string(),
+	})).max(10).safeParse((retrieval as { hits?: unknown }).hits);
+	if (reviewHits.success) {
+		for (const hit of reviewHits.data) {
+			const chunk = verticalSlice.provenChunks.find((item) => item.canonicalChunkId === hit.id);
+			if (!chunk || chunk.sourceRef !== hit.sourceRef || chunk.sourceRevision !== hit.sourceRevision
+				|| chunk.sourceSpan?.unit !== 'bytes' || chunk.sourceSpan.start !== hit.startByte
+				|| chunk.sourceSpan.end !== hit.endByte) continue;
+			const bytes = sourcePort.readBytes(chunk.sourceRef);
+			if (!bytes) continue;
+			const exact = verifySourceExcerptV1(bytes, hit.sourceRevision, hit.startByte, hit.endByte);
+			if ('error' in exact || exact.text !== hit.text
+				|| spanChecksumOf({ sourceRevision: hit.sourceRevision, byteStart: hit.startByte,
+					byteEnd: hit.endByte, text: exact.text }) !== hit.spanChecksum) continue;
+			reviewCitations.push({ ...hit, spanSha256: exact.spanSha256 });
+		}
+	}
+
 	let modelSynthesis: Record<string, unknown> | null = null;
 	if (parsed.data.synthesizeWithGemma4) {
 		const selectedChunks = verticalSlice.provenChunks;
-		const sourcePort = createLiveSourceFetchPortV1({ baseDirectories: [repoRoot] });
 		const rankedIds = new Map<string, number>();
 		for (const hit of (retrieval as { hits?: Array<{ id: string; rank?: number }> }).hits ?? []) {
 			rankedIds.set(hit.id, hit.rank ?? Number.MAX_SAFE_INTEGER);
@@ -432,6 +455,15 @@ export const POST: RequestHandler = async (event) => {
 		workspaceRevision,
 		contextManifest: verticalSlice.contextManifest,
 		proposal: verticalSlice.acpProposal,
+		reviewEvidence: {
+			producerRevision: verticalSlice.acpProposal.schema,
+			proposalId: `sha256:${createHash('sha256').update(JSON.stringify([
+				taskStableKey, workspaceRevision, verticalSlice.contextManifest.identityChecksum,
+				verticalSlice.acpProposal.schema, verticalSlice.acpProposal.errorSignature,
+				verticalSlice.acpProposal.recommendedFixActions,
+			])).digest('hex')}`,
+			citations: reviewCitations,
+		},
 		retrieval,
 		modelSynthesis,
 		flow: null,

@@ -1,0 +1,1185 @@
+; ======================================================================
+;  comic_ink.n64 - PureMetal tech demo: a town drawn as a comic (Nintendo 64)
+; ======================================================================
+;  WHAT IT IS. A small town square with a fountain, a cart, a cat and a clock tower, drawn as a comic: ink round every shape, flat
+;  colours, dots in the half shade, hatching in the dark. For a part of the tour the screen is a page of three panels, each a view of the
+;  living scene from a camera of its own. It runs in 4 MB.
+;
+;  CREDITS. Edges from the depth of a finished picture: Takafumi Saito and Tokiichiro Takahashi, "Comprehensible Rendering of 3-D
+;  Shapes", 1990. Cartoon rendering of 3D scenes: Philippe Decaudin, "Cartoon-Looking Rendering of 3D-Scenes", 1996. Cel shading and
+;  outlines on the N64 came before: James Lambert, 2022; Tiny3D by HailToDodongo, 2024; F3DEX3 by Sauraen (README.md, Earlier work). The font:
+;  Lato (OFL.txt). No code of any of them is used.
+;
+;  HOW IT WORKS, a picture:
+;    1. the RDP draws the town into the light picture, 320 x 240 x 16: red is the number of a surface's ink, green the light on it,
+;       with a Z buffer. The RSP's 3D pipeline makes the triangles
+;    2. the RSP goes over it (ci_ink.n64rsp): from the Z buffer it finds where one thing stands before another and where a face
+;       bends, that is ink; for all other pixels it puts the light into three steps and prints dots or lines, fixed to the
+;       screen. It writes one byte a pixel, a place in a palette of 256
+;    3. the RDP turns the bytes into the picture through the mood's palette, in copy mode, and draws the gutters, the captions
+;       and the lines of figures
+;    4. beside 1 the CPU writes this picture's lines and makes the next picture ready: controller, camera, everybody's place
+;  A PAGE of three panels: each picture draws one of them, the large one every other time, the two small ones in turn between. The bytes
+;  of the other two are still there from before, so 3 always paints the whole page. The page is shown 20 times a second; its large
+;  panel moves ten times a second, each small one five times. A new page's panels are empty paper until they are inked.
+;
+;  THE LOAD. Whole things outside the view are not sent; a house far off has its windows and shutters as three flat pieces; the town has no
+;  face that no eye can see. On the tour that is all, and it is the same for every picture. By hand one controller (Load) follows the whole
+;  picture's time, CPU, RSP and RDP together, and moves how near a house must be for its fine marks.
+;
+;  THE CONTROLLER. The stick or the cross: walk and turn. C up / C down: look up and down. C left / C right: step aside. L / R: the line's weight, thin,
+;  middle, thick. A or Z: the next view. Start: the tour again. With no hand on it for ten seconds the tour begins again by itself.
+;  THE VIEWS: 0 the comic, 1 the plain picture, 2 the outlines alone on paper, 3 the comic on the left and the plain picture on the right.
+;  THE START. A title card of two pages, six seconds each; any button goes on.
+;  THE TOUR, 51 seconds: ten shots, two of them pages of three panels (DataSection, below).
+;
+;  THE MEMORY MAP (4 MB; $A addresses are the uncached view, $8 the cached one):
+;    $80000400  the program and its variables, below $80128000                                       the compiler's
+;    $80128000  the town's meshes, below $801A0000                   built by the CPU, read by the RSP
+;    $A01A0000  the draw lists of one picture, 64 KB                 CPU to RSP
+;    $A01B0000  the 3D pipeline's work buffer, 64 KB                 the RSP's
+;    $801C0000  the stack's 256 KB, down from $80200000              the CPU's
+;    $A0200000  three pictures of 320 x 240 x 16, 460,800 bytes      written by the RDP, read by the VI
+;    $A0271000  the bytes, 320 x 240                                 written by the RSP, read by the RDP
+;    $A0284000  the light picture, 320 x 240 x 16                    written by the RDP, read by the RSP
+;    $A02AA000  the RSP program as it came from the cartridge, below $A02B8000
+;    $A02B8000  free, 9 KB
+;    $A02BA400  object blocks: two pictures, 64 each; $A02BD400 the one of what stands still               CPU to RSP
+;    $A02BD600  the ink command's table; $A02BD720 the plain picture's pattern; $A02BD900 time stamps, 2 x 64 bytes
+;    $A02BE000  the five palettes; $A02BF000 the title card's print                                        read by the RDP
+;    $802C0000  recorded drawing: eight ways the bytes become the picture, 12 KB each                      CPU to RDP
+;    $A02E0000  the clock's word, 128 x 64 x 16                      written by the PI, read by the RDP
+;    $A02E4000  frame blocks: two pictures, two buffers, two each (solid things, marks)                    CPU to RSP
+;    $A0300000  the Z buffer, 320 x 240 x 16                         written by the RDP, read by the RDP and the RSP
+;    $A0326000  the 3D pipeline's two buffers of RDP commands, 2 x 255 KB (the town's file, once)          RSP to RDP
+;    $A03B0000  THE RESULT WORDS, 1,024 bytes                         written by the CPU
+;    $A03C0000  the library's own memory, to $A0400000: the program puts nothing there
+;  Above 4 MB nothing is read or written. The display library is told of a second pool at $A0600000, which this picture size
+;  never uses.
+;
+;  THE RESULT WORDS at $A03B0000, 32 bits each, written after every shot of the tour, all of them each time: a run that stops early
+;  still tells its times. The tour's first round has +000 to +1FF, its second, in the same order, +200 to +3FF; a hand on the
+;  controller ends the measuring. Times in microseconds:
+;    +00 0 until the round has ended; then "CINK" when every step of the start ran. "FAIL" at once when one was refused (+04 says which)
+;    +04 the steps that ran, a bit each (63: all)       +08 LpmRdpErrors       +0C LpmRdpDropped     +10 LpmT3dError
+;    +14 mesh errors (this program's count x 256 + LpmMeshError)      +18 LpmFontError      +1C draws, blocks, lists, frames refused
+;    +20 the round's pictures so far           +24 late pictures: made in more than three fields (+28), or shown for more (+2C)
+;    +30 the town's triangles                  +34 the meshes' bytes  +38 the views seen, a bit each (4 and 5: the two pages)
+;    +3C fields since the round began          +40 pictures whose parts were not counted
+;    +44 the most bytes of RDP commands put into one buffer        +48 the room in it        +4C buffers with more than 229,000
+;    +50 pictures over 44 ms                   +54 pictures of the round drawn with less than all detail   +58 the most objects in a picture
+;    +5C the most bytes of RDP commands the triangles of a whole picture made, all its buffers together
+;    +60 the single pictures, seven pairs, average and most: the whole picture (until the CPU and the RDP are done), the CPU, the triangles
+;        on the RSP, the light picture's drawing on the RDP, the ink (or the plain picture) on the RSP, what follows it on the RDP, the CPU's
+;        recording of the lines
+;    +A0 the longest single picture: its number, from 1, its view, its shot, then its seven times in the order of +60;
+;        +C8 what the CPU waited in it
+;    +CC the single pictures' number
+;    +D0 ten groups of four words, the tour's shots: pictures, whole time average, most, late pictures
+;    +170 the pages' pictures' number          +174 shots written     +178 their seven pairs, as +60
+;    +1B0 the longest of the pages' pictures, as +A0 (its view: the panel redrawn)      +1D8 what the CPU waited in it
+;    +3DC eight words of the pictures with a hand on the controller, after each one: how many, the longest whole time, the least detail (0 - 8),
+;        how many had less than all of it, late ones, the most bytes in one buffer, how often the tour took over again, the views, a bit each
+; ======================================================================
+EnableFloatingPoint
+XIncludeFile "Mips/Lib/LibPureMetalN64/lpm.n64"
+XIncludeFile "Mips/Lib/LibPureMetalN64/lpm_font.n64"
+XIncludeFile "Mips/Lib/LibPureMetalN64/lpm_hwcheck.n64"
+XIncludeFile "Mips/Lib/LibPureMetalN64/lpm_t3d.n64"
+XIncludeFile "Mips/Lib/LibPureMetalN64/lpm_mesh.n64"
+XIncludeFile "ci_ids.pmi"
+
+ASM
+  .rspfile "ci_prog.n64rsp"               ; cartridge file 0
+  .cartfile "ci_small.pmft"               ; 1: Lato 11
+  .cartfile "ci_title.pmft"               ; 2: Lato 14
+  .cartfile "ci_town.bin"                 ; 3: the town's meshes
+  .cartfile "ci_inks.bin"                 ; 4: the palettes
+  .cartfile "ci_burst.bin"                ; 5: the clock's word
+  .cartfile "ci_print.bin"                ; 6: the dots, the lines, the plain picture's pattern
+EndASM
+
+#PICTURES = $A0200000 : #PICTURES_END = $A0270800
+#BYTES = $A0271000
+#LIGHT = $A0284000
+#PROG = $A02AA000
+#FRAMES = $A02E4000                       ; a picture: $C00, a buffer's two: $600
+#OBJECTS = $A02BA400                      ; a picture: $1800
+#STILL = $A02BD400
+#TABLE = $A02BD600
+#PATTERN = $A02BD720                      ; (behind the table, from the same file)
+#PRINT_BYTES = 352
+#STAMPS = $A02BD900                       ; a picture: $40
+#PALETTES = $A02BE000
+#PRINT = $A02BF000
+#BLOCKS = $802C0000 : #BLOCK_BYTES = $3000
+#BURST = $A02E0000
+#ZBUFFER = $A0300000                      ; (in another megabyte than the light picture it goes with)
+#LISTS = $A0326000 : #LISTS_ROOM = $8A000                             ; the pair of buffers is 510 or 508 KB of it: NewBuffer
+#BUFFER = 260096 : #BUFFER_MOST = 229000  ; bytes: the smaller one's room; what the town may put into one, a tenth less than there is
+#MESHES = $80128000 : #MESHES_END = $801A0000
+#DRAWS = $A01A0000 : #DRAWS_ROOM = $10000                               ; the draw lists
+#WORK = $A01B0000 : #WORK_ROOM = $10000
+#OUT = $A03B0000 : #OUT_WORDS = 256
+#CLOCK = $A4100010                        ; the RCP's own clock, 62.5 MHz, 24 bits (DPC_CLOCK): the RSP reads the same one
+#POOL2 = $A0600000 : #POOL2_END = $A07FF000                             ; the display library's second pool: never used at this size
+
+#P = 0                                    ; matrix slots: the projection, the view, an identity
+#V = 1
+#M = 2
+#NEAR = 0.5                               ; ci_ink.n64rsp's U is made for this one
+#FAR = 512.0
+#SUN_X = 0.29960 : #SUN_Y = 0.69907 : #SUN_Z = 0.64914                    ; ci_assets.py's SUN
+#DECAL = -24                              ; the marks' depth: this much nearer, of 32,768
+#PACE = 3                                 ; fields every picture stays
+#MARK = 44000                             ; microseconds: the longest a single picture of the tour may take
+#TIME_HIGH = 43000                        ; by hand: over this, of 50,142 in three fields, detail is given up,
+#TIME_LOW = 38000                         ; under this one it comes back
+#DETAIL = 8                               ; the most detail: a house this near (in units) has its fine marks
+#PAPER = 0                                ; the byte of an empty panel: ink 0, which is the paper's in every palette
+#SKY_LOW = 17 : #SKY_HIGH = 31            ; the sky's light, of 31: at the horizon, and high up. Its steps between are level bands
+#ALONE = 600                              ; fields without a hand on the controller before the tour goes on
+#ROUND = 3060                             ; the tour's fields, and the cart's way round the fountain
+#BONG = 1230                              ; the field the clock strikes at
+#SHOTS = 10
+#CARD = 120                               ; pictures a page of the title card stays
+#TEXT = 38 : #FOOT = 212                  ; the title card's text stands from here on, and must end before its last line
+#CAPTIONS = 12
+#FIGURES = 298                            ; the box of figures ends here, from 14 on; its text begins at 20
+#ALL_STEPS = 63
+; the town's meshes, in ci_assets.py's order
+#ME_GROUND = 0 : #ME_GROUNDMARKS = 1 : #ME_CLOUD = 5 : #ME_TOWER = 12 : #ME_TOWERMARKS = 13
+#ME_HOUSE = 14 : #ME_NEAR = 26 : #ME_FAR = 38                                 ; twelve each: a house, its marks, the same for one far off
+#ME_FOUNTAIN = 50 : #ME_STALL = 51 : #ME_BENCH = 52 : #ME_CRATES = 53 : #ME_TREE = 54 : #ME_LAMP = 56 : #ME_JETS = 60
+#ME_CART = 64 : #ME_WHEEL = 65 : #ME_MAN = 66 : #ME_MANLEG = 67 : #ME_CATBODY = 68 : #ME_CATHEAD = 69 : #ME_CATLEG = 70 : #ME_CATTAIL = 71
+#ME_PIGEON = 72 : #ME_WING = 73 : #ME_MINUTE = 74 : #ME_HOUR = 75 : #ME_BALLOON = 76 : #ME_SHADE = 77
+#MESH_COUNT = 78
+#HOUSES = 12
+; the object blocks of a picture
+#PIGEONS = 5
+; WHAT IS DRAWN TOGETHER, one draw list each, in this order. The things that are many pixels to the RDP come first, those that are many corners
+; to the RSP between and after them, so that neither waits long for the other; a mark comes after what it lies on. The first seven go into
+; the first buffer of RDP commands, the others into the second, where a picture has two.
+#G_HOUSES = 0 : #G_PIGEONS = 1 : #G_LAMPS = 2 : #G_TOWER = 3 : #G_CLOUDS = 4 : #G_CART = 5 : #G_TREES = 6
+#G_GROUND = 7 : #G_GROUNDMARKS = 8 : #G_FOUNTAIN = 9 : #G_TOWERMARKS = 10 : #G_HOUSEMARKS = 11 : #G_AIR = 12 : #G_JETS = 13
+#G_STALL = 14 : #G_CAT = 15
+#GROUPS = 16 : #G_SECOND = 7
+#G_MARKS = (1 << #G_GROUNDMARKS) | (1 << #G_TOWERMARKS) | (1 << #G_HOUSEMARKS)      ; tested against the depth, not written
+; the ways the bytes become the picture
+#WAY_PAGE = 5                             ; before it: the whole picture through each palette
+#WAY_SPLIT = 7
+#WAYS = 8
+
+Global rq.i, small.i, title.i, steps.i
+Global Dim fontA.q[3072], Dim fontB.q[4096], Dim cardA.q[2048], Dim cardB.q[2048], Dim capMem.q[#CAPTIONS * 256], Dim cap.i[#CAPTIONS]
+Global Dim mesh.i[#MESH_COUNT], Dim ways.i[#WAYS], Dim frustum.l[48], Dim srt.f[9], Dim fence.i[2]
+Global Dim obMesh.i[128], Dim obGroup.i[128], Dim obCount.i[2]             ; 64 a picture: what is drawn, and with which group
+Global meshErrs.i, drawErrs.i, triangles.i, meshed.i
+Global clock.i, tourAt.i, shot.i, shotAt.i, byHand.i, idle.i, held.i, view.i, weight.i = 2
+Global ex.d, ey.d, ez.d, yaw.d, pitch.d                                    ; the hand's camera
+Global catX.d, catZ.d, catYaw.d, cartX.d, cartZ.d, cartYaw.d
+Global n_panels.i, n_way.i, n_view.i, n_weight.i, n_mood.i, n_shot.i, n_round.i, n_burst.i, n_jets.i, n_panel.i, n_two.i, n_empty.i, pagePic.i
+Global Dim skyUp.d[32], Dim skyLine.i[32]
+Global Dim listAt.i[24], Dim listMode.i[24], listCount.i, objects.i, s_two.i, s_panel.i, s_objects.i, b_detail.i, s_detail.i
+Global Dim cx.i[4], Dim cy.i[4], Dim cx1.i[4], Dim cy1.i[4], Dim cap_n.i[4]                ; the panels, their captions
+Global Dim s_x0.i[4], Dim s_y0.i[4], Dim s_x1.i[4], Dim s_y1.i[4], Dim s_cap.i[4]               ; the picture's own, while the next is made ready
+Global Dim cex.d[4], Dim cey.d[4], Dim cez.d[4], Dim cax.d[4], Dim cay.d[4], Dim caz.d[4], Dim cfov.d[4], lens.d
+Global s_panels.i, s_way.i, s_view.i, s_weight.i, s_mood.i, s_shot.i, s_round.i, s_burst.i, s_empty.i, s_lens1.d
+Global detail.i = #DETAIL, made.i, picture.i, sent.i
+Global turn.i, parts.i, t_whole.i
+Global startAt.i, drawnAt.i, cpuDone.i, waited.i, startClock.i, drawn.i, drawnBase.i, Dim drawnClock.i[8]
+Global Dim took.i[7], wholeUs.i, cpuUs.i, inkUs.i, late.i, threeFields.i
+Global Dim frontMem.q[2048]
+Global rounds.i = 1, n_hand.i, s_hand.i, t_late.i, h_n.i, h_most.i, h_least.i = #DETAIL, h_thin.i, h_late.i, h_bytes.i, h_tours.i, h_seen.i
+Global t_fields.i, t_slow.i, t_over.i, t_seen.i, t_bytes.i, t_full.i, t_44.i, t_held.i, t_objects.i, t_miss.i, t_shots.i, lastShot.i
+Global Dim t_n.i[2], Dim t_sum.i[14], Dim t_most.i[14], Dim longest.i[22]                   ; the single pictures', then the pages'
+Global Dim v_n.i[#SHOTS], Dim v_sum.i[#SHOTS], Dim v_most.i[#SHOTS], Dim v_late.i[#SHOTS]
+
+Procedure Ran(k.i, ok.i)
+  If ok : steps = steps | (1 << k) : EndIf
+EndProcedure
+
+Procedure Bad(ok.i)
+  If ok = 0 : drawErrs = drawErrs + 1 : EndIf
+EndProcedure
+
+; The RDP has reached the end of something: two a picture, the light picture and the shown one.
+Procedure OnDrawn()
+  drawnAt = LpmCpuCount()
+  drawnClock[drawn & 7] = PeekL(#CLOCK) & $FFFFFF
+  drawn = drawn + 1
+EndProcedure
+
+Procedure.i Us(ticks.i)
+  ProcedureReturn (ticks & $FFFFFFFF) * 64 / 3000
+EndProcedure
+
+; From one of the RCP's clocks to a later one, in microseconds.
+Procedure.i Clocks(a.i, b.i)
+  ProcedureReturn ((b - a) & $FFFFFF) * 2 / 125
+EndProcedure
+
+Procedure.i LoadFile(n.i, at.i, most.i)
+  Protected bytes.i = LpmCartFileLen(n)
+  If bytes = 0 Or bytes > most : ProcedureReturn 0 : EndIf
+  LpmPiWait(LpmPiRead(LpmCartFile(n), at, (bytes + 7) & ~7))
+  ProcedureReturn bytes
+EndProcedure
+
+; The town (ci_assets.py lists the file's fields). A vertex' colour: red its ink x 8 + 4, green how open it lies to the light, blue 0.
+Procedure LoadTown()
+  Protected p.i = #LISTS, at.i = #MESHES, k.i, i.i, nv.i, nt.i
+  If LoadFile(3, p, #LISTS_ROOM) = 0 : meshErrs = 1 : ProcedureReturn : EndIf
+  If PeekL(p) <> #MESH_COUNT : meshErrs = 1 : ProcedureReturn : EndIf
+  p = p + 16
+  For k = 0 To #MESH_COUNT - 1
+    nv = PeekL(p + 4) : nt = PeekL(p + 8) : p = p + 16
+    If LpmMeshBegin(at, #MESHES_END - at, 9) = 0 : meshErrs = meshErrs + 1 : ProcedureReturn : EndIf
+    For i = 1 To nv
+      If LpmMeshVertex(PeekW(p), PeekW(p + 2), PeekW(p + 4), PeekW(p + 6), PeekW(p + 8), PeekW(p + 10), ((PeekB(p + 12) & 31) << 19) | $40000 | ((PeekB(p + 13) & 255) << 8), 0, 0) < 0 : meshErrs = meshErrs + 1 : EndIf
+      p = p + 16
+    Next
+    For i = 1 To nt
+      If LpmMeshTriangle(PeekW(p) & $FFFF, PeekW(p + 2) & $FFFF, PeekW(p + 4) & $FFFF) = 0 : meshErrs = meshErrs + 1 : EndIf
+      p = p + 8
+    Next
+    mesh[k] = LpmMeshEnd()
+    If mesh[k] = 0 : meshErrs = meshErrs + 1 : ProcedureReturn : EndIf
+    triangles = triangles + nt
+    at = (at + LpmMeshUsed() + 15) & ~15
+  Next
+  meshed = at - #MESHES
+EndProcedure
+
+; The title card's print, from the ink command's own dots: the sky's flat ink and its dots. (The dots, the lines and the plain picture's
+; pattern are one file, made by ci_assets.py: Prints. ci_ink.n64rsp says how the command reads them.)
+Procedure MakePrint()
+  Protected i.i
+  For i = 0 To 63 : PokeW(#PRINT + i * 2, PeekW(#PALETTES + 16 + (PeekW(#TABLE + i * 2) >> 7))) : Next
+EndProcedure
+
+; ----------------------------------------------------------------------
+;  EVERYBODY'S PLACE
+; ----------------------------------------------------------------------
+
+; One thing of picture k: its size, turned about x, then y, then z (degrees), moved; drawn with group g (Build's).
+Procedure Place(k.i, m.i, g.i, sx.d, sz.d, rx.d, ry.d, rz.d, x.d, y.d, z.d)
+  Protected n.i = obCount[k]
+  If n > 63 : drawErrs = drawErrs + 1 : ProcedureReturn : EndIf
+  srt[0] = sx : srt[1] = 1.0 : srt[2] = sz : srt[3] = rx * 0.01745329252 : srt[4] = ry * 0.01745329252 : srt[5] = rz * 0.01745329252
+  srt[6] = x : srt[7] = y : srt[8] = z
+  LpmT3dObjectSRT(#OBJECTS + k * $1800 + n * 96, @srt[0])
+  obMesh[k * 64 + n] = m : obGroup[k * 64 + n] = g
+  obCount[k] = n + 1
+EndProcedure
+
+; Where a point of a thing lies that stands at (x, z) and is turned by a: px pz into at_x at_z.
+Global at_x.d, at_z.d
+Procedure Beside(x.d, z.d, a.d, px.d, pz.d)
+  LpmT3dSinCos(LpmT3dRad(a))
+  at_x = x + lpm_t3d_cos * px + lpm_t3d_sin * pz : at_z = z - lpm_t3d_sin * px + lpm_t3d_cos * pz
+EndProcedure
+
+; A place on the circle of radius r round the fountain, at a degrees.
+Procedure Circle(a.d, r.d)
+  LpmT3dSinCos(LpmT3dRad(a)) : at_x = lpm_t3d_sin * r : at_z = lpm_t3d_cos * r
+EndProcedure
+
+; A dark spot on the ground, long the way the light falls; h: how high the thing is.
+Procedure Shade(k.i, x.d, z.d, r.d, h.d)
+  Place(k, #ME_SHADE, #G_GROUNDMARKS, r, r + h * 0.5, 0.0, 24.78, 0.0, x - #SUN_X * h * 0.5, 0.0, z - #SUN_Z * h * 0.5)
+EndProcedure
+
+; A hand of the clock at a degrees from twelve on face i: south, east, west.
+Procedure Hand(k.i, m.i, i.i, a.d, out.d)
+  Protected n.i = obCount[k], s.d, c.d, fx.d, fz.d
+  If n > 63 : drawErrs = drawErrs + 1 : ProcedureReturn : EndIf
+  LpmT3dSinCos(LpmT3dRad(a)) : s = lpm_t3d_sin : c = lpm_t3d_cos
+  fz = Bool(i = 0) : fx = Bool(i = 1) - Bool(i = 2)                            ; the way the face looks
+  out = out + 1.72
+  LpmT3dObjectM(#OBJECTS + k * $1800 + n * 96, c * fz, s * fz, fx, fx * out - 4.6, -s, c, 0.0, 7.4, -c * fx, -s * fx, fz, fz * out - 11.2)
+  obMesh[k * 64 + n] = m : obGroup[k * 64 + n] = #G_AIR
+  obCount[k] = n + 1
+EndProcedure
+
+; Everything that moves, for picture k, at the field clock of the round.
+Procedure Actors(k.i)
+  Protected a.d, w.d, s.d, c.d, x.d, z.d, y.d, i.i, u.d, r.d, h.d, p.i, b.i
+  obCount[k] = 0
+  a = clock * 360.0 / #ROUND + 20.0
+  n_jets = (clock / 6) & 3
+  ; the cart, on its circle round the fountain
+  Circle(a, 4.4) : cartX = at_x : cartZ = at_z : cartYaw = a + 90.0
+  Place(k, #ME_CART, #G_CART, 1.0, 1.0, 0.0, cartYaw, 0.0, cartX, 0.0, cartZ)
+  w = clock * 0.92434                                ; its way / the wheel's radius, in degrees
+  w = w - 360.0 * LpmT3dTrunc(w / 360.0)
+  For i = 0 To 1
+    Beside(cartX, cartZ, cartYaw, i * 1.56 - 0.78, 0.0)
+    Place(k, #ME_WHEEL, #G_CART, 1.0, 1.0, w, cartYaw, 0.0, at_x, 0.56, at_z)
+  Next
+  Shade(k, cartX, cartZ, 0.95, 1.2)
+  ; who pushes it
+  Circle(a - 33.5, 4.4) : x = at_x : z = at_z : y = a + 73.0
+  Place(k, #ME_MAN, #G_CART, 1.0, 1.0, 0.0, y, 0.0, x, 0.0, z)
+  s = LpmT3dSin(clock * 0.11) * 24.0
+  For i = 0 To 1
+    Beside(x, z, y, i * 0.3 - 0.15, 0.0)
+    Place(k, #ME_MANLEG, #G_CART, 1.0, 1.0, s * (1 - i * 2), y, 0.0, at_x, 0.72, at_z)
+  Next
+  Shade(k, x, z, 0.4, 2.0)
+  ; the cat, behind them both
+  Circle(a - 68.0, 4.4) : catX = at_x : catZ = at_z : catYaw = a + 22.0
+  y = LpmT3dSin(clock * 0.4) * 0.012
+  Place(k, #ME_CATBODY, #G_CAT, 1.0, 1.0, 0.0, catYaw, 0.0, catX, y, catZ)
+  Beside(catX, catZ, catYaw, 0.0, 0.36)
+  Place(k, #ME_CATHEAD, #G_CAT, 1.0, 1.0, LpmT3dSin(clock * 0.05) * 9.0 - 4.0, catYaw + LpmT3dSin(clock * 0.031) * 32.0, 0.0, at_x, 0.58 + y, at_z)
+  For i = 0 To 3
+    s = LpmT3dSin(clock * 0.2 + (((i >> 1) ! i) & 1) * 3.14159265) * 27.0
+    Beside(catX, catZ, catYaw, (i & 1) * 0.2 - 0.1, 0.26 - (i >> 1) * 0.5)
+    Place(k, #ME_CATLEG, #G_CAT, 1.0, 1.0, s, catYaw, 0.0, at_x, 0.37 + y, at_z)
+  Next
+  Beside(catX, catZ, catYaw, 0.0, -0.42)
+  x = at_x : z = at_z : h = 0.52 + y : u = 30.0 : r = 0.0
+  For i = 0 To 3                                     ; the tail, joint by joint
+    Place(k, #ME_CATTAIL, #G_CAT, 1.0, 1.0, u, catYaw + r, 0.0, x, h, z)
+    LpmT3dSinCos(LpmT3dRad(u)) : h = h + lpm_t3d_sin * 0.2 : s = lpm_t3d_cos * -0.2
+    Beside(x, z, catYaw + r, 0.0, s) : x = at_x : z = at_z
+    u = u + 24.0 : r = r + LpmT3dSin(clock * 0.06 - i * 0.7) * 16.0
+  Next
+  Shade(k, catX, catZ, 0.3, 0.6)
+  ; the pigeons: they peck, and when the clock strikes they fly once round the square
+  b = clock - #BONG
+  For i = 0 To #PIGEONS - 1
+    p = ?pigeons + i * 12
+    a = PeekL(p) : r = PeekL(p + 4) * 0.01
+    u = (b - i * 7) / 360.0
+    If u > 0.0 And u < 1.0
+      a = a + 360.0 * u * u * (3.0 - 2.0 * u)
+      h = LpmT3dSin(u * 3.14159265)
+      Circle(a, r + h * 1.5)
+      Place(k, #ME_PIGEON, #G_PIGEONS, 1.0, 1.0, -8.0, a + 90.0, 0.0, at_x, h * (5.0 + i * 0.4), at_z)
+      x = at_x : z = at_z : y = h * (5.0 + i * 0.4) + 0.24
+      s = LpmT3dSin(clock * 0.9 + i) * 50.0
+      Place(k, #ME_WING, #G_PIGEONS, 1.0, 1.0, -s, a + 180.0, 0.0, x, y, z)
+      Place(k, #ME_WING, #G_PIGEONS, 1.0, 1.0, -s, a, 0.0, x, y, z)
+    Else
+      Circle(a, r)
+      s = LpmT3dSin(clock * 0.13 + i * 1.7) : If s < 0.0 : s = 0.0 : EndIf
+      Place(k, #ME_PIGEON, #G_PIGEONS, 1.0, 1.0, s * 34.0, PeekL(p + 8), 0.0, at_x, 0.0, at_z)
+      Shade(k, at_x, at_z, 0.14, 0.3)
+    EndIf
+  Next
+  Place(k, #ME_BALLOON, #G_AIR, 1.0, 1.0, 0.0, clock * 0.05, 0.0, 9.0 - clock * 0.003, 15.0 + LpmT3dSin(clock * 0.0123) * 0.5, -18.0)
+  ; the clock: three when it strikes. A hand on each of the three faces
+  y = b * 0.1 : x = 90.0 + y / 12.0
+  For i = 0 To 2
+    Hand(k, #ME_MINUTE, i, y, 0.03) : Hand(k, #ME_HOUR, i, x, 0.0)
+  Next
+EndProcedure
+
+; ----------------------------------------------------------------------
+;  THE CAMERAS
+; ----------------------------------------------------------------------
+
+; Panel p's camera from shot record q (DataSection) at f, 0 to 1, of its time.
+Procedure Camera(p.i, q.i, f.d)
+  Protected Dim v.d[6], i.i, kind.i = PeekL(q), bx.d, bz.d, a.d
+  f = f * f * (3.0 - 2.0 * f)
+  For i = 0 To 5 : v[i] = (PeekL(q + 8 + i * 4) * (1.0 - f) + PeekL(q + 32 + i * 4) * f) * 0.01 : Next
+  If kind                                            ; beside the cat, or beside the cart, and turning with it
+    bx = catX : bz = catZ : a = catYaw
+    If kind = 2 : bx = cartX : bz = cartZ : a = cartYaw : EndIf
+    Beside(bx, bz, a, v[0], v[2]) : v[0] = at_x : v[2] = at_z
+    Beside(bx, bz, a, v[3], v[5]) : v[3] = at_x : v[5] = at_z
+  EndIf
+  cex[p] = v[0] : cey[p] = v[1] : cez[p] = v[2] : cax[p] = v[3] : cay[p] = v[4] : caz[p] = v[5]
+  cfov[p] = PeekL(q + 4)
+EndProcedure
+
+; The panels of layout n: 0 one picture, 1 and 2 the two pages.
+Procedure Layout(n.i)
+  Protected p.i = ?panels + n * 48, i.i
+  n_panels = 1 : If n : n_panels = 3 : EndIf
+  For i = 0 To n_panels - 1
+    cx[i] = PeekL(p + i * 16) : cy[i] = PeekL(p + i * 16 + 4) : cx1[i] = PeekL(p + i * 16 + 8) : cy1[i] = PeekL(p + i * 16 + 12)
+  Next
+EndProcedure
+
+; The tour's place at field tourAt. 1 when it is over.
+Procedure.i Tour()
+  Protected q.i, i.i, n.i, layout.i, f.d
+  q = ?shots + shot * 40
+  If shotAt >= PeekL(q) : shotAt = shotAt - PeekL(q) : shot = shot + 1 : pagePic = 0 : EndIf
+  If shot >= #SHOTS : ProcedureReturn 1 : EndIf
+  q = ?shots + shot * 40
+  f = shotAt : f = f / PeekL(q)
+  layout = PeekL(q + 4) : n_view = PeekL(q + 8) : n_weight = PeekL(q + 12) : n_mood = PeekL(q + 16)
+  Layout(layout)
+  For i = 0 To n_panels - 1
+    cap_n[i] = PeekL(q + 20 + i * 4)
+    Camera(i, ?cameras + (PeekL(q + 32) + i) * 56, f)
+  Next
+  n_panel = 0 : n_empty = 0
+  If layout                                          ; one panel a picture: large, small, large, the other small
+    n_panel = PeekL(?turns + (layout - 1) * 16 + (pagePic & 3) * 4)
+    n_empty = Bool(pagePic = 0) : pagePic = pagePic + 1
+  EndIf
+  n_two = (PeekL(q + 36) >> n_panel) & 1
+  n_burst = Bool(tourAt >= #BONG And tourAt < #BONG + 150)
+  n_shot = shot
+  n_way = n_mood : If layout : n_way = #WAY_PAGE + layout - 1 : EndIf
+  shotAt = shotAt + #PACE : tourAt = tourAt + #PACE
+  ProcedureReturn 0
+EndProcedure
+
+Procedure TourAgain()
+  shot = 0 : shotAt = 0 : pagePic = 0 : tourAt = 0 : clock = 0 : byHand = 0 : idle = 0
+EndProcedure
+
+; The eye kept in the square, off the fountain and out of the tower.
+Procedure Inside()
+  Protected d.d
+  If ex < -9.3 : ex = -9.3 : EndIf : If ex > 9.3 : ex = 9.3 : EndIf
+  If ez < -6.6 : ez = -6.6 : EndIf : If ez > 10.0 : ez = 10.0 : EndIf
+  d = ex * ex + ez * ez
+  If d < 20.25 And d > 0.0001
+    d = 4.5 / LpmT3dSqrt(d) : ex = ex * d : ez = ez * d
+  EndIf
+EndProcedure
+
+; The controller: any use of it takes the camera out of the tour's hands, from where the tour's first panel looks.
+Procedure Controller()
+  Protected x.i, y.i, b.i, p.i, f.d, r.d
+  LpmPadRead()
+  x = LpmPadStickX(0) : y = LpmPadStickY(0) : b = LpmPadButtons(0) : p = LpmPadPressed(0)
+  If x > -8 And x < 8 : x = 0 : EndIf
+  If y > -8 And y < 8 : y = 0 : EndIf
+  If b & #LPM_PAD_UP : y = 80 : ElseIf b & #LPM_PAD_DOWN : y = -80 : EndIf     ; the cross does what the stick does
+  If b & #LPM_PAD_RIGHT : x = 60 : ElseIf b & #LPM_PAD_LEFT : x = -60 : EndIf
+  If held                                            ; the button that ended the title card is still down
+    If b : ProcedureReturn : EndIf
+    held = 0
+  EndIf
+  If p & #LPM_PAD_START : TourAgain() : ProcedureReturn : EndIf
+  If x = 0 And y = 0 And b = 0
+    If byHand
+      idle = idle + #PACE
+      If idle > #ALONE : TourAgain() : EndIf
+    EndIf
+    ProcedureReturn
+  EndIf
+  If byHand = 0
+    ex = cex[0] : ey = cey[0] : ez = cez[0]
+    f = cax[0] - ex : r = caz[0] - ez
+    yaw = LpmT3dAtan2(f, -r) * 57.2957795 : pitch = LpmT3dAtan2(cay[0] - ey, LpmT3dSqrt(f * f + r * r)) * 57.2957795
+    view = n_view : weight = n_weight                ; what the tour shows, and a view's button goes on from there
+  EndIf
+  byHand = 1 : idle = 0
+  If p & (#LPM_PAD_A | #LPM_PAD_Z) : view = (view + 1) & 3 : EndIf
+  If p & #LPM_PAD_R And weight < 3 : weight = weight + 1 : EndIf
+  If p & #LPM_PAD_L And weight > 1 : weight = weight - 1 : EndIf
+  yaw = yaw + x * 0.015 * #PACE
+  If b & #LPM_PAD_C_UP : pitch = pitch + 0.75 * #PACE : If pitch > 70.0 : pitch = 70.0 : EndIf : EndIf
+  If b & #LPM_PAD_C_DOWN : pitch = pitch - 0.75 * #PACE : If pitch < -70.0 : pitch = -70.0 : EndIf : EndIf
+  f = y * 0.0006 * #PACE : r = 0.0
+  If b & #LPM_PAD_C_RIGHT : r = 0.035 * #PACE : EndIf
+  If b & #LPM_PAD_C_LEFT : r = -0.035 * #PACE : EndIf
+  LpmT3dSinCos(LpmT3dRad(yaw))
+  ex = ex + lpm_t3d_sin * f + lpm_t3d_cos * r
+  ez = ez - lpm_t3d_cos * f + lpm_t3d_sin * r
+  ey = ey + (1.7 - ey) * 0.1
+  Inside()
+EndProcedure
+
+Procedure HandLook()
+  Protected c.d
+  Layout(0)
+  LpmT3dSinCos(LpmT3dRad(pitch)) : c = lpm_t3d_cos : cay[0] = ey + lpm_t3d_sin
+  LpmT3dSinCos(LpmT3dRad(yaw)) : cax[0] = ex + lpm_t3d_sin * c : caz[0] = ez - lpm_t3d_cos * c
+  cex[0] = ex : cey[0] = ey : cez[0] = ez : cfov[0] = 60.0
+  n_view = view : n_weight = weight : n_mood = 0 : n_way = 0 : n_burst = 0 : cap_n[0] = -1 : n_panel = 0 : n_empty = 0 : n_two = 1
+EndProcedure
+
+; The one load controller: once a picture, from the times of the last picture that has ended. The tour is drawn with all its detail, always.
+Procedure Load()
+  If byHand = 0
+    detail = #DETAIL
+  ElseIf wholeUs > #TIME_HIGH
+    If detail > 0 : detail = detail - 1 : EndIf
+  ElseIf wholeUs < #TIME_LOW And detail < #DETAIL
+    detail = detail + 1
+  EndIf
+EndProcedure
+
+; Everything the next picture needs before a command of it can be written.
+Procedure Prepare()
+  Protected k.i = made & 1, t.i
+  t = LpmCpuCount()
+  LpmRspqWait(fence[k])                              ; the RSP is done with this set of blocks
+  waited = waited + ((LpmCpuCount() - t) & $FFFFFFFF)
+  Controller()
+  If byHand = 0 And tourAt >= #ROUND
+    If rounds : rounds = (rounds + 1) % 3 : EndIf    ; two rounds are measured, 1 and 2
+    TourAgain()
+  EndIf
+  Actors(k)
+  If byHand : HandLook() : rounds = 0 : Else : Tour() : EndIf                  ; (a hand on the controller ends the measuring)
+  n_round = rounds : n_hand = byHand
+  If n_view = 1 : n_way = 3 : ElseIf n_view = 2 : n_way = 4 : ElseIf n_view = 3 : n_way = #WAY_SPLIT : EndIf
+  clock = clock + #PACE : If clock >= #ROUND : clock = clock - #ROUND : EndIf
+  Load()
+  made = made + 1
+EndProcedure
+
+; ----------------------------------------------------------------------
+;  THE PICTURE
+; ----------------------------------------------------------------------
+
+Procedure.i NextBuffer()
+  Protected fb.i, seen.i
+  Repeat
+    seen = LpmIrqSeen(#LPM_WAKE_DP | #LPM_WAKE_VI)
+    If LpmRdpFramesDone() >= sent
+      fb = LpmDisplayTryGet()
+      If fb : ProcedureReturn fb : EndIf
+    EndIf
+    LpmIrqSleep(#LPM_WAKE_DP | #LPM_WAKE_VI, seen, #LPM_WAIT_TICK, 0, 0)
+  ForEver
+EndProcedure
+
+; The round's result words, all of them; ended: the round is over.
+Procedure Result(ended.i)
+  Protected g.i, i.i, n.i, at.i, o.i = #OUT + Bool(s_round = 2) * $200
+  PokeL(o + $04, steps) : PokeL(o + $08, LpmRdpErrors()) : PokeL(o + $0C, LpmRdpDropped()) : PokeL(o + $10, LpmT3dError())
+  PokeL(o + $14, (meshErrs << 8) | (LpmMeshError() & 255)) : PokeL(o + $18, LpmFontError()) : PokeL(o + $1C, drawErrs)
+  PokeL(o + $20, t_n[0] + t_n[1]) : PokeL(o + $24, t_late) : PokeL(o + $28, t_slow) : PokeL(o + $2C, t_over)
+  PokeL(o + $30, triangles) : PokeL(o + $34, meshed) : PokeL(o + $38, t_seen) : PokeL(o + $3C, LpmDisplayFrames() - t_fields)
+  PokeL(o + $40, t_miss) : PokeL(o + $44, t_bytes) : PokeL(o + $48, #BUFFER) : PokeL(o + $4C, t_full)
+  PokeL(o + $50, t_44) : PokeL(o + $54, t_held) : PokeL(o + $58, t_objects) : PokeL(o + $5C, t_whole)
+  For g = 0 To 1                                     ; the single pictures, the pages'
+    n = t_n[g] + Bool(t_n[g] = 0)
+    at = o + $60 + g * $118
+    For i = 0 To 6 : PokeL(at + i * 8, t_sum[g * 7 + i] / n) : PokeL(at + 4 + i * 8, t_most[g * 7 + i]) : Next
+    at = o + $A0 + g * $110
+    For i = 0 To 10 : PokeL(at + i * 4, longest[g * 11 + i]) : Next
+  Next
+  PokeL(o + $CC, t_n[0]) : PokeL(o + $170, t_n[1])
+  For i = 0 To #SHOTS - 1
+    n = v_n[i] + Bool(v_n[i] = 0) : at = o + $D0 + i * 16
+    PokeL(at, v_n[i]) : PokeL(at + 4, v_sum[i] / n) : PokeL(at + 8, v_most[i]) : PokeL(at + 12, v_late[i])
+  Next
+  t_shots = t_shots + 1 : PokeL(o + $174, t_shots)
+  If steps <> #ALL_STEPS : PokeL(o, $4641494C) : ElseIf ended : PokeL(o, $43494E4B) : EndIf
+  If ended : LpmDebugPrint("COMICINK ROUND " + Str(s_round) + " DONE") : EndIf
+EndProcedure
+
+; The next round's sums begin at nothing.
+Procedure Fresh()
+  Protected i.i
+  t_n[0] = 0 : t_n[1] = 0 : t_late = 0 : t_slow = 0 : t_over = 0 : t_seen = 0 : t_miss = 0 : t_bytes = 0 : t_full = 0 : t_44 = 0 : t_held = 0
+  t_objects = 0 : t_whole = 0 : t_shots = 0 : lastShot = 0 : t_fields = LpmDisplayFrames()
+  For i = 0 To 13 : t_sum[i] = 0 : t_most[i] = 0 : Next
+  For i = 0 To 21 : longest[i] = 0 : Next
+  For i = 0 To #SHOTS - 1 : v_n[i] = 0 : v_sum[i] = 0 : v_most[i] = 0 : v_late[i] = 0 : Next
+EndProcedure
+
+; The round's counts: the picture that has just ended. slow: made in more than its fields; over: shown for more; its buffers' bytes.
+Procedure Count(slow.i, over.i, most.i, all.i, full.i)
+  Protected i.i, g.i = Bool(s_panels > 1), a.i = g * 7, b.i = g * 11, isLate.i = Bool(slow Or over)
+  If s_shot <> lastShot : Result(0) : lastShot = s_shot : EndIf                ; a shot is over: its words, before this one's first picture
+  t_n[g] = t_n[g] + 1
+  t_seen = t_seen | (1 << s_view) : If g : t_seen = t_seen | (1 << (s_way - #WAY_PAGE + 4)) : EndIf
+  t_slow = t_slow + slow : t_over = t_over + over : t_late = t_late + isLate
+  t_44 = t_44 + Bool(wholeUs > #MARK) : t_held = t_held + Bool(s_detail < #DETAIL)
+  If s_objects > t_objects : t_objects = s_objects : EndIf
+  If most > t_bytes : t_bytes = most : EndIf
+  t_full = t_full + full
+  If all > t_whole : t_whole = all : EndIf
+  For i = 0 To 6
+    t_sum[a + i] = t_sum[a + i] + took[i] : If took[i] > t_most[a + i] : t_most[a + i] = took[i] : EndIf
+  Next
+  If wholeUs = t_most[a]                             ; the longest so far: which one, and its parts
+    longest[b] = t_n[0] + t_n[1] : longest[b + 1] = s_view : longest[b + 2] = s_shot : longest[b + 10] = Us(waited)
+    If g : longest[b + 1] = s_panel : EndIf
+    For i = 0 To 6 : longest[b + 3 + i] = took[i] : Next
+  EndIf
+  v_n[s_shot] = v_n[s_shot] + 1 : v_sum[s_shot] = v_sum[s_shot] + wholeUs : v_late[s_shot] = v_late[s_shot] + isLate
+  If wholeUs > v_most[s_shot] : v_most[s_shot] = wholeUs : EndIf
+EndProcedure
+
+; A picture with a hand on the controller has ended: its words, every time.
+Procedure HandCount(isLate.i, most.i)
+  h_n = h_n + 1 : h_late = h_late + isLate : h_seen = h_seen | (1 << s_view)
+  If wholeUs > h_most : h_most = wholeUs : EndIf
+  If s_detail < h_least : h_least = s_detail : EndIf
+  h_thin = h_thin + Bool(s_detail < #DETAIL)
+  If most > h_bytes : h_bytes = most : EndIf
+  h_tours = h_tours + Bool(n_hand = 0)               ; the tour takes over again
+  PokeL(#OUT + $3DC, h_n) : PokeL(#OUT + $3E0, h_most) : PokeL(#OUT + $3E4, h_least) : PokeL(#OUT + $3E8, h_thin)
+  PokeL(#OUT + $3EC, h_late) : PokeL(#OUT + $3F0, h_bytes) : PokeL(#OUT + $3F4, h_tours) : PokeL(#OUT + $3F8, h_seen)
+EndProcedure
+
+; The picture that has just ended: its times. The parts, on the RCP's clock: the triangles from the start until the RSP has made the last;
+; the light picture until the RDP has drawn it; the ink; from its end to the last pixel.
+Procedure Ended()
+  Protected s.i = #STAMPS + ((picture - 1) & 1) * $40, isLate.i, over.i, bytes.i, most.i, all.i, full.i, i.i
+  took[1] = Us(cpuDone - startAt - waited) : cpuUs = took[1]
+  wholeUs = Us(cpuDone - startAt)
+  If Us(drawnAt - startAt) > wholeUs : wholeUs = Us(drawnAt - startAt) : EndIf
+  took[0] = wholeUs
+  If drawn - drawnBase = 2
+    took[2] = Clocks(startClock, PeekL(s + parts * 8 - 8)) : took[3] = Clocks(startClock, drawnClock[drawnBase & 7])
+    took[4] = Clocks(PeekL(s + 48), PeekL(s + 56)) : took[5] = Clocks(PeekL(s + 56), drawnClock[(drawnBase + 1) & 7])
+  Else
+    t_miss = t_miss + 1
+  EndIf
+  inkUs = took[4]
+  isLate = Bool(wholeUs > threeFields) : over = Bool(picture > 1 And LpmDisplayDeltaFields() > #PACE)
+  ; Late: made in more than its three fields, or shown for more. Three picture buffers forgive a slow one: the screen has another
+  ; ready. So what the screen did is not enough to go by
+  If s_round Or s_hand : late = late + Bool(isLate Or over) : EndIf
+  For i = 0 To parts - 1                             ; every buffer: how far the RDP had been given commands when its last triangle was made
+    bytes = (PeekL(s + i * 8 + 4) & $FFFFFF) - (#LISTS & $FFFFFF)
+    all = all + bytes : If bytes > most : most = bytes : EndIf
+    If bytes > #BUFFER_MOST : full = full + 1 : EndIf
+  Next
+  If s_round : Count(isLate, over, most, all, full) : EndIf
+  If s_round And n_round <> s_round And n_hand = 0 : Result(1) : Fresh() : EndIf                ; the round is over
+  If s_hand : HandCount(Bool(isLate Or over), most) : EndIf
+EndProcedure
+
+; AN EMPTY BUFFER FOR WHAT IS DRAWN NEXT. The 3D pipeline writes the RDP's commands into a pair of buffers in turn, 255 KB each at
+; the most, and at the end of one the RSP waits until the RDP has read all of the other. No part of a picture may come to such an end
+; in its middle: a view that shows much of the square has two, one after the other (the shots say which). A pair of another size is another pair, and a new pair is begun at its start; the library waits until the RDP has read the
+; old one, so the memory may be the same. The frame blocks name the pair: they are made after it.
+Procedure NewBuffer()
+  Protected a.i = LpmCpuCount()
+  turn = turn ! 1
+  Bad(LpmT3dRdpBuffers(#LISTS, 522240 - turn * 2048))
+  waited = waited + ((LpmCpuCount() - a) & $FFFFFFFF)
+EndProcedure
+
+; The buffer's last triangle is queued: the RSP notes how full it is, and when.
+Procedure EndBuffer(k.i)
+  LpmRspqCmd7(rq, #CI_CMD_STAMP, (#STAMPS + k * $40 + parts * 8) & $1FFFFFFF, 0, 0, 0, 0, 0, 0)
+  parts = parts + 1
+EndProcedure
+
+; The colours are parts of full light, 1.0 (ci_assets.py --check refuses others). Red is the ink's number, as it is; green the light:
+; 77/255 from everywhere, 178/255 from the sun.
+Procedure Lights()
+  LpmT3dLights(1)
+  LpmT3dAmbient(1.0, 77.0 / 255.0, 0.0)
+  LpmT3dLightDir(0, #SUN_X, #SUN_Y, #SUN_Z, 0.0, 178.0 / 255.0, 0.0, 0.0, 0.0, 0.0)
+  LpmT3dFlags(#T3D_F_Z | #T3D_F_SHADE | #T3D_F_LIGHT | #T3D_F_CULL_BACK)
+EndProcedure
+
+; ----------------------------------------------------------------------
+;  THE DRAW LISTS. The RSP loads each piece of its code once a list, not once a thing. A picture's lists are made while the RSP inks the picture
+;  before it (it has drawn that one's by then, so one set of memory is enough).
+; ----------------------------------------------------------------------
+
+Procedure Add(list.i, ob.i, m.i)
+  If LpmT3dVisible(@frustum[0], ob, mesh[m])
+    If LpmT3dListAdd(list, ob, mesh[m]) = 0 : drawErrs = drawErrs + 1 : EndIf
+  EndIf
+EndProcedure
+
+; Is house i near enough for its fine marks?
+Procedure.i NearHouse(i.i)
+  Protected x.d = PeekL(?middles + i * 8) * 0.1 - cex[n_panel], z.d = PeekL(?middles + i * 8 + 4) * 0.1 - cez[n_panel]
+  ProcedureReturn Bool(x * x + z * z < detail * detail)
+EndProcedure
+
+; The sky of the next picture: bands of light, each a step more than the one under it, their edges level on the screen. skyUp: the tangent of the
+; height above the horizon each step begins at; the tilt of the camera turns it into a line of the screen.
+Procedure Sky(p.i)
+  Protected i.i, y.i, d.d, x.d = cax[p] - cex[p], z.d = caz[p] - cez[p], up.d = (cay[p] - cey[p]) / LpmT3dSqrt(x * x + z * z + 0.000001), mid.d = (cy[p] + cy1[p]) * 0.5
+  For i = #SKY_LOW + 1 To #SKY_HIGH
+    d = 1.0 + skyUp[i] * up : y = cy[p]
+    If d > 0.01
+      d = mid - lens * (skyUp[i] - up) / d
+      If d >= cy1[p] : y = cy1[p] : ElseIf d > cy[p] : y = LpmT3dTrunc(d) : EndIf
+    EndIf
+    skyLine[i] = y
+  Next
+EndProcedure
+
+Procedure Still(list.i, m.i, n.i)
+  Protected i.i
+  For i = m To m + n - 1 : Add(list, #STILL, i) : Next
+EndProcedure
+
+; The lists of the next picture, whose blocks are set k: one panel of the town, everything the camera can see.
+Procedure Build(k.i)
+  Protected p.i = n_panel, w.i = cx1[p] - cx[p], h.i = cy1[p] - cy[p], g.i, i.i, n.i = obCount[k], ob.i = #OBJECTS + k * $1800, fr.i, list.i, c.i
+  LpmT3dViewport(cx[p], cy[p], w, h)
+  LpmT3dPerspective(#P, cfov[p], w * 1.0 / h, #NEAR, #FAR)
+  LpmT3dLookAt(#V, cex[p], cey[p], cez[p], cax[p], cay[p], caz[p], 0.0, 1.0, 0.0)
+  LpmT3dFrustum(@frustum[0], #P, #V)
+  LpmT3dSinCos(LpmT3dRad(cfov[p] * 0.5)) : lens = h * 0.5 * lpm_t3d_cos / lpm_t3d_sin
+  Sky(p)
+  b_detail = detail
+  listCount = 0 : objects = 0 : list = #DRAWS
+  For g = 0 To #GROUPS - 1
+    fr = #FRAMES + k * $C00 : If n_two And g >= #G_SECOND : fr = fr + $600 : EndIf
+    If (#G_MARKS >> g) & 1 : fr = fr + $300 : EndIf
+    If LpmT3dListBegin(list, #DRAWS + #DRAWS_ROOM - list, fr) = 0 : drawErrs = drawErrs + 1 : ProcedureReturn : EndIf
+    Select g
+      Case #G_HOUSES : Still(list, #ME_HOUSE, #HOUSES)
+      Case #G_LAMPS : Still(list, #ME_LAMP, 4)
+      Case #G_TOWER : Still(list, #ME_TOWER, 1)
+      Case #G_CLOUDS : Still(list, #ME_CLOUD, 7)
+      Case #G_TREES : Still(list, #ME_TREE, 2)
+      Case #G_GROUND : Still(list, #ME_GROUND, 1)
+      Case #G_GROUNDMARKS : Still(list, #ME_GROUNDMARKS, 4)
+      Case #G_FOUNTAIN : Still(list, #ME_FOUNTAIN, 1)
+      Case #G_TOWERMARKS : Still(list, #ME_TOWERMARKS, 1)
+      Case #G_HOUSEMARKS
+        For i = 0 To #HOUSES - 1
+          If NearHouse(i) : Add(list, #STILL, #ME_NEAR + i) : Else : Add(list, #STILL, #ME_FAR + i) : EndIf
+        Next
+      Case #G_JETS : Still(list, #ME_JETS + n_jets, 1)
+      Case #G_STALL : Still(list, #ME_STALL, 3)
+    EndSelect
+    For i = 0 To n - 1
+      If obGroup[k * 64 + i] = g : Add(list, ob + i * 96, obMesh[k * 64 + i]) : EndIf
+    Next
+    c = PeekL(list + 4)
+    If c
+      listAt[listCount] = list : listMode[listCount] = g : listCount = listCount + 1 : objects = objects + c
+      list = list + 32 + c * 464
+    EndIf
+  Next
+EndProcedure
+
+; The two frame blocks of a buffer: the camera, the light, the buffer; the second for marks, a little nearer, so that they lie on what they are on.
+Procedure Frames(fr.i, marks.i)
+  LpmT3dDepthOffset(0) : Bad(LpmT3dFrame(fr, #P, #V))
+  If marks : LpmT3dDepthOffset(#DECAL) : Bad(LpmT3dFrame(fr + $300, #P, #V)) : EndIf
+EndProcedure
+
+; The panel of this picture, from its lists. The solid things are tested against the depth and written into it; the marks are only
+; tested, so that no outline is found round a mark. Between the two buffers the CPU has to wait for the RSP: there it makes the
+; next picture ready.
+Procedure Panel(k.i)
+  Protected i.i, g.i, marks.i, now.i = -1, second.i
+  LpmRdpDepth(#LPM_Z_ON)
+  LpmT3dRdpFlush(rq)
+  For i = 0 To listCount - 1
+    g = listMode[i]
+    If s_two And second = 0 And g >= #G_SECOND
+      EndBuffer(k)
+      Prepare()
+      NewBuffer()
+      Frames(#FRAMES + k * $C00 + $600, 1)
+      second = 1
+    EndIf
+    marks = (#G_MARKS >> g) & 1
+    If marks <> now And i + marks > 0
+      If marks : LpmRdpDepth(#LPM_Z_TEST) : Else : LpmRdpDepth(#LPM_Z_ON) : EndIf
+      LpmT3dRdpFlush(rq)
+    EndIf
+    now = marks
+    Bad(LpmT3dListDraw(rq, listAt[i]))
+  Next
+  EndBuffer(k)
+  If second = 0 : Prepare() : EndIf
+EndProcedure
+
+; A part of the screen as the RSP's commands take it.
+Procedure.i Part(x0.i, y0.i, x1.i, y1.i)
+  ProcedureReturn ((x0 >> 3) << 24) | (y0 << 16) | ((x1 >> 3) << 8) | y1
+EndProcedure
+
+; The RSP's work on panel p: the ink and the print, or the plain picture, or half of each. The commands take widths of 16 pixels: what
+; that is too much lies under the gutter (or, of the split, is written over by the plain half after it).
+Procedure Ink(p.i)
+  Protected x0.i = s_x0[p], y0.i = s_y0[p], x1.i = x0 + ((s_x1[p] - x0 + 15) & ~15), y1.i = s_y1[p], f.i, g.i, d.i = 1, thin.i
+  If s_view <> 1
+    f = LpmT3dTrunc(s_lens1 * 0.125 + 0.5) : g = LpmT3dTrunc(s_lens1 * 0.10504 + 0.5)       ; f / 8, f / 8k with k = 1.19
+    If s_weight = 3 : d = 2 : EndIf
+    If s_weight = 1 : thin = 16 : EndIf
+    If s_view = 3 : x1 = 168 : EndIf
+    LpmRspqCmd7(rq, #CI_CMD_INK, #ZBUFFER & $1FFFFFFF, #LIGHT & $1FFFFFFF, #BYTES & $1FFFFFFF, #TABLE & $1FFFFFFF, Part(x0, y0, x1, y1), (f << 16) | g, (d << 24) | (thin << 16) | PeekL(?steps3 + s_mood * 4))
+    If s_view <> 3 : ProcedureReturn : EndIf
+    x0 = 160 : x1 = 320
+  EndIf
+  LpmRspqCmd7(rq, #CI_CMD_PLAIN, #LIGHT & $1FFFFFFF, #BYTES & $1FFFFFFF, #PATTERN & $1FFFFFFF, Part(x0, y0, x1, y1), 0, 0, 0)
+EndProcedure
+
+; The bytes of a part of the screen through palette pal into the picture, in copy mode, as many lines a load as half of TMEM holds.
+Procedure Resolve(x0.i, y0.i, x1.i, y1.i, pal.i)
+  Protected y.i, w.i = x1 - x0, band.i, n.i
+  band = (2048 / ((w + 7) & ~7)) & ~1
+  Bad(LpmRdpLoadPalette(#PALETTES + pal * 512, 0, 256))
+  y = y0
+  While y < y1
+    n = band : If y + n > y1 : n = y1 - y : EndIf
+    Bad(LpmRdpLoadTextureSub(#BYTES, 320, x0, y, w, n, #LPM_TEX_CI8))
+    LpmRdpTextureRect(x0, y, x1, y + n, x0, y, 1024, 1024)
+    y = y + n
+  Wend
+EndProcedure
+
+; The eight ways the bytes become the picture. Their commands are always the same, so they are recorded once, in the title
+; card's first pictures: that takes the CPU milliseconds. way: 0 - 4 the whole picture through a palette, 5 and 6 the pages, 7 the split.
+Procedure Edge(x0.i, y0.i, x1.i, y1.i, n.i)          ; a frame n pixels wide, inside x0 y0 x1 y1
+  LpmRdpFillRect(x0, y0, x1, y0 + n) : LpmRdpFillRect(x0, y1 - n, x1, y1)
+  LpmRdpFillRect(x0, y0 + n, x0 + n, y1 - n) : LpmRdpFillRect(x1 - n, y0 + n, x1, y1 - n)
+EndProcedure
+Procedure RecordWay(way.i)
+  Protected i.i, layout.i
+  If LpmRdpBlockBegin(#BLOCKS + way * #BLOCK_BYTES, #BLOCK_BYTES) = 0 : drawErrs = drawErrs + 1 : ProcedureReturn : EndIf
+  LpmRdpModeFill(LpmRgb16(255, 250, 232))            ; paper: round one picture, or under a page
+  If way >= #WAY_PAGE And way < #WAY_SPLIT : LpmRdpFillRect(0, 0, 320, 240) : Else : Edge(0, 0, 320, 240, 6) : EndIf
+  If way >= #WAY_PAGE And way < #WAY_SPLIT : layout = way - #WAY_PAGE + 1 : EndIf
+  Layout(layout)
+  LpmRdpModeFill(LpmRgb16(26, 20, 36))                                         ; each panel's frame
+  For i = 0 To n_panels - 1 : Edge(cx[i] - 2, cy[i] - 2, cx1[i] + 2, cy1[i] + 2, 2) : Next
+  LpmRdpModeCopy(0)
+  LpmRdpTmemReset()
+  If way = #WAY_SPLIT
+    Resolve(8, 8, 160, 232, 0) : Resolve(160, 8, 312, 232, 3)
+    LpmRdpModeFill(LpmRgb16(26, 20, 36)) : LpmRdpFillRect(158, 8, 162, 232)
+  ElseIf layout
+    For i = 0 To 2 : Resolve(cx[i], cy[i], cx1[i], cy1[i], PeekL(?moods + (layout - 1) * 12 + i * 4)) : Next
+  Else
+    Resolve(8, 8, 312, 232, way)
+  EndIf
+  ways[way] = LpmRdpBlockEnd()
+  Bad(ways[way])
+EndProcedure
+
+Procedure.s Tenth(v.i)
+  ProcedureReturn Str(v / 10) + "." + Str(v % 10)
+EndProcedure
+
+; A box of paper in a frame of ink.
+Procedure Box(x0.i, y0.i, x1.i, y1.i, colour.i)
+  LpmRdpModeFill(LpmRgb16(26, 20, 36)) : LpmRdpFillRect(x0, y0, x1, y1)
+  LpmRdpModeFill(colour) : LpmRdpFillRect(x0 + 1, y0 + 1, x1 - 1, y1 - 1)
+EndProcedure
+
+; The two lines of figures.
+Procedure.s ViewName()
+  If s_panels > 1 : ProcedureReturn "^1One panel redrawn a picture^0" : EndIf
+  If s_view = 1 : ProcedureReturn "^1The plain picture^0" : EndIf
+  If s_view = 2 : ProcedureReturn "^1The outlines alone^0" : EndIf
+  If s_view = 3 : ProcedureReturn "^1Comic, plain^0" : EndIf
+  ProcedureReturn "^1The comic^0"
+EndProcedure
+Procedure.s Work()
+  If s_view = 1 : ProcedureReturn "RSP plain " : EndIf
+  ProcedureReturn "RSP ink "
+EndProcedure
+Procedure.s HeadOne()
+  ProcedureReturn ViewName() + "   " + Tenth((LpmDisplayFps100() + 5) / 10) + " pictures/s   late " + Str(late)
+EndProcedure
+Procedure.s HeadTwo()
+  ProcedureReturn Work() + Tenth(inkUs / 100) + "  triangles " + Tenth(took[2] / 100) + "  CPU " + Tenth(cpuUs / 100) + "  all " + Tenth(wholeUs / 100) + " ms"
+EndProcedure
+
+; What lies over the picture: the clock's word, the captions, the two lines of figures.
+Procedure Front()
+  Protected i.i, w.i, y.i
+  LpmRdpDepth(#LPM_Z_OFF)                            ; (the marks left it on)
+  If s_burst
+    LpmRdpModeCopy(1)
+    LpmRdpTmemReset()
+    For i = 0 To 3
+      Bad(LpmRdpLoadTextureSub(#BURST, 128, 0, i * 16, 128, 16, #LPM_TEX_RGBA16))
+      LpmRdpTextureRect(172, 58 + i * 16, 300, 74 + i * 16, 0, i * 16, 1024, 1024)
+    Next
+  EndIf
+  For i = 0 To s_panels - 1
+    If s_cap[i] >= 0
+      w = LpmTextWidth(cap[s_cap[i]])
+      Box(s_x0[i] - 2, s_y0[i] - 2, s_x0[i] + w + 10, s_y0[i] + 15, LpmRgb16(255, 226, 120))
+    EndIf
+  Next
+  y = 201
+  Box(14, y, #FIGURES, 229, LpmRgb16(255, 250, 232))
+  LpmTextMode()
+  LpmTextParams(0, 0, #LPM_TEXT_LEFT, #LPM_TEXT_TOP, #LPM_TEXT_WRAP_NONE, 0)
+  For i = 0 To s_panels - 1
+    If s_cap[i] >= 0 : LpmTextDraw(cap[s_cap[i]], s_x0[i] + 4, s_y0[i]) : EndIf
+  Next
+  LpmTextPrint(small, 20, y + 1, HeadOne())
+  LpmTextPrint(small, 20, 214, HeadTwo())
+EndProcedure
+
+; A new page: its panels are paper until they are inked. (The bytes are nobody's just then: the RDP has painted the picture before, and this
+; one's ink comes later.)
+Procedure EmptyPage()
+  Protected p.i = #BYTES
+  While p < #BYTES + 76800
+    PokeQ(p, #PAPER) : PokeQ(p + 8, #PAPER) : PokeQ(p + 16, #PAPER) : PokeQ(p + 24, #PAPER)
+    PokeQ(p + 32, #PAPER) : PokeQ(p + 40, #PAPER) : PokeQ(p + 48, #PAPER) : PokeQ(p + 56, #PAPER)
+    p = p + 64
+  Wend
+EndProcedure
+
+; One picture:
+;   1. the light picture: its lists, made during the picture before; while the RSP and the RDP are at it the CPU puts everybody in the
+;      next picture into place and records this one's captions and lines
+;   2. the RSP reads what the RDP drew, so the ink waits for the light picture's end
+;   3. behind the ink in the queue: the bytes into the picture, the lines
+;   4. beside them the CPU makes the next picture's lists
+Procedure DrawPicture()
+  Protected k.i = picture & 1, fb.i, i.i, f.i, t.i, a.i, s.i, y.i, top.i
+  fb = NextBuffer()
+  If picture : Ended() : EndIf
+  s_view = n_view : s_way = n_way : s_weight = n_weight : s_mood = n_mood : s_shot = n_shot : s_round = n_round : s_burst = n_burst : s_panels = n_panels
+  s_panel = n_panel : s_two = n_two : s_empty = n_empty : s_lens1 = lens : s_objects = objects : s_detail = b_detail : s_hand = n_hand
+  For i = 0 To 2 : s_cap[i] = cap_n[i] : s_x0[i] = cx[i] : s_y0[i] = cy[i] : s_x1[i] = cx1[i] : s_y1[i] = cy1[i] : Next
+  startAt = LpmCpuCount() : waited = 0
+  startClock = PeekL(#CLOCK) & $FFFFFF : drawnBase = drawn
+  s = (#STAMPS + k * $40) & $1FFFFFFF
+  parts = 0 : Lights()
+  LpmRdpAttach(fb)
+  LpmRdpAttachTarget(#LIGHT, 320, 240, 16, 320)
+  LpmRdpZBuffer(#ZBUFFER) : LpmRdpZClear()
+  y = s_y1[s_panel]
+  For i = #SKY_LOW To #SKY_HIGH                      ; the sky, from the horizon up; what is under it the ground will cover
+    top = s_y0[s_panel] : If i < #SKY_HIGH : top = skyLine[i + 1] : EndIf
+    If top < y : LpmRdpModeFill((1 << 11) | (i << 6) | 1) : LpmRdpFillRect(s_x0[s_panel], top, s_x1[s_panel], y) : y = top : EndIf
+  Next
+  LpmRdpMode3D(0, 0, 0)
+  LpmRdpDither(#LPM_DITHER_NONE, #LPM_DITHER_A_NONE)
+  LpmRdpScissor(s_x0[s_panel], s_y0[s_panel], s_x1[s_panel], s_y1[s_panel])
+  NewBuffer()
+  Frames(#FRAMES + k * $C00, s_two ! 1)               ; (of two buffers the first has no marks)
+  Panel(k)
+  t = LpmRdpDetachTarget()
+  sent = sent + 1                                    ; the target's end counts as one more SYNC_FULL
+  a = LpmCpuCount()
+  f = 0
+  If LpmRdpBlockBegin(@frontMem[0], 16384) : Front() : f = LpmRdpBlockEnd() : EndIf
+  Bad(f)
+  took[6] = Us(LpmCpuCount() - a)
+  If s_empty : EmptyPage() : EndIf
+  a = LpmCpuCount()
+  LpmRdpTargetDone(t)
+  waited = waited + ((LpmCpuCount() - a) & $FFFFFFFF)
+  LpmRspqCmd7(rq, #CI_CMD_STAMP, s + 48, 0, 0, 0, 0, 0, 0)
+  Ink(s_panel)
+  LpmRspqCmd7(rq, #CI_CMD_STAMP, s + 56, 0, 0, 0, 0, 0, 0)
+  LpmRdpDepth(#LPM_Z_OFF)                            ; (the marks left it on)
+  If ways[s_way] : Bad(LpmRdpBlockRun(ways[s_way])) : EndIf
+  If f : Bad(LpmRdpBlockRun(f)) : EndIf
+  LpmRspqRdpDetachShow(rq, fb)
+  sent = sent + 1
+  fence[k] = LpmRspqFence()
+  Build(k ! 1)
+  cpuDone = LpmCpuCount()
+  picture = picture + 1
+EndProcedure
+
+Procedure.s Caption(k.i)
+  Select k
+    Case 0 : ProcedureReturn "Market day on the square."
+    Case 1 : ProcedureReturn "The cat had smelled the cart."
+    Case 2 : ProcedureReturn "Step one: look harmless."
+    Case 3 : ProcedureReturn "Step two: keep up."
+    Case 4 : ProcedureReturn "The pigeons knew."
+    Case 5 : ProcedureReturn "Three o'clock!"
+    Case 6 : ProcedureReturn "Before the colours: only ink."
+    Case 7 : ProcedureReturn "Evening came, and nothing had happened."
+    Case 8 : ProcedureReturn "Late."
+    Case 9 : ProcedureReturn "Pumpkins, unsold."
+    Case 10 : ProcedureReturn "Step three: patience."
+    Case 11 : ProcedureReturn "At night all cats are grey. All but one."
+  EndSelect
+  ProcedureReturn " "
+EndProcedure
+
+Procedure.s CardOne()
+  Protected a.s, nl.s = Chr(10), q.s = Chr(34)
+  a = "The town is drawn once, without a line. Then the RSP looks through the picture's depth: where one thing stands before another, or a face bends, it puts ink. The light goes into three steps, flat, dots and hatching." + nl
+  a = a + "^1Edges from depth^0: T. Saito and T. Takahashi, " + q + "Comprehensible Rendering of 3-D Shapes" + q + ", 1990." + nl
+  a = a + "^1Cartoon rendering^0: P. Decaudin, " + q + "Cartoon-Looking Rendering of 3D-Scenes" + q + ", 1996." + nl + nl
+  a = a + "Cel shading and outlines on the N64 came before: James Lambert, 2022; Tiny3D by HailToDodongo, 2024; F3DEX3 by Sauraen."
+  ProcedureReturn a
+EndProcedure
+Procedure.s CardTwo()
+  Protected a.s, nl.s = Chr(10)
+  a = "^1Ink^0: found by the RSP in the Z buffer, eight pixels at a time, at the picture's full size." + nl
+  a = a + "^1Dots and lines^0: printed pixel by pixel, fixed to the screen like print on paper." + nl
+  a = a + "^1The page^0: three panels, three cameras, one living town." + nl + nl
+  a = a + "^1A^0 or ^1Z^0: comic, plain, outlines alone, both halves" + nl + "^1L^0, ^1R^0: a thinner, a thicker line" + nl
+  a = a + "^1Stick, C^0: walk and look      ^1Start^0: the tour again" + nl + nl + "The font: Lato."
+  ProcedureReturn a
+EndProcedure
+
+; A step of the start was refused: say so on the screen, and stay there. A black picture tells nobody anything.
+Procedure Refused()
+  Protected n.i, fb.i, font.i = small
+  While n < 6 And (steps >> n) & 1 : n = n + 1 : Wend
+  If font = 0 : font = title : EndIf
+  If (steps & 1) = 0 Or font = 0 : Repeat : ForEver : EndIf
+  Repeat
+    fb = LpmDisplayGet()
+    LpmRdpAttach(fb)
+    LpmRdpModeFill(LpmRgb16(255, 250, 232)) : LpmRdpFillRect(0, 0, 320, 240)
+    LpmTextMode()
+    LpmTextParams(0, 0, #LPM_TEXT_CENTER, #LPM_TEXT_TOP, #LPM_TEXT_WRAP_NONE, 0)
+    LpmTextPrint(font, 160, 110, "ComicInk: start-up step " + Str(n) + " refused")
+    If rq
+      LpmRspqRdpDetachShow(rq, fb)
+    Else                                             ; (no program on the RSP: the CPU hands the RDP its list)
+      LpmRdpDetachShow(fb)
+    EndIf
+  ForEver
+EndProcedure
+
+; The title card, two pages; a button turns the page. Its first pictures record the ways the bytes become the picture.
+Procedure TitleCard()
+  Protected fb.i, n.i, page.i, way.i
+  For page = 0 To 1
+    For n = 1 To #CARD
+      fb = NextBuffer()
+      LpmRdpAttach(fb)
+      If way < #WAYS : RecordWay(way) : way = way + 1 : EndIf
+      LpmRdpModeCopy(0)
+      LpmRdpTmemReset()
+      Bad(LpmRdpLoadTexture(#PRINT, 8, 8, #LPM_TEX_RGBA16 | #LPM_TEX_WRAP))
+      LpmRdpTextureRect(0, 0, 320, 240, 0, 0, 1024, 1024)                      ; the sky's print
+      Box(12, 10, 308, 230, LpmRgb16(255, 250, 232))
+      Box(12, 10, 308, 34, LpmRgb16(255, 208, 62))
+      LpmTextMode()
+      LpmTextParams(0, 0, #LPM_TEXT_CENTER, #LPM_TEXT_TOP, #LPM_TEXT_WRAP_NONE, 0)
+      If page = 0
+        LpmTextPrint(title, 160, 13, "PureMetal tech demo: comic ink")
+        LpmTextDraw(@cardA[0], 20, #TEXT)
+      Else
+        LpmTextPrint(title, 160, 13, "What is on the screen")
+        LpmTextDraw(@cardB[0], 20, #TEXT)
+      EndIf
+      LpmTextPrint(small, 160, #FOOT, "^1PureMetal Forge   LibPureMetal64")
+      LpmRspqRdpDetachShow(rq, fb)
+      sent = sent + 1
+      LpmPadRead()
+      If LpmPadPressed(0) And way >= #WAYS : Break : EndIf
+    Next
+  Next
+  held = 1
+EndProcedure
+
+Procedure Main()
+  Protected k.i, n.i
+  LpmHwRequire()
+  For k = 0 To #OUT_WORDS - 1 : PokeL(#OUT + k * 4, 0) : Next
+  LpmInterruptsInit()
+  LpmDmaInit()
+  LpmJoybusInit()
+  LpmDisplayMemory(#PICTURES, #PICTURES_END, #POOL2, #POOL2_END)
+  Ran(0, LpmDisplayInit(320, 240, 16, 3, #LPM_VI_DEFAULT, #LPM_TV_AUTO))
+  LpmRdpInit()
+  LpmRspqInit()
+  LpmInterruptsOn()
+  LpmDisplayPace(#PACE)
+  threeFields = #PACE * 100000000 / LpmDisplayRefresh100()
+  k = LoadFile(1, @fontA[0], 3072 * 8) : If k : small = LpmFontLoad(@fontA[0], k) : EndIf
+  k = LoadFile(2, @fontB[0], 4096 * 8) : If k : title = LpmFontLoad(@fontB[0], k) : EndIf
+  Ran(2, Bool(small <> 0 And title <> 0))
+  LoadTown()                                         ; by way of the buffers of RDP commands, which nothing uses yet
+  Ran(3, Bool(meshErrs = 0))
+  Ran(4, Bool(LoadFile(4, #PALETTES, 2560) = 2560 And LoadFile(5, #BURST, 16384) = 16384 And LoadFile(6, #TABLE, #PRINT_BYTES) = #PRINT_BYTES))
+  MakePrint()
+  rq = LpmRspqProgram(LpmCartFile(0), #PROG)
+  Ran(1, rq)
+  LpmT3dRdpBuffers(#LISTS, #LISTS_ROOM)
+  LpmT3dWork(#WORK, #WORK_ROOM)
+  LpmRspqKickHookSet()                               ; the queue hands every list to the RDP ...
+  LpmT3dRdpFlushHookSet(1)                           ; ... and the CPU's go into the 3D pipeline's own
+  LpmT3dIdentity(#M)
+  LpmT3dObject(#STILL, #M)
+  LpmIrqAttach(#LPM_IRQ_DP, @OnDrawn())
+  LpmTextParams(0, 0, #LPM_TEXT_LEFT, #LPM_TEXT_TOP, #LPM_TEXT_WRAP_NONE, 0)
+  n = 1
+  For k = 0 To #CAPTIONS - 1
+    cap[k] = LpmTextLayout(@capMem[k * 256], 2048, small, Caption(k))
+    If cap[k] = 0 : n = 0 : EndIf
+  Next
+  LpmTextParams(280, 0, #LPM_TEXT_LEFT, #LPM_TEXT_TOP, #LPM_TEXT_WRAP_WORD, 0)
+  k = LpmTextLayout(@cardA[0], 2048 * 8, small, CardOne())
+  If LpmTextLayout(@cardB[0], 2048 * 8, small, CardTwo()) = 0 : n = 0 : EndIf
+  If k = 0 Or n = 0 : n = 0 : ElseIf #TEXT + LpmTextHeight(@cardA[0]) > #FOOT Or #TEXT + LpmTextHeight(@cardB[0]) > #FOOT : n = 0 : EndIf
+  Ran(5, n)
+  If steps <> #ALL_STEPS
+    Result(1)
+    LpmDebugPrint("COMICINK: steps " + Str(steps) + ", mesh " + Str(LpmMeshError()) + ", font " + Str(LpmFontError()))
+    Refused()
+  EndIf
+  LpmPadScan()
+  TitleCard()
+  For k = #SKY_LOW + 1 To #SKY_HIGH                  ; the steps' heights: 24, 28, 32 degrees, then 2.6 degrees each
+    If k < 20 : LpmT3dSinCos(LpmT3dRad(32.0 - (20 - k) * 4.0)) : Else : LpmT3dSinCos(LpmT3dRad(32.0 + (k - 20) * 2.6)) : EndIf
+    skyUp[k] = lpm_t3d_sin / lpm_t3d_cos
+  Next
+  LpmRdpKick()                                       ; the first picture's lists begin in an empty region
+  Prepare()
+  LpmT3dViewport(8, 8, 304, 224) : LpmT3dPerspective(#P, 60.0, 1.35, #NEAR, #FAR) : LpmT3dIdentity(#V)
+  Lights()
+  For k = 0 To 3 : Frames(#FRAMES + k * $600, 1) : Next ; (a list asks its frame block how large the work buffer is: every block is made once)
+  Build(0)
+  t_fields = LpmDisplayFrames()
+  Repeat
+    DrawPicture()
+  ForEver
+EndProcedure
+
+DataSection
+; THE TOUR'S SHOTS: fields; the layout, 0 one picture, 1 or 2 a page of three; the view; the line's weight; the mood, 0 day, 1 dusk,
+; 2 night; the panels' captions, -1 none; the first of their cameras; which of them take two buffers, a bit each. All fields
+; together: #ROUND.
+shots:
+  Data.l 420, 0, 0, 2, 0, 0, -1, -1, 0, 1
+  Data.l 300, 0, 0, 2, 0, 1, -1, -1, 1, 0
+  Data.l 420, 1, 0, 2, 0, 2, 3, 4, 2, 1
+  Data.l 330, 0, 0, 2, 0, 5, -1, -1, 5, 1
+  Data.l 300, 0, 3, 2, 0, -1, -1, -1, 6, 1
+  Data.l 180, 0, 1, 2, 0, -1, -1, -1, 7, 1
+  Data.l 240, 0, 2, 3, 0, 6, -1, -1, 8, 1
+  Data.l 330, 0, 0, 2, 1, 7, -1, -1, 9, 1
+  Data.l 300, 2, 0, 2, 1, 8, 9, 10, 10, 2
+  Data.l 240, 0, 0, 2, 2, 11, -1, -1, 13, 0
+; THE CAMERAS: 0 in the square, 1 beside the cat, 2 beside the cart (x to its left, z ahead); the lens in degrees; the eye x y z and the
+; point looked at x y z at the shot's start, then the same at its end, in hundredths of a unit.
+cameras:
+  Data.l 0, 60, 200, 230, 1000, -100, 330, -800, -250, 320, 1020, 60, 280, -600
+  Data.l 1, 40, -230, 70, 150, 0, 45, 0, -200, 130, 220, 0, 45, 30
+  Data.l 0, 26, 880, 200, 330, 0, 90, 60, 860, 220, 170, 0, 90, 20
+  Data.l 1, 34, -90, 55, 210, 0, 45, 20, -50, 60, 200, 0, 50, 20
+  Data.l 0, 36, 240, 75, 930, 60, 55, 560, 180, 90, 930, 40, 60, 560
+  Data.l 0, 60, 80, 160, 560, -330, 600, -900, 10, 170, 520, -420, 760, -1000
+  Data.l 0, 60, 260, 300, 820, -200, 230, -500, -300, 280, 800, 100, 230, -600
+  Data.l 0, 60, -300, 280, 800, 100, 200, -600, -120, 250, 760, 120, 230, -600
+  Data.l 0, 60, -150, 260, 860, 150, 240, -600, 260, 300, 900, -80, 270, -700
+  Data.l 0, 56, 760, 900, 1000, -100, 150, -300, 300, 780, 1150, -200, 200, -500
+  Data.l 0, 50, -250, 180, -300, -450, 800, -1120, -290, 180, -240, -450, 760, -1120
+  Data.l 2, 45, -260, 170, 260, 0, 100, -100, -300, 190, 220, 0, 100, -120
+  Data.l 1, 30, -120, 60, 230, 0, 45, 0, -190, 60, 190, 0, 45, 0
+  Data.l 1, 50, -240, 110, 260, 0, 60, -60, -290, 200, 330, 0, 60, -120
+; the panels: x y to x y, each layout three
+panels:
+  Data.l 8, 8, 312, 232, 0, 0, 0, 0, 0, 0, 0, 0
+  Data.l 8, 8, 312, 112, 8, 120, 152, 232, 160, 120, 312, 232
+  Data.l 8, 8, 120, 232, 128, 8, 312, 116, 128, 124, 312, 232
+turns:                                               ; the panel each picture of a page draws, in turn: the first page, the second
+  Data.l 0, 1, 0, 2
+  Data.l 1, 0, 1, 2
+moods:                                               ; the pages' panels: their palettes
+  Data.l 0, 0, 0
+  Data.l 1, 1, 2
+steps3:                                              ; the least light that prints flat x 256 + the least that prints dots, of 31: each mood's
+  Data.l 5132, 5646, 6160
+middles:                                             ; where the houses stand, x and z in tenths, for NearHouse
+  Data.l -99, -99, 10, -102, 60, -100, 107, -103, -120, -44, -122, 16
+  Data.l 124, -46, 122, 14, -121, 74, -74, 130, 123, 76, 72, 130
+pigeons:                                             ; an angle round the fountain, how far off (hundredths), the way they look
+  Data.l 326, 605, 100, 300, 610, 200, 8, 600, 300, 70, 600, 40, 268, 590, 150
+EndDataSection
+
+Main()

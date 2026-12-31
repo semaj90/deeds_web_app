@@ -102,9 +102,13 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		const expectedSourceRevision = url.searchParams.get('sourceRevision');
 		const expectedAnalysisRevision = url.searchParams.get('analysisRevision');
 		const expectedArtifactSha256 = url.searchParams.get('artifactSha256');
+		const expectedCaseId = url.searchParams.get('caseId');
+		const expectedTimestamp = url.searchParams.get('timestampMs');
 		if ((expectedSourceRevision !== null && expectedSourceRevision !== sourceRevision) ||
 			(expectedAnalysisRevision !== null && expectedAnalysisRevision !== video.analysisRevision) ||
-			(expectedArtifactSha256 !== null && expectedArtifactSha256 !== artifact.sha256)) {
+			(expectedArtifactSha256 !== null && expectedArtifactSha256 !== artifact.sha256) ||
+			(expectedCaseId !== null && expectedCaseId !== source.caseId) ||
+			(expectedTimestamp !== null && expectedTimestamp !== String(frame.timestampMs))) {
 			return failure('VIDEO_FRAME_REVISION_CHANGED', 409);
 		}
 

@@ -92,6 +92,26 @@ def test_step1_query_intent_proposal(monkeypatch):
     assert res["obo_taxonomy_proposal"]["advisoryOnly"] is True
     assert res["symbol_filters"]["kinds"] == ["function"]
     assert "CALLS" in res["symbol_filters"]["operations"]
+    assert "stage1_kv" in res
+
+
+def test_step1_query_intent_attaches_stage1_kv(monkeypatch):
+    ontology_root = Path(__file__).resolve().parents[2] / '.okf' / 'ontologies'
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_ROOT', str(ontology_root))
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_FILE', 'atlas-domain-and-language-terms-v1.obo')
+    res = propose_query_intent(
+        QueryIntentRequest(
+            query="TURBOVEC_UNAVAILABLE 503 port 8793 fuseSearchRuntimeCandidates LMUnsupportedFeatureError ATLASALG:bm25"
+        )
+    )
+    kv = res["stage1_kv"]
+    assert kv["curies"] == ["ATLASALG:bm25"]
+    assert kv["crosswalkDomains"] == ["ATLASDOM:retrieval"]
+    assert kv["errorCodes"] == ["TURBOVEC_UNAVAILABLE"]
+    assert kv["portsOrStatuses"] == ["503", "8793"]
+    assert kv["symbols"] == ["LMUnsupportedFeatureError", "fuseSearchRuntimeCandidates"]
+    assert res["canonical_authority"] is False
+    assert res["writes_performed"] is False
 
 
 def test_step1_obo_proposal_fails_closed_when_ontology_is_missing(monkeypatch):

@@ -146,4 +146,23 @@ describe('POST /api/evidence/search, EmbeddingGemma 2 lane', () => {
 		expect(vectorStatement()).toBeUndefined();
 		expect(mocks.embed).not.toHaveBeenCalled();
 	});
+
+	it('gives one semantic vote to a chunk that both pgvector and Qdrant return', async () => {
+		mocks.lane.mockReturnValue('semantic_768_v1');
+		mocks.strictEmbed.mockResolvedValue({ vector });
+		mocks.execute.mockImplementation(async (q) => {
+			const { sql } = new PgDialect().sqlToQuery(q);
+			if (!sql.includes('FROM evidence_vectors')) return [];
+			return [{ evidence_id: 'ev-1', chunk_index: 2, content: 'blue bicycle', metadata: {}, score: '0.8' }];
+		});
+		mocks.qdrantSearch.mockResolvedValue({
+			results: [{ score: 0.8, payload: { evidence_id: 'ev-1', chunk_index: 2, content_preview: 'blue bicycle' } }],
+		});
+
+		const body = await (await call({ query: 'bicycle', caseId: CASE_ID })).json();
+
+		expect(mocks.qdrantSearch).toHaveBeenCalledTimes(1);
+		expect(body.results).toHaveLength(1);
+		expect(body.results[0].metadata.rrfScore).toBeCloseTo(1 / 61, 10);
+	});
 });

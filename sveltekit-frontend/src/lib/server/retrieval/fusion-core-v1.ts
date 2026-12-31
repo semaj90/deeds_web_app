@@ -125,3 +125,110 @@ export function fuseContributionsV1(
 
   return [...byCanonicalId.values()].sort(comparator);
 }
+
+export interface FusionRevisionConflictV1 {
+  canonicalId: string;
+  executorId: string;
+  logicalLane: string;
+  reason: 'WORKSPACE_REVISION_MISMATCH' | 'REPRESENTATION_REVISION_MISMATCH' | 'SOURCE_REVISION_CONFLICT';
+}
+
+export interface GuardedFusionResultV1 {
+  candidates: FusedCandidateV1[];
+  rejectedConflicts: FusionRevisionConflictV1[];
+}
+
+/**
+ * Revision-guarded wrapper over `fuseContributionsV1` (RF6/RF7 safety check).
+ *
+ * Inspects `identityEnvelope` BEFORE any RRF arithmetic runs:
+ *   - Rejects contributions whose `workspaceRevision` / `representationRevision` do not match
+ *     the caller's pinned expectations.
+ *   - Rejects any `canonicalId` that presents conflicting `sourceRevision` values across
+ *     executors so stale copies can never silently merge into one vote.
+ *
+ * Existing `fuseContributionsV1` signature & behavior remain unchanged.
+ */
+export function fuseContributionsWithRevisionGuardV1(
+  contributions: readonly FusionContributionV1[],
+  options: {
+    k?: number;
+    comparator?: FusedCandidateComparator;
+    expectedWorkspaceRevision?: string;
+    expectedRepresentationRevision?: string | number;
+    onConflict?: 'reject' | 'throw';
+  } = {}
+): GuardedFusionResultV1 {
+  const onConflict = options.onConflict ?? 'reject';
+  const expectedWs = options.expectedWorkspaceRevision?.trim();
+  const expectedRep =
+    options.expectedRepresentationRevision !== undefined
+      ? String(options.expectedRepresentationRevision).trim()
+      : undefined;
+
+  const rejectedConflicts: FusionRevisionConflictV1[] = [];
+  const admitted: FusionContributionV1[] = [];
+  const seenRevisionByCanonicalId = new Map<string, string>();
+
+  for (const contribution of contributions) {
+    const canonicalId = contribution.canonicalId.trim();
+    if (!canonicalId) continue;
+    const env = contribution.identityEnvelope;
+
+    if (env) {
+      const ws = env.workspaceRevision?.trim();
+      const rep =
+        env.representationRevision !== null && env.representationRevision !== undefined
+          ? String(env.representationRevision).trim()
+          : undefined;
+      const srcRev = env.sourceRevision?.trim();
+
+      if (expectedWs && ws !== expectedWs) {
+        rejectedConflicts.push({
+          canonicalId,
+          executorId: contribution.executorId,
+          logicalLane: contribution.logicalLane,
+          reason: 'WORKSPACE_REVISION_MISMATCH',
+        });
+        continue;
+      }
+      if (expectedRep && rep !== expectedRep) {
+        rejectedConflicts.push({
+          canonicalId,
+          executorId: contribution.executorId,
+          logicalLane: contribution.logicalLane,
+          reason: 'REPRESENTATION_REVISION_MISMATCH',
+        });
+        continue;
+      }
+      if (srcRev) {
+        const prior = seenRevisionByCanonicalId.get(canonicalId);
+        if (prior && prior !== srcRev) {
+          rejectedConflicts.push({
+            canonicalId,
+            executorId: contribution.executorId,
+            logicalLane: contribution.logicalLane,
+            reason: 'SOURCE_REVISION_CONFLICT',
+          });
+          continue;
+        }
+        seenRevisionByCanonicalId.set(canonicalId, srcRev);
+      }
+    }
+
+    admitted.push(contribution);
+  }
+
+  if (onConflict === 'throw' && rejectedConflicts.length > 0) {
+    const first = rejectedConflicts[0]!;
+    throw new Error(`FUSION_${first.reason}:${first.canonicalId}:${first.executorId}`);
+  }
+
+  return {
+    candidates: fuseContributionsV1(admitted, {
+      k: options.k,
+      comparator: options.comparator,
+    }),
+    rejectedConflicts,
+  };
+}

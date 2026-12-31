@@ -1,0 +1,44 @@
+[
+  {
+    "schema": "atlas.multimodal-review-observation.v1",
+    "reviewId": "10000000-0000-4000-8000-000000000001",
+    "lane": "recommendation",
+    "subject": {"kind": "task", "subjectId": "task-17"},
+    "source": {"sourceRef": "openspec/changes/example/tasks.md", "sourceRevision": "rev-17", "sourceSha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    "producer": {"kind": "search_runtime", "revision": "search-v4"},
+    "producerScore": 0.75,
+    "reviewer": {"reviewerId": "reviewer-1", "reviewedAt": "2026-12-30T18:00:00Z"},
+    "authority": "OBSERVATION_ONLY",
+    "trainingEligible": false,
+    "taskCompletionChanged": false,
+    "payload": {"recommendationId": "rec-17", "decision": "useful", "citedSpans": [{"sourceRef": "openspec/changes/example/tasks.md", "sourceRevision": "rev-17", "sourceSha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "startByte": 12, "endByte": 42, "spanSha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}
+  },
+  {
+    "schema": "atlas.multimodal-review-observation.v1",
+    "reviewId": "20000000-0000-4000-8000-000000000002",
+    "lane": "image_observation",
+    "subject": {"kind": "case", "subjectId": "case-22"},
+    "source": {"sourceRef": "evidence:image-22", "sourceRevision": "image-rev-22", "sourceSha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+    "producer": {"kind": "detector", "revision": "detector-v2"},
+    "producerScore": 0.9,
+    "reviewer": {"reviewerId": "reviewer-2", "reviewedAt": "2026-12-30T18:01:00Z"},
+    "authority": "OBSERVATION_ONLY",
+    "trainingEligible": false,
+    "taskCompletionChanged": false,
+    "payload": {"mediaRef": "evidence:image-22", "mediaRevision": "image-rev-22", "mediaSha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "width": 640, "height": 480, "annotationId": "ann-1", "annotationKind": "box", "decision": "correct", "correctedLabel": null, "box": {"x": 20, "y": 30, "width": 100, "height": 80}, "maskSha256": null}
+  },
+  {
+    "schema": "atlas.multimodal-review-observation.v1",
+    "reviewId": "30000000-0000-4000-8000-000000000003",
+    "lane": "temporal_observation",
+    "subject": {"kind": "case", "subjectId": "case-23"},
+    "source": {"sourceRef": "evidence:video-23", "sourceRevision": "video-rev-23", "sourceSha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"},
+    "producer": {"kind": "motion_classifier", "revision": "motion-v3"},
+    "producerScore": null,
+    "reviewer": {"reviewerId": "reviewer-3", "reviewedAt": "2026-12-30T18:02:00Z"},
+    "authority": "OBSERVATION_ONLY",
+    "trainingEligible": false,
+    "taskCompletionChanged": false,
+    "payload": {"mediaRef": "evidence:video-23", "mediaRevision": "video-rev-23", "mediaSha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "eventId": "event-1", "decision": "confirm", "eventLabel": "vehicle enters frame", "startFrame": 30, "endFrame": 60, "startMs": 1000, "endMs": 2000}
+  }
+]

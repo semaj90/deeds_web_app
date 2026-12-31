@@ -94,6 +94,19 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 		execute.mockResolvedValueOnce({ rows: rows() });
 		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({ projectionRevision, representationIdentityRevision: rows()[0]!.binding.representationRevision });
 	});
+
+	it('qualifies the side-by-side pair only for its exact workspace', async () => {
+		const suffix = scope.workspaceRevision.slice(7, 15);
+		const workspaceRows = rows().map(row => ({ ...row, collection_name: `${row.collection_name}_${suffix}` }));
+		execute.mockResolvedValueOnce({ rows: workspaceRows });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({
+			projectionRevision, representationIdentityRevision: workspaceRows[0]!.binding.representationRevision,
+		});
+		const staleWorkspace = { ...scope, workspaceRevision: `sha256:${'0'.repeat(64)}` };
+		expect(assessEg2Turbo8ProjectionBindingV1(staleWorkspace, workspaceRows).projectionRevision).toBeNull();
+		expect(assessEg2Turbo8ProjectionBindingV1(scope, [workspaceRows[0], rows()[1]]).projectionRevision).toBeNull();
+		expect(assessEg2Turbo8ProjectionBindingV1(scope, [...workspaceRows, ...rows()]).projectionRevision).toBeNull();
+	});
 	it('rejects unknown paired recipes and colliding representation identities', () => {
 		const wrongRecipe = rows({ projectionRevision: `sha256:${'b'.repeat(64)}` });
 		expect(assessEg2Turbo8ProjectionBindingV1(scope, wrongRecipe).projectionRevision).toBeNull();

@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { z } from 'zod';
+	import TaskboardMediaReview from './TaskboardMediaReview.svelte';
+
+	let { multimodal = false }: { multimodal?: boolean } = $props();
 
 	const RequestSchema = z.object({
 		taskKey: z.string().trim().min(1).max(512),
@@ -18,8 +21,19 @@
 		spanChecksum: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 		score: z.number().finite(),
 		rank: z.number().int().positive(),
-		lanes: z.array(z.enum(['bm25', 'bm42', 'eg2', 'ast_vec'])),
-	}).strict().refine((hit) => hit.endByte > hit.startByte, 'INVALID_EVIDENCE_BYTE_RANGE');
+		lanes: z.array(z.enum(['bm25', 'postgres_fts', 'bm42', 'eg2', 'ast_vec'])),
+	}).refine((hit) => hit.endByte > hit.startByte, 'INVALID_EVIDENCE_BYTE_RANGE');
+
+	const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+	const reviewEvidenceSchema = z.object({
+		producerRevision: z.string().min(1),
+		proposalId: digest,
+		citations: z.array(z.object({
+			id: z.string(), sourceRef: z.string(), sourceRevision: digest,
+			startByte: z.number().int().nonnegative(), endByte: z.number().int().positive(),
+			text: z.string(), spanChecksum: digest, spanSha256: digest,
+		}).strict().refine((citation) => citation.endByte > citation.startByte)).max(10),
+	}).strict();
 
 	const ResponseSchema = z.object({
 		schema: z.literal('atlas.admin-batch-error-fix-response.v1'),
@@ -34,6 +48,7 @@
 		}).nullable().optional(),
 		taskId: z.string().optional(),
 		workspaceRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(),
+		reviewEvidence: reviewEvidenceSchema.optional(),
 		proposal: z.object({
 			taskId: z.string().optional(),
 			relativePath: z.string().optional(),
@@ -63,6 +78,14 @@
 	let error = $state<string | null>(null);
 	let result = $state<ProposalResponse | null>(null);
 	let resultQuery = $state('');
+	let lane = $state<'recommendation' | 'image_observation' | 'temporal_observation'>('recommendation');
+	let recommendationDecision = $state('');
+	const choices = ['Useful', 'Wrong', 'Unsupported', 'Should have abstained'];
+	const displayedHits = $derived(result?.retrieval?.hits.filter((hit) => !multimodal
+		|| result?.reviewEvidence?.citations.some((citation) => citation.id === hit.id
+			&& citation.sourceRef === hit.sourceRef && citation.sourceRevision === hit.sourceRevision
+			&& citation.startByte === hit.startByte && citation.endByte === hit.endByte
+			&& citation.text === hit.text && citation.spanChecksum === hit.spanChecksum)) ?? []);
 	let activeController: AbortController | null = null;
 
 	function highlightSegments(text: string, searchQuery: string): TextSegment[] {
@@ -107,6 +130,7 @@
 		event.preventDefault();
 		error = null;
 		result = null;
+		recommendationDecision = '';
 		const request = RequestSchema.safeParse({ taskKey, workspaceId, repositoryId, query });
 		if (!request.success) {
 			error = request.error.issues[0]?.message ?? 'Check the task and workspace fields.';
@@ -121,7 +145,7 @@
 			const response = await fetch('/api/admin/atlas/batch-error-fix', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(request.data),
+				body: JSON.stringify(multimodal ? { ...request.data, synthesizeWithGemma4: false } : request.data),
 				signal: controller.signal,
 			});
 			const body: unknown = await response.json();
@@ -157,7 +181,17 @@
 		<strong>PROPOSAL ONLY</strong>
 	</header>
 
-	<form onsubmit={submit}>
+	{#if multimodal}
+		<label>Review lane
+			<select bind:value={lane}>
+				<option value="recommendation">Recommendation</option>
+				<option value="image_observation">Image observation</option>
+				<option value="temporal_observation">Video event</option>
+			</select>
+		</label>
+	{/if}
+	{#if lane === 'recommendation'}
+	<form onsubmit={submit} oninput={() => { if (multimodal) { activeController?.abort(); result = null; recommendationDecision = ''; } }}>
 		<label>OpenSpec task key<input bind:value={taskKey} autocomplete="off" placeholder="change-id:TASK-01" required /></label>
 		<label>Workspace ID<input bind:value={workspaceId} autocomplete="off" placeholder="UUID" required /></label>
 		<label>Repository ID<input bind:value={repositoryId} autocomplete="off" placeholder="repo:root" required /></label>
@@ -175,7 +209,7 @@
 				<span>{result.taskId ?? 'Task identity unavailable'}</span>
 			</div>
 			{#if result.workspaceRevision}<p>Workspace revision: <code>{result.workspaceRevision}</code></p>{/if}
-			{#if result.proposal}
+			{#if result.proposal && (!multimodal || displayedHits.length)}
 				<dl>
 					{#if result.proposal.relativePath}<div><dt>Target</dt><dd><code>{result.proposal.relativePath}</code></dd></div>{/if}
 					{#if result.proposal.errorSignature}<div><dt>Diagnostic</dt><dd>{result.proposal.errorSignature}</dd></div>{/if}
@@ -194,9 +228,9 @@
 			{/if}
 			{#if result.retrieval}
 				<div class="signals"><span>Qualified lanes: {result.retrieval.qualifiedLanes.join(', ') || 'none'}</span><span>Degraded lanes: {result.retrieval.degradedLanes.join(', ') || 'none'}</span></div>
-				{#if result.retrieval.hits.length}
+				{#if displayedHits.length}
 					<h4>Source-verified search results</h4>
-					{#each result.retrieval.hits as hit (hit.id)}
+					{#each displayedHits as hit (hit.id)}
 						<article class="evidence">
 							<header><strong>#{hit.rank} · {hit.sourceRef}</strong><span>{hit.lanes.join(', ')}</span></header>
 							<p>Chunk {hit.id} · Bytes {hit.startByte}–{hit.endByte} · score {hit.score.toFixed(5)}</p>
@@ -208,8 +242,26 @@
 					<p>No source-qualified search hits were returned.</p>
 				{/if}
 			{/if}
+			{#if multimodal && result.status === 'PROPOSAL_ONLY'}
+				{#if result.reviewEvidence && displayedHits.length}
+					<p>Producer revision <code>{result.reviewEvidence.producerRevision}</code></p>
+					<p>Proposal <code>{result.reviewEvidence.proposalId}</code></p>
+					<div class="signals" role="group" aria-label="Recommendation decision">
+						{#each choices as choice (choice)}
+							<button type="button" aria-pressed={recommendationDecision === choice}
+								onclick={() => (recommendationDecision = choice)}>{choice}</button>
+						{/each}
+					</div>
+					<p role="status">{recommendationDecision ? `Unsaved recommendation draft · ${recommendationDecision}` : 'Ready for draft review'}</p>
+				{:else}
+					<p role="status">Review unavailable because no citation passed the exact source check.</p>
+				{/if}
+			{/if}
 			<p class="authority">Dispatch: disabled · Completion: disabled · Canonical authority: false · Writes: none</p>
 		</section>
+	{/if}
+	{:else}
+		{#key lane}<TaskboardMediaReview {lane} />{/key}
 	{/if}
 </section>
 

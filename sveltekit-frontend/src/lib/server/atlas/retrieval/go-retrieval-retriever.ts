@@ -42,6 +42,8 @@ export interface GoRetrievalRequestContext {
   representationIdentityRevision?: string;
   embeddingModelId: string;
   embeddingModelRevision: string;
+  /** Explicit query encoder. The representation and revisions above still bind the stored corpus. */
+  queryEncoder?: { representationId: string; embeddingModelId: string; embeddingModelRevision: string };
   expectedQueryVectorSha256?: string;
   allowedSourceRefs: readonly string[];
   projectionRevision?: string;
@@ -61,6 +63,13 @@ export interface GoRetrievalHit {
   representationRevision: number;
   projectionRevision?: string;
   lane: 'go-retrieval';
+  lineage?: {
+    canonicalChunkId: string;
+    physicalChunkRowId: string;
+    contentHashRecipe: 'fullrepo-source-ordinal-content-sha256-v1';
+    lineageBindingChecksum: string;
+    lineageProducerRevision: string;
+  };
   metadata?: Record<string, unknown>;
 }
 
@@ -144,7 +153,13 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         !/^sha256:[a-f0-9]{64}$/.test(context.representationIdentityRevision)) {
         return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_REPRESENTATION_IDENTITY_INVALID');
       }
-      if (context.representationId.startsWith('embeddinggemma2') &&
+      const queryEncoder = context.queryEncoder ?? context;
+      if (context.queryEncoder && (!context.representationIdentityRevision || !projectionRevision ||
+          !['embeddinggemma2_768', 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1'].includes(queryEncoder.representationId) ||
+          !queryEncoder.embeddingModelId.trim() || !queryEncoder.embeddingModelRevision.trim())) {
+        return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_QUERY_ENCODER_BINDING_INVALID');
+      }
+      if (queryEncoder.representationId.startsWith('embeddinggemma2') &&
         (typeof projectionRevision !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(projectionRevision))) {
         return empty('REPRESENTATION_MISMATCH', 'EG2_MRL_PROJECTION_BINDING_MISSING');
       }
@@ -169,10 +184,10 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
           body: JSON.stringify({
             query: input.query,
             limit: Math.max(1, Math.min(100, Math.floor(input.limit))),
-            representation_id: context.representationId,
+            representation_id: queryEncoder.representationId,
             representation_revision: context.representationRevision,
-            embedding_model_id: context.embeddingModelId,
-            embedding_model_revision: context.embeddingModelRevision,
+            embedding_model_id: queryEncoder.embeddingModelId,
+            embedding_model_revision: queryEncoder.embeddingModelRevision,
             ...(context.expectedQueryVectorSha256 ? { expected_query_vector_sha256: context.expectedQueryVectorSha256 } : {}),
             task_id: context.taskId,
             request_id: context.requestId,
@@ -204,11 +219,11 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         const representationUsed = typeof data.representation_used === 'string' ? data.representation_used : '';
         const responseRequestId = typeof data.request_id === 'string' ? data.request_id : '';
         const responseTaskId = typeof data.task_id === 'string' ? data.task_id : '';
-        if (representationUsed !== context.representationId ||
+        if (representationUsed !== queryEncoder.representationId ||
           (context.expectedQueryVectorSha256 && data.verified_query_vector_sha256 !== context.expectedQueryVectorSha256) ||
           responseRequestId !== context.requestId || responseTaskId !== context.taskId ||
-          data.embedding_model_id !== context.embeddingModelId ||
-          data.embedding_model_revision !== context.embeddingModelRevision ||
+          data.embedding_model_id !== queryEncoder.embeddingModelId ||
+          data.embedding_model_revision !== queryEncoder.embeddingModelRevision ||
           (projectionRevision && data.projection_revision !== projectionRevision) ||
           ((projectionRevision || typeof data.representation_revision === 'number') &&
             data.representation_revision !== context.representationRevision) ||
@@ -282,10 +297,28 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
               return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_ORDINAL_CANDIDATE_REJECTED', representationUsed);
             }
           }
+          let lineage: GoRetrievalHit['lineage'];
+          if (context.queryEncoder) {
+            const canonicalId = row.candidate_id;
+            const prefix = `fullrepo:${sourceRef}:`;
+            if (row.canonical_lineage_status !== 'QUALIFIED' || typeof canonicalId !== 'string' ||
+                canonicalId !== row.chunk_id || !canonicalId.startsWith(prefix) ||
+                !/^(0|[1-9][0-9]*)$/.test(canonicalId.slice(prefix.length)) ||
+                !/^(?:sha256:)?[a-f0-9]{64}$/.test(contentHash) ||
+                typeof row.physical_chunk_row_id !== 'string' ||
+                !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(row.physical_chunk_row_id) ||
+                typeof row.lineage_binding_checksum !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/.test(row.lineage_binding_checksum) ||
+                typeof row.lineage_producer_revision !== 'string' || !row.lineage_producer_revision.trim()) {
+              return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_CANDIDATE_LINEAGE_MISSING', representationUsed);
+            }
+            lineage = { canonicalChunkId: canonicalId, physicalChunkRowId: row.physical_chunk_row_id,
+              contentHashRecipe: 'fullrepo-source-ordinal-content-sha256-v1', lineageBindingChecksum: row.lineage_binding_checksum,
+              lineageProducerRevision: row.lineage_producer_revision };
+          }
           hits.push({
             packetKey,
             sourceRef,
-            contentHash,
+            contentHash: lineage && !contentHash.startsWith('sha256:') ? `sha256:${contentHash}` : contentHash,
             score: row.score,
             workspaceRevision,
             sourceRevision,
@@ -293,6 +326,7 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             representationRevision,
             ...(projectionRevision ? { projectionRevision } : {}),
             lane: 'go-retrieval',
+            ...(lineage ? { lineage } : {}),
             metadata: { candidateId: typeof row.chunk_id === 'string' ? row.chunk_id : undefined,
               ...(currentScope ? { candidateOrdinal: row.candidate_ordinal, ordinalMapChecksum: ordinalFence!.state.ordinalMap.ordinalMapChecksum,
                 workspaceHeadRevision: ordinalFence!.state.head.workspaceHeadRevision, dagEpoch: ordinalFence!.state.dagEpoch,

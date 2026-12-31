@@ -195,6 +195,7 @@ type codebaseFilterStatsV1 struct {
 	HistoricalSourceExcludedCount int
 	EligibleCandidateCount        int
 	PartialResults                bool
+	canonicalChunks               map[string]qdrantChunk
 }
 
 // matchesNormalizedPathPrefixV1 checks whether a chunk's canonical/source/file path matches

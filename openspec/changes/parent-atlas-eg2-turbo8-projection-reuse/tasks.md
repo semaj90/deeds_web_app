@@ -39,3 +39,31 @@
 - [ ] 3.2 Decide whether the 34,353 metadata-only points (34,360 before the text check) may be labelled FP32, or need their vectors uploaded again
 - [ ] 3.3 Add the planned points to both turbo8 collections
 - [ ] 3.4 Move existing points and both mappings to one workspace revision, then check with a signed-in Go search
+
+## Blocker: `:8100` switch to the `b2f3f976` collection pair (2026-12-30)
+
+- [ ] **BLOCKED** (waiting on source_revision deferral, or an explicit lift of it). `:8100` stays on the old pair.
+  - Switch attempted 3 times, rolled back each time; old-pair search returns 200.
+  - Cause: results fail `EG2_TURBO8_CANONICAL_LINEAGE_UNQUALIFIED:NO_PROVEN_LINEAGE`. Read-only trace of one query, top 200: new pair 0 pass (12 proven lineage, 0 packets at the chunk's workspace revision); old pair 9 pass.
+  - Chunks bound at `b2f3f976` (234,437): 10,440 match a packet; 103,577 (11,093 files) have no packet; 120,325 (14,687 files) have a packet at another revision (`packet_key` is unique, derived from `source_ref`); 95 lack a workspace revision.
+  - Ready already (not the blocker): Qdrant `projection_revision` and 15 payload indexes on both new collections, registry rows.
+  - Do not loosen the Go lineage check.
+
+## Handoff 2026-12-30: b2f3f976 lineage gate (read-only findings; no database writes)
+
+Gate: `canonicalChunkLineageSQLByID` (`services/go-retrieval-service/main.go`), via `atlas_packet_chunk_lineage`, not `metadata->>'packet_key'`. `:8100` stays on the old collection pair.
+
+Census of 223,539 chunks: 128,610 no lineage row; 94,869 packet at `e24bb971...`; 58 packet with NULL source/workspace revision; 2 pass.
+
+- [x] LINEAGE-B2F3-01 Checksum recipe recovered and reproduced on the passing packets (`scripts/atlas/lib/workspace-source-binding-reconciliation-v1.mjs:54`; includes workspace revision).
+- [x] LINEAGE-B2F3-02 Read-only rebind plan (`.tmp/review/packet-advance-plan-b2f3-v1.json`): 14,392 MOVABLE packets.
+- [x] LINEAGE-B2F3-03 SQL simulation of the gate with target values (`.tmp/review/packet-advance-gate-replay-b2f3-v1.json`): +90,435 chunks would pass (90,437 = 40.5%). SIMULATION_ONLY; Go service not run.
+- [ ] LINEAGE-B2F3-04 Before any apply: keep packet and chunk coupled. Planner reports 10,103 chunks coupled at older revisions; only 271 ALL_MEMBERS packets (9,195 chunks) move together; 908 others would unpair and could break current `:8100` search.
+- [ ] LINEAGE-B2F3-05 Produce packets/lineage for 128,610 chunks: 103,193 no packet; 16,102 older packet, content changed; 5,623 older packet, content same; 3,669 NULL revision; 23 at current revision. Existing proposer `freeze-pkt-lineage-current-single-chunk-v1.mjs`. CAUTION: `apply-pkt-lineage-09-historical-promotion-v1.mjs` COMMITS unless `--rehearse`.
+- [ ] LINEAGE-B2F3-06 Give the 58 lineage-linked packets source/workspace revisions.
+- [ ] LINEAGE-B2F3-07 Any write above needs operator approval and is deferred until after Phase 20 (source_revision rule).
+
+Other open items:
+- [ ] P4-PROVENANCE-01 Verify a person approved the ontology crosswalk mappings (pagerank->graph, bm25->retrieval) before building on the DSPy canary (canary numbers are pasted, not re-run).
+- [ ] P4-QRELS-01 Draft 120-query set (60/30/30), labels left for human review. No GEPA compile before review.
+- [ ] TASK-TUPLES-01 `scripts/atlas/task-evidence-chain-v1.py` (uncommitted): one task, 47 nodes, 48 PROPOSAL_ONLY tuples in `.tmp/atlas/`; semantic and BM25 overlap 1; 4/47 proven lineage. Not judged for relevance; nouns not POS-tagged; not stored in DB.

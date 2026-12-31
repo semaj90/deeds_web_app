@@ -10,7 +10,7 @@ vi.mock('$lib/server/db/client.js', () => ({
 import { GET } from './+server.js';
 
 describe('/api/reconstruction/catalog-search', () => {
-	it('merges all 5 catalog owners when q is empty', async () => {
+	it('merges all catalog sources when q is empty', async () => {
 		const url = new URL('http://localhost/api/reconstruction/catalog-search?limit=50');
 		const res = await GET({ url } as Parameters<typeof GET>[0]);
 		expect(res.status).toBe(200);
@@ -25,8 +25,9 @@ describe('/api/reconstruction/catalog-search', () => {
 		expect(body.countsByKind.environment).toBe(6);
 		expect(body.countsByKind.parametric_primitive).toBe(10);
 		expect(body.countsByKind.blueprint).toBe(3);
-		expect(body.countsByKind.authoring_primitive).toBe(8);
+		expect(body.countsByKind.authoring_primitive).toBe(10);
 		expect(body.countsByKind.shader).toBeGreaterThanOrEqual(10);
+		expect(body.countsByKind.texture).toBe(10);
 		expect(body.hits).toHaveLength(50);
 	});
 
@@ -57,6 +58,21 @@ describe('/api/reconstruction/catalog-search', () => {
 		expect(body.total).toBe(3);
 		expect(body.hits.map((h) => h.kind)).toEqual(['blueprint', 'blueprint', 'blueprint']);
 		expect(body.countsByKind.environment).toBe(6);
+	});
+
+	it('finds the ocean LOD recipe under textures', async () => {
+		const url = new URL('http://localhost/api/reconstruction/catalog-search?q=ocean+lod&kind=texture');
+		const response = await GET({ url } as Parameters<typeof GET>[0]);
+		expect(await response.json()).toMatchObject({
+			ok: true,
+			total: 1,
+			hits: [{
+				id: 'texture:ocean_swell',
+				kind: 'texture',
+				source: 'procedural-material-bank-v1',
+				meta: { format: 'CI4', lodSizes: [128, 64, 32, 16], paletteBytes: 64 }
+			}]
+		});
 	});
 
 	it('supports ?source=pg against mocked PG18 rows', async () => {

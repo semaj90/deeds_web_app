@@ -1,7 +1,7 @@
 # ✅ Feedback Loops A & B — Wired & Ready
 
-**Commit**: `3d02e39f20`  
-**Timestamp**: June 24, 2026  
+**Commit**: `3d02e39f20`
+**Timestamp**: June 24, 2026
 **Status**: Production-ready (non-blocking, zero latency impact)
 
 ---
@@ -151,7 +151,7 @@ WHERE used_in_answer = true;
 
 ### Quarter 2: Production Deployment
 - [ ] Decay old demand_scores (half-life = 7 days)
-- [ ] Multi-model support (Qwen, Llama)
+- [ ] Multi-model support (Qwen)
 - [ ] Feedback to RAG/KAG/DAG components
 
 ---
@@ -192,5 +192,5 @@ Loop B doesn't train Gemma4 on facts or code patterns. It trains Gemma4 on **sel
 
 ---
 
-**Shipped by**: Claude Code v4.5 (Haiku 4.5)  
+**Shipped by**: Claude Code v4.5 (Haiku 4.5)
 **Ready for**: Integration testing, staging validation, production rollout

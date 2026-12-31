@@ -17,6 +17,9 @@ from atlas_graph_runtime.obo_taxonomy_topk_helpers_v1 import (
     map_keywords_and_relations_v1,
     parse_obo_text_v1,
 )
+from atlas_graph_runtime.curie_query_intent_v1 import (
+    extract_structured_query_kv_v1,
+)
 
 
 def _assign_nes_lod_tier_v1(score: float) -> str:
@@ -197,6 +200,7 @@ def propose_query_intent(req: QueryIntentRequest) -> dict[str, Any]:
         # OBO output is a parallel advisory for callers; existing domain_candidates
         # and OAKLib remain the intent and taxonomy owners, respectively.
         "obo_taxonomy_proposal": _obo_query_proposal_v1(req.query),
+        "stage1_kv": extract_structured_query_kv_v1(req.query),
         "symbol_filters": {"kinds": kinds, "operations": ops},
         "retrieval": {
             "lexical": True,
