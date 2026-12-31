@@ -1308,3 +1308,77 @@ Already present, no new task: `three-mesh-bvh` picking (including `CrimeSceneVie
 **Suggested first step (not a task-board order):** E2E-04. It is a recorded failure and can be diagnosed read-only by rerunning transcription and capturing the error.
 
 **Also open from 12-26:** a dragged or resized object has never been saved for real (writes a scene revision; needs approval). See the 12-26 section above and its next steps.
+
+## Scene Composer plan (2026-12-30, from a pasted proposal; no checkbox changed)
+
+Audit level: file-name and text search only. Nothing was run, so "exists" means PRESENT, not proven.
+
+| Proposal item | What the repo has | Decision |
+|---|---|---|
+| `atlas_mesh_*`, `atlas_scene_*` tables | `scene_assets`, `scene_asset_files`, `scene_document_revisions`, `scene_markers`, `asset_registry_entries_v1`, `asset_bin_buckets_v1` | Reuse; no new tables until a named gap |
+| New `/scenes/*`, `/assets/*` routes | `api/reconstruction/{asset-blueprint,asset-registry,blockout,catalog-search,compile,model-packet,scene-intent}`, `api/cases/[id]/{scenes,scene-reconstruction}` | Extend these |
+| Procedural blueprints, triangle budgets | `lib/reconstruction/procedural-asset-factory-v1.ts` (hard budget check) | Owner |
+| CHR3D `pack_xyz10_v1` | TS codec `lib/spatial/chr3d-world-tile-codec-v1.ts`, Python, C++/WASM parity files | Extend only; parity not re-run |
+| Multi-BVH | `lib/splat/spatial-bvh-manager-v1.ts` | Owner |
+| Move, turn, resize, undo | `SceneRuntimeRecipeCanvas.svelte` (`transformEdits`) | Built; do not rebuild |
+| Drag asset into viewport | only case-exhibit drag in `CrimeSceneViewer3D.svelte` | Missing for catalog assets |
+| LOD / retro profiles | `lib/splat/nes-lod-budget-v1.ts`, indexed palette owners (section 15) | Wiring not checked |
+| WebGPU composer | MAP-06 keeps Three.js/WebGL2 | No renderer change; no Babylon.js here |
+
+**Blocker (from the 2026-12-26 note):** the saved scene format cannot express added, deleted or duplicated objects, so drag-to-place cannot persist until it can.
+
+**First vertical slice:** search catalog, place one asset, move it, save, reload, same scene.
+
+- [ ] COMP-01 Read `scene_document_revisions` and the draft manifest; design a versioned addition for placed instances (asset id, mesh revision/digest, transform). Old revisions must still load. Migration only if needed, with approval.
+- [ ] COMP-02 Keep `catalogAssetId`, `previewAssetId` and `sceneInstanceId` distinct, so a preview model cannot be saved as the catalog asset. First reproduce the reported oak-tree/detective-sample preview mix-up.
+- [ ] COMP-03 Catalog drag-and-drop plus a click-to-place alternative; payload is a reference, not mesh bytes. Placed objects are demonstrative, never evidence anchors.
+- [ ] COMP-04 Instance the shared geometry; update BVH bounds on move.
+- [ ] COMP-05 Save and reload test for the slice (a real save writes a permanent revision row; needs approval).
+- [ ] COMP-06 After 01-05: docked inspector (non-modal) over the existing transform state; hierarchy list.
+- [ ] COMP-07 Later: LOD levels and texture palette profiles through existing owners, with measured triangle and byte counts.
+- [ ] COMP-08 Later: GLB/JSON/CHR3D export with digest checks.
+
+### COMP-01 design (2026-12-30, read-only; corrects the "Blocker" paragraph above)
+
+The blocker was overstated. `sceneDocumentV1Schema` (`lib/splat/scene-document-v1.ts`) already has optional `geometryRecipes` and `authoredSceneObjects` (`lib/reconstruction/scene-object-contract-v1.ts`): UUID `objectId`, `recipeId`, `ontologyConceptId`, transform, instancing fields, optional evidence `sourceBinding`. Each revision stores the whole manifest, so add, delete and duplicate are edits to that array. No migration and no new schema version found necessary.
+
+| Decision | Detail |
+|---|---|
+| Placed object | one `authoredSceneObjects` entry; `objectId` = new UUID (the `sceneInstanceId`) |
+| Catalog identity | `recipeId` = catalog recipe; preview ids are never saved |
+| Shared mesh | `isInstanced` + `instancedMeshKey` = recipe key; no mesh bytes in the document |
+| Evidence | no `sourceBinding` for catalog placements (demonstrative only) |
+| Move/turn/resize | edit the entry's `transform`; `transformEdits` stays for planned house objects |
+| Delete / duplicate | remove entry / copy with a new UUID |
+| Old revisions | field is optional, so they load unchanged |
+
+Not checked: a text search found no UI writer or renderer for `authoredSceneObjects`; the save route's preservation of unknown-to-the-canvas fields; whether an imported (non-recipe) GLB can be expressed (it has no `recipeId`; `objects[]` with `assetSha256` may be the fit).
+
+Next: COMP-03a render saved `authoredSceneObjects`; COMP-03b add by click-to-place; COMP-03c drag-and-drop; then COMP-05.
+
+COMP-03a (2026-12-30): `lib/reconstruction/scene-placed-objects-three-v1.ts` draws saved `authoredSceneObjects` (box, sphere, cylinder, cone) and `SceneRuntimeRecipeCanvas.svelte` shows and selects them; other geometry is counted as not drawn. No move, add or delete yet. 2 unit tests pass; native check shows no error in these files (6 remain in `scene-controller-v1.ts` and `scene-encoder-project-v1.ts`). Not verified in a browser.
+
+### HANDOFF 2026-12-30 (scene composer) - nothing committed
+- [x] COMP-03a-code Draw and select saved box/sphere/cylinder/cone objects (2 unit tests; native check clean for these files).
+- [ ] COMP-03a-proof See it in a browser with a scene that has `authoredSceneObjects` (no UI creates them yet).
+- [ ] COMP-03b Click-to-place those four shapes: write `geometryRecipes` + `authoredSceneObjects`; local until saved. Start here.
+- [ ] COMP-03c Move/turn/resize/delete placed objects (today `transformEdits` accepts planned actors/primitives only), then drag-and-drop.
+- [ ] COMP-03d Other shapes (torus, wedge, stairs, etc.): recipe `primitiveKind` does not allow them; needs a format addition or GLB.
+- [ ] COMP-03e Load saved `glb` objects (Blender or nock3d props). Needs an asset reference design.
+- COMP-05 save/reload test writes a permanent revision row: ask the user first.
+- No schema migration found necessary. Primitives already exist in `scene-primitive-registry-v1.ts`; do not copy Blender source (GPL).
+- nock3d (`Downloads/nock3d-main.zip`, Apache-2.0): offline prop maker only; README/package read, not run.
+
+## HANDOFF 2026-12-30 (evening): scene encoder video export
+
+Branch `session/2026-12-16-eg2-convergence`; nothing committed. Synthetic scene only.
+
+- [x] SCENE-VIDEO-01 `/demos/scene-encoder` "Export Video": browser renders 241 frames (1280x720 JPEG), `POST .../scene-encoder/export`, FFmpeg `h264_nvenc` burns in the demonstrative label, page plays and downloads the MP4. Files: `+page.svelte`, `export/+server.ts`, `src/lib/server/reconstruction/scene-video-export-v1.ts`. Proof: one headless Chrome run on the dev server (8.03 s, 2,062,074 bytes, 0 page errors, one frame checked by eye); `svelte-check-native` 2257 files, 0 errors.
+- [ ] SCENE-VIDEO-02 Spec for the export helper (rejects non-JPEG, size cap, label present).
+- [ ] SCENE-VIDEO-03 Production `BODY_SIZE_LIMIT` not set or tested for the frame upload.
+- [x] SCENE-VIDEO-04 Dawn colour-grade + layer-mask pass: `services/scene-export-worker/` (`webgpu@0.6.2` exact, installed with `--ignore-scripts`; its postinstall is macOS-only). Export takes an optional grade (`?saturation&brightness&contrast`, page checkbox, default off); label is drawn after the grade; a missing, failing or no-output worker fails the export. Proof (2026-12-30): `node --test` 5/5, GPU vs CPU reference max channel difference 0 at 67x35 on the RTX 3060 Ti (neutral, graded, greyscale, layer mask); `encodeSceneFramesV1` run directly on 241 synthetic 1280x720 frames with `FFMPEG_PATH` (`.stacher/ffmpeg.exe`): off / neutral / graded all 241 frames, neutral vs off PSNR 41 dB, one frame checked by eye; `svelte-check-native` 2257 files, 0 errors. `.gitignore` now exempts the worker folder from `/services/*` (lock file stays ignored). Not proven (dev server :5173 was not answering): the HTTP route and page controls in a browser; the layer mask in the export (the browser sends no layer IDs). `tools/ffmpeg` on PATH cannot use NVENC with driver 580.88 (needs 610+).
+- [ ] SCENE-VIDEO-05 LibTorch alignment: deferred, not needed for a synthetic scene with an exact camera.
+
+Also open from this session (details in chat only):
+- `origin/main`: `scripts/atlas/build-tier-b-task-draft-v1.mjs` and `run-final-integration-gate.ps1` fail to parse. Offered: new branch from `origin/main`, fix both, carry the harness `timingScope` line and notes from the harness and kanban branches, open a PR. Not yet approved.
+- Disk: `deeds-web-app-merged-check` worktree removed by the operator; harness and kanban removal commands offered, not run. C: about 8 GB free.
