@@ -8,6 +8,7 @@ from PIL import Image
 
 from atlas_spatial.masked_relief_glb_v1 import (
     build_masked_relief_geometry,
+    build_pii_filler_relief_glb,
     build_relief_lod_bundle,
     pack_glb_v2,
     quantize_palette_rgba16_be,
@@ -56,3 +57,25 @@ def test_quantize_and_pack_glb_v2_and_lod_bundle(tmp_path: Path):
     assert magic == b"glTF"
     assert version == 2
     assert length == len(glb)
+
+
+def test_pii_filler_relief_glb_embeds_no_source_rgb(tmp_path: Path):
+    mask = np.zeros((32, 32), dtype=np.uint8)
+    mask[6:26, 8:24] = 255
+    depth = np.tile(np.linspace(20, 220, 32, dtype=np.uint8), (32, 1))
+    mp, dp = tmp_path / "mask.png", tmp_path / "depth.png"
+    out = tmp_path / "pii-filler.glb"
+    Image.fromarray(mask).save(mp)
+    Image.fromarray(depth).save(dp)
+
+    meta = build_pii_filler_relief_glb(
+        mp, dp, out, step=2, depth_blur_radius=3.0, jump_threshold=0.2
+    )
+    assert meta["piiRedacted"] is True
+    assert meta["sourceRgbEmbedded"] is False
+    assert meta["canonicalEvidence"] is False
+    assert meta["vertices"] > 0
+    assert meta["triangles"] > 0
+    glb = out.read_bytes()
+    magic, version, length = struct.unpack_from("<4sII", glb, 0)
+    assert magic == b"glTF" and version == 2 and length == len(glb)

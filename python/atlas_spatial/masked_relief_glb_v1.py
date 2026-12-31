@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 N64_TMEM_BYTES = 4096
 N64_TLUT_RGBA16_BYTES = 32
@@ -253,3 +253,61 @@ def build_relief_lod_bundle(
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
+
+
+def build_pii_filler_relief_glb(
+    mask_path: Path,
+    depth_path: Path,
+    out_path: Path,
+    *,
+    step: int = 4,
+    depth_scale: float = 0.25,
+    jump_threshold: float = 0.08,
+    depth_blur_radius: float = 4.0,
+    filler_rgb: tuple[int, int, int] = (128, 128, 128),
+) -> dict[str, Any]:
+    """Export a PII filler mask depth-relief .glb using ONLY mask + depth (zero source RGB).
+
+    Optional Gaussian smoothing suppresses fine facial/body contours while preserving
+    coarse silhouette and occlusion placement. Embeds a flat synthetic 4x4 neutral PNG.
+    """
+    mask = np.asarray(Image.open(mask_path).convert("L")) > 127
+    depth_img = Image.open(depth_path).convert("L")
+    if depth_blur_radius > 0:
+        depth_img = depth_img.filter(ImageFilter.GaussianBlur(radius=depth_blur_radius))
+    depth = np.asarray(depth_img)
+
+    pos, uvs, idx = build_masked_relief_geometry(
+        mask, depth, step=step, depth_scale=depth_scale, jump_threshold=jump_threshold
+    )
+
+    filler_img = Image.new("RGB", (4, 4), color=filler_rgb)
+    tex_buf = io.BytesIO()
+    filler_img.save(tex_buf, format="PNG")
+    tex_png = tex_buf.getvalue()
+
+    glb = pack_glb_v2(pos, uvs, idx, tex_png)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(glb)
+
+    aabb_min = pos.min(axis=0).tolist() if len(pos) else [0.0, 0.0, 0.0]
+    aabb_max = pos.max(axis=0).tolist() if len(pos) else [0.0, 0.0, 0.0]
+
+    return {
+        "schema": "atlas.pii-filler-relief-glb.v1",
+        "piiRedacted": True,
+        "sourceRgbEmbedded": False,
+        "canonicalEvidence": False,
+        "canonicalAuthority": False,
+        "step": step,
+        "depthBlurRadius": depth_blur_radius,
+        "fillerRgb": list(filler_rgb),
+        "vertices": int(len(pos)),
+        "triangles": int(len(idx) // 3),
+        "bvhLeafAabbMin": [round(float(v), 6) for v in aabb_min],
+        "bvhLeafAabbMax": [round(float(v), 6) for v in aabb_max],
+        "glbBytes": len(glb),
+        "glbPath": str(out_path).replace("\\", "/"),
+        "glbSha256": "sha256:" + hashlib.sha256(glb).hexdigest(),
+        "texturePngSha256": "sha256:" + hashlib.sha256(tex_png).hexdigest(),
+    }
