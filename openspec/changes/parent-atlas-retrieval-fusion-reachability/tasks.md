@@ -434,7 +434,7 @@ This is the highest-value fix: it protects real production traffic through
     covered by the 2026-09-06 RF6 fix below: one best contribution per logical lane, with
     physical executor support retained as provenance. These remain separate bugs in two
     different pipelines; fixing one does not fix the other.
-- [x] `laneEvidence` retention — **PROVEN 2026-09-05** as part of
+- [x] `laneEvidence` retention — `sveltekit-frontend/src/lib/server/retrieval/__tests__/search-runtime-fusion.test.ts` (RF6 two-executor fixture, 2027-01-01, receipt `.tmp/review/wave35-live-1798823320748-bound/rf6.json`, sha256:33dcb095580be1e4056743fe34687ab811d3a3d5ec197a0becb6b2e6a935c891). **PROVEN 2026-09-05** as part of
       `RF6-SEMANTIC-VOTE-01`. Each fused logical lane records `bestRank`, `bestScore`,
       `supportingHitCount`, `supportingBackendIds`, `executorIds`, and contributing
       score sources. The lane contributes exactly once; executor multiplicity remains

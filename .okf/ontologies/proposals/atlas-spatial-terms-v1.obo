@@ -1,0 +1,24 @@
+format-version: 1.2
+data-version: atlas-spatial-terms-v1-proposal
+ontology: atlas-spatial
+
+! PROPOSED terms, not reviewed and not admitted. Tuples that cite them stay reference-only tags.
+
+[Term]
+id: atlas-spatial:triangle_mesh
+name: triangle mesh
+
+[Term]
+id: atlas-spatial:mesh_vertex
+name: mesh vertex
+def: "A point of a mesh, addressed by (primitive id, ordinal)." []
+
+[Term]
+id: atlas-spatial:image_relief_local
+name: image relief local frame
+def: "Image-local frame with relative depth; no metric or geographic anchor." []
+
+[Term]
+id: atlas-spatial:estimated_relative_geometry
+name: estimated relative geometry
+def: "Geometry estimated from one image; not a measurement." []

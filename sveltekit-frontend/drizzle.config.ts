@@ -46,6 +46,8 @@ export default {
     '!codebase_wiki_pages', '!graph_expansion_cache', '!gpu_performance_metrics',
     '!mapreduce_map_queue', '!mapreduce_reduce_results', '!migrations',
     '!library_identities',
+    '!fictional_sim_runs', // drizzle/manual/20270101_fictional_sim_runs_v1.sql
+    '!case_location_observations', '!case_location_decisions', // drizzle/manual/20270101_case_location_observations_v2.sql
     '!atlas_research_runs', '!atlas_fetches', '!atlas_fetch_attempts', '!atlas_source_revisions', '!atlas_extractions',
 
     // Parent Atlas feature intelligence / structural identity plane. Runtime

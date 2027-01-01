@@ -6,6 +6,8 @@ export default defineConfig({
 	testDir: './tests/e2e',
 	testMatch: [
 		'scene-motion-edit-v1.spec.ts',
+		'scene-path-keyframe-reopen-v1.spec.ts',
+		'scene-raster-webgpu-parity-v1.spec.ts', 'fictional-roam-v1.spec.ts', 'case-location-map-v1.spec.ts',
 		'set-the-scene-workflow.spec.ts',
 		'parent-atlas-v2-character-runtime.spec.ts',
 		'crime-scene-comprehensive-v1.spec.ts'

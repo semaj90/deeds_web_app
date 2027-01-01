@@ -476,6 +476,10 @@ describe('RF6-SEMANTIC-VOTE-01 — one vote per revision-qualified dense candida
         contributionCount: 1,
         supportingHitCount: 2,
         executorIds: ['qdrant', 'turbovec'],
+        bestRank: 1,
+        bestScore: 0.91,
+        supportingBackendIds: ['qdrant-point-1', 'turbovec-point-1'],
+        contributingSources: ['qdrant_768'],
       }),
     ]);
   });

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { buildOpenSpecPg18InlineEvidenceRecordsV2 } from './build-openspec-pg18-inline-evidence-index-v2.mjs';
+import { buildWave35TaskTestEvidenceOverlayV1 } from './build-wave35-task-test-evidence-overlay-v1.mjs';
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -16,14 +18,42 @@ const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex'
 
 const inputBytes = fs.readFileSync(absolute(inputFile));
 const indexReceipt = JSON.parse(fs.readFileSync(absolute(receiptFile), 'utf8'));
-if (sha256(inputBytes) !== indexReceipt.outputSha256 || indexReceipt.canonicalAuthority !== false || indexReceipt.writesPerformed !== false) {
+const v2 = indexReceipt.schema === 'atlas.openspec-pg18-inline-evidence-index-receipt.v2';
+const digest = bytes => v2 ? 'sha256:' + sha256(bytes) : sha256(bytes);
+if ((!v2 && indexReceipt.schema !== 'atlas.openspec-inline-evidence-index-receipt.v1')
+	|| digest(inputBytes) !== indexReceipt.outputSha256 || indexReceipt.canonicalAuthority !== false || indexReceipt.writesPerformed !== false) {
 	throw new Error('EVIDENCE_INDEX_RECEIPT_MISMATCH_OR_UNSAFE_AUTHORITY');
 }
 
 const rows = inputBytes.toString('utf8').trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
 const matches = rows.filter((row) => row.recordType === 'catalog-match');
 const tests = rows.filter((row) => row.recordType === 'test-batch');
-if (matches.length !== indexReceipt.matchCount) throw new Error('CATALOG_MATCH_COUNT_MISMATCH');
+if (matches.length !== (v2 ? indexReceipt.recordCount : indexReceipt.matchCount)) throw new Error('CATALOG_MATCH_COUNT_MISMATCH');
+const validation = option('--validation', null);
+let observations = null;
+if (v2) {
+	const catalogFile = absolute(indexReceipt.input);
+	if (!catalogFile.startsWith(root + path.sep)) throw new Error('INVALID_CATALOG_PATH');
+	const bytes = fs.readFileSync(catalogFile);
+	if (digest(bytes) !== indexReceipt.inputSha256) throw new Error('CATALOG_CHECKSUM_MISMATCH');
+	const catalog = JSON.parse(bytes.toString('utf8'));
+	const rebuilt = buildOpenSpecPg18InlineEvidenceRecordsV2(catalog, root);
+	if (catalog.workspaceContentRevision !== indexReceipt.workspaceRevision
+		|| JSON.stringify(rows) !== JSON.stringify(rebuilt)) throw new Error('INDEX_REPLAY_MISMATCH');
+	if (validation) {
+		const proof = fs.readFileSync(absolute(validation));
+		const overlay = buildWave35TaskTestEvidenceOverlayV1({ pgRecords: matches, root,
+			workspaceRevision: indexReceipt.workspaceRevision, validation: JSON.parse(proof.toString('utf8')) });
+		observations = { validation, sha256: digest(proof), status: overlay.status,
+			rows: overlay.rows.map(({taskId, taskRef, taskBlockSha256, testEvidence: e}) => ({
+				taskId, taskRef, taskBlockSha256, status: e.status, score: e.validationScore,
+				passed: e.assertionsPassed, total: e.assertionsTotal, receipt: e.receipt, receiptSha256: e.receiptSha256
+			})) };
+	}
+} else if (validation) throw new Error('VALIDATION_REQUIRES_V2');
+const isTask = row => Boolean(row.taskId && (v2
+	? row.mappingReview.pairJoinEligible && row.mappingReview.status === 'EXACT_CURRENT_TASK'
+	: row.mappingKind === 'TASK_ID'));
 
 const fields = ['CREATED', 'WIRED', 'PROVEN', 'DONE'];
 const counts = Object.fromEntries(fields.map((field) => [field, {}]));
@@ -39,7 +69,7 @@ const byChange = {};
 for (const row of matches) {
 	const group = byChange[row.changeId] ??= { catalogMatches: 0, taskIds: 0, sectionAnchors: 0, created: {}, wired: {}, proven: {}, done: {} };
 	group.catalogMatches++;
-	if (row.mappingKind === 'TASK_ID' && row.taskId) group.taskIds++;
+	if (isTask(row)) group.taskIds++;
 	else group.sectionAnchors++;
 	for (const [field, key] of [['CREATED', 'created'], ['WIRED', 'wired'], ['PROVEN', 'proven'], ['DONE', 'done']]) {
 		const status = row.ganEvidence?.[field]?.status ?? 'MISSING';
@@ -66,15 +96,26 @@ const output = {
 	indexReceipt: receiptFile,
 	indexReceiptSha256: sha256(fs.readFileSync(absolute(receiptFile))),
 	catalogMatchCount: matches.length,
-	canonicalTaskIdCount: matches.filter((row) => row.mappingKind === 'TASK_ID' && row.taskId).length,
-	sectionAnchorCount: matches.filter((row) => row.mappingKind !== 'TASK_ID' || !row.taskId).length,
+	canonicalTaskIdCount: matches.filter(isTask).length,
+	sectionAnchorCount: matches.filter(row => !isTask(row)).length,
+	...(v2 && {
+		workspaceRevision: indexReceipt.workspaceRevision,
+		ledgerMarks: { open: matches.filter(row => row.ledger.declaredState === ' ').length,
+			partial: matches.filter(row => row.ledger.declaredState === '~').length,
+			checked: matches.filter(row => /^(x|X)$/.test(row.ledger.declaredState)).length },
+		catalogCountDrift: matches.filter(row => row.pg18.objects.some(o => o.rowCountMatches === false))
+			.map(row => ({ sourceRef: row.ledger.currentSourceRef, taskId: row.taskId,
+				deltas: row.pg18.objects.filter(o => o.rowCountMatches === false)
+					.map(({table, claimedRows, observedRows}) => ({table, claimedRows, observedRows})) })),
+		candidateSuiteObservations: observations,
+	}),
 	fourStageCounts: counts,
 	byChange,
 	testBatches,
 	interpretation: {
 		catalogReferenceOnlyIsNotBehavioralProof: true,
 		modelProposalsAreNotEvidenceOrTaskAcceptance: true,
-		openTaskCount: matches.filter((row) => row.ganEvidence?.DONE?.status === 'OPEN').length,
+		openTaskCount: matches.filter(row => v2 ? row.ledger.declaredState === ' ' : row.ganEvidence?.DONE?.status === 'OPEN').length,
 		unsupportedCompletionClaims: 'Preserve current GAN gate result; this summary does not alter or override it.'
 	},
 	canonicalAuthority: false,

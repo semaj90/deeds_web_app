@@ -1,8 +1,9 @@
 import { redirect } from '@sveltejs/kit';
-import { and, desc, eq, or } from 'drizzle-orm';
+import { and, desc, eq, isNull, or } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 import { db } from '$lib/server/db/client';
 import { cases, evidence } from '$lib/server/db/schema-postgres.js';
+import { spatialPrimitivesV1 } from '$lib/server/db/schema/spatial-primitives.js';
 import { isUuid } from '$lib/server/validation.js';
 
 /**
@@ -35,9 +36,13 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				aiAnalysis: evidence.aiAnalysis
 			})
 			.from(evidence)
-			.where(eq(evidence.caseId, caseId))
+			.where(and(eq(evidence.caseId, caseId), isNull(evidence.deletedAt)))
 			.orderBy(desc(evidence.createdAt))
 			.limit(200);
+		const primitives = await db.select({ evidenceId: spatialPrimitivesV1.evidenceId, createdAt: spatialPrimitivesV1.createdAt })
+			.from(spatialPrimitivesV1).innerJoin(evidence, eq(evidence.id, spatialPrimitivesV1.evidenceId))
+			.where(and(eq(evidence.caseId, caseId), isNull(evidence.deletedAt))).orderBy(desc(spatialPrimitivesV1.createdAt));
+		const primitiveEvidence = new Set(primitives.map((primitive) => primitive.evidenceId));
 
 		const items: ReliefItem[] = rows
 			.filter((r) => /^image\//i.test(r.mimeType ?? r.fileType ?? ''))
@@ -51,7 +56,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 					id: r.id,
 					title: r.title || 'Untitled evidence',
 					imageUrl: `/api/evidence/${id}/download?inline=1&caseId=${encodeURIComponent(caseId)}`,
-					depthUrl: bound ? `/api/evidence/${id}/depth-map` : null
+					depthUrl: bound ? `/api/evidence/${id}/depth-map` : null,
+					primitiveUrl: primitiveEvidence.has(r.id) ? `/api/cases/${encodeURIComponent(caseId)}/spatial-primitives/${id}` : null
 				};
 			});
 		return { caseId, items, loadError: null as string | null };
@@ -65,4 +71,5 @@ export interface ReliefItem {
 	title: string;
 	imageUrl: string;
 	depthUrl: string | null;
+	primitiveUrl: string | null;
 }

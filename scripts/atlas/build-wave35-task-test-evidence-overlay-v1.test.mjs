@@ -9,6 +9,22 @@ import { buildWave35TaskTestEvidenceOverlayV1 } from './build-wave35-task-test-e
 const digest = (value) => `sha256:${crypto.createHash('sha256').update(value).digest('hex')}`;
 
 import { resolveCatalogOccurrence } from './audit-openspec-pg18-catalog-evidence-v1.mjs';
+import { bindCatalogObservationV2 } from './build-openspec-pg18-inline-evidence-index-v2.mjs';
+
+test('PG18 reference presence survives row drift, omitted or conflicting observations fail closed', () => {
+	const table = { name: 'jobs', exists: true, rowCount: '0', columns: [{ name: 'id' }] };
+	const claim = { kind: 'table', name: 'jobs', claimedRows: '4' };
+	const measured = { ...claim, present: true, observedRows: '0', rowCountMatches: false };
+	assert.deepEqual(bindCatalogObservationV2(measured, [table]), {
+		kind: 'table', table: 'jobs', present: true, claimedRows: '4', observedRows: '0', rowCountMatches: false, catalog: table
+	});
+	assert.throws(() => bindCatalogObservationV2(claim, [table]), /PRESENCE_MISMATCH/);
+	assert.throws(() => bindCatalogObservationV2({ ...measured, observedRows: '4' }, [table]), /COUNT_MISMATCH/);
+	assert.throws(() => bindCatalogObservationV2(measured, [table, table]), /BINDING_INVALID/);
+	const column = { kind: 'column', name: 'id', table: 'jobs', present: true };
+	assert.equal(bindCatalogObservationV2(column, [table]).present, true);
+	assert.throws(() => bindCatalogObservationV2({ ...column, name: 'missing' }, [table]), /PRESENCE_MISMATCH/);
+});
 
 test('archive disambiguates exact occurrences without joining ambiguous IDs or promoting labels', () => {
 	const line = '- [ ] **Stage 1B** verify';

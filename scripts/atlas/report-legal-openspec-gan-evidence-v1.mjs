@@ -17,7 +17,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockHash, taskBlock } from './lib/wfu-metadata.mjs';
+import { blockHash, taskBlock, sha256 } from './lib/wfu-metadata.mjs';
+import { parseTasksMarkdown } from './audit-openspec-evidence-fabric-v1.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CHANGES_DIR = path.join(ROOT, 'legal', 'openspec', 'changes');
@@ -145,6 +146,62 @@ export function hookViolations(tasks) {
 }
 
 const refs = (list) => list.slice(0, 20).map((t) => `${t.relPath}:${t.line}`);
+
+// Expand the advisory's five samples without changing its line-level checks.
+// A nearby citation, including one in a nested task, is only a review lead.
+export function indexHookClaims(markdown, relPath, root = ROOT) {
+	const changeId = path.basename(path.dirname(relPath));
+	const scope = relPath.startsWith('legal/') ? 'openspec://legal' : 'openspec://root';
+	const parsed = parseTasksMarkdown(markdown, changeId, relPath, scope);
+	const byLine = new Map(parsed.map(t => [t.sourceLine, t]));
+	const ledgerSha256 = sha256(markdown);
+	const fileExists = file => file.startsWith(root + path.sep) && existsSync(file);
+	const rows = [];
+	for (const t of parseCheckboxTasks(markdown, { changeId, relPath, root, fileExists })) {
+		const violations = hookViolations([t]);
+		if (!violations.length) continue;
+		const identity = byLine.get(t.line);
+		const bound = identity?.taskHash === t.taskHash &&
+			['DECLARED_ID','DERIVED_ID'].includes(identity.taskIdentity.identityState);
+		// Stop at nested checklist boundaries. Never attach a child's proof to its parent.
+		const child = t.blockLines.findIndex((line, i) => i > 0 && /^\s*[-*]\s*\[[ xX~]\]/.test(line));
+		const leads = t.evidence.filter(e => e.exists !== null && (child < 0 || e.line < t.line + child));
+		rows.push({
+			scope, changeId, sourceRef: relPath + '#L' + t.line, ledgerSha256,
+			taskBlockSha256: t.taskHash, canonicalTaskRef: bound ? identity.canonicalTaskRef : null,
+			claim: t.text, violations: violations.map(v => v.code), citationLeads: leads,
+			disposition: !bound ? 'UNRESOLVED_IDENTITY' : leads.some(e => e.exists)
+				? 'CITATION_REQUIRES_VERIFICATION' : 'NO_RESOLVED_CITATION',
+			taskCompletionAuthority: false
+		});
+	}
+	return { relPath, ledgerSha256, rows };
+}
+
+function reportHookIndex() {
+	const files = [
+		'legal/openspec/changes/crime-scene-reconstruction/tasks.md',
+		'openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md',
+		'openspec/changes/parent-atlas-governed-compute-fabric/tasks.md',
+		'openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md',
+	];
+	const groups = files.map(file => indexHookClaims(readFileSync(path.join(ROOT, file), 'utf8'), file));
+	const gate = JSON.parse(execFileSync(process.execPath, ['scripts/atlas/gan-validation-hook.mjs'], { cwd: ROOT, encoding: 'utf8' }));
+	const rows = groups.flatMap(g => g.rows);
+	for (const group of groups) {
+		if (sha256(readFileSync(path.join(ROOT, group.relPath))) !== group.ledgerSha256) throw new Error('LEDGER_CHANGED');
+	}
+	const codes = new Set([...gate.violations.map(v => v.code), ...rows.flatMap(r => r.violations)]);
+	for (const code of codes) {
+		const violation = gate.violations.find(v => v.code === code);
+		const hits = rows.filter(r => r.violations.includes(code));
+		if (violation?.count !== hits.length || !violation.samples.every(s => hits.some(r => r.sourceRef === s.file + '#L' + s.line))) {
+			throw new Error('HOOK_INDEX_DIVERGED:' + code);
+		}
+	}
+	console.log(JSON.stringify({ schema: 'atlas.gan.claim-review.v1', authority: 'OBSERVATION_ONLY',
+		gate, ledgers: groups.map(({ rows, ...g }) => ({ ...g, flagged: rows.length })), rows }, null, 2));
+}
 
 function sqlLiteral(value) {
 	return `'${String(value).replace(/'/g, "''")}'`;
@@ -393,7 +450,8 @@ async function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	main().catch((err) => {
+	if (process.argv.includes('--hook-index')) reportHookIndex();
+	else main().catch((err) => {
 		process.stderr.write(`report failed: ${err.message}\n`);
 		process.exitCode = 1;
 	});

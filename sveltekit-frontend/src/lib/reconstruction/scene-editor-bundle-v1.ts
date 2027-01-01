@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { stableStringifySceneDocumentV1 as canonical } from '../splat/scene-document-v1.js';
 import { sha256Hex } from '../splat/spz-loader.js';
 import { sceneAudioTrackSchemaV1 } from './scene-audio-track-v1.js';
-import { sceneKeyframeAnnotationV1Schema } from './scene-keyframe-annotation-v1.js';
+import { sceneKeyframeAnnotationV1Schema, scenePathKeyframeV1Schema } from './scene-keyframe-annotation-v1.js';
 import { readSceneV1 } from './scene-encoder-project-v1.js';
 
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
@@ -34,13 +34,15 @@ export const sceneEditorBundleV1Schema = z.object({
 	project: z.object({ manifest: z.record(z.string(), z.unknown()), sha256: z.string().regex(/^(sha256:)?[0-9a-f]{64}$/) }).strict().optional(),
 	audioTracks: z.array(sceneAudioTrackSchemaV1).max(8),
 	annotations: z.array(sceneKeyframeAnnotationV1Schema).max(500).optional(),
+	// Absent when there are none, so older bundle digests are unchanged.
+	pathKeyframes: z.array(scenePathKeyframeV1Schema).max(500).optional(),
 	assets: z.array(sceneEditorAssetReferenceV1Schema).max(64),
 	assetBytesIncluded: z.literal(false)
 }).strict().superRefine((bundle, ctx) => {
 	if (new Set(bundle.assets.map((asset) => asset.assetId)).size !== bundle.assets.length) {
 		ctx.addIssue({ code: 'custom', message: 'Asset IDs must be unique in this bundle.' });
 	}
-	const annotations = bundle.annotations ?? [];
+	const annotations = [...(bundle.annotations ?? []), ...(bundle.pathKeyframes ?? [])];
 	if (new Set(annotations.map((annotation) => annotation.id)).size !== annotations.length) {
 		ctx.addIssue({ code: 'custom', path: ['annotations'], message: 'Keyframe annotation IDs must be unique.' });
 	}

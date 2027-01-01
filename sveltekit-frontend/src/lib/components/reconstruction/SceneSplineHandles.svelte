@@ -1,16 +1,17 @@
 <script lang="ts">
 	import * as THREE from 'three';
-	import { sceneMotionBindingV1Schema, type SceneMotionBindingV1 } from '$lib/reconstruction/scene-motion-v1.js';
+	import { createMotionSamplerV1, sceneMotionBindingV1Schema, type SceneMotionBindingV1 } from '$lib/reconstruction/scene-motion-v1.js';
 	import { cameraSplinePointV1Schema, type CameraSplinePointV1 } from '$lib/reconstruction/scene-camera-spline-v1.js';
 
 	type Point = [number, number, number];
-	type Handle = { id: string; index: number; point: Point; label: string; color: string };
-	let { camera, motions, cameras, onedit, onfinish }: {
+	type Handle = { id: string; index: number; point: Point; label: string; color: string; timeMs?: number };
+	let { camera, motions, cameras, onedit, onfinish, onseek }: {
 		camera: THREE.Camera;
 		motions: SceneMotionBindingV1[];
 		cameras: CameraSplinePointV1[];
 		onedit: (next: SceneMotionBindingV1[], keys: CameraSplinePointV1[]) => void;
 		onfinish: () => void;
+		onseek?: (timeMs: number) => void;
 	} = $props();
 	let layer: HTMLDivElement;
 	let error = $state('');
@@ -18,10 +19,13 @@
 	let active = $state('');
 	const handles = $derived.by(() => {
 		const all: Handle[] = [];
-		for (const m of motions) m.path.points.forEach((point, index) => all.push({
-			id: m.objectId, index, point, label: m.objectId.slice(7), color: m.profile === 'vehicle' ? '#a32521' : '#194bb0'
-		}));
-		cameras.forEach(({ position }, index) => all.push({ id: 'camera', index, point: position, label: 'Camera', color: '#553394' }));
+		for (const m of motions) {
+			const times = createMotionSamplerV1(m).pointTimes;
+			m.path.points.forEach((point, index) => all.push({
+				id: m.objectId, index, point, timeMs: times[index], label: m.objectId.slice(7), color: m.profile === 'vehicle' ? '#a32521' : '#194bb0'
+			}));
+		}
+		cameras.forEach(({ position, t }, index) => all.push({ id: 'camera', index, point: position, timeMs: t, label: 'Camera', color: '#553394' }));
 		return all.map(h => ({ ...h, screen: new THREE.Vector3(...h.point).project(camera) }));
 	});
 
@@ -34,6 +38,7 @@
 	}
 	function begin(e: PointerEvent, h: Handle) {
 		if (drag || e.button !== 0) return;
+		if (h.timeMs !== undefined) onseek?.(h.timeMs);
 		const hit = intersect(e, h.point[1]);
 		if (!hit) { error = 'Use the overhead view to edit this point.'; return; }
 		error = '';
@@ -94,6 +99,7 @@
 				title={h.label + ' · drag or use arrow keys'} data-point={h.point.join(',')}
 				onpointerdown={(e) => begin(e,h)} onkeydown={(e) => key(e,h)}>
 				{h.index + 1}
+				{#if h.timeMs !== undefined}<small>{(h.timeMs / 1000).toFixed(1)}s</small>{/if}
 				<span>{h.label} · X {h.point[0]} · Z {h.point[2]}</span>
 			</button>
 		{/if}
@@ -103,11 +109,12 @@
 
 <style>
 	.handles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-	button { position: absolute; transform: translate(-50%,-50%); pointer-events: auto; touch-action: none;
-		cursor: grab; border: 2px solid white; border-radius: 50%; width: 24px; height: 24px; padding: 0;
-		font: 700 12px/1 ui-monospace, monospace; color: white; box-shadow: 0 1px 5px #0009; user-select: none; }
+	.handles button { position: absolute; transform: translate(-50%,-50%); pointer-events: auto; touch-action: none;
+		cursor: grab; border: 2px solid white !important; border-radius: 50% !important; width: 24px; height: 24px; padding: 0;
+		font: 700 12px/1 ui-monospace, monospace; color: white !important; box-shadow: 0 1px 5px #0009; user-select: none; }
 	button:is(:focus-visible,:hover,.selected) { z-index: 1; outline: 2px solid #ffc65c; }
 	button.selected { cursor: grabbing; }
+	small { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); padding: 1px 4px; background: #17191ed9; color: #fff; font: 10px ui-monospace, monospace; pointer-events: none; }
 	span, output { position: absolute; left: 50%; bottom: 130%; transform: translateX(-50%); color: white;
 		background: #17191ef2; padding: 6px 9px; border-radius: 3px; white-space: nowrap; pointer-events: none; }
 	span { display: none; }

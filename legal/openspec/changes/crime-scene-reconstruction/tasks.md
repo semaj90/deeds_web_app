@@ -763,6 +763,7 @@ Architectural boundary: Three.js provides the WebGL/WebGPU math and rendering pr
   - Expanded `scene_assets` format check in `drizzle/manual/scene_document_revisions.sql` and `schema/scene-assets.ts` to admit character components, textures (`'PNG'`, `'WEBP'`), and isolated motion tracks (`'MOTION_GLB'`).
   - Added relational Drizzle schema for `character_assets`, `character_asset_versions`, and `character_part_slots` in `schema/character-assets.ts` foreign-keyed to `cases.id` and `scene_assets.asset_id`, registered candidate migration in `drizzle/sidecar-migrations.json`.
   - Spec: `character-assets-schema-contract.spec.ts` — **4/4 passed**.
+  - 2027-01-01: DDL rehearsal on PG18 created the three tables inside a transaction, rejected an orphan FK probe, and rolled back. Under the existing user DDL approval, `manual/character_assets_v1.sql` was then applied. Independent readback in `legal_ai_db` reports 9/7/6 columns, three indexes per table, and 0 rows in each. The schema contract spec now expects the applied sidecar. This proves schema presence only; no character asset was registered or rendered. Keep partial pending independent review.
 - [~] MEM-06 Rigged GPU Armature Retargeting & Modular Socket Assembly (DONE 2026-11-20): _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_
   - Added `inspectSkinnedArmatureV2()`, `mountPartToSkinnedArmatureV2()`, `ThreeCharacterRuntime.getSkinnedArmatureInventory()`, and `ThreeCharacterRuntime.mountSocketPart()` in `character-runtime-v2.ts`, exercising GPU `SkinnedMesh` + `Skeleton` (`cloneSkinned`) and `MotionCacheThree` clip binding.
   - Implemented dynamic socket mounting (`face.eye.left`, `face.eye.right`, `head.hair.cards_v1`) targeting named `head` bone sockets via `CHARACTER_PART_SOCKETS_V1` + `mountModularPartToSocketV1()`.
@@ -1207,7 +1208,7 @@ BATCH pass 2026-12-25, final checks: scene, splat and the changed specs passed (
 
 Graph search fix 2026-12-25: both codebase graph pages threw a TypeError on search (API returns path, pages read filePath). Mapped at load; browser retest on both pages showed no errors and svelte-check-native reported 0 errors. No unit test added.
 
-Live tables 2026-12-26 (read-only check): `scene_generation_jobs`, `scene_generation_job_events`, `atlas_spatial_keyframes_v1` and `analysis_job_events` exist in `legal_ai_db`. This supersedes the older status rows above that call the scene-job migration unapplied or `analysis_job_events` absent. The three scene tables have 0 rows, so the lifecycle and authorized SSE rows stay unproven. `character_assets` is not applied.
+Live tables 2026-12-26 (read-only check): `scene_generation_jobs`, `scene_generation_job_events`, `atlas_spatial_keyframes_v1` and `analysis_job_events` exist in `legal_ai_db`. This supersedes the older status rows above that call the scene-job migration unapplied or `analysis_job_events` absent. The original readback found zero rows. Current read-only PG18 census 2027-01-01 found one completed `[PW-TEST]`-named evidence-backed scene job with three ordered events and one `SCENE_RUNTIME_RECIPE_V1` result reference; this does not prove perception or durable frame/media persistence. `evidence_frames`, `evidence_media_assets`, and `atlas_spatial_keyframes_v1` remain empty. `character_assets`, `character_asset_versions`, and `character_part_slots` are now applied and empty after a rollback rehearsal.
 
 ## Scaffold pass 2026-12-25 (four agents; nothing ticked)
 
@@ -1719,3 +1720,53 @@ Reference view: `leftt_wristdownload (7).png` (repo root): 20 s timeline, number
 - [ ] KF4W-05 Save, reopen and export the keyframes with the scene (server revision, not only the local bundle); keep the "Synthetic · not original footage" label.
 - [ ] KF4W-06 Playwright: add a keyframe at a chosen second, save, reopen, seek to it and read back all four fields.
 - [ ] KF4W-07 UI: the COCO-17 checkbox text and "BVH picking" line under the viewport are barely readable in the reference view; raise their contrast.
+
+KF4W-01/02 note (2027-01-01): `scenePathKeyframeV1Schema` added in `scene-keyframe-annotation-v1.ts` (reuses the brief's why/how schemas; who/what follow the same rule; not yet used by any UI, save or export). Optional `path.pointMs` added in `scene-motion-v1.ts`; the motion panel keeps it in step when points are added or removed. `scene-motion-v1.spec.ts` 15, `scene-keyframe-annotation-v1.spec.ts` 2 and `scene-camera-spline-v1.spec.ts` 9 passed; no browser run. Boxes left open (no receipt). KF4W-03..07 not started.
+
+### Motion and catalog readback (2027-01-01, observation only)
+
+MOTION-UI-01, PROMPT3D-05, MOTION-ANCHOR-01, MOTION-BVH-01, MOTION-SAVE-01 and KF4W-07 — `sveltekit-frontend/tests/e2e/scene-motion-edit-v1.spec.ts` passed 1/1 in Chromium. The test cancelled and repeated the sedan drag, moved a camera point, checked the COCO-17 overlay and control contrast, and found the humanoid/figure proxy overlap at frame 122. A modified bundle failed verification. A fresh context recovered the original project, wrist position and frame 135. This covers the local bundle and discrete box overlap only. Case persistence, GLB baking and continuous physics remain unverified. [Browser receipt](../../../../.tmp/review/wave35-live-1798823320748-bound/browser/scene-motion-edit-v1-edit--af806-d-reopen-the-motion-project/motion-readback.json) · `sha256:ac0a80d1ee59c15c9abac3bd13cef56f83fcfe6b17684f93eacf212ddc343474`.
+
+The [recorded PG18 snapshot](../../../../.tmp/review/wave35-live-1798823320748-bound/index.ndjson) contains 46 catalog matches. All 66 references resolved, with historical row counts differing for 12 tasks. The [test overlay](../../../../.tmp/review/wave35-live-1798823320748-bound/overlay.json) binds 15 of 17 reconstruction entries to passing candidate suites (score 1.000 each, passed assertions divided by executed assertions). SWEEP-TRIAGE-06 and CR-05 have no score. The [raw run](../../../../.tmp/review/wave35-live-1798823320748/vitest.json) passed 192/192 including the 14 HANDOFF checks. These are historical observations against the recorded ledger hashes. Rebuild after ledger changes. The advisory remains unresolved and these observations confer no acceptance.
+
+## GIS-grounded fictional roaming and evidence location map
+
+Scope: use licensed/open GIS geometry as map context for fictional roaming characters. Keep real-case location observations in the authorized evidence workflow. Do not infer an actual person's routine, movement, guilt, or presence from graph scores or aggregated map counts. All subtasks start open; existing component tests are foundation evidence only.
+
+### Fictional GIS trainer and simulator
+- [ ] POI-GIS-01 Define a versioned GeoJSON input contract for fictional world nodes and edges, with CRS, source/license metadata, bounds, and input digest.
+- [ ] POI-GIS-02 Convert the existing geographic tile plan and supplied route geometry into a bounded, connected synthetic jurisdiction graph with stable node/edge IDs.
+- [ ] POI-GIS-03 Add terrain and route attributes as explicit synthetic transition features; keep source GIS class `inferred` and never label it as case evidence.
+- [ ] POI-GIS-04 Add fictional character habit profiles and transition matrices with schema checks and a seed/revision binding.
+- [ ] POI-GIS-05 Add seeded Markov movement replay across the GIS route graph, including deterministic replay receipts.
+- [ ] POI-GIS-06 Add HMM clue observations and normalized belief updates over the same graph revision.
+- [ ] POI-GIS-07 Add bounded Monte Carlo forecasts with trial/horizon caps and repeatable confidence summaries.
+- [ ] POI-GIS-08 Add PUCT exploration actions over fictional routes and clue checks; test determinism and action bounds.
+- [ ] POI-GIS-09 Build a trainer/evaluator on generated fictional episodes, with train/eval seed separation and a baseline comparison.
+- [ ] POI-GIS-10 Add a browser simulator map with turn controls, route overlays, synthetic clues, and seeded replay inspection.
+
+### Real-case evidence location review
+- [ ] POI-MAP-01 Define a case-scoped location observation contract with evidence ID, source digest/revision, exact span or timestamp, coordinates/CRS, report type, and review state.
+- [ ] POI-MAP-02 Distinguish eyewitness-reported, media-derived, surveyed, inferred, and disputed locations in stored observations and map styling.
+- [ ] POI-MAP-03 Audit existing PostgreSQL/Drizzle location and evidence records for a canonical owner before proposing any migration.
+- [ ] POI-MAP-04 Aggregate only authorized, reviewed observations by place and time window; show count, distinct source count, uncertainty, and provenance without ranking a person's likely future location.
+- [ ] POI-MAP-05 Add case-authorized map API and access-scope tests, including cross-case denial and stale source-revision rejection.
+- [ ] POI-MAP-06 Add an evidence-map UI that opens each source citation and timestamp from a location marker and clearly labels unreviewed candidates.
+- [ ] POI-MAP-07 Add Playwright coverage for marker provenance, time filters, case isolation, and empty/uncertain observations.
+
+### Shared spatial validation
+- [ ] POI-GIS-11 Compare GIS-to-local-coordinate transforms against a CPU reference and round-trip known control points within a declared tolerance.
+- [ ] POI-GIS-12 Validate map bounds, dateline/polar handling, invalid coordinates, graph connectivity, and oversized payload rejection.
+- [ ] POI-GIS-13 Produce checksum-pinned receipts for simulator fixtures, training/evaluation splits, map observations, and browser assertions.
+- [ ] POI-GIS-14 Document renderer parity and GPU lease requirements before enabling accelerated GIS, raster, or graph computation.
+
+Progress for this newly defined scope: 0/21 subtasks verified (0%). Existing GIS tile conversion, case location candidate extraction, and synthetic HMM/Monte Carlo unit tests are partial prerequisites. They do not close these acceptance tasks. No task checkboxes above are complete.
+
+POI-GIS-01 implementation observation (2027-01-01): `sveltekit-frontend/src/lib/investigation/fictional-gis-world-v1.ts` adds a bounded, digest-bound EPSG:4326 FeatureCollection contract and stable node/edge route-graph adapter. Its focused Vitest spec passed 2/2. This is fixture-level contract evidence only; no licensed external GIS dataset, graph training run, browser map, or production acceptance was performed. Keep POI-GIS-01 open pending an admitted source fixture and independent receipt.
+
+Roaming trainer slice (2027-01-01, second writer; no boxes ticked, no receipts written):
+- Page `/demos/detective-sim/roam`: invented 6-place map, XState v5 machine `fictional-roam-machine-v1.ts`, game `fictional-roam-game-v1.ts` (reuses the GIS route-graph adapter, HMM step, Monte Carlo forecast), save/load through `api/demos/fictional-sim/runs` (server recomputes from seed + moves), JSON export, daily player estimate through `AtlasHllTelemetryClient`.
+- Table `fictional_sim_runs` (`drizzle/manual/20270101_fictional_sim_runs_v1.sql`): rehearsed with ROLLBACK, applied to local `legal_ai_db`, read back (3 indexes). Drizzle declaration added. It holds synthetic test rows.
+- Checks: game spec 5/5; `tests/e2e/fictional-roam-v1.spec.ts` passed (play, export, save, reload, load, same reports); svelte-check-native 0 errors.
+- Partial toward POI-GIS-05/06/07/10. Not done: 04, 08 (PUCT), 09 (trainer), real GIS source, POI-MAP-01..07. No cross-user API test.
+- Route weights come from `fictionalGisTransitionMatrixV1`; the game only adds a stay probability.

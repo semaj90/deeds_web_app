@@ -208,9 +208,9 @@
     },
     {
       "file": "manual/character_assets_v1.sql",
-      "status": "active_candidate",
-      "reason": "Candidate-only character assets and modular socket registry (MEM-05) foreign-keyed to cases.id and scene_assets.asset_id. Character asset versions cover retro/balanced/detailed LODs with byte bounds. Not applied to live database.",
-      "appliedBy": "not-applied",
+      "status": "applied",
+      "reason": "Character assets and modular socket registry (MEM-05), foreign-keyed to cases.id and scene_assets.asset_id. Applied after a rolled-back PG18 rehearsal on 2027-01-01; all three tables read back with expected columns/indexes and zero rows.",
+      "appliedBy": "codex-under-explicit-user-DDL-approval-2027-01-01",
       "requiresJournalEntry": false
     },
     {

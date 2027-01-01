@@ -39,10 +39,15 @@ test('edit actor and camera splines, track landmarks and reopen the motion proje
 	await page.getByTestId('pose-toggle').uncheck();
 	await page.getByRole('button', { name: 'Edit paths overhead' }).click();
 	const view = page.getByTestId('viewport');
+	for (const line of [page.getByTestId('pose-toggle').locator('..'), page.getByTestId('scene-pick-status')]) {
+		await expect(line).toHaveCSS('color', 'rgb(250, 248, 243)');
+		await expect(line).toHaveCSS('background-color', 'rgb(38, 38, 36)');
+	}
 	await view.scrollIntoViewIfNeeded();
 	const drag = async (label: string, cancel = false) => {
 		const button = view.getByRole('button', { name: label, exact: true });
 		await expect(button).toBeVisible();
+		await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)');
 		const oldValue = await button.getAttribute('data-point');
 		let rect = (await button.boundingBox())!;
 		// The overhead view re-projects handles a few frames after the toggle click; wait until the box holds still.

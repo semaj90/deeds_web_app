@@ -1,0 +1,35 @@
+{
+  "schema": "atlas.ray-aabb-simd-parity.v1",
+  "pass": true,
+  "generatedAt": "2027-01-01T18:46:27.962Z",
+  "boxes": 8189,
+  "rays": 514,
+  "referenceHits": 376,
+  "compilerFlags": [
+    "-O3",
+    "-D_CRT_SECURE_NO_WARNINGS"
+  ],
+  "headerSha256": "sha256:41a38e18ff64020b048ca4271cdce9568d040950905f4401d51cf4df27a9cd44",
+  "binarySha256": "sha256:c8bc0533ab6260168bf0a983ce876866c22b4cc91e60f672d4d11aee096b7962",
+  "typescriptNsPerBoxTest": 478.604,
+  "dispatched": "avx512f",
+  "backends": {
+    "scalar": {
+      "mismatches": 0,
+      "hits": 376,
+      "nsPerBoxTest": 2.556
+    },
+    "avx2": {
+      "mismatches": 0,
+      "hits": 376,
+      "nsPerBoxTest": 0.912
+    },
+    "avx512f": {
+      "mismatches": 0,
+      "hits": 376,
+      "nsPerBoxTest": 0.777
+    }
+  },
+  "corruptedFixtureRejected": true,
+  "writesPerformed": false
+}

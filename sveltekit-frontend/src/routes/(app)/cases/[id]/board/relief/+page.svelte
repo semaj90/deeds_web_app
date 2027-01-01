@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import DepthReliefViewer from '$lib/components/evidence/DepthReliefViewer.svelte';
+	import SavedSpatialPrimitiveViewer from '$lib/components/evidence/SavedSpatialPrimitiveViewer.svelte';
 
 	let { data } = $props();
 
 	let selectedId = $state<string | null>(null);
-	const selected = $derived(data.items.find((i: { id: string }) => i.id === selectedId) ?? data.items.find((i: { depthUrl: string | null }) => i.depthUrl) ?? data.items[0] ?? null);
-	const withDepth = $derived(data.items.filter((i: { depthUrl: string | null }) => i.depthUrl).length);
+	let view = $state<'relief' | 'mesh'>('relief');
+	const selected = $derived(data.items.find((i: { id: string }) => i.id === selectedId) ?? data.items.find((i: { primitiveUrl: string | null }) => i.primitiveUrl) ?? data.items.find((i: { depthUrl: string | null }) => i.depthUrl) ?? data.items[0] ?? null);
+	const withDepth = $derived(data.items.filter((i: { depthUrl: string | null; primitiveUrl: string | null }) => i.depthUrl || i.primitiveUrl).length);
 </script>
 
 <svelte:head><title>Relief Demo · Evidence Board</title></svelte:head>
@@ -16,7 +18,7 @@
 		<a class="back" href={`/cases/${data.caseId}/board`}>← Evidence board</a>
 		<h1><Icon name="yorha-evidence" size={22} /> Relief demo</h1>
 		<p>
-			Textured 2.5D view of this case's image evidence. Shown only where a depth map is bound to the same source file
+			Image relief and saved mesh views for this case's evidence. Shown only where derived geometry is bound to the same source file
 			({withDepth} of {data.items.length} images). Estimated geometry, not a measurement.
 			<a href="/demos/depth-relief">Try the synthetic sample</a>.
 		</p>
@@ -39,14 +41,24 @@
 							onclick={() => (selectedId = item.id)}
 						>
 							<span class="t">{item.title}</span>
-							<span class="b" class:ok={!!item.depthUrl}>{item.depthUrl ? 'depth' : 'no depth'}</span>
+							<span class="b" class:ok={!!(item.depthUrl || item.primitiveUrl)}>{item.primitiveUrl ? 'saved mesh' : item.depthUrl ? 'depth' : 'no depth'}</span>
 						</button>
 					</li>
 				{/each}
 			</ul>
 
 			<section class="stage">
-				{#if selected?.depthUrl}
+				{#if selected?.primitiveUrl && selected.depthUrl}
+					<div class="views" role="group" aria-label="View">
+						<button type="button" aria-pressed={view === 'relief'} onclick={() => (view = 'relief')}>Textured relief</button>
+						<button type="button" aria-pressed={view === 'mesh'} onclick={() => (view = 'mesh')}>Saved mesh</button>
+					</div>
+				{/if}
+				{#if selected?.primitiveUrl && (view === 'mesh' || !selected.depthUrl)}
+					{#key selected.id}
+						<SavedSpatialPrimitiveViewer caseId={data.caseId} evidenceId={selected.id} />
+					{/key}
+				{:else if selected?.depthUrl}
 					{#key selected.id}
 						<DepthReliefViewer imageUrl={selected.imageUrl} depthUrl={selected.depthUrl} />
 					{/key}
@@ -197,6 +209,27 @@
 		box-shadow: 2px 2px 0px rgba(45, 49, 57, 0.08);
 		overflow: hidden;
 		position: relative;
+	}
+	.views {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		z-index: 2;
+		display: flex;
+		gap: 4px;
+	}
+	.views button {
+		cursor: pointer;
+		font-size: 12px;
+		padding: 5px 10px;
+		border-radius: 4px;
+		border: 1px solid #d5c6ac;
+		background: #fdfdfc;
+		color: #1f2937;
+	}
+	.views button[aria-pressed='true'] {
+		background: #67140f;
+		color: #fff;
 	}
 	.nodepth {
 		height: 100%;

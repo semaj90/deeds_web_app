@@ -5,6 +5,8 @@
 	import SceneCameraPanel from '$lib/components/reconstruction/SceneCameraPanel.svelte';
 	import SceneKeyframePanel from '$lib/components/reconstruction/SceneKeyframePanel.svelte';
 	import SceneKeyframeAnnotations from '$lib/components/reconstruction/SceneKeyframeAnnotations.svelte';
+	import ScenePathKeyframePanel from '$lib/components/reconstruction/ScenePathKeyframePanel.svelte';
+	import type { ScenePathKeyframeV1 } from '$lib/reconstruction/scene-keyframe-annotation-v1.js';
 	import SceneExportDrawer from '$lib/components/reconstruction/SceneExportDrawer.svelte';
 	import TaauToggle from '$lib/components/reconstruction/TaauToggle.svelte';
 	import {
@@ -83,6 +85,7 @@
 	let audioSelection = $state<SceneAudioSelectionV1>({ tracks: [], files: [], errors: [], ready: true });
 	let editAssets = $state<SceneEditorAssetReferenceV1[]>([]);
 	let keyframeAnnotations = $state<SceneKeyframeAnnotationV1[]>([]);
+	let pathKeyframes = $state<ScenePathKeyframeV1[]>([]);
 	let importedAssetStatus = $state('');
 	let selectedPick = $state<EncoderPickV1 | null>(null);
 	let sceneForLod = $state.raw<THREE.Scene | null>(null);
@@ -1012,7 +1015,7 @@
 				...(activeBlockout ? { blockoutPlan: activeBlockout, materialLook } : {})
 			};
 			const { manifest, sha256 } = await lockSceneEditorBundleV1({
-				scene, project: await lockSceneV1(projectSettings()), audioTracks: audioSelection.tracks, assets: editAssets, annotations: keyframeAnnotations
+				scene, project: await lockSceneV1(projectSettings()), audioTracks: audioSelection.tracks, assets: editAssets, annotations: keyframeAnnotations, ...(pathKeyframes.length && { pathKeyframes })
 			});
 			const { blob, rawBytes } = await gzipJsonV1({ manifest, sha256 });
 			const url = URL.createObjectURL(blob);
@@ -1057,6 +1060,7 @@
 			criticalFrames = s.criticalFrames;
 			frame = s.frame;
 			keyframeAnnotations = manifest.annotations ?? [];
+			pathKeyframes = manifest.pathKeyframes ?? [];
 			setHidden(s.hidden);
 			hiddenBlockoutIds = s.hiddenBlockoutIds;
 			for (const item of s.blockoutPlan?.items ?? []) setBlockoutItemVisible(item.id, !s.hiddenBlockoutIds.includes(item.id));
@@ -1172,7 +1176,7 @@
 					{/if}
 					{#if !previewShown && !exporting}
 						{#if handleCamera && !playing}
-							<SceneSplineHandles camera={handleCamera} {motions} cameras={editCameraPath ? splinePoints : []}
+							<SceneSplineHandles onseek={(t) => seek(Math.round((t * fps) / 1000))} camera={handleCamera} {motions} cameras={editCameraPath ? splinePoints : []}
 								onedit={(next, keys) => { motions = next; if (editCameraPath) splinePoints = keys; draw(); }}
 								onfinish={() => drawThumbnails()} />
 						{/if}
@@ -1301,6 +1305,10 @@
 					<div><dt>Easing</dt><dd>{cameraSource === 'spline' ? 'Catmull-Rom' : 'Cubic in-out'}</dd></div>
 				</dl>
 			</section>
+			<ScenePathKeyframePanel
+				framePtsUs={Math.round((frame * 1_000_000) / fps)} {motions}
+				bind:keyframes={pathKeyframes} disabled={exporting}
+			/>
 			<SceneKeyframeAnnotations
 				framePtsUs={Math.round((frame * 1_000_000) / fps)}
 				previewUrl={thumbnails[active] ?? null}
@@ -1426,7 +1434,11 @@
 	.se-path-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: #262624; color: #fff; font: 12px ui-monospace, monospace; }
 	.se-path-tools small { margin-left: auto; color: #ddd6c8; }
 	.se-path-tools output.contact { color: #ffcc78; }
-	.se-encoder .se-viewport .se-small { color: #e8e1d5; margin: 6px 10px; }
+	.se-encoder .se-viewport .se-small {
+		display: flex; align-items: center; gap: 8px; padding: 5px 12px; margin: 0;
+		font-size: 13px; line-height: 1.5; border: 0; border-top: 1px solid #46433c;
+		color: #faf8f3 !important; background: #262624 !important;
+	}
 	.se-encoder .se-pin { position: absolute; transform: translate(-50%,calc(-100% - 12px)); pointer-events: none;
 		padding: 4px 6px; font: 11px ui-monospace,monospace; background: #18191cef; color: #ffe3a0; border-radius: 3px; }
 	.se-pin::after { content: ''; position: absolute; left: 50%; bottom: -12px; transform: translate(-50%,50%); width: 8px; height: 8px; border: 2px solid #161616; border-radius: 50%; background: #ffcf62; }
