@@ -1700,3 +1700,22 @@ Next, in order (reuses SCENEAI and MOTION rows; does not replace them):
 - [ ] PROMPT3D-08 After 01 to 04: reference render, judge, bounded repair (SCENEAI-07..09).
 
 PROMPT3D-05 note (2026-12-31): the sedan drag failure was in the test, which read the handle position before it settled; `drag()` now waits. `scene-motion-edit-v1.spec.ts` passed 2 of 2 runs after the change. Box left open (no receipt). Whether the handle jump matters to a user is unchecked.
+
+## KF4W: 3D spline keyframes in seconds with who / what / why / how (added 2026-12-31; no boxes ticked, no receipts written)
+
+Goal: scrub the 3D scene by seconds and see, at each keyframe, who did what, why and how, with the evidence behind each statement.
+
+Existing pieces to extend (no new owner):
+- `scene-keyframe-annotation-v1.ts`: `framePtsUs`, screen `xNorm`/`yNorm`, `who`/`what`/`why`/`how`, `LOCAL_DRAFT_ONLY`; used by `SceneKeyframeAnnotations.svelte` on `/demos/scene-encoder` and the editor bundle.
+- `scene-motion-v1.ts`: centripetal spline, `startMs`/`endMs` per path, arc-length speed. Points have no time of their own.
+- `case-scene-fetch-contract-v1.ts`: brief `who`/`what`/`why`/`how` with evidence IDs; unknown motive or method cannot assert text.
+
+Reference view: `leftt_wristdownload (7).png` (repo root): 20 s timeline, numbered path points with no seconds and no statements.
+
+- [ ] KF4W-01 Contract: a keyframe binds seconds, actor/object ID, path ID and 3D point to `who`/`what`/`why`/`how`. Keep the brief's rules: `why` and `how` are `unknown` unless marked `hypothesis` or `disputed` with evidence IDs.
+- [ ] KF4W-02 Timed path points: optional per-point seconds, strictly increasing and inside `startMs`..`endMs`; arc-length speed stays the default. Saved scenes without it load unchanged.
+- [ ] KF4W-03 Viewport: label each numbered point with its time; clicking a point or timeline mark seeks to that second.
+- [ ] KF4W-04 Panel: show who/what/why/how for the current second, with status and evidence links; show "unknown" rather than blank or inferred text.
+- [ ] KF4W-05 Save, reopen and export the keyframes with the scene (server revision, not only the local bundle); keep the "Synthetic · not original footage" label.
+- [ ] KF4W-06 Playwright: add a keyframe at a chosen second, save, reopen, seek to it and read back all four fields.
+- [ ] KF4W-07 UI: the COCO-17 checkbox text and "BVH picking" line under the viewport are barely readable in the reference view; raise their contrast.
