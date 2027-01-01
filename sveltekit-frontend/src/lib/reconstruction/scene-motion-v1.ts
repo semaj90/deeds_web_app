@@ -40,6 +40,8 @@ export const sceneMotionBindingV1Schema = z.object({
 		points: z.array(z.tuple([coord, coord, coord])).min(2).max(SCENE_MOTION_MAX_POINTS_V1),
 		startMs: ms,
 		endMs: ms,
+		// Optional clip time per point; null leaves that point to arc-length speed.
+		pointMs: z.array(ms.nullable()).max(SCENE_MOTION_MAX_POINTS_V1).optional(),
 		speedMode: z.literal('arc-length')
 	}).strict(),
 	// Physics is reserved. Only the disabled form is accepted until a simulation owner exists.
@@ -53,6 +55,14 @@ export const sceneMotionBindingV1Schema = z.object({
 		ctx.addIssue({ code: 'custom', path: ['conceptId'], message: 'Concept does not match the motion profile' });
 	}
 	if (b.path.endMs <= b.path.startMs) ctx.addIssue({ code: 'custom', path: ['path'], message: 'Motion must end after it starts' });
+	const { pointMs, startMs, endMs } = b.path;
+	if (pointMs) {
+		if (pointMs.length !== b.path.points.length) ctx.addIssue({ code: 'custom', path: ['path', 'pointMs'], message: 'Point times must match the number of points' });
+		const times = pointMs.filter((t): t is number => t !== null);
+		if (times.some((t, i) => t < startMs || t > endMs || (i > 0 && t <= times[i - 1]!))) {
+			ctx.addIssue({ code: 'custom', path: ['path', 'pointMs'], message: 'Point times must increase and stay between start and end' });
+		}
+	}
 	const points = b.path.points as unknown as [number, number, number][];
 	if (points.some((p, i) => i > 0 && Math.hypot(p[0] - points[i - 1]![0], p[1] - points[i - 1]![1], p[2] - points[i - 1]![2]) < SCENE_MOTION_MIN_SEGMENT_V1)) {
 		ctx.addIssue({ code: 'custom', path: ['path', 'points'], message: 'Neighbouring path points are too close' });
@@ -66,7 +76,7 @@ export type SceneMotionBindingV1 = {
 	motionConceptId: typeof SCENE_MOTION_PATH_CONCEPT_V1;
 	profile: SceneMotionProfileV1;
 	landmark?: string;
-	path: { splineType: 'centripetal-catmull-rom'; points: [number, number, number][]; startMs: number; endMs: number; speedMode: 'arc-length' };
+	path: { splineType: 'centripetal-catmull-rom'; points: [number, number, number][]; startMs: number; endMs: number; pointMs?: (number | null)[]; speedMode: 'arc-length' };
 	physics: { enabled: false; bodyType: 'kinematic' };
 	authority: 'ILLUSTRATIVE_ONLY';
 };
@@ -91,24 +101,47 @@ export type SceneMotionPoseV1 = {
 };
 
 export function createMotionSamplerV1(binding: SceneMotionBindingV1) {
-	const { points, startMs, endMs } = binding.path;
+	const { points, startMs, endMs, pointMs } = binding.path;
 	const curve = new CatmullRomCurve3(points.map((p) => new Vector3(...p)), false, 'centripetal');
 	curve.arcLengthDivisions = 512;
 	const length = curve.getLength();
+	// (time, distance) anchors: speed is constant between neighbours.
+	const lengths = curve.getLengths();
+	const distanceAtPoint = (i: number) => {
+		const k = (i / (points.length - 1)) * (lengths.length - 1);
+		const low = Math.floor(k);
+		return lengths[low]! + (lengths[Math.min(low + 1, lengths.length - 1)]! - lengths[low]!) * (k - low);
+	};
+	const anchors: [number, number][] = [[startMs, 0]];
+	pointMs?.forEach((t, i) => { if (t !== null) anchors.push([t, distanceAtPoint(i)]); });
+	anchors.push([endMs, length]);
 	const tangent = new Vector3();
 	const position = new Vector3();
 	return {
 		length,
 		curve,
+		/** Clip time at which the object reaches each path point. */
+		pointTimes: points.map((_, i) => {
+			const d = distanceAtPoint(i);
+			const next = Math.max(1, anchors.findIndex(([, distance]) => distance >= d - 1e-6));
+			const [t0, d0] = anchors[next - 1]!;
+			const [t1, d1] = anchors[next]!;
+			return Math.round(d1 > d0 ? t0 + ((t1 - t0) * (d - d0)) / (d1 - d0) : t1);
+		}),
 		at(timeMs: number): SceneMotionPoseV1 {
-			const u = Math.min(1, Math.max(0, (timeMs - startMs) / (endMs - startMs)));
+			const t = Math.min(endMs, Math.max(startMs, timeMs));
+			const next = Math.max(1, anchors.findIndex(([time]) => time >= t));
+			const [t0, d0] = anchors[next - 1]!;
+			const [t1, d1] = anchors[next]!;
+			const distance = t1 > t0 ? d0 + ((d1 - d0) * (t - t0)) / (t1 - t0) : d1;
+			const u = Math.min(1, Math.max(0, distance / length));
 			curve.getPointAt(u, position);
 			curve.getTangentAt(u, tangent);
 			return {
 				position: [position.x, position.y, position.z],
 				yaw: Math.atan2(tangent.x, tangent.z),
-				distance: length * u,
-				action: timeMs > startMs && timeMs < endMs ? 'walk' : 'idle'
+				distance,
+				action: timeMs > startMs && timeMs < endMs && d1 > d0 ? 'walk' : 'idle'
 			};
 		}
 	};
@@ -130,7 +163,15 @@ export function humanoidJointsV1(pose: Pick<SceneMotionPoseV1, 'action' | 'dista
 /** Keeps the share of the clip each motion covers when the clip length changes. */
 export function retimeMotionsV1(motions: readonly SceneMotionBindingV1[], fromMs: number, toMs: number): SceneMotionBindingV1[] {
 	const scale = (t: number) => Math.min(toMs, Math.round((t * toMs) / fromMs));
-	return motions.map((m) => ({ ...m, path: { ...m.path, startMs: scale(m.path.startMs), endMs: scale(m.path.endMs) } }));
+	return motions.map((m) => {
+		let last = -1;
+		// Rounding can merge two times when the clip shrinks; the later one is dropped.
+		const pointMs = m.path.pointMs?.map((t) => {
+			if (t === null || scale(t) <= last) return null;
+			return (last = scale(t));
+		});
+		return { ...m, path: { ...m.path, startMs: scale(m.path.startMs), endMs: scale(m.path.endMs), ...(pointMs && { pointMs }) } };
+	});
 }
 
 export const SCENE_MOTION_DEMO_DURATION_MS_V1 = 20000;

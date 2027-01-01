@@ -13,6 +13,12 @@
 	let analysis = $state('');
 	let isStreaming = $state(false);
 	let error = $state<string | null>(null);
+	let checklist = $state<{
+		notice: string;
+		completed: number;
+		total: number;
+		checks: { checkId: string; label: string; status: string; action: string | null }[];
+	} | null>(null);
 	let abortController = $state<AbortController | null>(null);
 
 	const analysisTypes: { value: AnalysisType; label: string; icon: string; dot: string }[] = [
@@ -32,6 +38,7 @@
 		isStreaming = true;
 		analysis = '';
 		error = null;
+		checklist = null;
 
 		const controller = new AbortController();
 		abortController = controller;
@@ -68,6 +75,8 @@
 						const data = JSON.parse(line.slice(6));
 						if (data.type === 'token') {
 							analysis += data.content;
+						} else if (data.type === 'evidence_checklist') {
+							checklist = data.result;
 						} else if (data.type === 'error') {
 							error = data.error;
 						}
@@ -156,6 +165,22 @@
 					Choose an analysis lens above and click <strong>Execute Synthesis</strong> for grounded brief insights.
 				</p>
 			</div>
+		{/if}
+
+		{#if checklist}
+			<section class="mt-3 p-3 bg-[#FFFFFF] rounded-[2px] border border-[#1A1917] text-[12px]" data-testid="evidence-checklist">
+				<h4 class="m-0 font-semibold">Evidence checklist: {checklist.completed} of {checklist.total}</h4>
+				<ul class="list-none p-0 my-2">
+					{#each checklist.checks as item (item.checkId)}
+						<li class="py-1 border-b border-[#E5E0D5]">
+							<span aria-hidden="true">{item.action ? '☐' : '☑'}</span>
+							{item.label} <span class="text-[10px] text-[#483D36]">{item.status}</span>
+							{#if item.action}<div class="pl-4 text-[#67140F]">{item.action}</div>{/if}
+						</li>
+					{/each}
+				</ul>
+				<p class="m-0 text-[10px] text-[#483D36]">{checklist.notice}</p>
+			</section>
 		{/if}
 
 		{#if isStreaming}

@@ -44,9 +44,9 @@ describe('character assets schema candidate (MEM-05)', () => {
 		expect(migration).toMatch(/character_asset_id uuid NOT NULL REFERENCES character_assets\(id\) ON DELETE CASCADE/i);
 	});
 
-	it('is registered in sidecar-migrations.json as an unapplied candidate', () => {
+	it('is registered in sidecar-migrations.json as applied after the PG18 readback', () => {
 		const candidate = sidecars.sidecars.find((entry) => entry.file === 'manual/character_assets_v1.sql');
-		expect(candidate?.status).toBe('active_candidate');
-		expect(candidate?.appliedBy).toBe('not-applied');
+		expect(candidate?.status).toBe('applied');
+		expect(candidate?.appliedBy).toMatch(/^codex-under-explicit-user-DDL-approval-/);
 	});
 });

@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package atlas.spatial.v1;
+
+// Read-only access to one spatial primitive. Vertex data travels as raw bytes, never as JSON numbers.
+service SpatialRegistryService {
+  rpc GetSpatialPacket(SpatialPacketRequest) returns (SpatialPacketResponse);
+}
+
+message SpatialPacketRequest {
+  string primitive_id = 1;
+  uint32 first_ordinal = 2;
+  uint32 vertex_limit = 3;   // 1..4096
+}
+
+message SpatialPacketResponse {
+  string packet_json = 1;        // atlas.spatial-retrieval-packet.v1 (descriptor and tuples, no geometry)
+  string packet_sha256 = 2;      // sha256 of packet_json bytes
+  bytes vertex_words_le = 3;     // XYZ10 u32 little-endian, starting at first_ordinal
+  uint32 first_ordinal = 4;
+  uint32 vertex_count = 5;
+}

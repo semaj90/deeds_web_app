@@ -337,6 +337,7 @@ $effect(() => {
 
 		{#if detail.evidence.fileType?.startsWith('image/') && page.params.id}
 			<LocationCandidates caseId={page.params.id} evidenceId={detail.evidence.id} hasText={detail.evidence.text.trim().length > 0} />
+			<p class="mb-4 text-sm"><a class="underline" href={`/cases/${page.params.id}/map`}>Open case location map</a></p>
 		{/if}
 
 		<section class="mb-4" aria-labelledby="tags-h">

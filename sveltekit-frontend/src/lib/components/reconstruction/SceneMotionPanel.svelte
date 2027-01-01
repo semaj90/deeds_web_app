@@ -59,7 +59,11 @@
 	/** Extends the path past its last point in the direction it was already heading. */
 	function addPoint(binding: SceneMotionBindingV1) {
 		const [a, b] = binding.path.points.slice(-2) as [[number, number, number], [number, number, number]];
-		edit(binding.objectId, { points: [...binding.path.points, [2 * b[0] - a[0], b[1], 2 * b[2] - a[2]]] });
+		const { pointMs } = binding.path;
+		edit(binding.objectId, {
+			points: [...binding.path.points, [2 * b[0] - a[0], b[1], 2 * b[2] - a[2]]],
+			...(pointMs && { pointMs: [...pointMs, null] })
+		});
 	}
 
 	function addActor(profile: SceneMotionProfileV1) {
@@ -111,7 +115,7 @@
 						<label>x <input type="number" step="0.5" {disabled} value={point[0]} onchange={(e) => setAxis(binding, index, 0, num(e))} /></label>
 						<label>z <input type="number" step="0.5" {disabled} value={point[2]} onchange={(e) => setAxis(binding, index, 2, num(e))} /></label>
 						<button type="button" disabled={disabled || binding.path.points.length <= 2}
-							onclick={() => edit(binding.objectId, { points: binding.path.points.filter((_, i) => i !== index) })}>Remove point</button>
+							onclick={() => edit(binding.objectId, { points: binding.path.points.filter((_, i) => i !== index), ...(binding.path.pointMs && { pointMs: binding.path.pointMs.filter((_, i) => i !== index) }) })}>Remove point</button>
 					</li>
 				{/each}
 			</ol>

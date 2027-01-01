@@ -1,11 +1,12 @@
 import { json } from '@sveltejs/kit';
 import { db } from '$lib/server/db/client';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { cases } from '$lib/server/db/schema-postgres.js';
 import type { RequestHandler } from './$types';
 import { z } from 'zod';
 import { isUuid } from '$lib/server/validation.js';
 import { LLM_MODEL_ID } from '$lib/server/llm/runtime-contract.js';
+import { loadCaseEvidenceChecklistV1 } from '$lib/server/ai-analysis/evidence-checklist-v1.js';
 
 const analyzeStreamSchema = z.object({
 	analysisType: z.enum(['summary', 'legal_issues', 'risks', 'evidence_review']).optional().default('summary')
@@ -104,7 +105,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const [targetCase] = await db
     .select({ id: cases.id })
     .from(cases)
-    .where(and(eq(cases.id, caseId), eq(cases.userId, Number(locals.user.id))))
+		.where(and(eq(cases.id, caseId), or(eq(cases.userId, Number(locals.user.id)), eq(cases.assignedAttorney, Number(locals.user.id)))))
     .limit(1);
   if (!targetCase) {
     return new Response(JSON.stringify({ error: 'Case not found' }), { status: 404 });
@@ -137,6 +138,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				// Load case context
 				const caseContext = await loadCaseContext(caseId);
 				send({ type: 'context_loaded', hasContext: caseContext.length > 50 });
+
+				// Recommended evidence checks, built from stored records rather than the model.
+				try {
+					send({ type: 'evidence_checklist', result: await loadCaseEvidenceChecklistV1(caseId) });
+				} catch {
+					send({ type: 'evidence_checklist', result: null });
+				}
 
 				// Build full prompt
 				const systemPrompt = ANALYSIS_PROMPTS[analysisType];

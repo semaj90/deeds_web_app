@@ -21,6 +21,25 @@ function resolveOwner(root, reference) {
 	return null;
 }
 
+// Older v3 receipts scored enriched rows but serialized only the historical claims.
+// Never emit an undefined presence flag or accept a count copied from the ledger.
+export function bindCatalogObservationV2(object, tables) {
+	const table = object.kind === 'table' ? object.name : object.table;
+	const matches = tables.filter(t => t.name === table);
+	if (matches.length !== 1 || !['column', 'table'].includes(object.kind)) throw new Error('CATALOG_BINDING_INVALID');
+	const [catalog] = matches;
+	const present = catalog.exists === true && (object.kind === 'table' || catalog.columns.some(c => c.name === object.name));
+	if (object.present !== present) throw new Error('CATALOG_PRESENCE_MISMATCH');
+	if (object.kind === 'column') return { kind: object.kind, table, name: object.name, present, catalog };
+	const observedRows = present ? catalog.rowCount : null;
+	const rowCountMatches = present && observedRows === object.claimedRows;
+	if ((present && !/^\d+$/.test(String(observedRows))) || !/^\d+$/.test(String(object.claimedRows))
+		|| object.observedRows !== observedRows || object.rowCountMatches !== rowCountMatches) {
+		throw new Error('CATALOG_COUNT_MISMATCH');
+	}
+	return { kind: object.kind, table, present, catalog, claimedRows: object.claimedRows, observedRows, rowCountMatches };
+}
+
 export function buildOpenSpecPg18InlineEvidenceRecordsV2(report, root = ROOT) {
 	if (report?.schema !== 'atlas.openspec-pg18-task-catalog-reconciliation.v3' || report.writesPerformed !== false || report.canonicalAuthority !== false) {
 		throw new Error('PG18_RECONCILIATION_SCHEMA_OR_AUTHORITY_INVALID');
@@ -35,14 +54,7 @@ export function buildOpenSpecPg18InlineEvidenceRecordsV2(report, root = ROOT) {
 		if (sha256(bytes) !== report.sourceFiles[row.tasksPath]) throw new Error('STALE_TASK_FILE');
 		if (row.currentTaskMatches === 1 && (row.currentTaskRef !== row.tasksPath + '#L' + row.currentTask.line
 			|| blockHash(taskBlock(bytes.toString('utf8').split(/\r?\n/), row.currentTask.line - 1)) !== row.currentTaskBlockHash)) throw new Error('STALE_TASK_BLOCK');
-		const objects = row.objects.map((object) => ({
-			kind: object.kind,
-			table: object.table ?? object.name,
-			...(object.kind === 'column' ? { name: object.name } : {}),
-			present: object.present,
-			catalog: report.tables.find(t => t.name === (object.table ?? object.name)),
-			...(object.kind === 'table' ? { observedRows: object.observedRows, rowCountMatches: object.rowCountMatches } : {}),
-		}));
+		const objects = row.objects.map(object => bindCatalogObservationV2(object, report.tables));
 		const sourceOwners = [...new Set((row.currentTask?.text ?? '').match(/(?:[\w.-]+\/)+[\w.-]+\.(?:ts|tsx|js|mjs|py|cpp|h|sql)/g) ?? [])]
 			.map((reference) => resolveOwner(root, reference)).filter(Boolean);
 		const lineageExact = row.currentTaskMatches === 1;

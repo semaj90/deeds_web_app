@@ -14,6 +14,9 @@ export * from './schema/scene-generation-jobs.js';
 export * from './schema/character-assets.js';
 export * from './schema/atlas-render-material-presets.js';
 export * from './schema/investigation.js';
+export * from './schema/fictional-sim-runs.js';
+export * from './schema/case-location-observations.js';
+export * from './schema/spatial-primitives.js';
 
 // Evidence CRUD + RAG Integration tables
 export {

@@ -18,14 +18,14 @@ const eventInput = z.object({
 		uncertaintyMs: z.number().int().nonnegative().default(0)
 	}).strict().refine((lane) => lane.endMs > lane.startMs, 'endMs must be after startMs')).max(32).default([])
 }).strict();
-const whyInput = z.object({
+export const sceneBriefWhyV1Schema = z.object({
 	status: z.enum(['unknown', 'hypothesis', 'disputed']),
 	text: z.string().max(1000).optional(), evidenceIds: evidenceRefs.default([])
 }).strict().superRefine((value, ctx) => {
 	if (value.status === 'unknown' && value.text?.trim()) ctx.addIssue({ code: 'custom', path: ['text'], message: 'Unknown motive cannot contain an asserted explanation' });
 	if (value.status !== 'unknown' && (!value.text?.trim() || value.evidenceIds.length === 0)) ctx.addIssue({ code: 'custom', message: 'A motive hypothesis or dispute needs text and evidence references' });
 });
-const howInput = z.object({
+export const sceneBriefHowV1Schema = z.object({
 	status: z.enum(['unknown', 'hypothesis', 'disputed']),
 	description: z.string().max(1000).optional(), evidenceIds: evidenceRefs.default([])
 }).strict().superRefine((value, ctx) => {
@@ -36,7 +36,7 @@ const howInput = z.object({
 export const CaseSceneFetchParametersInputV1Schema = z.object({
 	sceneId: z.string().uuid(), expectedRevision: z.number().int().nonnegative(), sourceEvidenceIds: evidenceRefs.default([]),
 	brief: z.object({
-		who: z.array(actorInput).max(64).default([]), what: z.array(eventInput).max(128).default([]), why: whyInput, how: howInput
+		who: z.array(actorInput).max(64).default([]), what: z.array(eventInput).max(128).default([]), why: sceneBriefWhyV1Schema, how: sceneBriefHowV1Schema
 	}).strict(),
 	environment: z.object({
 		kind: z.enum(['urban', 'beach', 'indoor', 'four-bedroom-house', 'custom']),

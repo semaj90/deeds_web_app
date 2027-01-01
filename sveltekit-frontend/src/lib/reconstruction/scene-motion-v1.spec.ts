@@ -212,3 +212,33 @@ describe('scene motion v1', () => {
 		actors.dispose();
 	});
 });
+
+describe('timed path points', () => {
+	const timed = (pointMs: (number | null)[]) => {
+		const b = straight();
+		return { ...b, path: { ...b.path, pointMs } };
+	};
+
+	it('reaches each timed point at its time and holds before a delayed first point', () => {
+		const sampler = createMotionSamplerV1(timed([3000, 9000, null]));
+		expect(sampler.at(2000).distance).toBe(0);
+		expect(sampler.at(2000).action).toBe('idle');
+		expect(sampler.at(9000).position[2]).toBeCloseTo(5, 2);
+		expect(sampler.at(11000).position[2]).toBeCloseTo(10, 2);
+	});
+
+	it('samples an untimed path the same as before and rejects bad times', () => {
+		const plain = createMotionSamplerV1(straight());
+		const nulls = createMotionSamplerV1(timed([null, null, null]));
+		for (const t of [0, 1000, 3500, 6000, 11000, 12000]) expect(nulls.at(t)).toEqual(plain.at(t));
+		for (const bad of [[1000, 2000], [null, 5000, 5000], [500, null, null], [null, null, 12000]]) {
+			expect(sceneMotionBindingV1Schema.safeParse(timed(bad)).success).toBe(false);
+		}
+	});
+
+	it('drops a time that retiming would collapse', () => {
+		const [out] = retimeMotionsV1([timed([2000, 2001, null])], 20000, 1000);
+		expect(out!.path.pointMs).toEqual([100, null, null]);
+		expect(sceneMotionBindingV1Schema.safeParse(out).success).toBe(true);
+	});
+});

@@ -258,7 +258,7 @@ const main = async () => {
       evidenceChunkBound: (exactChunkRowsByPair[pairKey] ?? 0) > 0,
       canonicalTaskRowBound: (exactTaskRowsByPair[pairKey] ?? 0) > 0,
     });
-    return { ...row, currentTaskRef,
+    return { ...row, objects, currentTaskRef,
       evidenceMask,
       retrievalLineage: { sourceIndexExactRefRows: currentTaskRef ? sourceIndexByRef[currentTaskRef] ?? 0 : 0,
         sourceIndexExactHashRows: currentTaskHash ? sourceIndexByHash[currentTaskHash] ?? 0 : 0,

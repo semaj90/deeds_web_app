@@ -4,6 +4,7 @@ import {
 	applyDatabase,
 	extractEvidence,
 	hookViolations,
+	indexHookClaims,
 	ladderFor,
 	parseCheckboxTasks,
 	rateTask,
@@ -12,6 +13,27 @@ import {
 } from './report-legal-openspec-gan-evidence-v1.mjs';
 
 const ROOT = '/repo';
+
+test('hook index preserves failures across scopes and never attributes a nested citation to its parent', () => {
+	const task = '- [x] BOX-01 Missing parent proof\n  - [x] BOX-02 Child proof docs/reports/child.json';
+	const a = indexHookClaims(task, 'legal/openspec/changes/test/tasks.md', ROOT);
+	const b = indexHookClaims(task, 'openspec/changes/test/tasks.md', ROOT);
+	assert.equal(a.rows.length, 1);
+	assert.deepEqual(a.rows[0].citationLeads, []);
+	assert.notEqual(a.rows[0].canonicalTaskRef, b.rows[0].canonicalTaskRef);
+	assert.equal(a.rows[0].taskCompletionAuthority, false);
+});
+
+test('continuation citations are leads and repeated claims remain unresolved', () => {
+	const line = '- [x] BOX-01 Missing first-line proof\n  See docs/reports/unconfirmed.json';
+	const file = 'openspec/changes/test/tasks.md';
+	const [one] = indexHookClaims(line, file, ROOT).rows;
+	assert.deepEqual(one.violations, ['DONE_WITHOUT_EVIDENCE_REF']);
+	assert.equal(one.citationLeads[0].line, 2);
+	const dup = indexHookClaims(line + '\n' + line, file, ROOT).rows;
+	assert.equal(dup.length, 2);
+	assert.ok(dup.every(row => row.canonicalTaskRef === null));
+});
 const existingSet = new Set([
 	'/repo/sveltekit-frontend/src/lib/gpu/packed-feature-block-v1.spec.ts',
 	'/repo/docs/reports/example-receipt.json',

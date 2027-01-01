@@ -1,9 +1,9 @@
 # Gate 3: Symbol Resolver + Structural Edges — Specification & Execution Plan
 
-**Date**: July 7, 2026  
-**Status**: 🟡 **DESIGN_READY — AWAITING PATH A/B DECISION TO EXECUTE**  
-**Scope**: Path-independent (execute immediately once user decides)  
-**Owner**: Claude / Session 121+  
+**Date**: July 7, 2026
+**Status**: 🟡 **DESIGN_READY — AWAITING PATH A/B DECISION TO EXECUTE**
+**Scope**: Path-independent (execute immediately once user decides)
+**Owner**: Claude / Session 121+
 
 ---
 
@@ -29,7 +29,7 @@ Build deterministic symbol resolution and extract structural graph edges to comp
 
 **Input**: Symbol string (e.g., `auth.validateSession`, `Promise`, `useContext`)
 
-**Output**: 
+**Output**:
 ```typescript
 SymbolResolution {
   packet_key: string;
@@ -128,7 +128,7 @@ SymbolResolution {
 
 **npm script**: `atlas:gate3:sync:neo4j:{dry,apply}`
 
----
+--- networkx pagerank pytorch arrays bytea xgboost 4 bit fp number tabfm like comparisons for multiple dag hnsw for graph search linked lists knn from domain golden label breadth query set for reindexing go-retrieval bm25 our custom bm42 ast cst aware semantic search to create rpc packets indexing grpc jsonb serialization for recommendations contextual engineering passes, working on symbol registery multi column indexing key value pairs obo oaklib 8095 nlp safetensor training on frozen corpus simt cutlie alignment indexing the metadata onnx like graph for simd alignment custom simd rule creation from 4d topology manifold kmeanes emeans 20x20 hypersphere turbovec alignment.
 
 ## Execution Checklist
 

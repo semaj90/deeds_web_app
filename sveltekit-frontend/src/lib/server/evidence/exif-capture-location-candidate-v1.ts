@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { gps } from 'exifr';
+// exifr is CommonJS: a named import passes under Vitest but fails in Vite SSR.
+import exifr from 'exifr';
 
 const MAX_IMAGE_BYTES = 100 * 1024 * 1024;
 const SUPPORTED_IMAGE_TYPES = new Set([
@@ -75,7 +76,7 @@ export async function extractExifCaptureLocationCandidateV1(
 	}
 
 	try {
-		const coordinates = await gps(bytes);
+		const coordinates = await exifr.gps(bytes);
 		if (!coordinates) return { status: 'NO_GPS', candidate: null };
 		const { latitude, longitude } = coordinates;
 		if (

@@ -33,7 +33,7 @@ test('board header link opens the relief demo and it shows an honest state', asy
 	console.log('RELIEF ITEMS:', n, 'EMPTY:', await empty.count());
 	if (n > 0) {
 		// Whichever item is selected must be either a rendered viewer (has depth) or an explicit no-depth notice.
-		const viewer = page.getByTestId('depth-relief');
+		const viewer = page.getByTestId('depth-relief').or(page.getByTestId('saved-spatial-primitive'));
 		const noDepth = page.getByTestId('relief-no-depth');
 		await expect(viewer.or(noDepth)).toBeVisible({ timeout: 30_000 });
 		if (await viewer.count()) {
@@ -44,7 +44,7 @@ test('board header link opens the relief demo and it shows an honest state', asy
 		// Clicking each item keeps the page in a valid state.
 		for (let i = 0; i < Math.min(n, 3); i++) {
 			await items.nth(i).click();
-			await expect(page.getByTestId('depth-relief').or(page.getByTestId('relief-no-depth'))).toBeVisible({ timeout: 30_000 });
+			await expect(page.getByTestId('depth-relief').or(page.getByTestId('saved-spatial-primitive')).or(page.getByTestId('relief-no-depth'))).toBeVisible({ timeout: 30_000 });
 		}
 	}
 	await page.screenshot({ path: process.env.RELIEF_SHOT ?? info.outputPath('relief.png') });
