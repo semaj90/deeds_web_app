@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createActor } from 'xstate';
 import {
-	buildSetTheSceneHrefV1, isCurrentSceneWorkflowResponseV1, setTheSceneWorkflowMachineV1,
+	buildEvidenceReconstructionHrefV1, buildSetTheSceneHrefV1, isCurrentSceneWorkflowResponseV1, setTheSceneWorkflowMachineV1,
 	validateSetTheSceneHandoffV1
 } from './set-the-scene-workflow-v1.js';
 
@@ -36,6 +36,21 @@ describe('Set the Scene workflow v1', () => {
 		const url = new URL(href, 'https://parent-atlas.test');
 		expect(url.searchParams.get('prompt')).toBe('Review entry & exit');
 		expect(url.searchParams.get('sourceEvidenceId')).toBe(evidenceId);
+	});
+
+	it('builds the case evidence action through the schema-valid evidence handoff and rejects foreign membership', () => {
+		const url = new URL(buildEvidenceReconstructionHrefV1(caseId, evidenceId), 'https://parent-atlas.test');
+		const request = {
+			schema: 'parent-atlas.set-the-scene-request/v1',
+			caseId: url.pathname.split('/')[2],
+			mode: url.searchParams.get('mode'),
+			prompt: url.searchParams.get('prompt'),
+			sourceEvidenceIds: url.searchParams.getAll('sourceEvidenceId')
+		};
+		expect(url.searchParams.get('setScene')).toBe('1');
+		expect(validateSetTheSceneHandoffV1(request, caseId, [evidenceId])).toEqual(request);
+		expect(validateSetTheSceneHandoffV1(request, '33333333-3333-4333-8333-333333333333', [evidenceId])).toBeNull();
+		expect(validateSetTheSceneHandoffV1(request, caseId, [])).toBeNull();
 	});
 
 	it('runs access, input, proposal, preview and object review in order', () => {

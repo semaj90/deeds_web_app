@@ -1636,6 +1636,15 @@ Open:
 - Before a validator overwrites an existing receipt, copy the old file to `docs/reports/archive/<date>-<slug>/`. Never delete it.
 - Pass dated output paths where the script accepts an output argument. Use repo-root paths, because the shell's working directory persists between calls.
 
+## When an OpenSpec task counts as proven (2026-12-31)
+
+- **A ticked box is a claim, not proof.** `PROVEN` needs a ticked or open task whose cited test or report exists on disk **and** a passing row in `openspec_task_validation_receipt_v1` for the current task block (`task_hash` = `blockHash(taskBlock(lines, index))`, `scripts/atlas/lib/wfu-metadata.mjs`). Editing the task text changes the hash, so the old receipt no longer applies.
+- **Use the existing path; do not build another:** `scripts/atlas/validate-task-batch-v1.mjs` (re-runs cohort commands, writes receipt files, no database writes) then `scripts/atlas/insert-task-validation-receipts-v1.mjs` (rolls back unless `--apply`; `--apply` is a PostgreSQL write and needs operator approval). A receipt never ticks a box.
+- **Report (read-only):** `node scripts/atlas/report-legal-openspec-gan-evidence-v1.mjs` rates legal tasks `PROVEN` / `PARTIAL` / `BLOCKED` / `MISSING` into `.tmp/review/legal-gan-report/`. Its CREATED/WIRED/PROVEN/DONE ladder is that script's assumption, not a repo standard.
+- **Baseline 2026-12-31:** 14 legal changes, 1,299 tasks, `PROVEN` 0 (19 passing receipts exist, none matches a legal task); 200 ticked lines cite no evidence on the task line; `openspec_task_summary_v1` is stale for legal tasks (22 of 2,333 rows match current text and line). Re-run before citing these counts.
+- `scripts/atlas/gan-validation-hook.mjs` scans only four root task files, so a clean hook says nothing about `legal/openspec/`.
+- Proposal drafts from a model (`.tmp/review/*`) are never evidence.
+
 ## Production hardening: `ops.*` and service-lifecycle gates (2026-11-01)
 
 - **No MCP/TRACE tool may stop, start or restart a service or process** (llama-server `:8090`, Ollama, Docker, Postgres, Qdrant, Neo4j, Valkey) until the complete lifecycle gate below is satisfied. `requireToken` now delegates to `verifyMcpOperatorToken`, which checks a supplied token against `TRACE_MCP_OPERATOR_TOKEN` and fails closed when the secret is missing; this fixes the earlier non-empty-token check but does not authorize lifecycle actions or prove the active process has a configured secret.

@@ -14,6 +14,9 @@ export default {
   verbose: true,
   strict: true,
   tablesFilter: [
+    // DB-only: drizzle/manual/20261001_openspec_evidence_fabric_v1.sql (applied 2026-12-31)
+    '!openspec_changes', '!openspec_tasks', '!openspec_dependencies', '!evidence_receipts',
+    '!task_evidence', '!openspec_evidence_chunks',
     '!phase89_*', '!kg_*', '!warden_*', '!embedded_summaries', '!ts_errors', '!file_index', '!cpg_*',
     '!error_embedding_history', '!document_embeddings', '!enhanced_tags',
     '!recommendations', '!error_analysis', '!error_fix_history',

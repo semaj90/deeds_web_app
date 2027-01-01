@@ -1,0 +1,65 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "MOTION-HUMAN-01",
+  "taskId": "MOTION-HUMAN-01",
+  "taskHash": "sha256:c22213bf44b86b558dbb67d5ad8b1a9898e53f69030c8be21e7abecd9a84a9a2",
+  "fingerprint": "sha256:40b658e28b9a655ef0a494028d6e1edcf76d5f428b4e1a98063ec0d5d12ec517",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1589",
+  "validatedAt": "2027-01-01T06:11:21.038Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.ts",
+      "sha256": "sha256:02fb2523a32bbcda0aeda2271b26f39c8cd0e1f8a2d42be2efed7ca1b27ed9f5",
+      "uncommitted": true
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-actors-three-v1.ts",
+      "sha256": "sha256:08e7bb8d35f85ec3b3d7115834aa68172edc6b0145061103c87e7cd7bb7869ad",
+      "uncommitted": true
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.spec.ts",
+      "sha256": "sha256:1371b7a9a12c1c704586020c1f5ab54999d565496306655bf6df1d907c272138"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "joint angles are deterministic",
+      "command": "motion",
+      "tests": [
+        "evaluates a time the same way"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "idle and walk poses differ as intended",
+      "command": "motion",
+      "tests": [
+        "swings opposite limbs"
+      ],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "motion",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/reconstruction/scene-motion-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 12898,
+      "outputSha256": "sha256:4aae83a6c5f67166f1917e62a5d5404bd698191eff76f16a6224b814d46a62d4",
+      "passed": 9,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

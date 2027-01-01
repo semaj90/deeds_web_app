@@ -102,6 +102,11 @@ export function verifySceneAudioV1(tracks: readonly SceneAudioTrackV1[], files: 
 	});
 }
 
+/** Error code for a cancelled export. The route maps it to 499. */
+export const SCENE_VIDEO_ABORTED_CODE_V1 = 'SCENE_VIDEO_ABORTED';
+
+const abortedError = () => new Error(`${SCENE_VIDEO_ABORTED_CODE_V1}: the request was cancelled`);
+
 /** Adds the mixed tracks to an encoded MP4. The video stream is copied, so the burned-in label stays. */
 export async function muxSceneAudioV1(input: {
 	video: Buffer;
@@ -109,7 +114,10 @@ export async function muxSceneAudioV1(input: {
 	audio: readonly SceneAudioInputV1[];
 	ffmpegPath?: string;
 	timeoutMs?: number;
+	/** Aborting kills FFmpeg and removes the temp directory. */
+	signal?: AbortSignal;
 }): Promise<Buffer> {
+	if (input.signal?.aborted) throw abortedError();
 	const durationMs = Math.round((mp4VideoFrameCountV1(input.video) * 1000) / input.fps);
 	const filterArgs = buildSceneAudioFilterArgsV1({ tracks: input.audio.map((a) => a.track), durationMs });
 	const dir = await mkdtemp(join(tmpdir(), 'scene-audio-'));
@@ -130,7 +138,8 @@ export async function muxSceneAudioV1(input: {
 		await runPipeline(
 			[{ command: input.ffmpegPath || 'ffmpeg', args, failure: 'SCENE_AUDIO_MUX_FAILED' }],
 			new Uint8Array(0),
-			input.timeoutMs ?? 120_000
+			input.timeoutMs ?? 120_000,
+			input.signal
 		);
 		return await readFile(output);
 	} finally {
@@ -237,13 +246,19 @@ function jpegSize(data: Uint8Array): { width: number; height: number } {
 	throw new Error('SCENE_VIDEO_NOT_JPEG');
 }
 
-/** Runs the commands as one stdin-to-stdout pipeline. Any failing stage fails the whole run. */
+/**
+ * Runs the commands as one stdin-to-stdout pipeline. Any failing stage fails the whole run.
+ * An aborted signal or the timeout kills every stage. The promise settles only after every
+ * child has closed, so a caller that sees the rejection knows no process is still writing.
+ */
 function runPipeline(
 	stages: { command: string; args: string[]; failure: string }[],
 	input: Uint8Array,
-	timeoutMs: number
+	timeoutMs: number,
+	signal?: AbortSignal
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
+		if (signal?.aborted) return reject(abortedError());
 		const children = stages.map((stage, i) =>
 			spawn(stage.command, stage.args, {
 				stdio: ['pipe', i === stages.length - 1 ? 'ignore' : 'pipe', 'pipe'],
@@ -257,7 +272,9 @@ function runPipeline(
 			firstError ??= error;
 			for (const child of children) child.kill();
 		};
-		const timer = setTimeout(() => fail(new Error('SCENE_VIDEO_ENCODE_FAILED: timed out')), timeoutMs);
+		const timer = setTimeout(() => fail(new Error(`${stages[0].failure}: timed out`)), timeoutMs);
+		const onAbort = () => fail(abortedError());
+		signal?.addEventListener('abort', onAbort, { once: true });
 		children.forEach((child, i) => {
 			let stderr = '';
 			child.stderr!.on('data', (chunk) => { stderr = (stderr + chunk).slice(-2000); });
@@ -269,6 +286,7 @@ function runPipeline(
 				if (code !== 0) fail(new Error(`${stages[i].failure}: exited ${code}: ${stderr.trim()}`));
 				if (--open > 0) return;
 				clearTimeout(timer);
+				signal?.removeEventListener('abort', onAbort);
 				// Middle stages map frames one to one, so their output must match what they were given.
 				const short = stages.findIndex((_, n) => n > 0 && n < stages.length - 1 && (piped[n] === 0 || piped[n] !== piped[n - 1]));
 				if (short !== -1) firstError ??= new Error(`${stages[short].failure}: wrote ${piped[short]} of ${piped[short - 1]} bytes`);
@@ -292,12 +310,15 @@ export async function encodeSceneFramesV1(input: {
 	durationMs?: number;
 	/** When set, the MP4 must hold exactly this many video frames. */
 	expectedFrames?: number;
+	/** Aborting kills every FFmpeg and grade worker process and removes the temp directory. */
+	signal?: AbortSignal;
 }): Promise<Buffer> {
 	const { frames, fps } = input;
 	const limits = sceneVideoLimitsV1(input.durationMs, fps);
 	if (!Number.isInteger(fps) || fps < 1 || fps > 60) throw new Error('SCENE_VIDEO_BAD_FPS');
 	if (frames.byteLength < 4 || frames[0] !== 0xff || frames[1] !== 0xd8) throw new Error('SCENE_VIDEO_NOT_JPEG');
 	if (frames.byteLength > limits.maxBytes) throw new Error('SCENE_VIDEO_TOO_LARGE');
+	if (input.signal?.aborted) throw abortedError();
 
 	const ffmpeg = input.ffmpegPath || 'ffmpeg';
 	const quiet = ['-hide_banner', '-loglevel', 'error', '-y'];
@@ -346,7 +367,7 @@ export async function encodeSceneFramesV1(input: {
 				}
 			]
 			: [{ command: ffmpeg, failure, args: [...quiet, ...jpegInput, ...limit, ...encoder(output)] }];
-		await runPipeline(stages, frames, input.timeoutMs ?? limits.timeoutMs);
+		await runPipeline(stages, frames, input.timeoutMs ?? limits.timeoutMs, input.signal);
 		const video = await readFile(output);
 		if (input.expectedFrames !== undefined && mp4VideoFrameCountV1(video) !== input.expectedFrames) {
 			throw new Error('SCENE_VIDEO_FRAME_COUNT');

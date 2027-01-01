@@ -1,0 +1,85 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "15.C2",
+  "taskId": "crime-scene-reconstruction#15.C2",
+  "taskHash": "sha256:0e8f9027239b778a4024054ffa8903187340bacf060f9cb33b72113cc0409981",
+  "fingerprint": "sha256:b7bef18dd682c9ed22f14d2c06019ef55b15acf1140a789d847b45c419770e11",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L232",
+  "validatedAt": "2026-12-31T22:28:55.539Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/view-mode-separation-v1.ts",
+      "sha256": "sha256:138da793ce9772d9002a86e7b9657882cb22cc3a8de676454bbd323393c93fc1",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/splat/view-mode-separation-v1.spec.ts",
+      "sha256": "sha256:aa7c3191669f7b4403267f8aec18dd6be0fdb3f40a2f8b355abb319f85309f34",
+      "uncommitted": false
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/view-mode-separation-v1.spec.ts",
+      "sha256": "sha256:aa7c3191669f7b4403267f8aec18dd6be0fdb3f40a2f8b355abb319f85309f34"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Evidence mode shows original footage with no retro config or label",
+      "command": "viewSpec",
+      "tests": [
+        "evidence mode shows original footage with no retro config and no label"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Retro mode requires a reviewed reconstruction, never original footage",
+      "command": "viewSpec",
+      "tests": [
+        "retro mode requires a reviewed reconstruction, never original footage"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Retro mode always carries the demonstrative label",
+      "command": "viewSpec",
+      "tests": [
+        "retro mode always carries the demonstrative label"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "No evidence component imports the retro modules (grep)",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    },
+    {
+      "text": "Runtime viewers exercised in a browser",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "viewSpec",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/splat/view-mode-separation-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 11980,
+      "outputSha256": "sha256:456d61ba505e782930d3225ef95a601391be2a153859245fc44bf9b9540fc77f",
+      "passed": 7,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

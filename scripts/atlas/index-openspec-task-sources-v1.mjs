@@ -50,8 +50,13 @@ function buildSourceRows(census, root = ROOT) {
   const rows = [];
   const invalid = [];
   let excludedOutOfScope = 0;
+  let excludedArchived = 0;
   for (const task of census.tasks ?? []) {
-    if (task.archived || task.declaredChecked) continue;
+    if (task.declaredChecked) continue;
+    if (task.archived) {
+      excludedArchived += 1;
+      continue;
+    }
     const scopeRef = String(task.taskRef ?? '').replaceAll('\\', '/');
     if (OUT_OF_SCOPE_PREFIXES.some((prefix) => scopeRef.startsWith(prefix))) {
       excludedOutOfScope += 1;
@@ -118,15 +123,21 @@ function buildSourceRows(census, root = ROOT) {
     rows: rows.map((row) => ({ ...row, snapshotId })),
     invalid,
     excludedOutOfScope,
+    excludedArchived,
   };
 }
 
 function buildReport(censusPath, census, plan) {
+  const activeUncheckedTaskCount = (census.tasks ?? []).filter((task) => !task.archived && !task.declaredChecked).length;
+  const accountedActiveUncheckedTaskCount = plan.rows.length + (plan.excludedOutOfScope ?? 0) + plan.invalid.length;
+  const sourceRowConservation = accountedActiveUncheckedTaskCount === activeUncheckedTaskCount;
   const report = {
     schema: 'atlas.openspec-task-source-index-plan.v1',
     generatedAt: new Date().toISOString(),
     mode: 'READ_ONLY_DRY_RUN',
-    status: plan.invalid.length
+    status: !sourceRowConservation
+      ? 'BLOCKED_SOURCE_ROW_CONSERVATION'
+      : plan.invalid.length
       ? 'BLOCKED_SOURCE_ROWS_INVALID'
       : plan.rows.length > MAX_SOURCE_ROWS_PER_SNAPSHOT
         ? 'BLOCKED_SOURCE_ROW_CAP'
@@ -138,9 +149,13 @@ function buildReport(censusPath, census, plan) {
     censusStatus: census.parserAudit?.censusStatus ?? census.summary?.censusStatus ?? 'UNKNOWN',
     censusPromotionEligible: census.parserAudit?.promotionEligible === true,
     sourceRowCount: plan.rows.length,
+    activeUncheckedTaskCount,
+    accountedActiveUncheckedTaskCount,
+    sourceRowConservation,
     maxSourceRowsPerSnapshot: MAX_SOURCE_ROWS_PER_SNAPSHOT,
     invalidRowCount: plan.invalid.length,
     excludedOutOfScopeCount: plan.excludedOutOfScope ?? 0,
+    excludedArchivedCount: plan.excludedArchived ?? 0,
     excludedPrefixes: OUT_OF_SCOPE_PREFIXES,
     rowManifestChecksum: plan.rowManifestChecksum,
     identityStates: Object.fromEntries(['DECLARED_ID', 'DERIVED_ID', 'AMBIGUOUS'].map((state) => [state, plan.rows.filter((row) => row.identityStatus === state).length])),
@@ -171,7 +186,8 @@ function buildReport(censusPath, census, plan) {
 async function applySnapshot(census, plan, report) {
   if (plan.invalid.length) throw new Error('APPLY_BLOCKED_INVALID_SOURCE_ROWS');
   assertSnapshotSize(plan.rows.length);
-  if (plan.rows.length + plan.excludedOutOfScope !== census.summary.uncheckedTasks) throw new Error('SOURCE_ROW_COUNT_DOES_NOT_MATCH_CENSUS');
+  const activeUncheckedTaskCount = (census.tasks ?? []).filter((task) => !task.archived && !task.declaredChecked).length;
+  if (plan.rows.length + plan.excludedOutOfScope !== activeUncheckedTaskCount) throw new Error('SOURCE_ROW_COUNT_DOES_NOT_MATCH_ACTIVE_UNCHECKED_CENSUS');
   const expectedReadback = [...plan.rows]
     .sort((a, b) => a.sourceRef < b.sourceRef ? -1 : a.sourceRef > b.sourceRef ? 1 : 0)
     .map((row) => ({
@@ -299,8 +315,8 @@ async function main() {
   if (args.apply) await applySnapshot(census, plan, report);
   fs.mkdirSync(path.dirname(args.output), { recursive: true });
   fs.writeFileSync(args.output, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-  console.log(JSON.stringify({ status: report.status, mode: report.mode, sourceRowCount: report.sourceRowCount, excludedOutOfScopeCount: report.excludedOutOfScopeCount, invalidRowCount: report.invalidRowCount, snapshotId: report.workspaceSnapshot, writesPerformed: report.writesPerformed, output: relative(args.output) }, null, 2));
-  if (report.status === 'BLOCKED_SOURCE_ROWS_INVALID' || report.status === 'BLOCKED_SOURCE_ROW_CAP') process.exitCode = 2;
+  console.log(JSON.stringify({ status: report.status, mode: report.mode, sourceRowCount: report.sourceRowCount, activeUncheckedTaskCount: report.activeUncheckedTaskCount, accountedActiveUncheckedTaskCount: report.accountedActiveUncheckedTaskCount, sourceRowConservation: report.sourceRowConservation, excludedOutOfScopeCount: report.excludedOutOfScopeCount, excludedArchivedCount: report.excludedArchivedCount, invalidRowCount: report.invalidRowCount, snapshotId: report.workspaceSnapshot, writesPerformed: report.writesPerformed, output: relative(args.output) }, null, 2));
+  if (report.status === 'BLOCKED_SOURCE_ROW_CONSERVATION' || report.status === 'BLOCKED_SOURCE_ROWS_INVALID' || report.status === 'BLOCKED_SOURCE_ROW_CAP') process.exitCode = 2;
 }
 
 export { assertSnapshotSize, buildReport, buildSourceRows, canonicalJson, validateCensusChecksum };

@@ -96,6 +96,45 @@ describe('scene-encoder export route', () => {
 	});
 });
 
+describe('scene-encoder export route abort', () => {
+	beforeEach(() => {
+		encode.mockReset();
+		receipt.mockReset().mockReturnValue({ schema: 'scene-video-export-receipt.v1' });
+	});
+
+	it('passes the request signal to the encoder and answers 499 when the client aborts', async () => {
+		// The encoder stands in for a running FFmpeg: it rejects as soon as its signal aborts.
+		encode.mockImplementation(
+			({ signal }: { signal: AbortSignal }) =>
+				new Promise((_, reject) =>
+					signal.addEventListener('abort', () => reject(new Error('SCENE_VIDEO_ABORTED: the request was cancelled')))
+				)
+		);
+		const controller = new AbortController();
+		const url = new URL('http://localhost/demos/scene-encoder/export');
+		const request = new Request(url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/octet-stream' },
+			body: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+			signal: controller.signal,
+			duplex: 'half'
+		} as RequestInit);
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		const pending = POST({ request, url, locals: { user: { id: '1' } } } as never) as Promise<Response>;
+		await vi.waitFor(() => expect(encode).toHaveBeenCalledTimes(1));
+		const passed = encode.mock.calls[0][0].signal as AbortSignal;
+		expect(passed.aborted).toBe(false);
+
+		controller.abort();
+		const response = await pending;
+		expect(passed.aborted).toBe(true);
+		expect(response.status).toBe(499);
+		expect(await response.json()).toEqual({ error: 'SCENE_VIDEO_ABORTED' });
+		expect(receipt).not.toHaveBeenCalled();
+	});
+});
+
 describe.skipIf(!existsSync(FFMPEG))('scene-encoder export route with audio', () => {
 	const sha = (data: Uint8Array) => `sha256:${createHash('sha256').update(data).digest('hex')}`;
 	const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);

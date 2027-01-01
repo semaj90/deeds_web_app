@@ -24,6 +24,7 @@ describe('sceneAudioTrackSchemaV1', () => {
 	it.each([
 		['out before in', { outMs: 250 }],
 		['fades longer than the clip', { fadeInMs: 900 }],
+		['combined fades longer than the clip', { fadeInMs: 600, fadeOutMs: 500 }],
 		['negative gain', { gain: -1 }],
 		['bad digest', { sha256: 'abc' }],
 		['unknown key', { path: 'x.wav' }]
@@ -37,7 +38,7 @@ describe('buildSceneAudioFilterArgsV1', () => {
 		expect(buildSceneAudioFilterArgsV1({ tracks: [track], durationMs: 2000 })).toEqual([
 			'-filter_complex',
 			'[1:a]atrim=start=0.250:end=1.250,asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume=0.5,' +
-				'afade=t=in:st=0:d=0.100,afade=t=out:st=0.800:d=0.200,adelay=500:all=1,asetpts=N/SR/TB[a0];[a0]apad,atrim=end=2.000[aout]',
+				'afade=t=in:st=0:d=0.100,afade=t=out:st=0.800:d=0.200,adelay=500:all=1,asetpts=N/SR/TB[a0];anullsrc=channel_layout=stereo:sample_rate=48000:d=2.000[silence];[a0][silence]amix=inputs=2:duration=longest:normalize=0,atrim=end=2.000[aout]',
 			'-map',
 			'[aout]'
 		]);
@@ -45,7 +46,7 @@ describe('buildSceneAudioFilterArgsV1', () => {
 
 	it('mixes several tracks without lowering their level and keeps the ref out of the filter', () => {
 		const [, filter] = buildSceneAudioFilterArgsV1({ tracks: [track, { ...track, ref: "';[x]" }], durationMs: 2000 });
-		expect(filter).toContain('[a0][a1]amix=inputs=2:duration=longest:normalize=0,');
+		expect(filter).toContain('[a0][a1][silence]amix=inputs=3:duration=longest:normalize=0,');
 		expect(filter).not.toContain("';[x]");
 	});
 

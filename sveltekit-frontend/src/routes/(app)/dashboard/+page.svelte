@@ -6,10 +6,15 @@
   function openCaseModal(e: MouseEvent, id: string) {
     if (e.metaKey || e.ctrlKey) return;
     e.preventDefault();
-    pushState(`/cases/${id}/overview`, {
-      showCaseModal: true,
-      caseId: id
-    });
+    try {
+      pushState(`/cases/${id}/overview`, {
+        showCaseModal: true,
+        caseId: id
+      });
+    } catch {
+      // Router not started yet (click during load or reload).
+      window.location.assign(`/cases/${id}/overview`);
+    }
   }
   import Button from '$lib/components/ui/Button.svelte';
   import Skeleton from '$lib/components/ui/Skeleton.svelte';

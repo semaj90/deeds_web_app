@@ -5,6 +5,7 @@ export default defineConfig({
 	globalSetup: './tests/e2e/set-the-scene-noop-global-setup.ts',
 	testDir: './tests/e2e',
 	testMatch: [
+		'scene-motion-edit-v1.spec.ts',
 		'set-the-scene-workflow.spec.ts',
 		'parent-atlas-v2-character-runtime.spec.ts',
 		'crime-scene-comprehensive-v1.spec.ts'

@@ -6,6 +6,7 @@ import { PromptBlockoutPlanV1Schema } from './prompt-blockout-v1.js';
 import { sceneCameraTrackV1Schema } from './scene-camera-cue-v1.js';
 import { cameraPathSamplerV1, cameraSplinePointV1Schema, type CameraSplinePointV1 } from './scene-camera-spline-v1.js';
 import { ENCODER_LAYERS_V1 } from './scene-encoder-scene-three-v1.js';
+import { SCENE_MOTION_MAX_V1, sceneMotionBindingV1Schema } from './scene-motion-v1.js';
 import {
 	buildKeyframeDocumentV1, ENCODER_DURATION_MS_V1, ENCODER_MAX_DURATION_MS_V1, ENCODER_MAX_KEYS_V1, ENCODER_MIN_KEYS_V1,
 	ENCODER_TRACK_V1, ENCODER_FPS_V1, encoderLastFrameV1, encoderPoseAtV1, isEncoderDurationV1, isEncoderFpsV1, isKeyTimeV1
@@ -38,6 +39,8 @@ const settings = z.object({
 	criticalFrames: z.array(frame).max(8),
 	// No default: an absent field keeps the canonical bytes and hash of earlier projects.
 	objectTracks: z.array(objectTrack).max(16).optional(),
+	// Spline-driven placeholder actors. No default, for the same reason.
+	motions: z.array(sceneMotionBindingV1Schema).max(SCENE_MOTION_MAX_V1).optional(),
 	// Absent means 8 s, for the same reason.
 	durationMs: z.number().refine(isEncoderDurationV1, 'Duration must be 8 to 20 whole seconds').optional(),
 	// When present it is the authoritative camera (roll, orientation, projection) and `camera` is not
@@ -50,6 +53,7 @@ const settings = z.object({
 	const lastFrame = encoderLastFrameV1(durationMs, s.fps);
 	if (s.frame > lastFrame || s.criticalFrames.some((f) => f > lastFrame) ||
 		s.objectTracks?.some((t) => t.keys.some((k) => k.t > durationMs)) ||
+		s.motions?.some((m) => m.path.endMs > durationMs) ||
 		s.cameraSpline?.some((p, i, all) => (p.t ?? 0) > durationMs ||
 			(p.t === undefined) !== (all[0]!.t === undefined) || (i > 0 && p.t !== undefined && p.t <= all[i - 1]!.t!))) {
 		ctx.addIssue({ code: 'custom', message: 'Time is past the end of the clip' });
@@ -68,6 +72,7 @@ const settings = z.object({
 		t.keys.some((k, i) => i > 0 && k.t <= t.keys[i - 1]!.t))) {
 		ctx.addIssue({ code: 'custom', message: 'Invalid or unresolved object track' });
 	}
+	if (duplicate(s.motions?.map((m) => m.objectId) ?? [])) ctx.addIssue({ code: 'custom', message: 'Duplicate motion object' });
 	const keys = s.camera.keyframes;
 	if (s.camera.beatId !== ENCODER_TRACK_V1.beatId || keys.length < ENCODER_MIN_KEYS_V1 || keys.length > ENCODER_MAX_KEYS_V1 ||
 		keys.some((k) => k.t > durationMs || !isKeyTimeV1(k.t, durationMs) || k.fov < 10 || k.fov > 120 ||
@@ -118,7 +123,8 @@ export function sceneManifestV1(input: EncoderSettingsV1) {
 			...(plan ? [{ id: 'demo/asphalt', tag: 'STATIC', visible: true }] : []),
 			...layers, ...(plan?.items.map(item => ({
 				id: 'blockout/' + item.id, tag: computeBlockoutMotionClassV1(item), visible: !s.hiddenBlockoutIds.includes(item.id)
-			})) ?? [])
+			})) ?? []),
+			...(s.motions ?? []).map((m) => ({ id: m.objectId, tag: 'MOVING', visible: true }))
 		],
 		fps: base.fps, durationMs: base.durationMs, actions: plan ? [] : base.actions,
 		actorClock: 'nearest-integer-ms', cameraOverride: s.streetAngle ? projectPoseV1(s, 0) : null

@@ -225,15 +225,24 @@ def build_masked_relief_geometry(
     step: int = 2,
     depth_scale: float = 0.25,
     jump_threshold: float = 0.08,
+    camera: tuple[float, float, float, float] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return (positions [N,3] f32, uvs [N,2] f32, indices [M] u32) for masked pixels.
 
-    Triangles spanning a normalized depth jump > ``jump_threshold`` are cut cleanly.
+    Default: a normalized bas-relief (larger depth = nearer), cut where the normalized depth
+    jumps by more than ``jump_threshold``.
+
+    With ``camera`` = (fx, fy, cx, cy) in mask pixels, ``depth`` is distance along the camera
+    axis (larger = farther, <= 0 = no reading) and vertices are back-projected into the camera
+    frame (x right, y up, z = -depth), sampling pixel centres. The cut is then relative:
+    (farthest - nearest) / nearest > ``jump_threshold``. ``depth_scale`` is not used.
     """
     h, w = mask.shape
     m = mask[::step, ::step].astype(bool)
     z_raw = depth[::step, ::step].astype(np.float64)
     gh, gw = m.shape
+    if camera is not None:
+        m = m & (z_raw > 0)
 
     if not np.any(m):
         return (
@@ -242,16 +251,31 @@ def build_masked_relief_geometry(
             np.zeros((0,), dtype=np.uint32),
         )
 
-    lo, hi = np.percentile(z_raw[m], [1, 99])
-    z_norm = np.clip((z_raw - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
+    if camera is None:
+        lo, hi = np.percentile(z_raw[m], [1, 99])
+        z_norm = np.clip((z_raw - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
 
     vid_grid = np.full((gh, gw), -1, dtype=np.int64)
     ys, xs = np.nonzero(m)
     vid_grid[ys, xs] = np.arange(len(ys), dtype=np.int64)
 
-    px = (xs * step - w / 2.0) * (2.0 / w)
-    py = -(ys * step - h / 2.0) * (2.0 / w)
-    pz = depth_scale * z_norm[ys, xs]
+    if camera is None:
+        px = (xs * step - w / 2.0) * (2.0 / w)
+        py = -(ys * step - h / 2.0) * (2.0 / w)
+        pz = depth_scale * z_norm[ys, xs]
+    else:
+        fx, fy, cx, cy = camera
+        z = z_raw[ys, xs]
+        px = (xs * step + 0.5 - cx) * z / fx
+        py = (cy - (ys * step + 0.5)) * z / fy
+        pz = -z
+
+    def joined(*corners: tuple[int, int]) -> bool:
+        if camera is None:
+            values = [z_norm[c] for c in corners]
+            return max(values) - min(values) <= jump_threshold
+        values = [z_raw[c] for c in corners]
+        return max(values) - min(values) <= jump_threshold * min(values)
     positions = np.stack([px, py, pz], axis=1).astype(np.float32)
 
     uv_u = (xs * step) / max(w - 1, 1)
@@ -266,15 +290,18 @@ def build_masked_relief_geometry(
             c = int(vid_grid[gy + 1, gx])
             d = int(vid_grid[gy + 1, gx + 1])
             if a >= 0 and b >= 0 and c >= 0:
-                za, zb, zc = z_norm[gy, gx], z_norm[gy, gx + 1], z_norm[gy + 1, gx]
-                if max(abs(za - zb), abs(za - zc), abs(zb - zc)) <= jump_threshold:
+                if joined((gy, gx), (gy, gx + 1), (gy + 1, gx)):
                     tris.append((a, c, b))
             if b >= 0 and c >= 0 and d >= 0:
-                zb, zc, zd = z_norm[gy, gx + 1], z_norm[gy + 1, gx], z_norm[gy + 1, gx + 1]
-                if max(abs(zb - zc), abs(zb - zd), abs(zc - zd)) <= jump_threshold:
+                if joined((gy, gx + 1), (gy + 1, gx), (gy + 1, gx + 1)):
                     tris.append((b, c, d))
 
     indices = np.asarray(tris, dtype=np.uint32).reshape(-1)
+    if camera is not None:
+        # A mask rim that catches the background leaves far points no triangle uses; they would
+        # still stretch the bounds that viewers use to scale and place the mesh.
+        used, indices = np.unique(indices, return_inverse=True)
+        positions, uvs, indices = positions[used], uvs[used], indices.reshape(-1).astype(np.uint32)
     return positions, uvs, indices
 
 
@@ -543,11 +570,16 @@ def build_relief_variants(
     depth_scale: float = 0.25,
     jump_threshold: float = 0.08,
     invert_depth: bool = False,
+    camera: tuple[float, float, float, float] | None = None,
+    depth_unit: float = 1.0,
 ) -> dict[str, Any]:
     """Export full-colour textured relief .glb files (source/near/mid/far) + variants.json.
 
     Every variant is sampled from the original inputs, never from another variant, and all
     share one coordinate frame. Textures are cropped to the mask; no background is embedded.
+
+    ``camera`` switches to pinhole geometry (see ``build_masked_relief_geometry``); depth values
+    times ``depth_unit`` must then give metres, and the depth map must match the mask size.
     """
     rgb = np.asarray(Image.open(rgb_path).convert("RGB"))
     mask = np.asarray(Image.open(mask_path).convert("L")) > 127
@@ -556,7 +588,21 @@ def build_relief_variants(
     if not mask.any():
         raise ValueError("mask is empty")
     height, width = mask.shape
-    depth = load_depth(depth_path, size=(width, height), invert=invert_depth)
+    if camera is None:
+        depth = load_depth(depth_path, size=(width, height), invert=invert_depth)
+    else:
+        fx, fy, cx, cy = camera
+        if not (np.isfinite(camera).all() and fx > 0 and fy > 0 and 0 <= cx <= width and 0 <= cy <= height):
+            raise ValueError("camera must be finite fx>0, fy>0 with cx, cy inside the image")
+        if not (np.isfinite(depth_unit) and depth_unit > 0):
+            raise ValueError("depth unit must be a positive number")
+        if invert_depth:
+            raise ValueError("invert depth does not apply to camera depth")
+        depth = load_depth(depth_path)
+        # Resampling would blend real distances with the "no reading" zeros.
+        if depth.shape != mask.shape:
+            raise ValueError("camera depth must have the same pixel size as the mask")
+        depth = depth * depth_unit
 
     ys, xs = np.nonzero(mask)
     x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
@@ -564,7 +610,7 @@ def build_relief_variants(
     built: list[tuple[dict[str, Any], bytes]] = []
     for name, step, max_side in variants:
         pos, uvs, idx = build_masked_relief_geometry(
-            mask, depth, step=step, depth_scale=depth_scale, jump_threshold=jump_threshold
+            mask, depth, step=step, depth_scale=depth_scale, jump_threshold=jump_threshold, camera=camera
         )
         if len(idx) == 0:
             raise ValueError(f"variant {name!r} (step {step}) has no triangles")
@@ -601,6 +647,8 @@ def build_relief_variants(
         "depthScale": depth_scale,
         "jumpThreshold": jump_threshold,
         "invertDepth": invert_depth,
+        "camera": None if camera is None else [float(v) for v in camera],
+        "depthUnit": None if camera is None else float(depth_unit),
         "canonicalAuthority": False,
         "variants": [entry for entry, _ in built],
     }
@@ -618,6 +666,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--depth-scale", type=float, default=0.25)
     parser.add_argument("--jump-threshold", type=float, default=0.08)
     parser.add_argument("--invert-depth", action="store_true", help="input uses larger = farther")
+    parser.add_argument("--camera", type=float, nargs=4, metavar=("FX", "FY", "CX", "CY"), help="pinhole mode")
+    parser.add_argument("--depth-unit", type=float, default=1.0, help="metres per depth value, pinhole mode only")
     args = parser.parse_args(argv)
     try:
         manifest = build_relief_variants(
@@ -628,6 +678,8 @@ def main(argv: list[str] | None = None) -> int:
             depth_scale=args.depth_scale,
             jump_threshold=args.jump_threshold,
             invert_depth=args.invert_depth,
+            camera=None if args.camera is None else tuple(args.camera),
+            depth_unit=args.depth_unit,
         )
     except (OSError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")

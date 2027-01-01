@@ -21,7 +21,103 @@ from train_latent_autoencoder import (  # noqa: E402
     classify_ae_database_profile,
     load_cohort_manifest,
     mrl_prefix_baselines,
+    collect_eg2_rows,
+    encode_in_batches,
+    iter_training_batches,
+    parse_vector_text_chunk,
+    semantic_matrix_checksum,
 )
+
+
+class FakeCursor:
+    def __init__(self, rows):
+        self.rows = list(rows)
+        self.requested = []
+
+    def fetchmany(self, size):
+        self.requested.append(size)
+        head, self.rows = self.rows[:size], self.rows[size:]
+        return head
+
+
+def eg2_row(n, **overrides):
+    row = {
+        "id": f"chunk-{n}", "source_ref": f"src/{n}.ts", "source_revision": "sha256:" + "a" * 64,
+        "workspace_revision": "sha256:" + "b" * 64, "representation_id": TARGET_EG2_REPRESENTATION_ID,
+        "model_revision": "m", "input_sha256": "c" * 64, "input_truncated": False,
+        "embedding_content_hash": "h", "source_content_hash": "h",
+        "embedding": "[" + ",".join([str(n)] * 768) + "]",
+    }
+    row.update(overrides)
+    return row
+
+
+class TestChunkedLoadingHelpers(unittest.TestCase):
+    def test_collect_reads_in_chunks_and_keeps_row_order(self) -> None:
+        cursor = FakeCursor([eg2_row(n) for n in range(5)])
+        columns, vectors = collect_eg2_rows(cursor, chunk_rows=2)
+        self.assertEqual(cursor.requested, [2, 2, 2, 2])
+        self.assertEqual(columns["id"], [f"chunk-{n}" for n in range(5)])
+        self.assertEqual(vectors.shape, (5, 768))
+        self.assertEqual(vectors.dtype, np.float32)
+        self.assertEqual(vectors[:, 0].tolist(), [0, 1, 2, 3, 4])
+        self.assertTrue(vectors.flags.writeable)
+        self.assertEqual(semantic_matrix_checksum(vectors), sha256(vectors.tobytes()).hexdigest())
+
+    def test_collect_returns_an_empty_matrix_for_no_rows(self) -> None:
+        columns, vectors = collect_eg2_rows(FakeCursor([]))
+        self.assertEqual(columns["id"], [])
+        self.assertEqual(vectors.shape, (0, 768))
+
+    def test_collect_fails_closed_on_a_bad_row_in_a_later_chunk(self) -> None:
+        cases = {
+            "EG2_INPUT_TRUNCATION_UNQUALIFIED": {"input_truncated": True},
+            "EG2_SOURCE_BINDING_STALE_OR_MISSING": {"source_content_hash": "other"},
+            "EG2_FP32_NULL_VALUE": {"embedding": None},
+        }
+        for code, override in cases.items():
+            with self.subTest(code), self.assertRaisesRegex(ValueError, code):
+                collect_eg2_rows(FakeCursor([eg2_row(0), eg2_row(1, **override)]), chunk_rows=1)
+        with self.assertRaisesRegex(ValueError, "EG2_COHORT_INPUT_DIGEST_DRIFT"):
+            collect_eg2_rows(FakeCursor([eg2_row(0)]), {"chunk-0": "d" * 64})
+
+    def test_parse_rejects_wrong_width_and_non_finite(self) -> None:
+        with self.assertRaisesRegex(ValueError, "got width 2"):
+            parse_vector_text_chunk(["[1,2]"])
+        with self.assertRaisesRegex(ValueError, "non-finite"):
+            parse_vector_text_chunk(["[" + ",".join(["nan"] * 768) + "]"])
+
+    def test_batches_cover_every_selected_row_once_and_repeat_by_seed(self) -> None:
+        import torch
+
+        matrix = np.arange(20, dtype=np.float32).reshape(10, 2)
+        indices = np.array([1, 3, 4, 6, 8, 9])
+
+        def run(seed):
+            generator = torch.Generator().manual_seed(seed)
+            return [b[:, 0].tolist() for b in iter_training_batches(matrix, indices, 4, generator, "cpu")]
+
+        self.assertEqual([len(b) for b in run(1)], [4, 2])
+        self.assertEqual(sorted(v for b in run(1) for v in b), (indices * 2.0).tolist())
+        self.assertEqual(run(1), run(1))
+        one_left_over = list(iter_training_batches(matrix, indices[:5], 4, torch.Generator(), "cpu"))
+        self.assertEqual([len(b) for b in one_left_over], [4])
+
+    def test_encode_in_batches_matches_a_single_pass(self) -> None:
+        import torch
+
+        matrix = np.arange(20, dtype=np.float32).reshape(10, 2)
+        indices = np.array([0, 2, 5, 7, 9])
+
+        def model(batch):
+            return {"latent": batch * 2, "decoded": batch + 1, "input": batch}
+
+        outputs = encode_in_batches(model, matrix, indices, 2, torch.device("cpu"))
+        self.assertEqual(sorted(outputs), ["decoded", "latent"])
+        np.testing.assert_array_equal(outputs["latent"], matrix[indices] * 2)
+        np.testing.assert_array_equal(outputs["decoded"], matrix[indices] + 1)
+        with self.assertRaisesRegex(ValueError, "ENCODE_EMPTY_SELECTION"):
+            encode_in_batches(model, matrix, indices[:0], 2, torch.device("cpu"))
 
 
 class TestLatentTrainingInputLineageV1(unittest.TestCase):

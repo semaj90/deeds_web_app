@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { encodePackedFeatureBlockV1 } from '$lib/gpu/packed-feature-block-v1.js';
 import { canonicalSha256V1, formatSha256RevisionV1 } from '$lib/server/atlas/prefill/canonical-hash-v1.js';
 import {
   buildCandidateFeatureMatrix,
@@ -82,6 +83,78 @@ export interface CandidateFeatureMatrixAdapterV1 {
   canonicalAuthority: false;
   writesPerformed: false;
   rankingPromotion: false;
+}
+
+export const CANDIDATE_FEATURE_PFB1_MAP_REVISION_V1 = 1;
+export const CANDIDATE_FEATURE_PFB1_SCHEMA_V1 = 'atlas.candidate-feature-presence-pfb1.v1' as const;
+
+export interface CandidateFeaturePresencePfb1V1 {
+  schema: typeof CANDIDATE_FEATURE_PFB1_SCHEMA_V1;
+  featureMapRevision: typeof CANDIDATE_FEATURE_PFB1_MAP_REVISION_V1;
+  candidateOrdinalMapRevision: string;
+  candidateOrdinalMapChecksum: string;
+  featureVocabularyChecksum: string;
+  rowBindingChecksum: string;
+  matrixChecksum: string;
+  candidateCount: number;
+  featureCount: number;
+  logicalBitCount: number;
+  nibbleCount: 0;
+  byteLength: number;
+  bytes: Uint8Array;
+  canonicalAuthority: false;
+  writesPerformed: false;
+  rankingPromotion: false;
+}
+
+/**
+ * Pack only feature availability. Numeric feature values remain in the FP32
+ * matrix; this PFB1 block is a revision-bound missingness mask, not a ranker.
+ */
+export async function encodeCandidateFeaturePresencePfb1V1(
+  result: CandidateFeatureMatrixAdapterV1,
+): Promise<CandidateFeaturePresencePfb1V1> {
+  const { matrix, receipt } = result;
+  retrievalCandidateFeatureMatrixReceiptV1Schema.parse(receipt);
+  if (matrix.feature_count !== CANDIDATE_FEATURE_NAMES.length ||
+      matrix.candidate_count !== result.identities.length ||
+      matrix.candidate_packet_keys.length !== matrix.candidate_count ||
+      matrix.presence_mask.length !== matrix.candidate_count * matrix.feature_count ||
+      result.receipt.featureVocabularyChecksum !== sha256(CANDIDATE_FEATURE_NAMES) ||
+      result.receipt.candidateOrdinalMapRevision !== result.ordinalMapRevision ||
+      result.receipt.candidateOrdinalMapChecksum !== result.ordinalMapChecksum ||
+      result.receipt.rowBindingChecksum !== result.rowBindingChecksum ||
+      result.receipt.matrixChecksum !== result.matrixChecksum) {
+    throw new Error('CANDIDATE_FEATURE_PFB1_BINDING_MISMATCH');
+  }
+  if (matrix.presence_mask.some((bit) => bit !== 0 && bit !== 1)) {
+    throw new Error('CANDIDATE_FEATURE_PFB1_MASK_VALUE_INVALID');
+  }
+  const bytes = await encodePackedFeatureBlockV1({
+    featureMapRev: CANDIDATE_FEATURE_PFB1_MAP_REVISION_V1,
+    candidateCount: matrix.candidate_count,
+    featureCount: matrix.feature_count,
+    bits: Array.from(matrix.presence_mask, (bit) => bit as 0 | 1),
+    nibbles: [],
+  });
+  return {
+    schema: CANDIDATE_FEATURE_PFB1_SCHEMA_V1,
+    featureMapRevision: CANDIDATE_FEATURE_PFB1_MAP_REVISION_V1,
+    candidateOrdinalMapRevision: result.ordinalMapRevision,
+    candidateOrdinalMapChecksum: result.ordinalMapChecksum,
+    featureVocabularyChecksum: result.receipt.featureVocabularyChecksum,
+    rowBindingChecksum: result.rowBindingChecksum,
+    matrixChecksum: result.matrixChecksum,
+    candidateCount: matrix.candidate_count,
+    featureCount: matrix.feature_count,
+    logicalBitCount: matrix.presence_mask.length,
+    nibbleCount: 0,
+    byteLength: bytes.byteLength,
+    bytes,
+    canonicalAuthority: false,
+    writesPerformed: false,
+    rankingPromotion: false,
+  };
 }
 
 function sha256(value: unknown): string {

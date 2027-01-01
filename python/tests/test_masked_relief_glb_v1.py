@@ -184,3 +184,43 @@ def test_cli_writes_variants_and_rejects_mismatched_mask(tmp_path: Path, capsys)
         main([*args, "--out", str(tmp_path / "bad")])
     assert exit_info.value.code == 2
     assert not (tmp_path / "bad").exists()
+
+
+def test_camera_mode_back_projects_pixel_centres_and_cuts_relative_jumps():
+    mask = np.ones((4, 6), dtype=bool)
+    depth = np.full((4, 6), 2.0)
+    depth[:, 3:] = 4.0  # a 100 % jump
+    depth[0, 0] = 0.0  # no reading
+    pos, _, idx = build_masked_relief_geometry(mask, depth, step=1, camera=(10.0, 20.0, 3.0, 2.0))
+
+    assert len(pos) == 23
+    stray = depth.copy()
+    stray[3, 5] = 40.0  # one far rim pixel: no triangle reaches it
+    trimmed, trimmed_uv, trimmed_idx = build_masked_relief_geometry(mask, stray, step=1, camera=(10.0, 20.0, 3.0, 2.0))
+    assert len(trimmed) == len(trimmed_uv) == 22 and trimmed_idx.max() == 21
+    assert trimmed[:, 2].min() == -4.0
+    # Pixel (row 0, col 1) sampled at its centre: x = (1.5-3)*2/10, y = (2-0.5)*2/20.
+    np.testing.assert_allclose(pos[0], [-0.3, 0.15, -2.0], rtol=1e-6)
+    assert all(len({float(pos[i][2]) for i in tri}) == 1 for tri in idx.reshape(-1, 3))
+    # Winding faces the camera at the origin, as in the default mode.
+    a, b, c = pos[idx[:3]]
+    assert np.cross(b - a, c - a)[2] > 0
+
+
+def test_camera_mode_cli_scales_depth_and_rejects_bad_input(tmp_path: Path, capsys):
+    rp, mp, dp = _write_inputs(tmp_path)
+    Image.fromarray(np.full((48, 64), 3000, dtype=np.uint16)).save(dp)
+    args = ["--rgb", str(rp), "--mask", str(mp), "--depth", str(dp), "--camera", "50", "50", "32", "24"]
+
+    assert main([*args, "--depth-unit", "0.001", "--out", str(tmp_path / "cam")]) == 0
+    manifest = json.loads(capsys.readouterr().out)
+    assert manifest["camera"] == [50.0, 50.0, 32.0, 24.0] and manifest["depthUnit"] == 0.001
+    gltf, _ = _read_glb(Path(manifest["variants"][0]["glbPath"]))
+    np.testing.assert_allclose(gltf["accessors"][0]["max"][2], -3.0)
+    np.testing.assert_allclose(gltf["accessors"][0]["min"][0], (16.5 - 32) * 3 / 50, rtol=1e-6)
+
+    for extra in (["--invert-depth"], ["--depth-unit", "0"]):
+        with pytest.raises(SystemExit) as exit_info:
+            main([*args, *extra, "--out", str(tmp_path / "bad")])
+        assert exit_info.value.code == 2
+    assert not (tmp_path / "bad").exists()

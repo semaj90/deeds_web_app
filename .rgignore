@@ -122,3 +122,9 @@
 # Video-library catalog (2026-12-28): small text receipts, packets and keyframe metadata (~4 MB, 101 files). Re-included so plain rg finds them. Other .tmp/ trees stay hidden (42 GB, 357k files).
 !.tmp/video-catalog/
 !.tmp/video-catalog/**
+
+# Local-model scaffold drafts (2026-12-31): unreviewed proposals, searchable by task ID. Searchable != authoritative.
+!.tmp/review/
+.tmp/review/*
+!.tmp/review/legal-scaffold-2026-12-31/
+!.tmp/review/legal-scaffold-2026-12-31/**

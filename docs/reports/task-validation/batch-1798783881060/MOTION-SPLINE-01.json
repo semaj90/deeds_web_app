@@ -1,0 +1,60 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "MOTION-SPLINE-01",
+  "taskId": "MOTION-SPLINE-01",
+  "taskHash": "sha256:f685c09ea627c2c282930f6de4639bbf6c35b52109043656608af3f5168dbcc5",
+  "fingerprint": "sha256:b0a02199485240f26af4b0381040b931885cfdec72fce0b1d6f6588541cb3caa",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1587",
+  "validatedAt": "2027-01-01T06:11:21.038Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.ts",
+      "sha256": "sha256:02fb2523a32bbcda0aeda2271b26f39c8cd0e1f8a2d42be2efed7ca1b27ed9f5",
+      "uncommitted": true
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.spec.ts",
+      "sha256": "sha256:1371b7a9a12c1c704586020c1f5ab54999d565496306655bf6df1d907c272138"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "sampled by arc length",
+      "command": "motion",
+      "tests": [
+        "travels by arc length"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "curve is centripetal Catmull-Rom on a bent path",
+      "command": "motion",
+      "tests": [
+        "follows a centripetal curve"
+      ],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "motion",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/reconstruction/scene-motion-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 12898,
+      "outputSha256": "sha256:4aae83a6c5f67166f1917e62a5d5404bd698191eff76f16a6224b814d46a62d4",
+      "passed": 9,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

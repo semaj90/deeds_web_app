@@ -211,3 +211,9 @@ Status: advisory analysis, canonicalAuthority false. Nothing applied to tasks.md
 - Domain tags: lexicon, 53% unresolved (precision-first). NB/LR proposals on unknowns are circular, consistency only.
 - Open: reviewer labels; accept or widen lexicon; decide whether top-50 tool mapping (docs/reports/openspec-top50-tool-mapping-v1.*.json, 10 low-confidence matches) is reviewed.
 - Test status: FSM and NES reconciliation specs pass (7/7). Not verified: any gold-label accuracy.
+
+## 2026-12-31: evidence fabric DDL applied (schema only)
+
+- Applied `sveltekit-frontend/drizzle/manual/20261001_openspec_evidence_fabric_v1.sql` to `legal_ai_db` (PG 18.7) with operator approval, after a rolled-back rehearsal with fixture rows (view states CLAIM_ONLY/FAILED/PROVEN/STALE, FK rejection).
+- Readback: 6 tables + view `openspec_task_current`, 0 rows, all indexes valid. Added to `drizzle.config.ts` `tablesFilter`; no Drizzle declaration yet.
+- Open: no writer or loader; task-to-line matching is unresolved; retrieval fusion unproven; `evidence_receipts` overlaps the existing `openspec_task_validation_receipt_v1` and needs one named owner. No task ticked.

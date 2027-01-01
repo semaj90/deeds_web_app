@@ -67,6 +67,7 @@ async function readMultipart(body: Uint8Array, contentType: string) {
 function statusFor(code: string): number {
 	if (code === 'SCENE_VIDEO_TOO_LARGE' || code === 'SCENE_AUDIO_TOO_LARGE') return 413;
 	if (code === 'SCENE_AUDIO_UNSUPPORTED') return 415;
+	if (code === 'SCENE_VIDEO_ABORTED') return 499;
 	if (code === 'SCENE_AUDIO_MUX_FAILED') return 422;
 	if (code === 'SCENE_VIDEO_FRAME_COUNT') return 400;
 	if (code === 'SCENE_VIDEO_NOT_JPEG' || code.startsWith('SCENE_AUDIO_')) return 400;
@@ -87,6 +88,8 @@ const headerJson = (value: unknown) =>
  * optional bounded client report, echoed under the receipt's `clientAsserted`.
  * A clip over 8 s must say so with `durationMs` (8000 to 20000, whole seconds) in the query,
  * which raises the upload cap and encode timeout. `fps` (15, 24 or 30) defaults to 30.
+ * A client that disconnects mid-export aborts the request: FFmpeg and grade workers are killed,
+ * temp files are removed, and the reply is 499 `SCENE_VIDEO_ABORTED`.
  */
 export const POST: RequestHandler = async ({ request, locals, url }) => {
 	if (!locals.user) throw error(401, 'Sign in to export a video');
@@ -122,11 +125,12 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 			ffmpegPath: ENV.FFMPEG_PATH,
 			grade: grade?.data,
 			durationMs: duration.data,
-			expectedFrames: expectedFrames ? encoderFrameCountV1(duration.data, fps) : undefined
+			expectedFrames: expectedFrames ? encoderFrameCountV1(duration.data, fps) : undefined,
+			signal: request.signal
 		});
 		if (audio.length) {
 			video = await muxSceneAudioV1({
-				video, fps, audio, ffmpegPath: ENV.FFMPEG_PATH, timeoutMs: limits.timeoutMs
+				video, fps, audio, ffmpegPath: ENV.FFMPEG_PATH, timeoutMs: limits.timeoutMs, signal: request.signal
 			});
 		}
 		const receipt = buildSceneVideoReceiptV1({
@@ -148,6 +152,7 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 		});
 	} catch (cause) {
 		const message = cause instanceof Error ? cause.message : String(cause);
+		if (request.signal.aborted) return json({ error: 'SCENE_VIDEO_ABORTED' }, { status: 499 });
 		console.error('[scene-encoder/export]', message);
 		const code = message.split(':')[0];
 		return json({ error: code }, { status: statusFor(code) });

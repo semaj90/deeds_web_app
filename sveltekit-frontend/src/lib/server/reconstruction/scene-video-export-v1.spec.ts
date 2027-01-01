@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -15,6 +15,7 @@ vi.mock('node:child_process', async (original) => ({ ...(await original<object>(
 import {
 	buildSceneVideoReceiptV1,
 	encodeSceneFramesV1,
+	muxSceneAudioV1,
 	mp4VideoFrameCountV1,
 	readSceneFrameBytesV1,
 	resolveSceneGradeWorkerPathV1,
@@ -189,4 +190,106 @@ describe('sceneVideoLimitsV1', () => {
 		expect(SCENE_VIDEO_MAX_FRAMES_V1).toBe(600);
 		expect(() => sceneVideoLimitsV1(60000)).toThrow('SCENE_VIDEO_BAD_DURATION');
 	});
+});
+
+/** Real child processes whose PIDs we can check after an abort. */
+type RealChild = import('node:child_process').ChildProcess;
+
+async function realSpawnRecording(children: RealChild[], controller: AbortController) {
+	const actual = await vi.importActual<typeof import('node:child_process')>('node:child_process');
+	let scheduled = false;
+	spawn.mockImplementation((command: string, args: string[], options: object) => {
+		const child = actual.spawn(command, args, options as never);
+		children.push(child);
+		// Abort on the next loop turn: every stage is spawned and running, none can have exited yet.
+		if (!scheduled) {
+			scheduled = true;
+			setImmediate(() => controller.abort());
+		}
+		return child;
+	});
+}
+
+const tempEntries = (prefix: string) => readdirSync(tmpdir()).filter((name) => name.startsWith(prefix));
+const exited = (child: RealChild) => child.exitCode !== null || child.signalCode !== null;
+
+describe.skipIf(!existsSync(FFMPEG))('abort on real FFmpeg and grade worker processes', () => {
+	beforeEach(() => {
+		spawn.mockReset();
+	});
+
+	it('returns SCENE_VIDEO_ABORTED without starting any process when already aborted', async () => {
+		const controller = new AbortController();
+		controller.abort();
+		await expect(encodeSceneFramesV1({ frames: jpeg, fps: 30, signal: controller.signal })).rejects.toThrow(
+			'SCENE_VIDEO_ABORTED'
+		);
+		expect(spawn).not.toHaveBeenCalled();
+	});
+
+	it('kills the FFmpeg and grade worker children and removes temp files on abort mid-encode', async () => {
+		// Real JPEG frames, so the decoder runs and the grade stage is alive when the abort lands.
+		const frames = execFileSync(
+			FFMPEG,
+			['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x240:r=30:d=2', '-c:v', 'mjpeg', '-f', 'image2pipe', 'pipe:1'],
+			{ maxBuffer: 64 * 1024 * 1024 }
+		);
+		const before = tempEntries('scene-video-');
+		const controller = new AbortController();
+		const children: RealChild[] = [];
+		await realSpawnRecording(children, controller);
+
+		await expect(
+			encodeSceneFramesV1({
+				frames: new Uint8Array(frames),
+				fps: 30,
+				ffmpegPath: FFMPEG,
+				grade: GRADE,
+				workerPath: WORKER,
+				signal: controller.signal
+			})
+		).rejects.toThrow('SCENE_VIDEO_ABORTED');
+
+		expect(children).toHaveLength(3); // decode, grade worker, encode
+		expect(children.every(exited)).toBe(true);
+		expect(tempEntries('scene-video-').filter((name) => !before.includes(name))).toEqual([]);
+	}, 60_000);
+
+	it('kills the mux FFmpeg and removes its temp directory on abort', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'scene-video-abort-fixture-'));
+		try {
+			const video = join(dir, 'v.mp4');
+			const tone = join(dir, 't.wav');
+			execFileSync(FFMPEG, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=64x32:r=30:d=2', '-c:v', 'mpeg4', video]);
+			execFileSync(FFMPEG, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', tone]);
+			const before = tempEntries('scene-audio-');
+			const controller = new AbortController();
+			const children: RealChild[] = [];
+			await realSpawnRecording(children, controller);
+			const wav = readFileSync(tone);
+			const sha256 = `sha256:${createHash('sha256').update(wav).digest('hex')}`;
+
+			await expect(
+				muxSceneAudioV1({
+					video: readFileSync(video),
+					fps: 30,
+					ffmpegPath: FFMPEG,
+					signal: controller.signal,
+					audio: [
+						{
+							track: { ref: 'tone.wav', sha256, inMs: 0, outMs: 500, offsetMs: 0, gain: 1, fadeInMs: 0, fadeOutMs: 0 },
+							data: wav,
+							format: 'wav'
+						}
+					]
+				})
+			).rejects.toThrow('SCENE_VIDEO_ABORTED');
+
+			expect(children).toHaveLength(1);
+			expect(exited(children[0])).toBe(true);
+			expect(tempEntries('scene-audio-').filter((name) => !before.includes(name))).toEqual([]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
 });

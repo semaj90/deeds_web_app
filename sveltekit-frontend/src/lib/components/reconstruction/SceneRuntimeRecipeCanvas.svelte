@@ -22,6 +22,8 @@
 	import { PLACEABLE_PRIMITIVE_KINDS_V1, floorPlacementPositionV1, withPlacedObjectsV1, placePrimitiveObjectV1,removePlacedObjectV1, updatePlacedObjectTransformV1, type PlaceablePrimitiveKindV1 } from '$lib/reconstruction/scene-placed-objects-draft-v1.js';
 	import type { SceneGeometryRecipeV1, SceneObjectInstanceV1 } from '$lib/reconstruction/scene-object-contract-v1.js';
 	import { SceneDeformationBrushV1, type DeformationRevisionReceiptV1 } from '$lib/scene/scene-deformation-brush-v1.js';
+	import type { SceneIllustrativeMarkerV1 } from '$lib/reconstruction/scene-illustrative-markers-v1.js';
+	import { hashSceneMeshPositionsV1, type SceneDeformationEditV1 } from '$lib/reconstruction/scene-deformation-edits-v1.js';
 	import { planGoapWhatIfV1, type GoapOperatorV1, type GoapSimulationPlanV1 } from '$lib/splat/scene-goap-planner-v1.js';
 	import {
 		CREATOR_SWATCHES,
@@ -39,7 +41,7 @@
 	} from '$lib/characters/character-runtime-v2.js';
 
 	let { plan, recipe, evidenceItems, revision = null, annotations = $bindable([]), saving = $bindable(false), preparing = false, sourceNavigationEnabled = true,
-		persistenceEnabled = false, onSaved, onObjectSelected, onSaveRequested, onSaveFailed, onPreviewReady, onPreviewFailed, onPolygonEditsChanged }: {
+		persistenceEnabled = false, persistenceBlockedReason = null, onSaved, onObjectSelected, onSaveRequested, onSaveFailed, onPreviewReady, onPreviewFailed, onPolygonEditsChanged }: {
 		plan: SceneGenerationPlanV1;
 		recipe: SceneRuntimeRecipeV1;
 		evidenceItems: readonly { id: string; title: string; mimeType?: string | null }[];
@@ -48,6 +50,8 @@
 		saving?: boolean;
 		preparing?: boolean;
 		persistenceEnabled?: boolean;
+		/** Why saving is off, when the cause is not the feature gate. */
+		persistenceBlockedReason?: string | null;
 		sourceNavigationEnabled?: boolean;
 		onSaved?: (receipt: { manifest: SceneDocumentV1; manifestSha256: string }) => void;
 		onObjectSelected?: (objectId: string) => void;
@@ -79,6 +83,19 @@
 	let transformEdits = $state.raw<SceneObjectTransformEditV1[]>([]);
 	let authoredObjects = $state.raw<SceneObjectInstanceV1[]>([]);
 	let geometryRecipes = $state.raw<SceneGeometryRecipeV1[]>([]);
+	let surfaceAnnotations = $state.raw<SceneIllustrativeMarkerV1[]>(untrack(() => revision?.manifest.proceduralPreviewDraft?.surfaceAnnotations ?? []));
+	let markerEvidenceId = $state(untrack(() => plan.sources[0]?.evidenceId ?? ''));
+	let markerTool = $state<'EVIDENCE_MARKER' | 'BLOOD_DECAL' | null>(null);
+	let selectedSurfaceAnnotationId = $state<string | null>(null);
+	let markerSize = $state(0.35);
+	let markerStatus = $state('');
+	let deformationTool = $state(false);
+	let deformationEdits = $state.raw<SceneDeformationEditV1[]>(untrack(() => revision?.manifest.proceduralPreviewDraft?.deformationEdits ?? []));
+	let refreshSurfaceAnnotations = () => {};
+	const selectedSurfaceAnnotation = $derived(surfaceAnnotations.find((item) => item.id === selectedSurfaceAnnotationId) ?? null);
+	const eligibleMarkerEvidence = $derived(plan.sources.filter((source) => evidenceItems.some((item) => item.id === source.evidenceId)));
+	const hasUnsavedSurfaceAnnotations = $derived(polygonDraftsReady && JSON.stringify(surfaceAnnotations) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.surfaceAnnotations ?? []));
+	const hasUnsavedDeformationEdits = $derived(polygonDraftsReady && JSON.stringify(deformationEdits) !== JSON.stringify(saved?.manifest.proceduralPreviewDraft?.deformationEdits ?? []));
 	let placedObjectsError = $state('');
 	let armedPrimitiveKind = $state<PlaceablePrimitiveKindV1 | null>(null);
 	let activePlacedGroup: import('three').Group | null = null;
@@ -100,12 +117,12 @@
 	let dragBlockedByCue = $state(false);
 	let keepProportions = $state(true);
 	let activePolygonDrag: { ring: 'outer' | 'hole'; vertexIndex: number; holeIndex?: number } | null = null;
-	$effect(() => { onPolygonEditsChanged?.(hasUnsavedPolygonEdits || hasUnsavedContourNotes || hasUnsavedTransformEdits || hasUnsavedPlacedObjects); });
+	$effect(() => { onPolygonEditsChanged?.(hasUnsavedPolygonEdits || hasUnsavedContourNotes || hasUnsavedTransformEdits || hasUnsavedPlacedObjects || hasUnsavedSurfaceAnnotations || hasUnsavedDeformationEdits); });
 	let saveError = $state('');
 	let reportStatus = $state('');
 	let deformationReceipt = $state.raw<DeformationRevisionReceiptV1 | null>(null);
 	let deformationError = $state('');
-	let deformationUndoStack = $state.raw<{ binary: Uint8Array }[]>([]);
+	let deformationUndoStack = $state.raw<{ objectId?: string; editId?: string; deltas?: import('$lib/scene/scene-deformation-brush-v1.js').SparseVertexDeltaV1[]; binary: Uint8Array }[]>([]);
 	let authoredGoapOperators = $state.raw<GoapOperatorV1[]>([]);
 	let goapEmptyError = $state('');
 	let goapSimulationPlan = $state.raw<GoapSimulationPlanV1 | null>(null);
@@ -130,6 +147,12 @@
 
 	function undoSoftDeformationPreview() {
 		if (deformationUndoStack.length === 0) return;
+		const last = deformationUndoStack.at(-1)!;
+		if (last.objectId && last.editId && last.deltas && activeRuntime) {
+			const target = activeRuntime.findObjectMesh(last.objectId);
+			if (target) new SceneDeformationBrushV1().applyDeltaRevision(target, last.deltas, -1);
+			deformationEdits = deformationEdits.filter((item) => item.id !== last.editId);
+		}
 		deformationUndoStack = deformationUndoStack.slice(0, -1);
 		deformationReceipt = null;
 		deformationError = '';
@@ -435,6 +458,22 @@
 			}
 		}
 		if (object) onObjectSelected?.(object.id);
+	}
+
+	function updateSelectedSurfaceAnnotation(patch: Partial<Pick<SceneIllustrativeMarkerV1, 'size' | 'rotationRad' | 'label'>>) {
+		if (!selectedSurfaceAnnotation || saving || preparing) return;
+		const nextSize = patch.size ?? selectedSurfaceAnnotation.size;
+		const nextRotation = patch.rotationRad ?? selectedSurfaceAnnotation.rotationRad;
+		if (!Number.isFinite(nextSize) || nextSize < 0.05 || nextSize > 5 || !Number.isFinite(nextRotation) || Math.abs(nextRotation) > Math.PI) return;
+		surfaceAnnotations = surfaceAnnotations.map((item) => item.id === selectedSurfaceAnnotation.id ? { ...item, ...patch } : item);
+		refreshSurfaceAnnotations();
+	}
+
+	function removeSelectedSurfaceAnnotation() {
+		if (!selectedSurfaceAnnotation || saving || preparing) return;
+		surfaceAnnotations = surfaceAnnotations.filter((item) => item.id !== selectedSurfaceAnnotation.id);
+		selectedSurfaceAnnotationId = null;
+		refreshSurfaceAnnotations();
 	}
 
 	const transformContext = new SceneTransformEditContextV1((edits) => { transformEdits = edits; });
@@ -794,6 +833,8 @@
 		const next = removePlacedObjectV1({ authoredObjects, geometryRecipes, objectId: removedId });
 		authoredObjects = next.authoredObjects;
 		geometryRecipes = next.geometryRecipes;
+		surfaceAnnotations = surfaceAnnotations.filter((item) => item.objectId !== removedId);
+		refreshSurfaceAnnotations();
 		rebuildPlacedGroup?.(authoredObjects, geometryRecipes);
 		houseObjects = houseObjects.filter((item) => item.id !== removedId);
 		selectHouseObject(null);
@@ -808,6 +849,8 @@
 			annotations: $state.snapshot(annotations),
 			...(contourNotes.length ? { contourNotes } : {}),
 			...(transformEdits.length ? { transformEdits } : {}),
+			...(surfaceAnnotations.length ? { surfaceAnnotations } : {}),
+			...(deformationEdits.length ? { deformationEdits } : {}),
 			...(geometryRecipes.length ? { geometryRecipes } : {}),
 			...(authoredObjects.length ? { authoredSceneObjects: authoredObjects } : {}),
 			imagePolygonDrafts: polygonEdits.map((edit) => ({ ...edit, coordinateSpace: 'SOURCE_IMAGE_PIXELS' }))
@@ -859,7 +902,8 @@
 			const expectedRevision = saved?.manifest.revision ?? 0;
 			const draft = { schema: 'parent-atlas.scene-preview-draft/v1' as const, plan, annotations: $state.snapshot(annotations),
 				...(polygonEdits.length ? { polygonEdits } : {}), ...(contourNotes.length ? { contourNotes } : {}),
-				...(transformEdits.length ? { transformEdits } : {}) };
+				...(transformEdits.length ? { transformEdits } : {}), ...(surfaceAnnotations.length ? { surfaceAnnotations } : {}),
+				...(deformationEdits.length ? { deformationEdits } : {}) };
 			// Placed objects are part of the key, so a retry after editing them does not resend the old payload.
 			const key = JSON.stringify({ expectedRevision, draft, authoredObjects, geometryRecipes });
 			if (pendingSave?.key !== key) {
@@ -885,6 +929,8 @@
 			if (!response.ok) throw new Error(body.message ?? 'Scene save failed');
 			const manifest = sceneDocumentV1Schema.parse(body.data?.manifest);
 			if (manifest.proceduralPreviewDraft?.plan.planHash !== plan.planHash ||
+				JSON.stringify(manifest.proceduralPreviewDraft?.surfaceAnnotations ?? []) !== JSON.stringify(surfaceAnnotations) ||
+				JSON.stringify(manifest.proceduralPreviewDraft?.deformationEdits ?? []) !== JSON.stringify(deformationEdits) ||
 				manifest.revision !== expectedRevision + 1 || !/^[0-9a-f]{64}$/.test(body.data?.manifestSha256 ?? '')) {
 				throw new Error('The saved scene response did not match this preview');
 			}
@@ -953,6 +999,7 @@
 				// COMP-03a/03b: saved + locally placed demonstrative objects (local until saved).
 				authoredObjects = [...(saved?.manifest.authoredSceneObjects ?? [])];
 				geometryRecipes = [...(saved?.manifest.geometryRecipes ?? [])];
+				surfaceAnnotations = [...(saved?.manifest.proceduralPreviewDraft?.surfaceAnnotations ?? [])];
 				const disposePlacedGroup = (group: import('three').Group | null) => {
 					if (!group) return;
 					const geometries = new Set<import('three').BufferGeometry>();
@@ -1106,6 +1153,72 @@
 							...(typeof node.userData.reviewRevision === 'string' ? { reviewRevision: node.userData.reviewRevision } : {}) });
 					});
 					houseObjects = [...new Map(objects.map((item) => [item.id, item])).values()];
+				const findAnnotationTarget = (objectId: string) => {
+					let found: import('three').Object3D | null = null;
+					runtime!.root.traverse((node) => {
+						const candidateId = [node.userData.objectId, node.userData.actorId, node.userData.assetId,
+							(node.userData.houseObject as HouseObject | undefined)?.id].find((value) => typeof value === 'string');
+						if (!found && candidateId === objectId) found = node;
+					});
+					return found;
+				};
+					for (const edit of deformationEdits) {
+						const target = runtime.findObjectMesh(edit.objectId);
+						const position = target?.geometry.getAttribute('position');
+						if (!target || !position || position.count !== edit.vertexCount || await hashSceneMeshPositionsV1(position) !== edit.baseGeometrySha256) {
+							deformationError = `Saved deformation ${edit.id} did not match the current mesh revision; it was not replayed.`;
+							continue;
+						}
+						try {
+							target.userData.mutable = true;
+							new SceneDeformationBrushV1().applyDeltaRevision(target, edit.deltas, 1);
+						} catch (cause) {
+							deformationError = cause instanceof Error ? cause.message : 'Saved deformation could not be replayed.';
+						}
+					}
+				refreshSurfaceAnnotations = () => {
+					if (!runtime) return;
+					const existing = new Map<string, import('three').Group>();
+					runtime.root.traverse((node) => { if (node.userData.sceneAnnotationId) existing.set(String(node.userData.sceneAnnotationId), node as import('three').Group); });
+					for (const item of surfaceAnnotations) {
+						let group = existing.get(item.id);
+						if (!group) {
+							const target = findAnnotationTarget(item.objectId);
+						if (!target) continue;
+						group = new THREE.Group();
+						group.userData.sceneAnnotationId = item.id;
+						group.userData.label = item.label;
+						if (item.kind === 'BLOOD_DECAL') {
+							const shape = new THREE.Shape();
+							const points = 11;
+							for (let i = 0; i < points; i++) {
+								const angle = i / points * Math.PI * 2;
+								const radius = 0.82 + ((i * 7) % 5) * 0.035;
+								const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
+								if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+							}
+							shape.closePath();
+							group.add(new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0x7b1823, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide })));
+						} else {
+							group.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshStandardMaterial({ color: 0xf3c44e, emissive: 0x6b4112, roughness: 0.55 })));
+						}
+						 target.add(group);
+					}
+						group.position.set(item.positionLocal[0], item.positionLocal[1], item.positionLocal[2]);
+						const markerNormal = new THREE.Vector3(item.normalLocal[0], item.normalLocal[1], item.normalLocal[2]);
+						group.position.add(markerNormal.clone().multiplyScalar(0.006));
+						group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), markerNormal.normalize());
+						group.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), item.rotationRad));
+						group.scale.setScalar(item.size);
+						group.userData.label = `${item.label} · Demonstrative reconstruction — not original footage`;
+						existing.delete(item.id);
+					}
+					for (const group of existing.values()) {
+						group.traverse((node) => { const mesh = node as import('three').Mesh; if (mesh.isMesh) { mesh.geometry.dispose(); (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => material.dispose()); } });
+						group.removeFromParent();
+					}
+				};
+				refreshSurfaceAnnotations();
 					const raycaster = new THREE.Raycaster();
 					const cursor = new THREE.Vector2();
 					let pointerStart: { id: number; x: number; y: number } | null = null;
@@ -1114,7 +1227,7 @@
 						pointerStart = event.button === 0 && event.isPrimary && !(handle.object && handle.axis)
 							? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
 					};
-					const up = (event: PointerEvent) => {
+					const up = async (event: PointerEvent) => {
 						const start = pointerStart;
 						pointerStart = null;
 						if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
@@ -1127,10 +1240,103 @@
 							else placedObjectsError = 'Click on the floor to place the shape.';
 							return;
 						}
-						let hit: import('three').Object3D | undefined = raycaster.intersectObject(runtime!.root, true)[0]?.object;
+						const intersections = raycaster.intersectObject(runtime!.root, true);
+						const isAnnotationIntersection = (item: (typeof intersections)[number]) => {
+							let node: import('three').Object3D | null = item.object;
+							while (node && node !== runtime!.root) {
+								if (typeof node.userData.sceneAnnotationId === 'string') return true;
+								node = node.parent;
+							}
+							return false;
+						};
+						const annotationHit = intersections.find(isAnnotationIntersection);
+						if (annotationHit && !markerTool) {
+							let annotationNode: import('three').Object3D | null = annotationHit.object;
+							while (annotationNode && annotationNode !== runtime!.root && typeof annotationNode.userData.sceneAnnotationId !== 'string') annotationNode = annotationNode.parent;
+							if (!annotationNode) return;
+							selectedSurfaceAnnotationId = String(annotationNode.userData.sceneAnnotationId);
+							const marker = surfaceAnnotations.find((item) => item.id === selectedSurfaceAnnotationId);
+							if (marker) markerSize = marker.size;
+							return;
+						}
+						const intersection = intersections.find((item) => !isAnnotationIntersection(item));
+						let hit: import('three').Object3D | undefined = intersection?.object;
 						while (hit && hit !== runtime!.root && !hit.userData.houseObject &&
 							typeof hit.userData.objectId !== 'string' && typeof hit.userData.actorId !== 'string' && typeof hit.userData.assetId !== 'string') hit = hit.parent ?? undefined;
 						const hitId = [hit?.userData.objectId, hit?.userData.actorId, hit?.userData.assetId].find((value) => typeof value === 'string') as string | undefined;
+						if (deformationTool && intersection && hitId) {
+							if (!plan.primitives.some((primitive) => primitive.objectId === hitId)) {
+								deformationError = 'Only unbound procedural props can be deformed. Evidence meshes and actors remain immutable.';
+								deformationTool = false;
+								return;
+							}
+							const target = runtime!.findObjectMesh(hitId);
+							let hasEvidenceBinding = Boolean(houseObjects.find((item) => item.id === hitId)?.sourceEvidenceId);
+							for (let node: import('three').Object3D | null = target; node && node !== runtime!.root; node = node.parent) {
+								if (node.userData.readOnlyEvidence === true || node.userData.immutableSource === true || typeof node.userData.evidenceId === 'string' ||
+									typeof node.userData.sourceEvidenceId === 'string' || node.userData.sourceBinding !== undefined) hasEvidenceBinding = true;
+							}
+							const position = target?.geometry.getAttribute('position');
+							if (!target || !position || hasEvidenceBinding || !intersection.face) {
+								deformationError = 'The selected object is evidence-bound or does not expose editable mesh geometry.';
+								return;
+							}
+							try {
+								const baseGeometrySha256 = await hashSceneMeshPositionsV1(position);
+								const localPoint = target.worldToLocal(intersection.point.clone());
+								const worldNormal = intersection.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(intersection.object.matrixWorld)).normalize();
+								target.updateWorldMatrix(true, false);
+								const localNormal = worldNormal.applyMatrix3(new THREE.Matrix3().setFromMatrix4(target.matrixWorld).transpose()).normalize();
+								target.userData.mutable = true;
+								const brush = new SceneDeformationBrushV1();
+								brush.applyStrokeStep(target, { center: [localPoint.x, localPoint.y, localPoint.z], radius: 0.8,
+									delta: [-localNormal.x * 0.22, -localNormal.y * 0.22, -localNormal.z * 0.22] });
+								const committed = brush.commitStroke();
+								if (committed.deltas.length === 0) {
+									deformationError = 'No vertices fell inside the brush. Try a denser procedural prop or a larger target.';
+									return;
+								}
+								const edit: SceneDeformationEditV1 = { id: committed.receipt.revisionId, objectId: hitId, vertexCount: position.count,
+									baseGeometrySha256, deltas: committed.deltas, authority: 'ILLUSTRATIVE_HYPOTHESIS' };
+								deformationEdits = [...deformationEdits, edit];
+								deformationUndoStack = [...deformationUndoStack, { objectId: hitId, editId: edit.id, deltas: committed.deltas, binary: committed.binary }];
+								deformationReceipt = committed.receipt;
+								deformationError = '';
+								deformationTool = false;
+							} catch (cause) {
+								deformationError = cause instanceof Error ? cause.message : 'Demonstrative deformation failed.';
+							}
+							return;
+						}
+						if (markerTool && intersection && hitId) {
+							const source = plan.sources.find((item) => item.evidenceId === markerEvidenceId);
+						const target = findAnnotationTarget(hitId);
+						if (!source || !target || !intersection.face || !('isMesh' in intersection.object) || (intersection.object as import('three').Mesh).isMesh !== true) {
+							markerStatus = 'Pick a visible scene mesh and a source evidence item first.';
+							return;
+						}
+						const localPoint = target.worldToLocal(intersection.point.clone());
+						const positionLocal: [number, number, number] = [localPoint.x, localPoint.y, localPoint.z];
+						const worldNormal = intersection.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(intersection.object.matrixWorld)).normalize();
+						target.updateWorldMatrix(true, false);
+						const localNormal = worldNormal.applyMatrix3(new THREE.Matrix3().setFromMatrix4(target.matrixWorld).transpose()).normalize();
+						const normalLocal: [number, number, number] = [localNormal.x, localNormal.y, localNormal.z];
+						const sourceTitle = evidenceItems.find((item) => item.id === source.evidenceId)?.title ?? source.evidenceId;
+						const marker: SceneIllustrativeMarkerV1 = {
+							id: crypto.randomUUID(), kind: markerTool, evidenceId: source.evidenceId,
+							sourceRevision: source.sourceRevision, objectId: hitId, positionLocal, normalLocal,
+							size: markerSize, rotationRad: 0,
+							label: markerTool === 'BLOOD_DECAL' ? `Demonstrative stain · ${sourceTitle}` : `Evidence marker · ${sourceTitle}`,
+							authority: 'ILLUSTRATIVE_HYPOTHESIS'
+						};
+						surfaceAnnotations = [...surfaceAnnotations, marker];
+						selectedSurfaceAnnotationId = marker.id;
+						markerTool = null;
+						markerStatus = `${marker.kind === 'BLOOD_DECAL' ? 'Demonstrative stain' : 'Evidence marker'} added to ${hitId}. Save the scene revision to keep it.`;
+						refreshSurfaceAnnotations();
+						selectHouseObject((hit?.userData.houseObject as HouseObject | undefined) ?? houseObjects.find((item) => item.id === hitId) ?? null);
+						return;
+						}
 						selectHouseObject((hit?.userData.houseObject as HouseObject | undefined) ?? (hitId ? houseObjects.find((item) => item.id === hitId) ?? null : null));
 					};
 					canvas.addEventListener('pointerdown', down);
@@ -1214,6 +1420,21 @@
 <section class="runtime" aria-label="Scene preview and event timeline">
 	<div class="viewport"><canvas bind:this={canvas} aria-label="Illustrative 3D scene preview"></canvas><span class="status">{status}</span>
 		<div class="camera-presets" aria-label="Scene camera"><button type="button" onclick={() => chooseManualCamera('top-down')}>Top down</button><button type="button" onclick={() => chooseManualCamera('isometric')}>Isometric</button><button type="button" onclick={() => chooseManualCamera('perspective')}>Perspective</button></div>
+		<div class="marker-tools" role="group" aria-label="Case scene annotations" data-testid="scene-annotation-tools">
+			<label>Evidence source
+				<select aria-label="Evidence source for scene annotation" bind:value={markerEvidenceId} disabled={eligibleMarkerEvidence.length === 0}>
+					{#each eligibleMarkerEvidence as source (source.evidenceId)}
+						<option value={source.evidenceId}>{evidenceItems.find((item) => item.id === source.evidenceId)?.title || source.evidenceId}</option>
+					{/each}
+				</select>
+			</label>
+			<button type="button" aria-pressed={markerTool === 'EVIDENCE_MARKER'} disabled={saving || preparing || eligibleMarkerEvidence.length === 0} onclick={() => { markerStatus = ''; markerTool = markerTool === 'EVIDENCE_MARKER' ? null : 'EVIDENCE_MARKER'; }}>Add evidence marker</button>
+			<button type="button" aria-pressed={markerTool === 'BLOOD_DECAL'} disabled={saving || preparing || eligibleMarkerEvidence.length === 0} onclick={() => { markerStatus = ''; markerTool = markerTool === 'BLOOD_DECAL' ? null : 'BLOOD_DECAL'; }}>Add demonstrative stain</button>
+			<button type="button" aria-pressed={deformationTool} disabled={saving || preparing} onclick={() => { deformationError = ''; markerTool = null; deformationTool = !deformationTool; }}>Dent procedural prop</button>
+			{#if markerTool}<small role="status">Click a visible scene mesh to place this annotation. Camera orbit and pan remain available between clicks.</small>{/if}
+			{#if deformationTool}<small role="status">Click an unbound procedural prop. Evidence-bound geometry is locked.</small>{/if}
+			{#if markerStatus}<small role="status">{markerStatus}</small>{/if}
+		</div>
 		{#if selectedTransform}
 			<div class="drag-tools" role="group" aria-label="Drag the selected object">
 				<button type="button" aria-pressed={dragMode === 'move'} disabled={saving || preparing} onclick={() => { dragMode = dragMode === 'move' ? 'off' : 'move'; }}>Drag to move</button>
@@ -1349,6 +1570,25 @@
 					{#each selectedObjectInspector.unresolvedEvidenceIds as evidenceId (evidenceId)}<p role="note">Source {evidenceId} is not present in the resolved plan; no source link was created.</p>{/each}
 				</aside>
 			{/if}
+		{/if}
+		{#if selectedSurfaceAnnotation}
+			<fieldset class="marker-inspector" data-testid="scene-annotation-inspector" disabled={saving || preparing}>
+				<legend>{selectedSurfaceAnnotation.kind === 'BLOOD_DECAL' ? 'Demonstrative stain' : 'Evidence marker'} · not a measurement</legend>
+				<p>{selectedSurfaceAnnotation.label}</p>
+				<p>Source {selectedSurfaceAnnotation.evidenceId} · {selectedSurfaceAnnotation.sourceRevision.slice(0, 22)}… · target {selectedSurfaceAnnotation.objectId}</p>
+				<label>Display size in illustrative scene units
+					<input data-testid="scene-annotation-size" type="range" min="0.05" max="5" step="0.05" value={selectedSurfaceAnnotation.size}
+						oninput={(event) => updateSelectedSurfaceAnnotation({ size: Number((event.currentTarget as HTMLInputElement).value) })} />
+				</label>
+				{#if selectedSurfaceAnnotation.kind === 'BLOOD_DECAL'}
+					<label>Rotation
+						<input type="range" min={-Math.PI} max={Math.PI} step="0.05" value={selectedSurfaceAnnotation.rotationRad}
+							oninput={(event) => updateSelectedSurfaceAnnotation({ rotationRad: Number((event.currentTarget as HTMLInputElement).value) })} />
+					</label>
+				{/if}
+				<button type="button" onclick={removeSelectedSurfaceAnnotation}>Remove annotation</button>
+				<strong>Demonstrative reconstruction — not original footage</strong>
+			</fieldset>
 		{/if}
 		{#if selectedPolygonDraft}
 			<section class="polygon-editor" aria-label="Image-space polygon editor">
@@ -1487,7 +1727,7 @@
 			{/if}
 			<div class="controls" data-testid="scene-deformation-goap-panel" style="margin-top:.65rem;padding-top:.5rem;border-top:1px solid #cfc9bb">
 				<div style="display:flex;gap:.4rem;flex-wrap:wrap">
-					<button type="button" data-testid="eng04-brush-preview-btn" onclick={() => void runSoftDeformationPreview()}>Soft Brush Preview (PADF)</button>
+					<button type="button" data-testid="eng04-brush-preview-btn" onclick={() => void runSoftDeformationPreview()}>Synthetic Brush Fixture (not scene data)</button>
 					<button type="button" data-testid="eng04-brush-undo-btn" disabled={deformationUndoStack.length === 0} onclick={undoSoftDeformationPreview}>Undo Brush</button>
 					<button type="button" data-testid="eng04-evidence-lock-btn" onclick={() => void verifyEvidenceLockRejection()}>Test Evidence Lock</button>
 					<button type="button" data-testid="goap-load-fixture-btn" onclick={loadSyntheticGoapOperators}>Load Synthetic What-If</button>
@@ -1589,7 +1829,9 @@
 		{:else}<p>No timed events in this preview.</p>{/if}
 		<p>Save or export draft notes before leaving the preview.</p>
 		<button type="button" onclick={savePreview} disabled={!persistenceEnabled || saving || preparing || !polygonDraftsReady}>{saving ? 'Saving…' : 'Save scene draft'}</button>
-		{#if !persistenceEnabled}<p role="status">Saving is disabled because the scene persistence feature gate is off. Export the preview report to keep a local review copy.</p>{/if}
+		{#if hasUnsavedSurfaceAnnotations}<p role="status">Case-linked scene annotations are unsaved. Save the scene revision to persist them.</p>{/if}
+		{#if hasUnsavedDeformationEdits}<p role="status">Demonstrative mesh edits are unsaved. Save the scene revision to persist them.</p>{/if}
+		{#if !persistenceEnabled}<p role="status">{persistenceBlockedReason ?? 'Saving is disabled because the scene persistence feature gate is off. Export the preview report to keep a local review copy.'}</p>{/if}
 		{#if hasUnsavedPolygonEdits}<p role="status">Contour edits are unsaved. Save the scene draft or export the preview report to keep a copy.</p>{/if}
 		{#if hasUnsavedContourNotes}<p role="status">Contour notes are unsaved.</p>{/if}
 		{#if hasUnsavedPlacedObjects}<p role="status">Placed primitive objects are unsaved. Save the scene draft or export the preview report to keep a copy.</p>{/if}
@@ -1615,6 +1857,7 @@
 	:global(.dossier-brutal-body) .live05-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 	:global(.dossier-brutal-body) p { margin: .5rem 0; color: #141312; }
 	.camera-presets{position:absolute;top:.6rem;left:.6rem;display:flex;gap:.3rem}.camera-presets button{padding:.35rem .5rem;background:#0b131bcc;color:#eef4f4;border:1px solid #809196;border-radius:.25rem}
+	.marker-tools{position:absolute;top:5.2rem;left:.6rem;display:grid;gap:.3rem;max-width:min(20rem,calc(100% - 1.2rem));padding:.45rem;background:#0b131ce8;color:#eef4f4;border:1px solid #809196;border-radius:.3rem}.marker-tools label{display:grid;gap:.15rem;font-size:.72rem}.marker-tools select,.marker-tools button{min-height:2rem;max-width:100%;padding:.25rem .45rem}.marker-tools small{font-size:.68rem;line-height:1.3}.marker-inspector{display:grid;gap:.35rem;margin:.65rem 0;padding:.7rem;background:#fff8e7;border:1px solid #d2b56e;border-radius:.3rem}.marker-inspector p,.marker-inspector strong{margin:.1rem 0;font-size:.74rem;overflow-wrap:anywhere}.marker-inspector label{display:grid;gap:.2rem;font-size:.75rem}
 	.drag-tools{position:absolute;top:2.9rem;left:.6rem;display:flex;gap:.3rem}.drag-tools button{padding:.35rem .5rem;background:#0b131bcc;color:#eef4f4;border:1px solid #809196;border-radius:.25rem}.drag-tools button[aria-pressed='true']{background:#087f9c !important;color:#fff !important;border-color:#45d2f0 !important;box-shadow:0 0 0 2px #45d2f0}
 	.runtime{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(18rem,1fr);gap:1rem}.viewport{position:relative;min-height:34rem;background:#172630;border:1px solid #43545b;border-radius:.45rem;overflow:hidden}.viewport canvas{display:block;width:100%;height:34rem}.status{position:absolute;left:.6rem;bottom:.6rem;padding:.35rem .55rem;color:#eef4f4;background:#0b131bcc;border-radius:.25rem;font-size:.76rem}.timeline{padding:1rem;background:#f7f5ef;color:#1d2830;border:1px solid #cfc9bb;border-radius:.45rem}.controls{display:grid;gap:.6rem}.controls label{display:grid;gap:.25rem;font-size:.8rem}.controls select,.controls button{min-height:2.4rem;padding:.45rem}.scrub input{width:100%}.event-list{display:grid;gap:.4rem;margin-top:.8rem}.event-list button{display:grid;gap:.25rem;text-align:left;padding:.6rem;background:#fff;border:1px solid #c9c6bd;border-radius:.35rem}.event-list button.active{border-color:#a26a16;box-shadow:0 0 0 1px #a26a16}.event-list span,.event-list small{font-size:.74rem;color:#49565d}.synopsis{margin-top:.8rem;padding:.7rem;background:#fff;border-left:3px solid #c88e2e}.synopsis p{font-size:.82rem;margin:.4rem 0}.error{color:#8d1723}@media(max-width:850px){.runtime{grid-template-columns:1fr}.viewport,.viewport canvas{min-height:23rem;height:23rem}}
 </style>

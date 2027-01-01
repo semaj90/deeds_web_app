@@ -1,0 +1,85 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "15.B2",
+  "taskId": "crime-scene-reconstruction#15.B2",
+  "taskHash": "sha256:2f46876270f862ae7c1cfa1547b6ab4a1252d455651c4352bde3deb586dab4dd",
+  "fingerprint": "sha256:0560900df6e5fb57699eb444dc8d23096f18bcfda16c7f1da6ab4cd14346ee95",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L227",
+  "validatedAt": "2026-12-31T22:28:55.539Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/indexed-palette-shader-v1.ts",
+      "sha256": "sha256:def511bd1a68811b69a6dd818b7efdd1d665e5000bfde1715f16aa7aa5f3cc56",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/splat/indexed-palette-shader-v1.spec.ts",
+      "sha256": "sha256:3181e52241547b69b1319e9b82f9ec955bf57a999d870da2a5e8ecd74b8a9f82",
+      "uncommitted": false
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/indexed-palette-shader-v1.spec.ts",
+      "sha256": "sha256:3181e52241547b69b1319e9b82f9ec955bf57a999d870da2a5e8ecd74b8a9f82"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Nearest filtering on the index texture",
+      "command": "indexedSpec",
+      "tests": [
+        "uses nearest filtering on the index texture and the palette texture"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Separate palette texture from the index texture",
+      "command": "indexedSpec",
+      "tests": [
+        "keeps the index texture separate from the 16-entry palette texture"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Changing palette entry 3 leaves index data unchanged",
+      "command": "indexedSpec",
+      "tests": [
+        "changing a palette entry touches only the palette data"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Brick, floor, door and transparent fixtures",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    },
+    {
+      "text": "Rendered pixels, UV orientation and real WebGL2 output",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "indexedSpec",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/splat/indexed-palette-shader-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 12084,
+      "outputSha256": "sha256:e234827c1e46f9833e65af8cd162490bdd876f3b91486bc1b768ce7656693da0",
+      "passed": 6,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

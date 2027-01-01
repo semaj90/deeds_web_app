@@ -1,0 +1,93 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2027-01-01T06:07:24.364Z",
+  "matrix": [
+    {
+      "declaredId": "MOTION-TAX-01",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798783644382/MOTION-TAX-01.json",
+      "receiptSha256": "sha256:d82b28a32ba4a15b906ab72c318e624048919011ea91d9bcb1cd2a3c968dd2f3",
+      "seconds": 14.5,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:733deb42614f57f75f82c139e3cc0a02657fa809dbf94f14e53d1a7ab8d77592",
+        "receipt_sha256": "sha256:d82b28a32ba4a15b906ab72c318e624048919011ea91d9bcb1cd2a3c968dd2f3",
+        "result": "PASS",
+        "validated_at": "2027-01-01T06:07:24.364Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "node.exe node_modules/vitest/vitest.mjs run src/lib/reconstruction/scene-motion-v1.spec.ts --reporter=json",
+        "source_ref": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1586",
+        "receipt_path": "docs/reports/task-validation/batch-1798783644382/MOTION-TAX-01.json"
+      }
+    },
+    {
+      "declaredId": "MOTION-SPLINE-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798783644382/MOTION-SPLINE-01.json",
+      "receiptSha256": "sha256:063633c60fe4ca657a1bfba77574f96a5fb5fb5aa7e3556d5ebb0b083f75e534",
+      "seconds": 14.5,
+      "notProven": [
+        "curve is centripetal Catmull-Rom on a bent path (no test)"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "MOTION-CAR-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798783644382/MOTION-CAR-01.json",
+      "receiptSha256": "sha256:fc3d7a3a61366bf6f8a45ad1e1470ec68ec8f4f59cd7e118a72f647ca7fee229",
+      "seconds": 14.5,
+      "notProven": [
+        "wheel meshes rotate in the actor (no test)"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "MOTION-HUMAN-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798783644382/MOTION-HUMAN-01.json",
+      "receiptSha256": "sha256:596c37c0946dc4636f939d3918155cc73dfd74456cc0f6cafca56ea7e62e5bdc",
+      "seconds": 14.5,
+      "notProven": [
+        "idle and walk poses differ as intended (no test)"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "MOTION-UI-01",
+      "qualification": "NOT_CHECKED",
+      "receipt": "docs/reports/task-validation/batch-1798783644382/MOTION-UI-01.json",
+      "receiptSha256": "sha256:e3f09290ddbb7a80edd783515191a586426d3116422e5fa91cb218278822abe5",
+      "seconds": 0,
+      "notProven": [
+        "point and timing editor (no test)",
+        "draggable viewport handles and timeline lanes (not built)"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "MOTION-BVH-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798783644382/MOTION-BVH-01.json",
+      "receiptSha256": "sha256:e86f85a294ca9126d1956eca87b333a617adefd1d41e10caa28123afe6bdbb22",
+      "seconds": 14.5,
+      "notProven": [
+        "profiled with many moving objects (not run)"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "MOTION-SAVE-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798783644382/MOTION-SAVE-01.json",
+      "receiptSha256": "sha256:81492a7b507b5eee6256c65216ee0ce3e4cea4e847520b424dd18ea792813632",
+      "seconds": 14.5,
+      "notProven": [
+        "browser reopen of a saved project (not run)",
+        "GLB baking (not built)"
+      ],
+      "rowProposal": null
+    }
+  ]
+}

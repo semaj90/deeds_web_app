@@ -48,6 +48,9 @@
 		if (tracks.some((track) => !track.metadataReady || !track.sha256 || track.outMs <= track.inMs)) {
 			errors.push('Wait for each audio file to finish loading and choose a valid in/out range.');
 		}
+		if (tracks.some((track) => track.fadeInMs + track.fadeOutMs > track.outMs - track.inMs)) {
+			errors.push('Fade in and fade out must fit inside each audio clip.');
+		}
 		const wireTracks: SceneAudioTrackV1[] = tracks.map((track) => ({
 			ref: track.file.name,
 			sha256: track.sha256,
@@ -108,6 +111,11 @@
 		publish();
 	}
 
+	function updateSeconds(id: string, field: 'inMs' | 'outMs' | 'fadeInMs' | 'fadeOutMs', value: string): void {
+		const parsed = Number(value);
+		updateTrack(id, { [field]: Math.max(0, Math.round((Number.isFinite(parsed) ? parsed : 0) * 1000)) });
+	}
+
 	function loadedMetadata(id: string, event: Event): void {
 		const audio = event.currentTarget as HTMLAudioElement;
 		const duration = Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) : 0;
@@ -143,11 +151,13 @@
 					<audio src={track.url} controls preload="metadata" onloadedmetadata={(event) => loadedMetadata(track.id, event)}></audio>
 					<div class="audio-controls">
 						<label>Start frame<input type="number" min="0" max={frameCount - 1} value={Math.round((track.startMs * fps) / 1000)} onchange={(event) => { const input = event.currentTarget as HTMLInputElement; updateTrack(track.id, { startMs: Math.round((Math.max(0, Math.min(frameCount - 1, Number(input.value) || 0)) * 1000) / fps) }); }} /></label>
-						<label>In (s)<input type="number" min="0" step="0.01" value={track.inMs / 1000} onchange={(event) => { const input = event.currentTarget as HTMLInputElement; updateTrack(track.id, { inMs: Math.max(0, Math.round((Number(input.value) || 0) * 1000)) }); }} /></label>
-						<label>Out (s)<input type="number" min="0" step="0.01" value={track.outMs / 1000} onchange={(event) => { const input = event.currentTarget as HTMLInputElement; updateTrack(track.id, { outMs: Math.max(0, Math.round((Number(input.value) || 0) * 1000)) }); }} /></label>
+						<label>In (s)<input type="number" min="0" step="0.01" value={track.inMs / 1000} onchange={(event) => updateSeconds(track.id, 'inMs', (event.currentTarget as HTMLInputElement).value)} /></label>
+						<label>Out (s)<input type="number" min="0" step="0.01" value={track.outMs / 1000} onchange={(event) => updateSeconds(track.id, 'outMs', (event.currentTarget as HTMLInputElement).value)} /></label>
+						<label>Fade in (s)<input type="number" min="0" step="0.01" value={track.fadeInMs / 1000} onchange={(event) => updateSeconds(track.id, 'fadeInMs', (event.currentTarget as HTMLInputElement).value)} /></label>
+						<label>Fade out (s)<input type="number" min="0" step="0.01" value={track.fadeOutMs / 1000} onchange={(event) => updateSeconds(track.id, 'fadeOutMs', (event.currentTarget as HTMLInputElement).value)} /></label>
 						<label>Gain<input type="range" min="0" max="2" step="0.05" value={track.gain} oninput={(event) => { const input = event.currentTarget as HTMLInputElement; updateTrack(track.id, { gain: input.valueAsNumber }); }} /></label>
 					</div>
-					<p class="audio-offset">Timeline start {(track.startMs / 1000).toFixed(2)} s · gain {track.gain.toFixed(2)} · {track.metadataReady ? 'checksum ready' : 'reading metadata'}</p>
+					<p class="audio-offset">Timeline start {(track.startMs / 1000).toFixed(2)} s · gain {track.gain.toFixed(2)} · fades {(track.fadeInMs / 1000).toFixed(2)} / {(track.fadeOutMs / 1000).toFixed(2)} s · {track.metadataReady ? 'checksum ready' : 'reading metadata'}</p>
 				</li>
 			{/each}
 		</ul>
@@ -167,7 +177,7 @@
 	.audio-track-top { display:flex; justify-content:space-between; gap:8px; font-size:12px; }
 	.audio-track-top button { border:0; background:transparent; color:#8a2823; cursor:pointer; font:600 10px ui-monospace,monospace; }
 	audio { width:100%; height:32px; margin:6px 0; }
-	.audio-controls { display:grid; grid-template-columns:repeat(4,minmax(70px,1fr)); gap:7px; }
+	.audio-controls { display:grid; grid-template-columns:repeat(6,minmax(70px,1fr)); gap:7px; }
 	.audio-controls label { display:grid; gap:3px; color:#625e57; font:10px ui-monospace,monospace; }
 	.audio-controls input[type='number'] { box-sizing:border-box; width:100%; min-width:0; padding:4px; border:1px solid #d7d0c2; background:#fff; }
 	.audio-offset { margin:5px 0 0; }

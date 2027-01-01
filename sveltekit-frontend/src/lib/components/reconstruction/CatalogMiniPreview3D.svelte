@@ -31,6 +31,59 @@
 		acquireSharedWindowTextureV1,
 		createSharedWindowMaterialV1
 	} from '$lib/spatial/shared-window-asset-v1.js';
+	import {
+		VIEWPORT_SHADER_DROP_MIME_V1,
+		applyShaderDropToThreeMeshV1,
+		parseViewportShaderDropV1,
+		type ViewportShaderDropResultV1
+	} from '$lib/reconstruction/viewport-shader-drop-v1.js';
+
+	let appliedShaderDrop = $state<ViewportShaderDropResultV1 | null>(null);
+	let shaderDropOver = $state(false);
+	const dropRaycaster = new THREE.Raycaster();
+
+	function handleViewportDragOver(event: DragEvent) {
+		if (!event.dataTransfer?.types.includes(VIEWPORT_SHADER_DROP_MIME_V1)) return;
+		event.preventDefault();
+		event.dataTransfer.dropEffect = 'copy';
+		shaderDropOver = true;
+	}
+
+	function handleViewportDragLeave() {
+		shaderDropOver = false;
+	}
+
+	function handleViewportShaderDrop(event: DragEvent) {
+		shaderDropOver = false;
+		const raw = event.dataTransfer?.getData(VIEWPORT_SHADER_DROP_MIME_V1);
+		const payload = parseViewportShaderDropV1(raw);
+		if (!payload || !canvasEl || !currentGroup) return;
+		event.preventDefault();
+
+		const activeCam = viewMode === '2d' ? orthoCamera : camera;
+		let targetMesh: THREE.Mesh | null = null;
+		if (activeCam) {
+			const rect = canvasEl.getBoundingClientRect();
+			const ndc = new THREE.Vector2(
+				((event.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
+				-(((event.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1)
+			);
+			dropRaycaster.setFromCamera(ndc, activeCam);
+			const hits = dropRaycaster.intersectObject(currentGroup, true);
+			const firstMesh = hits.find((h) => h.object instanceof THREE.Mesh);
+			if (firstMesh) targetMesh = firstMesh.object as THREE.Mesh;
+		}
+		if (!targetMesh) {
+			currentGroup.traverse((obj) => {
+				if (!targetMesh && obj instanceof THREE.Mesh) targetMesh = obj;
+			});
+		}
+		if (!targetMesh) return;
+
+		appliedShaderDrop = applyShaderDropToThreeMeshV1(targetMesh, payload);
+		status = `Applied ${payload.shader_id} (${payload.title_id}) to ${appliedShaderDrop.meshName}`;
+		if (renderer && scene && activeCam) renderer.render(scene, activeCam);
+	}
 
 	let {
 		hit,
@@ -1351,7 +1404,27 @@
 			</div>
 		{/if}
 	</div>
-	<canvas bind:this={canvasEl} class="preview-canvas" width="520" height="240"></canvas>
+	<canvas
+		bind:this={canvasEl}
+		class="preview-canvas"
+		class:drop-over={shaderDropOver}
+		width="520"
+		height="240"
+		ondragover={handleViewportDragOver}
+		ondragleave={handleViewportDragLeave}
+		ondrop={handleViewportShaderDrop}
+		aria-label="3D preview canvas (drop shader or texture cards to apply)"
+	></canvas>
+	{#if appliedShaderDrop}
+		<div class="shader-drop-status" role="status" data-testid="viewport-shader-drop-status">
+			Applied <code>shader_id={appliedShaderDrop.shader_id}</code> ·
+			<code>title_id={appliedShaderDrop.title_id}</code>
+			{#if appliedShaderDrop.tile_id}
+				· <code>tile_id={appliedShaderDrop.tile_id}</code>
+			{/if}
+			→ <span>{appliedShaderDrop.meshName}</span>
+		</div>
+	{/if}
 	<div class="taxonomy-meta-strip">
 		<span class="fre-badge fre-{activeFre107}">FRE 107: {activeFre107}</span>
 		<span class="aabb-readout">
@@ -1550,6 +1623,20 @@
 
 	.preview-canvas:active {
 		cursor: grabbing;
+	}
+
+	.preview-canvas.drop-over {
+		outline: 2px dashed #38bdf8;
+		outline-offset: -3px;
+	}
+
+	.shader-drop-status {
+		padding: 0.35rem 0.6rem;
+		font-size: 0.72rem;
+		background: rgba(14, 116, 144, 0.14);
+		border-top: 1px solid rgba(56, 189, 248, 0.35);
+		color: #e0f2fe;
+		overflow-wrap: anywhere;
 	}
 
 	.viewer-status {

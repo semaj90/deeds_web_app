@@ -10,7 +10,9 @@
 	import StorybookScenePalette from '$lib/components/evidence/StorybookScenePalette.svelte';
 	import { readSceneCutscenesV1 } from '$lib/reconstruction/scene-cutscenes-v1.js';
 	import { savedObjectPlaceholdersV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
+	import { buildEvidenceReconstructionHrefV1 } from '$lib/reconstruction/set-the-scene-workflow-v1.js';
 	import CaseScenePlanBuilder from '$lib/components/reconstruction/CaseScenePlanBuilder.svelte';
+	import OpenSpecJester from '$lib/components/agent/OpenSpecJester.svelte';
 	import type { ScenePalettePreviewV1 } from '$lib/splat/indexed-palette-artifact-v1.js';
 	import type { StorybookVideoCitationV1 } from '$lib/shared/storybook-video-chapter-v1.js';
 
@@ -50,6 +52,7 @@
 		new Set(data.facets.flatMap((facet) => facet.evidence.map((item) => item.evidenceId)))
 	);
 	const exportStatus = $derived(data.latestExport?.status ?? 'NONE');
+	const assistantEvidence = $derived(data.availableEvidence.map((item) => ({ id: item.id, title: item.title ?? item.id })));
 </script>
 
 <svelte:head>
@@ -69,6 +72,7 @@
 			{/if}
 		</p>
 	</header>
+	<OpenSpecJester caseId={data.caseId} caseTitle={data.caseTitle} sourceEvidence={assistantEvidence} processingJobs={data.evidenceProcessingJobs} activeJobCount={data.activeEvidenceJobCount} initialMinimized />
 
 	<nav class="case-actions" aria-label="Case scene actions">
 		<a class="case-action primary" href={`/cases/${encodeURIComponent(data.caseId)}/evidence/upload`}>Upload evidence</a>
@@ -326,6 +330,7 @@
 					<li>
 						<span>{item.title ?? 'Untitled evidence'}</span>
 						<a class="case-action" href={`/cases/${encodeURIComponent(data.caseId)}/board?view=detective&evidenceId=${encodeURIComponent(item.id)}`}>Place in scene</a>
+						<a class="case-action primary" href={`${buildEvidenceReconstructionHrefV1(data.caseId, item.id)}#scene-builder-title`}>Create reconstruction from evidence</a>
 					</li>
 				{/each}
 			</ul>

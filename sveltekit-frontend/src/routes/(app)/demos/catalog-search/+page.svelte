@@ -26,6 +26,18 @@
 		type CatalogSourceV1,
 		type CatalogWgslFileSourceV1
 	} from '$lib/reconstruction/catalog-search-view-v1.js';
+	import {
+		VIEWPORT_SHADER_DROP_MIME_V1,
+		resolveDropPayloadFromCatalogHitV1,
+		serializeViewportShaderDropV1
+	} from '$lib/reconstruction/viewport-shader-drop-v1.js';
+
+	function handleCatalogHitDragStart(event: DragEvent, hit: CatalogHitViewV1) {
+		const payload = resolveDropPayloadFromCatalogHitV1(hit);
+		if (!payload || !event.dataTransfer) return;
+		event.dataTransfer.setData(VIEWPORT_SHADER_DROP_MIME_V1, serializeViewportShaderDropV1(payload));
+		event.dataTransfer.effectAllowed = 'copy';
+	}
 
 	let searchQuery = $state('');
 	let selectedKind = $state<CatalogKindV1 | 'all'>('all');
@@ -353,7 +365,13 @@
 					{@const wgslPreview = wgslFile?.source ?? wgsl?.source ?? null}
 					{@const glsl = wgslPreview ? null : resolveCatalogGlslPresetV1(hit.id)}
 					{@const chips = summarizeMetaChipsV1(hit.meta, 3)}
-					<button type="button" class="catalog-card dossier-masonry-item" onclick={() => openDetail(hit)}>
+					<button
+						type="button"
+						class="catalog-card dossier-masonry-item"
+						draggable={hit.kind === 'shader' || hit.kind === 'texture'}
+						ondragstart={(event) => handleCatalogHitDragStart(event, hit)}
+						onclick={() => openDetail(hit)}
+					>
 						<div class="card-top">
 							<span
 								class="kind-badge"

@@ -1,6 +1,7 @@
 {
   "_comment": "Manual sidecar SQL migrations applied outside drizzle-kit _journal.json. Listed here so audit-contract-map.mjs treats them as documented_sidecar (WARN) rather than unknown_unjournaled_sql (FAIL).",
   "sidecars": [
+    {"file":"manual/20261231_scene_asset_mesh_metadata_v1.sql","status":"applied","reason":"Editable search fields (label, taxonomy code, LOD, triangles, feature mask) for scene_assets, which rejects UPDATE. Rehearsed in a rolled-back transaction, then applied to legal_ai_db on 2026-12-31 under operator DDL authority; table read back with 0 rows."},
     {
       "file": "manual/20261226_semantic_rpc_outbox_v1.sql",
       "status": "applied",
@@ -390,8 +391,11 @@
     },
     {
       "file": "manual/20261001_openspec_evidence_retrieval_v1.sql",
-      "status": "design_unapplied",
-      "reason": "EVF-09 retrieval companion: metadata indexes, task trigram search, and evidence-content FTS alongside the canonical semantic_768 HNSW lane. No rows are seeded or projected; requires ledger readback, embedding artifact receipt, and explicit authorization.",
+      "status": "applied",
+      "reason": "EVF-09 index-only migration applied after explicit operator authorization and PG18 schema preflight. Four metadata/trigram/FTS indexes were independently read back; no task, receipt, chunk, or vector rows were written. Semantic evidence population still requires exact current lineage and a pinned EmbeddingGemma 2 artifact receipt.",
+      "appliedAtUtc": "2027-01-01T04:01:56Z",
+      "readbackReceipt": "docs/reports/openspec-evidence-retrieval-apply-v1.json",
+      "readbackReceiptSha256": "sha256:2af7dcf74d77652b7348a7c40b4edcf95390d4ca9d548b5363c37360a7c8ec22",
       "requiresJournalEntry": false,
       "validationCommand": "node scripts/atlas/audit-openspec-evidence-migration-v1.mjs"
     },

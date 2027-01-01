@@ -1,0 +1,61 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "MOTION-BVH-01",
+  "taskId": "MOTION-BVH-01",
+  "taskHash": "sha256:a08b38bbb3bc0af00ef9858be069f8fe7b48d689f367a7c73502843f1f6edccc",
+  "fingerprint": "sha256:1cd00c521f48de1132953805ad50a8b89e9e88699f3eb834aa529ab6a32314ed",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1591",
+  "validatedAt": "2027-01-01T06:07:24.364Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.ts",
+      "sha256": "sha256:02fb2523a32bbcda0aeda2271b26f39c8cd0e1f8a2d42be2efed7ca1b27ed9f5",
+      "uncommitted": true
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-actors-three-v1.ts",
+      "sha256": "sha256:08e7bb8d35f85ec3b3d7115834aa68172edc6b0145061103c87e7cd7bb7869ad",
+      "uncommitted": true
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.spec.ts",
+      "sha256": "sha256:80f1375a3b3d3ec6ef9ef38864d03257d79953ebc3304614e57beab25f6531d9"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "a moved actor can be picked",
+      "command": "motion",
+      "tests": [
+        "builds pickable actors"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "profiled with many moving objects (not run)",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "motion",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/reconstruction/scene-motion-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 14484,
+      "outputSha256": "sha256:40abdacc80d2c7163a412ec58e3c497c4e02f2582878a5b31519dbe26ac11d8d",
+      "passed": 6,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

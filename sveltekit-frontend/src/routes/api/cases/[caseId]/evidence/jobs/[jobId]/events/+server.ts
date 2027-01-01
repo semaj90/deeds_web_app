@@ -32,6 +32,7 @@ type EventRow = {
 	stage: string | null;
 	status: EvidenceAnalysisJobStatusV1 | null;
 	source_revision: string | null;
+	current_source_revision: string | null;
 	progress: string | null;
 };
 
@@ -160,6 +161,7 @@ export const GET: RequestHandler = async ({ params, locals, request }) => {
 
 					const rows = pgRows(await db.execute(sql`
 						SELECT j.progress_events_pruned_max_seq::text AS pruned_max_seq,
+						       ev.hash::text AS current_source_revision,
 						       e.event_seq::text, e.event_id::text, e.job_id::text, e.evidence_id::text,
 						       e.case_id::text, e.stage, e.status, e.source_revision, e.progress
 						FROM public.analysis_jobs AS j
@@ -194,7 +196,12 @@ export const GET: RequestHandler = async ({ params, locals, request }) => {
 					}
 
 					for (const row of eventRows) {
-						if (!row.source_revision || !SOURCE_REVISION_RE.test(row.source_revision)) {
+						// An event recorded under an older evidence hash is not current progress: stop before delivering it.
+						if (
+							!row.source_revision ||
+							!SOURCE_REVISION_RE.test(row.source_revision) ||
+							row.source_revision !== row.current_source_revision
+						) {
 							if (enqueueBounded(controller, encoder.encode('event: stream-error\ndata: {"code":"SOURCE_REVISION_UNAVAILABLE"}\n\n'))) {
 								finish(controller);
 							}

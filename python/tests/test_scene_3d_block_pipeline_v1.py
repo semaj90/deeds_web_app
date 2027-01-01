@@ -89,3 +89,21 @@ def test_glb_spz_v4_validation_and_4096b_ssr_to_csr_manifest() -> None:
     assert manifest["calibration"]["landmarkMatches"] == 15
     assert manifest["calibration"]["estimatedFocalMm"] == 31.7
     assert manifest["csrWorkerOwner"].endswith("spz-decode.worker.ts")
+
+
+def test_spz_extension_records_match_ts_loader() -> None:
+    def build(records: bytes) -> bytes:
+        head = struct.pack("<IIIBBBBI", SPZ_MAGIC_LE_V1, 4, 100, 0, 12, 0x2, 5, 32 + len(records))
+        return head + b"\x00" * 12 + records
+
+    rub = struct.pack("<III", 0xADBE0003, 4, 4)
+    stamp = struct.pack("<II", 0x4C465001, 3) + b"abc"
+    assert validate_spz_v4_header_v1(build(rub + stamp))["numPoints"] == 100
+    for bad in (
+        struct.pack("<III", 0xADBE0003, 4, 2),
+        struct.pack("<III", 0x12345678, 4, 0),
+        rub + rub,
+        struct.pack("<II", 0x4C465001, 99),
+    ):
+        with pytest.raises(ValueError, match="SPZ_EXTENSIONS_UNSUPPORTED"):
+            validate_spz_v4_header_v1(build(bad))

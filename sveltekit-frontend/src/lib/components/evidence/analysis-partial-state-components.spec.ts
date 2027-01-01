@@ -107,3 +107,51 @@ describe.each(Object.entries(uploaders))('%s partial analysis state', (_name, st
 		await screen.findByText(UNVERIFIED_STAGES_MESSAGE_V1);
 	});
 });
+
+describe('EvidenceUploadProgress stream errors', () => {
+	async function errored(code: string) {
+		await uploaders.EvidenceUploadProgress(true);
+		const source = await stream();
+		const close = vi.spyOn(source, 'close');
+		source.dispatch('stream-error', { code });
+		return close;
+	}
+
+	it('stops reconnecting when the source revision no longer matches', async () => {
+		expect(await errored('SOURCE_REVISION_UNAVAILABLE')).toHaveBeenCalled();
+		await screen.findByText(/source revision could not be verified/i);
+	});
+
+	it('keeps the stream open for a transient read failure', async () => {
+		expect(await errored('PROGRESS_READ_UNAVAILABLE')).not.toHaveBeenCalled();
+	});
+});
+
+describe('EvidenceUploadProgress connection loss', () => {
+	async function connected() {
+		await uploaders.EvidenceUploadProgress(true);
+		const source = (await stream()) as FakeEventSource & { readyState?: number };
+		return { source, close: vi.spyOn(source, 'close') };
+	}
+
+	it('stops at once when the browser reports the connection as closed', async () => {
+		const { source, close } = await connected();
+		source.readyState = 2;
+		source.onerror?.();
+		expect(close).toHaveBeenCalled();
+	});
+
+	it('gives up after five consecutive drops', async () => {
+		const { source, close } = await connected();
+		for (let i = 0; i < 4; i++) source.onerror?.();
+		expect(close).not.toHaveBeenCalled();
+		source.onerror?.();
+		expect(close).toHaveBeenCalled();
+	});
+
+	it('closes the stream when the component is destroyed', async () => {
+		const { close } = await connected();
+		cleanup();
+		expect(close).toHaveBeenCalled();
+	});
+});

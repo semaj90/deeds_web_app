@@ -13,6 +13,8 @@ const digest = (value) => `sha256:${crypto.createHash('sha256').update(value).di
 test('locator readiness reports diagnostic census and does not claim task promotion', () => {
   const report = buildReport('census.json', {
     checksum: 'checksum', parserAudit: { censusStatus: 'DIAGNOSTIC_ONLY_NOT_PROMOTABLE', promotionEligible: false },
+    summary: { uncheckedTasks: 1 },
+    tasks: [{ archived: false, declaredChecked: false }],
   }, {
     invalid: [], rows: [{ identityStatus: 'AMBIGUOUS' }], snapshotId: 'snapshot',
     workspaceRevision: 'revision', rowManifestChecksum: 'manifest',
@@ -56,6 +58,38 @@ function makeCensus(root, taskRef = 'openspec/changes/example/tasks.md#L1') {
   census.checksum = digest(canonicalJson(unsigned));
   return census;
 }
+
+function resealCensus(census) {
+  const { checksum: _checksum, ...unsigned } = census;
+  census.checksum = digest(canonicalJson(unsigned));
+  return census;
+}
+
+test('source row conservation excludes archived unchecked rows and counts legal scope separately', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-source-index-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const taskFile = path.join(root, 'openspec/changes/example/tasks.md');
+  fs.mkdirSync(path.dirname(taskFile), { recursive: true });
+  fs.writeFileSync(taskFile, '- [ ] Add a deterministic test\n', 'utf8');
+
+  const census = makeCensus(root);
+  census.summary.uncheckedTasks = 3; // The portfolio count includes the archived line.
+  census.tasks.push(
+    { ...census.tasks[0], archived: true, taskRef: 'openspec/changes/archive/tasks.md#L4' },
+    { ...census.tasks[0], taskRef: 'legal/openspec/changes/example/tasks.md#L1', changeId: 'legal-example' },
+  );
+  resealCensus(census);
+
+  const plan = buildSourceRows(census, root);
+  const report = buildReport('census.json', census, plan);
+  assert.equal(plan.rows.length, 1);
+  assert.equal(plan.excludedArchived, 1);
+  assert.equal(plan.excludedOutOfScope, 1);
+  assert.equal(report.activeUncheckedTaskCount, 2);
+  assert.equal(report.accountedActiveUncheckedTaskCount, 2);
+  assert.equal(report.sourceRowConservation, true);
+  assert.equal(report.status, 'READY_FOR_BOUNDED_APPLY');
+});
 
 test('indexes an exact unchecked task source line without promoting identity', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-source-index-'));

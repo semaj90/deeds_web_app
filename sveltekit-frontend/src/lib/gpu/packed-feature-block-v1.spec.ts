@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	PFB1_HEADER_BYTES,
 	decodePackedFeatureBlockV1,
+	encodePackedFeatureBlockV1,
 	planPackedWindowV1,
 	readBitWindowV1,
 	readNibbleWindowV1,
@@ -45,6 +46,17 @@ function buildPfb1Fixture(opts: {
 }
 
 describe('packed-feature-block-v1 (PFB1)', () => {
+	it('matches the canonical Python PFB1 golden bytes', async () => {
+		const bits = [1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1] as const;
+		const nibbles = [3, 12, 7, 15, 5];
+		const expectedHex = '50464231010000001100000002000000090000000000000011000000000000000500000000000000701b184435419dfe8ee510b4076861f64c381f42b3b8b7b806c1a8032c5fadfc5bb3ea309655b5ff92c51c58b324ce6a099b43e78650ba5bc5effbc73bd4c6e04d9701c3f705';
+		const encoded = await encodePackedFeatureBlockV1({ featureMapRev: 17, candidateCount: 2, featureCount: 9, bits, nibbles });
+		expect(Buffer.from(encoded).toString('hex')).toBe(expectedHex);
+		const decoded = await decodePackedFeatureBlockV1(encoded, 17);
+		expect(decoded.maskBytes).toEqual(Uint8Array.of(0x4d, 0x97, 0x01));
+		expect(decoded.nibbleBytes).toEqual(Uint8Array.of(0xc3, 0xf7, 0x05));
+	});
+
 	it('bounds cross-byte windows against backing storage and both budgets', () => {
 		expect(planPackedWindowV1(1, 7, 2, 16, 2, { maxPackedBytes: 2, maxValues: 2 }))
 			.toEqual({ byteStart: 0, byteLength: 2, firstValueInByte: 7 });

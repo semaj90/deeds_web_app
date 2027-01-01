@@ -26,6 +26,7 @@ try {
   ) SELECT count(*)::int AS packets_at_workspace_revision,
       count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM public.atlas_packet_chunk_lineage l
         WHERE l.packet_key=s.packet_key))::int AS packets_without_lineage,
+      count(*) FILTER (WHERE nullif(btrim(s.packet_key), '') IS NULL)::int AS rows_without_packet_key,
       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM public.atlas_workspace_source_bindings b
         WHERE b.repo_id=$2 AND b.canonical_source_ref=s.source_ref AND b.source_revision=s.source_revision
           AND b.workspace_revision=s.workspace_revision_key AND b.binding_checksum IS NOT NULL))::int AS packets_with_exact_workspace_binding,
@@ -53,6 +54,7 @@ try {
       AND NOT EXISTS (SELECT 1 FROM public.atlas_packet_chunk_lineage l WHERE l.packet_key = p.packet_key)
   ), classified AS (
     SELECT CASE
+      WHEN nullif(btrim(s.packet_key), '') IS NULL THEN 'PACKET_KEY_MISSING'
       WHEN s.source_ref IS NULL OR s.source_revision IS NULL THEN 'PACKET_SOURCE_IDENTITY_MISSING'
       WHEN b.binding_count = 0 THEN 'EXACT_SOURCE_BINDING_MISSING'
       WHEN b.binding_count <> 1 THEN 'SOURCE_BINDING_AMBIGUOUS'
@@ -90,6 +92,7 @@ try {
     FROM public.atlas_packets p
     WHERE p.workspace_revision_key=$1 AND NOT EXISTS (
       SELECT 1 FROM public.atlas_packet_chunk_lineage l WHERE l.packet_key=p.packet_key)
+    AND nullif(btrim(p.packet_key), '') IS NOT NULL
     AND EXISTS (SELECT 1 FROM public.atlas_workspace_source_bindings b
       WHERE b.canonical_source_ref=p.source_ref AND b.source_revision=p.source_revision
         AND b.workspace_revision=p.workspace_revision_key AND b.repo_id=$2 AND b.binding_checksum IS NOT NULL)
@@ -122,6 +125,7 @@ try {
       AND b.repo_id=$2 AND b.binding_checksum IS NOT NULL
     WHERE p.workspace_revision_key=$1 AND NOT EXISTS (
       SELECT 1 FROM public.atlas_packet_chunk_lineage l WHERE l.packet_key=p.packet_key)
+      AND nullif(btrim(p.packet_key), '') IS NOT NULL
     GROUP BY p.source_ref,p.source_revision,b.content_digest
     ORDER BY p.source_ref,p.source_revision LIMIT 2048`, [workspace, repo])).rows;
   const sourceVerification = { uniqueSourceBindings: packetSources.length,

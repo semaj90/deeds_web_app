@@ -1,8 +1,8 @@
 {
   "status": "FAIL",
   "configuredSchemaEntrypoint": "src\\lib\\server\\db\\schema.ts",
-  "reachableFileCount": 93,
-  "tableCount": 415,
+  "reachableFileCount": 94,
+  "tableCount": 421,
   "declaredTables": [
     {
       "name": "ace_chunks",
@@ -825,6 +825,10 @@
       "file": "src\\lib\\server\\db\\schema\\evidence-multi-modal.ts"
     },
     {
+      "name": "evidence_receipts",
+      "file": "src\\lib\\server\\db\\schema\\openspec-evidence-fabric.ts"
+    },
+    {
       "name": "evidence_relationships",
       "file": "src\\lib\\server\\db\\schema-postgres.ts"
     },
@@ -1197,6 +1201,22 @@
       "file": "src\\lib\\server\\db\\schema\\nes-chrom-packets.ts"
     },
     {
+      "name": "openspec_changes",
+      "file": "src\\lib\\server\\db\\schema\\openspec-evidence-fabric.ts"
+    },
+    {
+      "name": "openspec_dependencies",
+      "file": "src\\lib\\server\\db\\schema\\openspec-evidence-fabric.ts"
+    },
+    {
+      "name": "openspec_evidence_chunks",
+      "file": "src\\lib\\server\\db\\schema\\openspec-evidence-fabric.ts"
+    },
+    {
+      "name": "openspec_tasks",
+      "file": "src\\lib\\server\\db\\schema\\openspec-evidence-fabric.ts"
+    },
+    {
       "name": "outbox_events",
       "file": "src\\lib\\server\\db\\schema-postgres.ts"
     },
@@ -1535,6 +1555,10 @@
     {
       "name": "synthesis_runs",
       "file": "src\\lib\\server\\db\\schema-postgres.ts"
+    },
+    {
+      "name": "task_evidence",
+      "file": "src\\lib\\server\\db\\schema\\openspec-evidence-fabric.ts"
     },
     {
       "name": "taxonomy_edges",
@@ -2012,6 +2036,12 @@
       "atlas_packet_chunk_lineage",
       "atlas_external_doc_pages",
       "atlas_external_doc_chunks",
+      "openspec_changes",
+      "openspec_tasks",
+      "openspec_dependencies",
+      "evidence_receipts",
+      "task_evidence",
+      "openspec_evidence_chunks",
       "ace_entities",
       "ace_edges",
       "predictive_todos",
@@ -2059,6 +2089,8 @@
       "src\\lib\\server\\db\\schema\\agent-os-registry.ts",
       "src\\lib\\server\\db\\schema\\ai_chat.ts",
       "src\\lib\\server\\db\\schema\\analysis-pass-results.identity.spec.ts",
+      "src\\lib\\server\\db\\schema\\asset-bin-atlas-registry.spec.ts",
+      "src\\lib\\server\\db\\schema\\asset-bin-atlas-registry.ts",
       "src\\lib\\server\\db\\schema\\atlas-ast-nodes.ts",
       "src\\lib\\server\\db\\schema\\atlas-chunks.ts",
       "src\\lib\\server\\db\\schema\\atlas-feature-identity.ts",
@@ -2093,6 +2125,8 @@
       "src\\lib\\server\\db\\schema\\error_suggestions.ts",
       "src\\lib\\server\\db\\schema\\error_timeline.ts",
       "src\\lib\\server\\db\\schema\\evaluation-registry.ts",
+      "src\\lib\\server\\db\\schema\\evidence-sam2-masks.spec.ts",
+      "src\\lib\\server\\db\\schema\\evidence-sam2-masks.ts",
       "src\\lib\\server\\db\\schema\\evidence.ts",
       "src\\lib\\server\\db\\schema\\feature-cards.ts",
       "src\\lib\\server\\db\\schema\\feature-registry-vectors.ts",
@@ -2212,6 +2246,7 @@
     "src\\lib\\server\\db\\schema\\model-analysis-runs.ts",
     "src\\lib\\server\\db\\schema\\models.ts",
     "src\\lib\\server\\db\\schema\\nes-chrom-packets.ts",
+    "src\\lib\\server\\db\\schema\\openspec-evidence-fabric.ts",
     "src\\lib\\server\\db\\schema\\packet-binary-registry.ts",
     "src\\lib\\server\\db\\schema\\page-artifacts.ts",
     "src\\lib\\server\\db\\schema\\parent-atlas-documents.ts",
@@ -2238,5 +2273,5 @@
     "src\\lib\\server\\db\\schema\\workspace-events.ts",
     "src\\lib\\server\\db\\warden-schema.ts"
   ],
-  "generatedAt": "2026-12-26T07:58:21.513Z"
+  "generatedAt": "2027-01-01T04:08:00.935Z"
 }

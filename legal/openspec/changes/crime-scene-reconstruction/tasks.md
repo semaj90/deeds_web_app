@@ -7,9 +7,11 @@ Shared evidence routes stay with their owners and are reached through `src/lib/c
 
 End-to-end workflow remains open; partial case UI and marker APIs exist. Every item stays open until its full gate has a receipt. Storage and worker prerequisites are in section 12 (FAIL-07, STORAGE-01f).
 
-- [ ] SCENE-01 Explicit case action: add **Set the scene** to the authorized evidence board. The user selects evidence for the scene; the action is accepted only after case ownership and evidence-to-case membership checks. Opening or uploading evidence alone does not start reconstruction. Evidence retains its original `caseId` and bytes.
-- [ ] SCENE-02 Durable job lifecycle: distinguish bounded read-only plan/preview requests from work that is actually queued. The parameter and plan endpoints remain stateless; an explicit case-scoped `/scene-reconstruction/jobs` POST/GET/PATCH route, enqueue service, and dispatcher now exist behind `SCENE_GENERATION_JOBS_ENABLED`. The Drizzle/SQL owner remains a candidate-only sidecar migration and the flag defaults off, so live database operation is not proven. Keep `analysis_jobs` for evidence-bound analysis only; never attach an evidence-free blockout to a fabricated evidence ID. Before enabling/offloading, admit and rehearse the `scene_generation_jobs` owner with explicit `BLOCKOUT` or `EVIDENCE_BACKED` input kind, empty source snapshot only for `BLOCKOUT`, exact source revision/hash snapshots for evidence-backed requests, idempotency, bounded retry/state transitions, and authorized status reads. RabbitMQ may wake a worker but does not own completion state. Jobs record orchestration state only; `scene_document_revisions` remains authoritative for saved scene content. Upload alone never creates a scene job.
+- [~] SCENE-01 Explicit case action: add **Set the scene** to the authorized evidence board. The user selects evidence for the scene; the action is accepted only after case ownership and evidence-to-case membership checks. Opening or uploading evidence alone does not start reconstruction. Evidence retains its original `caseId` and bytes.
+  - 2027-01-01 verification: Set the scene handoff contract passed 9/9. Receipt: .tmp/review/wave43-scene-01-handoff-tests-v1.json (SHA-256 A0D1932F698BB9CB11152105B94D18C3716DAB2098D009DA3489C01176DDD26B). Current owners are set-the-scene-workflow-v1.ts and the case crime-scene page/server loader. The validator rejects a mismatched case, foreign evidence, duplicate IDs and empty evidence selection. Partial only: browser click-through, current PG18 evidence-to-case readback and authorized disposable-case execution remain unverified.
+- [~] SCENE-02 Durable job lifecycle: distinguish bounded read-only plan/preview requests from work that is actually queued. The parameter and plan endpoints remain stateless; an explicit case-scoped `/scene-reconstruction/jobs` POST/GET/PATCH route, enqueue service, and dispatcher now exist behind `SCENE_GENERATION_JOBS_ENABLED`. The Drizzle/SQL owner is present in PG18 (catalog evidence only) and the flag defaults false, so live database operation is not proven. Keep `analysis_jobs` for evidence-bound analysis only; never attach an evidence-free blockout to a fabricated evidence ID. Before enabling/offloading, admit and rehearse the `scene_generation_jobs` owner with explicit `BLOCKOUT` or `EVIDENCE_BACKED` input kind, empty source snapshot only for `BLOCKOUT`, exact source revision/hash snapshots for evidence-backed requests, idempotency, bounded retry/state transitions, and authorized status reads. RabbitMQ may wake a worker but does not own completion state. Jobs record orchestration state only; `scene_document_revisions` remains authoritative for saved scene content. Upload alone never creates a scene job.
   - 2026-12-26: supersedes the migration wording above. `scene_generation_jobs` and `scene_generation_job_events` are live in legal_ai_db (applied by the coordinator after a rollback rehearsal; both empty). `SCENE_GENERATION_JOBS_ENABLED` is still off. Open: an approved first job row, a worker run and authorized status readback.
+  - 2027-01-01 verification: nine current job-lifecycle, schema, route, event, worker and dispatch specs passed 58/58. Receipt: .tmp/review/wave41-scene-02-lifecycle-tests-v1.json. The pinned read-only PG18 receipt maps both job tables with zero rows; SCENE_GENERATION_JOBS_ENABLED defaults false in sveltekit-frontend/src/lib/server/env.server.ts. SCENE-02 is partial implementation proof only; no live job, case write, authorized status readback, or worker run was performed.
 - [ ] SCENE-03 Qualified inputs: verify exact source bucket/key, readback, SHA-256, source revision, admission/rights status, and eligible timeline references before generation. Distinguish measured source photos/frames, generated **HYPOTHESIS** geometry/events, and synthetic **FIXTURE** assets. If Depth Anything V2 Small contributes a depth map, record its checkpoint, source/depth hashes, dimensions, and `relative_monocular` status; do not treat it as metric ground truth. Any Stable Diffusion/ControlNet appearance output remains a separate hypothesis and cannot replace source bytes, depth, or anchors. Only measured sources may ground evidence anchors.
 - [ ] SCENE-04 Reconstruction handoff: use the existing reconstruction lane (`timeline-reconstruction-bridge.ts`, `:8092/reconstruct`, or `comfyui.render`) behind a bounded worker; do not run reconstruction in the upload request or introduce an unqualified generator. FLUX/Wan output may be used only as separately versioned **HYPOTHESIS** storyboard/appearance material, never as geometry or evidence authority. Evaluate Wan 3.0 only after its local/API availability, intended-use terms, data handling, and scene-consistency benefits are verified; it is not a replacement geometry lane. Preserve original evidence in `legal-evidence`; write only derived outputs to the configured artifact bucket.
 - [ ] SCENE-05 Streamed asset derivation: for a rights-qualified splat admitted to streaming, run pinned SplatTransform steps separately to produce explicit coarse-to-fine LOD inputs and Streamed SOG (`lod-meta.json` plus chunks). Record source hash, tool/version, each asset hash, Gaussian count, and bytes. An optional voxel/collision mesh is a separate derivation with its own parameters and hashes; it is only an interaction proxy for a hypothesis. The synthetic SOG fixture in `parent-atlas-spz-detective-renderer` is format proof, not proof of reconstruction from uploaded evidence.
@@ -62,7 +64,8 @@ Goal: turn one 10 s evidence video (one visible walking person, mostly stationar
 
 Historical inventory (2026-11-16; superseded by the task states below): the YOLO wrapper, COCO-17 pose schema, source-bound annotation revisions, `DepthReliefViewer.svelte`, and `VideoAnalysisView.svelte` exist. The queued worker now has a CPU frame sampler and an unreviewed class/IoU track-hypothesis linker (see VR-01 and VR-03); neither is person re-identification. Automatic pose-model inference, depth/segmentation evaluation, calibrated scene mapping, and a reviewed scene handoff remain incomplete. Do not infer live database state from this historical note.
 
-- [ ] VR-00 Source identity gate: verify the existing evidence ID, immutable `sourceRevision`, source SHA-256, video stream, and timestamps before any work starts. Reuse `evidence` columns (`hash`, `file_url`, `video_codec`, `duration_seconds`, `frame_count`). Record fps from the decoder (see SCENE-26).
+- [~] VR-00 Source identity gate: verify the existing evidence ID, immutable `sourceRevision`, source SHA-256, video stream, and timestamps before any work starts. Reuse `evidence` columns (`hash`, `file_url`, `video_codec`, `duration_seconds`, `frame_count`). Record fps from the decoder (see SCENE-26).
+  - 2027-01-01 verification: reconstruction source-identity contract suite passed 11/11. Receipt: .tmp/review/wave42-vr00-source-identity-tests-v1.json (SHA-256 A4EC31A46D0F7AC8E4FC3144C376D16FCC115E7F638E7CBBB7E7F0AD7D29AFF5). The helper checks evidence/case/revision identity, stored and observed source hashes, video stream/codec, duration and PTS/fps consistency. Test data is fixture-only; real authorized evidence bytes, decoder observation and browser workflow are still unverified. Marked partial.
 - [ ] VR-01 Frame sampling: decode on CPU with FFmpeg; reuse existing keyframe and motion-tile outputs where available. The pilot plan samples analysis at 2 FPS (about 20 frames) and motion at a separate rate. The sampler must be a repo file with tests, not the external draft.
   - Partial implementation (2026-11-17): analysis sampling is now capped at 60 frames with a 2 FPS target, while a separate CPU/FFmpeg motion-only lane samples up to 2 FPS and 300 frames at 64px width. It stores source/run-bound 4bpp pixel-change cues separately from detector keyframes and exposes authorized cue timestamps/tiles in the evidence modal. Cues are explicitly unreviewed pixel-change proposals, not object motion. Five focused suites passed 43/43. The opt-in rollback-only real-media integration spec now checks the new cue artifacts and preserves the 64px resize request, but that gated integration and browser test were not run in this change. VR-01 remains open pending real-video/browser proof and independent object readback; the motion lane adds at most 300 × 4,112-byte tiles (about 1.18 MiB payload) per analysis run.
   - Cue-to-annotation bridge (2026-11-17): selecting a motion sample now selects the pose-review frame only when an analyzed frame has the exact same timestamp, source revision, and analysis revision. The reviewer then explicitly opens the manual pose editor. If there is no exact frame, the stale pose frame is cleared and the UI directs the reviewer to an extracted keyframe. The pure lineage matcher passes 6/6 focused tests. Six current grayscale LOD, LUT, pose-motion, and scene-readback suites pass 37/37; the focused Chromium WebGL2 viewer flow passes 1/1 with mocked APIs through cue → keyframe → manual pose → review/calibration → scene proposal. Live authorized database/object-store readback remains unverified. Pixel-change scores still do not create pose annotations or object-motion findings.
@@ -120,11 +123,12 @@ Live `scene_markers` (legal_ai_db) has the anchor columns: `anchor_kind` (IMAGE_
 - [x] MARK-01 PARTIAL-DONE 2026-11-16: writer added. `src/lib/server/scene-markers/marker-anchor-v1.ts` (IMAGE_UV in [0,1]; MESH_SURFACE with barycentric summing to 1; always DRAFT; no client review status). `createMarker` writes the anchor columns and includes them in the replay comparison. The POST route accepts an optional `anchor` and `provenance`; omitting them keeps the old positional behavior. 9 anchor-validation tests pass. NOT PROVEN: a live read-back of an anchored marker from PostgreSQL (MARK-05). Pre-existing failure, unrelated: the two DELETE tests in `[markerId]/markers.route.spec.ts` fail with the committed `move-marker.ts` too. Original item text: no writer populates the anchor fields.
 - Implementation follow-up (2026-11-17): the image-relief marker client now sends `IMAGE_UV` plus the captured SHA-256 source revision on create and drag-save; marker moves update position and anchor atomically, and GET hydration returns anchor/provenance. Replayed move command IDs must match event kind, position, and any supplied anchor/provenance. The Crime Scene table labels these as image UVs instead of implying world-space XYZ. Legacy rows remain explicitly unanchored. Scoped `git diff --check` passed and `npm run check` reported 0 errors/9 existing warnings. No tests or live database readback were run; browser placement and authorized PostgreSQL readback remain MARK-05 gates.
 - Source revision follow-up (2026-11-17): image marker create and drag now validate both submitted hashes, image type and coordinate agreement against the active case exhibit during the write. The relief loads a revision-qualified image URL and restores only matching image anchors. Legacy placements are still listed on the Crime Scene page. The rollback-only scratch test passed create → move → replay → list with `DRAFT` provenance and rejected missing/mismatched source binding. Download route tests passed 14/14, including stale-revision denial before object-store access. MARK-05 still requires authorized browser placement and mesh anchor readback.
-- [ ] MARK-02 `mesh_id` is free text with no foreign key to `scene_assets` and no mesh revision column. A triangle index cannot be verified against a specific mesh asset, so a MESH_SURFACE anchor cannot yet be shown to be stale or valid. Add the asset reference and the mesh revision it was placed on (SCENE-11).
+- [~] MARK-02 Mesh-surface anchors now pair the mesh id with mesh_asset_id and mesh_asset_sha256; the asset id has a foreign key to scene_assets, and the writer checks case scope, stored SHA-256, mesh id and triangle bounds. The SHA-256 pins the mesh content revision. Still open: database-enforced composite case scope, fresh live schema/readback evidence and current browser save/pick proof.
+  - 2027-01-01 verification: mesh-asset writer and POST/PATCH route suites passed 29/29. Receipt: .tmp/review/wave44-mark-02-anchor-tests-v1.json (SHA-256 ED838DA2C1FAFF403F647C9E79057330285D037AA4D5AD05315B7CCA6B980FE6). The SQL declares an FK on mesh_asset_id; its own comment leaves marker/asset case matching to the writer. The current fixture tests do not prove a fresh live database readback or browser interaction. Partial only.
 - [ ] MARK-03 Image anchors (`IMAGE_UV`) hold `anchor_u/v` in [0,1] and an `evidence_id`, but for a video evidence item there is no frame reference (frame index or timestamp). A UV on a video is ambiguous until a frame reference exists. Add it, bound to the frame's source revision.
   - 2026-12-26: the writer now accepts a video frame reference only if the current analysis of that file revision sampled that frame number at that time (`move-marker.ts`, using `evaluateMarkerAnchorV1`), on create and move. Marker and anchor specs: 78 passed, 23 skipped, 2 PG18 integration files failed for lack of a scratch database. Read-only check: 140 stored frames in 8 analyzed videos all carry their run's revision and a whole-millisecond time; no live video markers exist. Limits: the time is the sample time, not a verified decoder PTS; the new check has run only against a fake transaction, not a real PostgreSQL save.
   - 2026-12-26 real PostgreSQL run (operator-approved, `legal_ai_db` on 5434, writer only, not the route or browser): `[PW-TEST]` case b0161460, video 0f4e0cee, frame 1 at 500000 µs. A time one microsecond off was refused and wrote nothing; a rolled-back create left the row count at 5; the real save (marker `b798eb4e-edc6-402c-99f9-97e69ad62d11`) read back the same frame reference and was soft-deleted (revision 1 → 2). The row and its create/delete events remain. `npx vitest run` on a temporary spec: 1 passed; the spec was then moved out of the repo. Type check (`svelte-check-native`): 2226 files, 2 errors, both in unrelated files. Not ticked.
-- [x] MARK-04 Sidecar duplicates: `drizzle/sidecar-migrations.json` lists `scene_markers.sql` and `scene_markers_anchor.sql` twice, once `active_candidate` (not-applied) and once `applied`. The applied entries match the live database. Remove the stale candidate entries. Done 2026-12-25: the two stale entries are removed and each file is listed once, as applied. File edit only; the live database was not rechecked. Evidence: `sveltekit-frontend/drizzle/sidecar-migrations.json`, commit `61744e8a5d0`.
+- [x] MARK-04 Sidecar duplicates: `drizzle/sidecar-migrations.json` lists `scene_markers.sql` and `scene_markers_anchor.sql` twice, once `active_candidate` (not-applied) and once `applied`. The applied entries match the live database. Remove the stale candidate entries. Done 2026-12-25: the two stale entries are removed and each file is listed once, as applied. File edit only; the live database was not rechecked. Evidence: `sveltekit-frontend/drizzle/sidecar-migrations.json`, commit `61744e8a5d0`. Read-only file check: each migration path appears once; sha256:b40e8a11861661c5ab0a7fb50264c88fd42d1c6a913647da56ad64341c0fff90.
 - [ ] MARK-05 Verification: a real marker placed on a real image and on a real mesh must read back with its anchor fields, its source revision, and an anchor status (DRAFT, PROPOSED, REVIEWED) from PostgreSQL. Not yet run.
 
 ### 13h. Live upload end to end (2026-11-16, real file, real services)
@@ -351,18 +355,18 @@ Source: two third-party reference screenshots, copied (not moved) into the repo.
 
 - [x] REG-OPT-01 Added `sveltekit-frontend/src/lib/splat/scene-optimization-registry-v1.ts` with tessellation tiers, culling policy (placeholders only; evidence-grade always `none`), shader profiles (`flat` default; `ps1-retro` placeholder-only), per-object triangle budget, and an everyday-object taxonomy. Validated by `scene-optimization-registry-v1.spec.ts` (9 tests, passing).
 - [ ] REG-OPT-02 Registry is authoring vocabulary only. It is not a classifier, not evidence, and not object identity. Image-derived labels must come from a reviewed source, not from this taxonomy.
-- [x] REG-OPT-03 Found a discrepancy: the primitive registry estimates the hexagonal prism at 20 triangles. Geometry gives 24 (6 top, 6 bottom, 2 per side over 6 sides). The new registry uses 24. The old estimate is not yet corrected in `scene-primitive-registry-v1.ts`; that needs a separate edit. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_ Withdrawn: see the corrected REG-OPT-03 entry below; 20 stays as the registry estimate.
+- [ ] REG-OPT-03 Found a discrepancy: the primitive registry estimates the hexagonal prism at 20 triangles. Geometry gives 24 (6 top, 6 bottom, 2 per side over 6 sides). The new registry uses 24. The old estimate is not yet corrected in `scene-primitive-registry-v1.ts`; that needs a separate edit. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_ Withdrawn: see the corrected REG-OPT-03 entry below; 20 stays as the registry estimate. This earlier claim is false and remains open; the corrected task below is the valid item.
   - 2026-12-26 closed: both counts are right for different caps. The registry geometry (`ExtrudeGeometry`, minimal caps) has 20 triangles and centre-fan caps have 24, so the estimate of 20 needs no correction. Evidence: `scene-optimization-registry-v1.spec.ts` checks both.
 - [ ] REG-OPT-04 Budget conflict: the 500-triangle per-object placeholder budget excludes detailed sphere (1,216) and detailed torus (1,536), and balanced torus (640). Decide whether to raise the budget for those tiers or cap them. The spec records the conflict rather than hiding it.
 - [ ] REG-OPT-05 COCO: no COCO dataset is on disk. Repo references are the YOLOX COCO-class label set (`docker/docling-vlm/app.py`) and the COCO-17 pose schema (`humanCoco17PoseSchemaV1`). The taxonomy must not be described as a COCO-derived classifier until a dataset or label source is admitted.
-- [x] REG-OPT-06 Coordinate labeling: the crime page should label image-derived points as image coordinates, not world coordinates, until a calibrated mapping exists. Done 2026-12-25: the marker table, the marker pop-ups and a note above the table say image coordinates, not scene positions. Seen in a browser on a case with three saved photo markers, read-only; no automated test. Evidence: `src/routes/(app)/cases/[id]/crime-scene/+page.svelte`.
+- [~] REG-OPT-06 Coordinate labeling: the crime page should label image-derived points as image coordinates, not world coordinates, until a calibrated mapping exists. The marker table, pop-ups, and note contain this wording in `src/routes/(app)/cases/[id]/crime-scene/+page.svelte`; the historical read-only browser observation has no retained run or screenshot receipt, and there is no automated rendering test. Partial until a reproducible browser proof is attached; source text alone is not acceptance evidence.
 - [ ] REG-OPT-07 Case-event timeline: spline markers for who/what/why/how events need a reviewed-event source. A mini-modal text field is a UI proposal only.
 - [ ] REG-OPT-08 Image-depth path for the crime page is blocked: `http://127.0.0.1:8092/health` returned nothing. Placeholder proxy is fixed-size and not derived from image depth.
 - [ ] REG-OPT-09 Browser proof of the crime page placeholder button and "Placeholder · not evidence" label is not done. The fast Svelte check passes; the 9 warnings are not yet attributed.
 - [ ] REG-OPT-10 Blender placeholder set via the Blender MCP recipe path is not generated. Memory was low (0.93 GB free) when checked; it was 8.12 GB free on the later check, so the run is now possible, but it still needs explicit go-ahead.
 - [~] REG-OPT-10 (2026-11-17, headless Blender 4.3 via Blender MCP, CPU only) Generated `.tmp/blender-mcp-workspace/placeholders/crime-scene-placeholder-set-v1.blend` (1.0 MB) and `.glb` (161 KB, 17 nodes, original geometry: castle keep + 4 towers + 4 cone roofs, crate, a cylinder stand-in for the prism, and a primitive humanoid of torso/head/arms/legs). Output lives under `.tmp/` (gitignored); copy to `static/` only with approval. Open: the "prism" is a 32-sided cylinder, not a hexagon; a true hexagonal prism needs a polygon recipe. The `placeholder-humanoid-leg-r` dimensions reported as [1,1,1] by the create call; verify on the GLB before using. No placeholder flag is stored in the GLB yet. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_
 - [ ] REG-OPT-11 TRELLIS 2 image-to-3D: not in the repo or `models/`. The GPU had 7.2 of 8 GB used by `:8090` at the check, so it can't run without stopping `:8090`, and it needs a model download. Needs explicit approval.
-- [x] REG-OPT-03 CORRECTED 2026-11-17: an earlier note said the registry's 20-triangle hexagon estimate was wrong. That was incorrect. A hexagonal prism is 20 triangles with minimal vertex-fan caps (the registry estimate) and 24 with centre-fan caps (the crime-page proxy). `polygonPrismTriangleCountV1` names both methods. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_ Done 2026-12-25: both counts are tested. Evidence: `src/lib/splat/scene-optimization-registry-v1.spec.ts`.
+- [x] REG-OPT-03 CORRECTED 2026-11-17: an earlier note said the registry's 20-triangle hexagon estimate was wrong. That was incorrect. A hexagonal prism is 20 triangles with minimal vertex-fan caps (the registry estimate) and 24 with centre-fan caps (the crime-page proxy). `polygonPrismTriangleCountV1` names both methods. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_ Done 2026-12-25: both counts are tested. Evidence: `src/lib/splat/scene-optimization-registry-v1.spec.ts`; rerun 2026-12-31, 13/13 passed.
 - [x] REG-OPT-12 (2026-11-17) Added `triangle` and `hexagon` polygon recipes (`BASIC_POLYGON_RECIPES_V1`), a `mode-7` placeholder-only shader profile (contract only; no shader written), and `scene-transform-v1.ts` (shift, rotate about pivot, rotate Z, wrapped grid shift). Specs: registry 13/13, transform 6/6. _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_ Done 2026-12-25: registry 13/13 and transform 6/6 rerun; the mode-7 shader itself stays open in REG-OPT-13. Evidence: `src/lib/splat/scene-optimization-registry-v1.spec.ts`, `src/lib/splat/scene-transform-v1.spec.ts`.
 - [x] REG-OPT-13 Mode-7 floor: a repeating tile floor that turns and zooms through the existing affine UV owner. Done 2026-12-25: opt-in `mode7Floor` prop on the viewer, shown on the cutscene demo page only; case pages do not use it. Illustrative, WebGL material, geometry unchanged. Switching it off restores the same picture exactly. Not done: GPU memory measurement, motion-vector TAA. Evidence: `sveltekit-frontend/src/lib/splat/mode7-floor-three-v1.spec.ts`, `sveltekit-frontend/tests/e2e/cutscene-shots.spec.ts`.
 - [ ] REG-OPT-14 Sliding window, DMA-like microcode and L2–L3 cache are retro-hardware concepts from the reference screenshots. They have no defined repo owner and no spec yet; they stay out of the scene loader until one is defined.
@@ -424,19 +428,19 @@ The external GTA6 UEFI project is a reference for compact geometry, software ras
 
 - [x] SWEEP-RESUME-01 (superseded: the run finished 22:59 on the old code, so no restart was needed) The full route sweep (`sveltekit-frontend/tests/e2e/route-sweep.spec.ts`, `ROUTE_SWEEP=1`) was running in the background at about 112 of 262 routes at 22:17. It does NOT resume. The manifest is written only at the end, so an interrupted run loses the manifest. Screenshots already written stay in `.tmp/route-sweep/`.
 - [ ] SWEEP-RESUME-03 Restart: `cd sveltekit-frontend && ROUTE_SWEEP=1 npx playwright test tests/e2e/route-sweep.spec.ts`. Needs the dev server on `:5173` and the seeded test-case global setup. Check `.tmp/route-sweep/run.log` for the last route reached.
-- [x] SWEEP-RESUME-04 Results to read when done: `.tmp/route-sweep/manifest.json` (HTTP status, page errors, console errors per route).
+- [x] SWEEP-RESUME-04 Results to read when done: `.tmp/route-sweep/manifest.json` (HTTP status, page errors, console errors per route). Receipt: `.tmp/route-sweep/manifest.json`.
   - 2026-12-26: read; `.tmp/route-sweep/manifest.json` exists and its results are in the RESULT section.
 - [~] SWEEP-RESUME-02 (2026-11-17, 22:2x) Route sweep is resumable: `ROUTE_SWEEP_RESUME=1` loads the existing `.tmp/route-sweep/manifest.json`, skips routes already captured (not NAVIGATION_FAILED), and rewrites the manifest after every route. Type-check passes; a resume run is NOT yet proven. The run that was active at 22:17 uses the old code and writes its manifest only at the end, so if it is stopped before finishing, no manifest is written and a restart with resume starts from route 1 (screenshots remain). _(triage 2026-12-02: no spec/test/report reference found; reverted from done.)_
 
 ## Next steps: route sweep (update when it finishes)
 
-- [x] SWEEP-NEXT-01 Wait for the full run to complete (`.tmp/route-sweep/run.log` ends with `exit 0` or `exit 1`). At 22:20 it was at 147 of 262.
+- [x] SWEEP-NEXT-01 Wait for the full run to complete (`.tmp/route-sweep/run.log` ends with `exit 0` or `exit 1`). At 22:20 it was at 147 of 262. Receipt: `.tmp/route-sweep/run.log`.
   - 2026-12-26 checked: `.tmp/route-sweep/run.log` ends with `262 passed (28.6m)` and `exit 0`; 224 routes captured.
-- [x] SWEEP-NEXT-02 When finished, read `.tmp/route-sweep/manifest.json` and record: visited count, HTTP status counts, routes with page errors, routes with console errors, and failed requests.
+- [x] SWEEP-NEXT-02 When finished, read `.tmp/route-sweep/manifest.json` and record: visited count, HTTP status counts, routes with page errors, routes with console errors, and failed requests. Receipt: `.tmp/route-sweep/manifest.json`.
   - 2026-12-26 checked: `.tmp/route-sweep/run.log` ends with `262 passed (28.6m)` and `exit 0`; counts and error routes are in the RESULT section below.
-- [x] SWEEP-NEXT-03 Triage any HTTP 500+ or page errors first; then the console-error routes. Record each finding as its own item here.
+- [x] SWEEP-NEXT-03 Triage any HTTP 500+ or page errors first; then the console-error routes. Record each finding as its own item here. Evidence receipt: `.tmp/route-sweep/manifest.json` and the SWEEP-TRIAGE items below.
   - 2026-12-26 checked: findings are recorded as SWEEP-TRIAGE-01 to 06 below; those stay open on their own.
-- [x] SWEEP-NEXT-04 If the run stopped early, restart with `ROUTE_SWEEP=1 ROUTE_SWEEP_RESUME=1` (see SWEEP-RESUME-03).
+- [x] SWEEP-NEXT-04 If the run stopped early, restart with `ROUTE_SWEEP=1 ROUTE_SWEEP_RESUME=1` (see SWEEP-RESUME-03). Receipt: `.tmp/route-sweep/run.log` (`exit 0`; restart not needed).
   - 2026-12-26: not needed, the run did not stop early (exit 0).
 
 ## Route sweep RESULT (2026-11-17, run finished 22:59 local, 28.6 min, exit 0)
@@ -447,9 +451,9 @@ The external GTA6 UEFI project is a reference for compact geometry, software ras
 - Failed requests (3): `/admin/all-routes` (RouteOperationsDashboard style aborted), `/admin/onnx-gpu-test` (ONNX model HEAD aborted; `gemma4_e2b_onnx` decoder), `/couchdb-analytics`.
 - The sweep reports only: a 200 status does not mean the page works. The 38 parameterised routes are NOT covered.
 
-- [x] SWEEP-NEXT-01 DONE (see result above).
+- [x] SWEEP-NEXT-01 DONE (see result above). Receipt: `.tmp/route-sweep/run.log`.
   - 2026-12-26 checked: `.tmp/route-sweep/run.log` ends with `262 passed (28.6m)` and `exit 0`; box was stale.
-- [x] SWEEP-NEXT-02 DONE: triage list below.
+- [x] SWEEP-NEXT-02 DONE: triage list below. Receipt: `.tmp/route-sweep/manifest.json`.
   - 2026-12-26: box was stale; triage list is below.
 - [~] SWEEP-TRIAGE-01 Fix the Svelte effect loop on `/admin/codebase-graph`, `/command-center/codebase/graph`, `/cache-monitor` (highest impact). Status 2026-11-18: — PARTIAL 2026-12-25: RouteGraph.svelte effect loop fixed; all three routes showed 0 console/page errors in headless Chromium (agent run). Open: graph API still omits errorCount and returns degraded.
   - `/cache-monitor` (root cause fixed, provisional): `CacheMonitoringWidget.svelte` kept `pollInterval` as `$state` and the `$effect` both read and wrote it through start/stop polling. Changed to a plain variable. Scratch Chromium run against the server on :5173 after the edit: 0 page errors, 0 console errors over about 10 s. Caveat: my `npm run dev` could not bind 5173 (already in use by another process, not stopped), so this run may not have served the edited file. Re-run after restarting that server. The pre-fix baseline was not re-run this session; the sweep recorded `effect_update_depth_exceeded`.
@@ -597,11 +601,11 @@ Why: the perception models analyse images and cannot generate them. Rendering fr
 
 ## Proxy format: OBJ and FBX inputs become GLB (added 2026-11-18, NOT STARTED)
 
-- [x] PRX-01 Accept OBJ and FBX only as input. Scene proxies are always GLB. Done 2026-12-25: the `sceneProxy` option of `blender_import_model` accepts only OBJ and FBX and writes a GLB (plus an editable .blend). Evidence: `scripts/mcp/blender/scene-proxy-import-smoke.mjs`.
-- [x] PRX-02 Convert once, with Blender headless or trimesh (installed in the SAM 2 venv). Record the source hash, the converter, and its version. Done 2026-12-25: Blender headless; hash, converter and version are written to `<output>.proxy.json`. Evidence: `scripts/mcp/blender/scene-proxy-import-smoke.mjs`.
-- [x] PRX-03 Check the converted mesh against the POP-01 triangle budget. Over budget, simplify or reject, and record the result. Done 2026-12-25: over 500 triangles is rejected and recorded, not simplified. Actor models (1,000) are not covered by this option. Evidence: `scripts/mcp/blender/scene-proxy-import-smoke.mjs`.
-- [x] PRX-04 Keep the provenance flag: source-obj or illustrative-placeholder. A converted file never loses its origin. Done 2026-12-25: `source-obj` or `source-fbx` is in the record and in the GLB scene extras. Placeholders are generated in the app and keep `illustrative-placeholder`. Evidence: `scripts/mcp/blender/scene-proxy-import-smoke.mjs`.
-- [x] PRX-05 Test: an OBJ and an FBX each convert to GLB with the hash recorded and the budget checked. The original file is never modified. Done 2026-12-25: synthetic models; source hashes are unchanged after conversion. Evidence: `scripts/mcp/blender/scene-proxy-import-smoke.mjs`.
+- [x] PRX-01 Accept OBJ and FBX only as input. Scene proxies are always GLB. Done 2026-12-25: the `sceneProxy` option of `blender_import_model` accepts only OBJ and FBX and writes a GLB (plus an editable .blend). Evidence: `sveltekit-frontend/scripts/mcp/blender/scene-proxy-import-smoke.mjs`. 2026-12-31 PASS receipt: `.tmp/blender-mcp-workspace/smoke/scene-proxy-2026-12-31T20-42-10-194Z/scene-proxy-import-smoke-run-v1.json`.
+- [x] PRX-02 Convert once, with Blender headless or trimesh (installed in the SAM 2 venv). Record the source hash, the converter, and its version. Done 2026-12-25: Blender headless; hash, converter and version are written to `<output>.proxy.json`. Evidence: `sveltekit-frontend/scripts/mcp/blender/scene-proxy-import-smoke.mjs`. 2026-12-31 PASS receipt: `.tmp/blender-mcp-workspace/smoke/scene-proxy-2026-12-31T20-42-10-194Z/scene-proxy-import-smoke-run-v1.json`.
+- [x] PRX-03 Check the converted mesh against the POP-01 triangle budget. Over budget, simplify or reject, and record the result. Done 2026-12-25: over 500 triangles is rejected and recorded, not simplified. Actor models (1,000) are not covered by this option. Evidence: `sveltekit-frontend/scripts/mcp/blender/scene-proxy-import-smoke.mjs`. 2026-12-31 PASS receipt: `.tmp/blender-mcp-workspace/smoke/scene-proxy-2026-12-31T20-42-10-194Z/scene-proxy-import-smoke-run-v1.json`.
+- [x] PRX-04 Keep the provenance flag: source-obj or illustrative-placeholder. A converted file never loses its origin. Done 2026-12-25: `source-obj` or `source-fbx` is in the record and in the GLB scene extras. Placeholders are generated in the app and keep `illustrative-placeholder`. Evidence: `sveltekit-frontend/scripts/mcp/blender/scene-proxy-import-smoke.mjs`. 2026-12-31 PASS receipt: `.tmp/blender-mcp-workspace/smoke/scene-proxy-2026-12-31T20-42-10-194Z/scene-proxy-import-smoke-run-v1.json`.
+- [x] PRX-05 Test: an OBJ and an FBX each convert to GLB with the hash recorded and the budget checked. The original file is never modified. Done 2026-12-25: synthetic models; source hashes are unchanged after conversion. Evidence: `sveltekit-frontend/scripts/mcp/blender/scene-proxy-import-smoke.mjs`. 2026-12-31 PASS receipt: `.tmp/blender-mcp-workspace/smoke/scene-proxy-2026-12-31T20-42-10-194Z/scene-proxy-import-smoke-run-v1.json`.
 
 ## Matrix transforms and spline paths for custom Three.js (added 2026-11-18, NOT STARTED)
 
@@ -1135,7 +1139,7 @@ Needed:
 - [ ] SCENE-NEED-01: prove one write + readback through `scene-assets-v1.ts` -> object store -> `scene_assets` (needs write approval).
 - [ ] SCENE-NEED-02: metric scale calibration. No ArUco/checkerboard code found; check overlap with `lib/splat/calibration.ts` first.
   - 2026-12-26, overlap check only (stays open, no code): two calibration owners exist and have callers. `lib/splat/calibration.ts` (similarity transform for splats) is used by `EvidenceSpzViewer.svelte`; `lib/splat/planar-camera-calibration-v1.ts` (image to floor plane) is used by `EvidencePoseAnnotationEditor.svelte` and the evidence revision contract. A marker detector should feed these, not add a third. Missing: automatic marker or checkerboard detection, and a measured scene to test it on.
-- [ ] SCENE-NEED-03: extend `scene-compiler.ts` for forensic primitives (marker, trajectory cone, FOV frustum) as instanced buffers; confirm what it already emits first. LUT colour via `atlas_nes_lut_v1` join, not a new column.
+- [~] SCENE-NEED-03: extend `scene-compiler.ts` for forensic primitives (marker, trajectory cone, FOV frustum) as instanced buffers; confirm what it already emits first. LUT colour via `atlas_nes_lut_v1` join, not a new column.
   - 2026-12-26, partial (stays open): before this, the compiler emitted only a Blender script and metadata, with actors as cubes. New `server/reconstruction/scene-forensic-primitives-v1.ts` builds instanced buffers for markers (from event annotation positions), trajectory cones and camera view pyramids (caller-supplied, each with evidence ids); `compileCrimeScene` returns them with `forensicInputHash`. Script and `planHash` are unchanged. `scene-forensic-primitives-v1.spec.ts` 10/10; `svelte-check-native` 2208 files, 0 errors. Still open: the `atlas_nes_lut_v1` colour join, a renderer or route that consumes the buffers (the compile route does not return them), a camera near plane, plan-frame to Y-up conversion, and browser proof.
   - 2026-12-26, second pass (stays open): `POST /api/reconstruction/compile` now returns `forensicPrimitives` (matrices as base64 F32LE, plan frame, labelled `ILLUSTRATION_NOT_MEASURED`) and accepts an optional `forensicInput`. `lib/reconstruction/forensic-primitives-three-v1.ts` draws them as instanced meshes in the Y-up frame (`z = -Y`), and the `scene-intent-2d` demo shows them after a compile. Camera views take an optional `near_m`; without it no near plane is drawn. `compile.route.spec.ts` 9/9, `scene-forensic-primitives-v1.spec.ts` 10/10. Still open: the `atlas_nes_lut_v1` colour join (no mapping from these primitives to a LUT row exists), browser proof, and a case-scoped caller; the route has no case, so cited evidence ids are not looked up.
 - [x] SCENE-NEED-04: `video-vlm-processor.ts` spawns bare `ffprobe`, ignoring `FFMPEG_PATH`; verify it resolves in the app environment, else add `FFPROBE_PATH`. Done 2026-12-25: uses the shared resolver (`FFPROBE_PATH`, then beside `FFMPEG_PATH`, then PATH), handles a missing binary, and no longer evals the frame rate. ffprobe is not on PATH on this host; no real video was probed. Evidence: `src/lib/server/workers/video-vlm-processor.spec.ts`.
@@ -1248,15 +1252,15 @@ Done in `SceneRuntimeRecipeCanvas.svelte`: **Drag to move** / **Drag to turn** h
 Proof: browser runs on the TEST ONLY case (headless, software graphics) with the save request captured and blocked; typed move and turn were also saved and reopened for real (scene 3114f453, revision 1). Native type check: 2 pre-existing errors only. DET-04 stays unticked.
 
 Next steps:
-- [x] Save and reopen a dragged and resized object (adds one permanent revision row; needs operator approval).
+- [x] Save and reopen a dragged and resized object (adds one permanent revision row; needs operator approval). Evidence: `sveltekit-frontend/scripts/tests/crime-scene-controls-check.cjs` (bounded save mode; disposable TEST ONLY scene). Receipt: see the dated 2026-12-27 row below.
   - Receipt 2026-12-27: `node scripts/tests/crime-scene-controls-check.cjs <appDir> <out> save 1` on TEST ONLY scene 3114f453 (temp copy, one write allowed): POST 201, revision 2 (row 3c826377, sha256 48d7ee04…, parent 43ea99f3… = revision 1). psql readback and a fresh reopen both show OBJECT-01 position x=12.661, size ×2, 1.5, 1, turn kept.
-- [x] Try the controls in a real browser and GPU, in all three camera views.
+- [x] Try the controls in a real browser and GPU, in all three camera views. Evidence: `sveltekit-frontend/scripts/tests/crime-scene-controls-check.cjs` (Top down, Isometric, Perspective; recorded one non-reproduced turn drag). Receipt: see the dated 2026-12-27 row below.
   - Receipt 2026-12-27: Chrome 159 (headless) on RTX 3060 Ti D3D11. Move and turn drags changed the object in Top down, Isometric and Perspective (`… drag 2 plan.json`, saves blocked). One Isometric 25 px turn after a move+Undo did not register once; a 60 px one did, and a repeat of the same move, Undo, 25 px sequence turned to 60° (not reproduced).
-- [x] Show the edited position in the object details panel (it still shows the planned position). 2026-12-27: panel shows "Planned position" and "Changed by reviewer" (position, size); browser-checked on the temp copy with saves blocked. Turn is not shown.
+- [x] Show the edited position in the object details panel (it still shows the planned position). Evidence: `sveltekit-frontend/src/lib/components/reconstruction/SceneRuntimeRecipeCanvas.svelte`; browser receipt in `sveltekit-frontend/scripts/tests/crime-scene-controls-check.cjs`. Receipt: see the dated 2026-12-27 entry below. Panel shows "Planned position" and "Changed by reviewer" (position, size); browser-checked on the temp copy with saves blocked. Turn is not shown.
   - Receipt 2026-12-27: panel line now also reads "turn N° left/right"; read back as 15°, 60°, 61.1° and 120° left during the drag runs.
-- [x] Hide the sample cyan footprint trail in real cases (seen in the TEST ONLY case's Detective Mode, 2026-12-27; added to every scene). 2026-12-27: trail is now demo-only; before/after screenshots of the real case show it gone, and the demo still shows it. Shot-preview cleanup was changed to match but not run in a browser.
+- [x] Hide the sample cyan footprint trail in real cases (seen in the TEST ONLY case's Detective Mode, 2026-12-27; added to every scene). Evidence: `sveltekit-frontend/src/lib/components/evidence/CrimeSceneViewer3D.svelte`. Receipt: see the dated 2026-12-27 entry below. Trail is now demo-only; before/after screenshots of the real case show it gone, and the demo still shows it. Shot-preview cleanup was changed to match but not run in a browser.
   - Receipt 2026-12-27: commit 74545ff6333; before/after screenshots of the real case (shot-preview restore path not browser-run).
-- [x] Decide whether drag-turn should snap to 15 degrees (a 25 px drag turns about 46 degrees).
+- [x] Decide whether drag-turn should snap to 15 degrees (a 25 px drag turns about 46 degrees). Evidence: `sveltekit-frontend/src/lib/scene/scene-controller-v1.spec.ts` and `sveltekit-frontend/scripts/tests/crime-scene-controls-check.cjs`.
   - Receipt 2026-12-27: decided: snap to 15° steps, Shift turns freely. Observed 15°→60° and 15°→120° snapped; 61.1° and 60.9° with Shift. Also fixed: in Top down the vertical handle overlapped the X arrow (a sideways drag moved the box to y=-17.2); it is now hidden when looking down, and the same drag changes x only. Native check: 2 errors, both in untouched files.
 - [ ] Drag an actor while a timeline cue is animating it (handle may sit apart from the actor).
   - Receipt 2026-12-27: code reading only: the handle is placed at the rest position (`getObjectTransform`, scene-runtime-three-v1.ts), so it sits apart while a cue moves the actor. Not reproduced; no change.
@@ -1265,7 +1269,7 @@ Next steps:
   - Receipt 2026-12-27: proposal, needs review: keep the plan unchanged and add two optional draft fields, `removedObjectIds` (reversible) and `duplicates: [{ sourceObjectId, objectId, transform }]`, both undoable like `transformEdits`.
 - [ ] Check whether the hidden sample bloodstain hit plane is clickable in a real case (`CrimeSceneViewer3D`; code reading only). 2026-12-27, from code: it was (raycasting ignores visibility). The click target, stain and caliper box are now demo-only. Demo still shows the stain in a browser; no real-case click test.
   - Receipt 2026-12-27: no click test run in this pass.
-- [x] Check the video-frame 404/400 responses for evidence e01988a0 on the TEST ONLY case.
+- [x] Check the video-frame 404/400 responses for evidence e01988a0 on the TEST ONLY case. Receipt: see the dated 2026-12-27 response values directly below.
   - Receipt 2026-12-27: frame 30 = 404 VIDEO_FRAME_NOT_FOUND, 60 and 90 = 400 INVALID_FRAME_INDEX. The route indexes analysis samples (max 60); this synthetic video has one sample labelled 30, and the numbers come from test annotations. No code change.
 
 ## Gaps from the local-first 3D workstation guide (added 2026-12-28)
@@ -1333,7 +1337,7 @@ Audit level: file-name and text search only. Nothing was run, so "exists" means 
 - [ ] COMP-02 Keep `catalogAssetId`, `previewAssetId` and `sceneInstanceId` distinct, so a preview model cannot be saved as the catalog asset. First reproduce the reported oak-tree/detective-sample preview mix-up.
 - [ ] COMP-03 Catalog drag-and-drop plus a click-to-place alternative; payload is a reference, not mesh bytes. Placed objects are demonstrative, never evidence anchors.
 - [ ] COMP-04 Instance the shared geometry; update BVH bounds on move.
-- [x] COMP-05 Save and reload test for the slice (a real save writes a permanent revision row; needs approval). Proof 2026-12-31: headless Chrome, test case e24ea092, scene 3114f453: placed box/sphere/cylinder/cone, "Save scene draft" returned 201 revision 3 (sha256 4ad15c3b...4a74, 4 objects + 4 recipes, read back by API and SQL), reload listed and drew all four, 0 page errors. Temporary :5199 server with SCENE_PERSISTENCE_ENABLED=true, stopped afterwards.
+- [x] COMP-05 Save and reload test for the slice (a real save writes a permanent revision row; needs approval). Evidence: `sveltekit-frontend/src/lib/server/scene-document-revisions-v1.spec.ts`. Proof 2026-12-31: headless Chrome, test case e24ea092, scene 3114f453: placed box/sphere/cylinder/cone, "Save scene draft" returned 201 revision 3 (sha256 4ad15c3b...4a74, 4 objects + 4 recipes, read back by API and SQL), reload listed and drew all four, 0 page errors. Temporary :5199 server with SCENE_PERSISTENCE_ENABLED=true, stopped afterwards. Receipt: see this dated browser/SQL readback.
 - [ ] COMP-06 After 01-05: docked inspector (non-modal) over the existing transform state; hierarchy list.
 - [ ] COMP-07 Later: LOD levels and texture palette profiles through existing owners, with measured triangle and byte counts.
 - [ ] COMP-08 Later: GLB/JSON/CHR3D export with digest checks.
@@ -1359,9 +1363,9 @@ Next: COMP-03a render saved `authoredSceneObjects`; COMP-03b add by click-to-pla
 COMP-03a (2026-12-30): `lib/reconstruction/scene-placed-objects-three-v1.ts` draws saved `authoredSceneObjects` (box, sphere, cylinder, cone) and `SceneRuntimeRecipeCanvas.svelte` shows and selects them; other geometry is counted as not drawn. No move, add or delete yet. 2 unit tests pass; native check shows no error in these files (6 remain in `scene-controller-v1.ts` and `scene-encoder-project-v1.ts`). Not verified in a browser.
 
 ### HANDOFF 2026-12-30 (scene composer) - nothing committed
-- [x] COMP-03a-code Draw and select saved box/sphere/cylinder/cone objects (2 unit tests; native check clean for these files).
-- [x] COMP-03a-proof See it in a browser with a scene that has `authoredSceneObjects` (no UI creates them yet). See COMP-05 proof.
-- [x] COMP-03b Click-to-place those four shapes: write `geometryRecipes` + `authoredSceneObjects`; local until saved. See COMP-05 proof.
+- [x] COMP-03a-code Draw and select saved box/sphere/cylinder/cone objects (2 unit tests; native check clean for these files). Regression coverage: `src/lib/reconstruction/scene-placed-objects-three-v1.spec.ts`.
+- [x] COMP-03a-proof See it in a browser with a scene that has `authoredSceneObjects` (no UI creates them yet). See the dated COMP-05 save/reload proof below; renderer unit coverage is `src/lib/reconstruction/scene-placed-objects-three-v1.spec.ts`.
+- [x] COMP-03b Click-to-place those four shapes: write `geometryRecipes` + `authoredSceneObjects`; local until saved. See the dated COMP-05 save/reload proof below; draft and round-trip coverage is `src/lib/reconstruction/scene-placed-objects-draft-v1.spec.ts`.
   - 2026-12-31: built and observed, left open (no execution receipt or real save/reload). Command, from `sveltekit-frontend`: `npx vitest run src/lib/reconstruction/scene-placed-objects src/lib/splat/scene-document-v1.spec.ts "scenes/[sceneId]/revisions"`. pick a shape, click the floor (plane y = 0, even where walls or props are in front), or "Add at next free spot". Fixed: deleting saved objects now drops them from the next manifest, a retry after editing objects no longer resends the old payload, and names/slots stay unique after a delete. 40 targeted tests pass, 1 PG18 scratch spec skipped (its setup fails without `caseId`). Headless `/demos/curfew-beach-scene` (persistence off, non-GET blocked): all four placed at the clicked spots, remove worked, no page errors. Not run: a real save and reload, native type check. Save route keeps both fields (read of code plus schema round-trip test); it does not check `recipeHash` or that an object's `recipeId` exists. Move, scale and remove controls for 03c already exist; turn and drag-and-drop do not.
 - [ ] COMP-03c Move/turn/resize/delete placed objects (today `transformEdits` accepts planned actors/primitives only), then drag-and-drop.
 - [ ] COMP-03d Other shapes (torus, wedge, stairs, etc.): recipe `primitiveKind` does not allow them; needs a format addition or GLB.
@@ -1374,9 +1378,10 @@ COMP-03a (2026-12-30): `lib/reconstruction/scene-placed-objects-three-v1.ts` dra
 
 Branch `session/2026-12-16-eg2-convergence`; nothing committed. Synthetic scene only.
 
-- [x] SCENE-VIDEO-01 `/demos/scene-encoder` "Export Video": browser renders 241 frames (1280x720 JPEG), `POST .../scene-encoder/export`, FFmpeg `h264_nvenc` burns in the demonstrative label, page plays and downloads the MP4. Files: `+page.svelte`, `export/+server.ts`, `src/lib/server/reconstruction/scene-video-export-v1.ts`. Proof: one headless Chrome run on the dev server (8.03 s, 2,062,074 bytes, 0 page errors, one frame checked by eye); `svelte-check-native` 2257 files, 0 errors.
-- [x] SCENE-VIDEO-02 Spec for the export helper (rejects non-JPEG, size cap, label present).
+- [x] SCENE-VIDEO-01 `/demos/scene-encoder` "Export Video": browser renders 241 frames (1280x720 JPEG), `POST .../scene-encoder/export`, FFmpeg `h264_nvenc` burns in the demonstrative label, page plays and downloads the MP4. Files: `+page.svelte`, `export/+server.ts`, `src/lib/server/reconstruction/scene-video-export-v1.ts`. Proof: one headless Chrome run on the dev server (8.03 s, 2,062,074 bytes, 0 page errors, one frame checked by eye); helper coverage: `src/lib/server/reconstruction/scene-video-export-v1.spec.ts`.
+- [x] SCENE-VIDEO-02 Spec for the export helper (rejects non-JPEG, size cap, label present). Regression coverage: `src/lib/server/reconstruction/scene-video-export-v1.spec.ts`.
 - [ ] SCENE-VIDEO-03 Production `BODY_SIZE_LIMIT` not set or tested for the frame upload.
+  - Current source recheck: `export/+server.ts` now consumes `request.body` through `readSceneFrameBytesV1` before multipart parsing, with an actual-byte cap and cancellation test in `src/lib/server/reconstruction/scene-video-export-v1.spec.ts`. The deployed adapter's `BODY_SIZE_LIMIT` behavior remains unverified, so this task stays open.
 - [x] SCENE-VIDEO-04 Dawn colour-grade + layer-mask pass: `services/scene-export-worker/` (`webgpu@0.6.2` exact, installed with `--ignore-scripts`; its postinstall is macOS-only). Export takes an optional grade (`?saturation&brightness&contrast`, page checkbox, default off); label is drawn after the grade; a missing, failing or no-output worker fails the export. Proof (2026-12-30): `node --test` 5/5, GPU vs CPU reference max channel difference 0 at 67x35 on the RTX 3060 Ti (neutral, graded, greyscale, layer mask); `encodeSceneFramesV1` run directly on 241 synthetic 1280x720 frames with `FFMPEG_PATH` (`.stacher/ffmpeg.exe`): off / neutral / graded all 241 frames, neutral vs off PSNR 41 dB, one frame checked by eye; `svelte-check-native` 2257 files, 0 errors. `.gitignore` now exempts the worker folder from `/services/*` (lock file stays ignored). Not proven (dev server :5173 was not answering): the HTTP route and page controls in a browser; the layer mask in the export (the browser sends no layer IDs). `tools/ffmpeg` on PATH cannot use NVENC with driver 580.88 (needs 610+).
 - [ ] SCENE-VIDEO-05 LibTorch alignment: deferred, not needed for a synthetic scene with an exact camera.
 
@@ -1390,9 +1395,9 @@ Start here. This replaces "nothing committed" in the notes above.
 
 - `origin/main` = `d12b16c1377` (181 files, no new file over 1 MB). Branch `session/2026-12-16-eg2-convergence` has two local commits, not pushed to its own remote.
 - Left uncommitted or unpushed: files over 10 MB (three tracked reports stay at older versions), `.archive/`, `.claude/settings.local.json`, changes inside submodules `claude-mem`, `granite-docling-258M`, `turbovec`, and this note.
-- [x] SCENE-VIDEO-06 Run "Export Video" in a browser with the grade checkbox off and on (dev server was not answering after the Dawn change).
+- [x] SCENE-VIDEO-06 Run "Export Video" in a browser with the grade checkbox off and on (dev server was not answering after the Dawn change). Receipt: see the 2026-12-31 note directly below with both HTTP responses and output digests.
 - [ ] SCENE-VIDEO-07 The layer mask is not used by the export: the browser sends no layer IDs.
-- [x] SCENE-VIDEO-08 The grade worker path resolves from the `sveltekit-frontend` working directory; a build started elsewhere returns `SCENE_GRADE_WORKER_MISSING`.
+- [x] SCENE-VIDEO-08 The grade worker path resolves from the `sveltekit-frontend` working directory; a build started elsewhere returns `SCENE_GRADE_WORKER_MISSING`. Regression coverage: `src/lib/server/reconstruction/scene-video-export-v1.spec.ts`.
 - [ ] VIDEO-SYMBOL-01 `.tmp/video-catalog` packets (686 files) have transcript text and proposed domain/language labels, no symbol or AST fields. Idea, not designed: match identifiers from transcripts or OCR against the symbol registry, as ranking proposals only. Keep transcripts out of the public repo.
 
 Note 2026-12-31 (SCENE-VIDEO-02/06/08; uncommitted):
@@ -1415,3 +1420,283 @@ Owner: `/demos/scene-encoder`. FreeCut (`.tmp/reference/freecut`) is a design re
 - [ ] MEDIA-09 Path tracer: decide from the read-only report before any build.
 - [ ] MEDIA-10 Persist asset and track records in a scene revision (PostgreSQL 18, Drizzle) and read checksums back.
 - [ ] MEDIA-11 Browser proof of 01 to 08 with zero page errors; native type check.
+
+## HANDOFF 2026-12-31 (scene encoder; no boxes ticked)
+
+State
+- Pushed to `origin/main` as `ad9d845c069`; session branch commit `cf8bd47bc4f`. The GitHub repository is public.
+- Checks: `svelte-check-native` 0 errors; scene specs 1083 passed, 2 failed, 1 skipped; C++ tracer parity passed.
+- Page wiring was stopped mid-task: not reviewed, not tried in a browser or on a GPU. No 8 s or 20 s MP4 was verified.
+
+Next, in order
+- [ ] HANDOFF-01 Review `demos/scene-encoder/+page.svelte` for what got wired (camera, keyframes, export drawer, duration/fps, object tracks, TAAU, ray tracing) and finish the rest. One writer only.
+- [~] HANDOFF-02 Fix the failing `SceneSplatPanel.spec.ts` and `gan-validation-gate.spec.ts`.
+  - **2026-12-31 independent rerun:** `SceneSplatPanel.spec.ts` 3/3, `gan-validation-gate.spec.ts` 2/2, and `scene-camera-spline-v1.spec.ts` 9/9; combined **14/14** (`validationScore: 1.000`). Receipt `.tmp/review/crime-scene-handoff-02-04-tests-v1.json`. HANDOFF-02 remains open because the unchanged advisory gate still finds **347** unreferenced checked rows globally; the gate was not weakened. HANDOFF-04 spline behavior remains independently proven by 9/9 in this run.
+  - **Current Wave 40 verification (2027-01-01):** the same suites passed 14/14; receipt .tmp/review/wave40-handoff-02-04-tests-v1.json. The current read-only GAN receipt .tmp/review/wave39-gan-advisory-v1.json still reports UNSUPPORTED_COMPLETION_CLAIMS with 340 unsupported checked rows. HANDOFF-02 is partial: focused test failures are fixed, but the global evidence gate remains unresolved. HANDOFF-04 stays checked from its isolated 9/9 regression test. No gate or task acceptance rule was changed.
+  - 2026-12-31 verification: `SceneSplatPanel.spec.ts` passed 3/3. `gan-validation-gate.spec.ts` asserts the hook's documented state mapping instead of assuming this worktree is clean, and passed 2/2. The live census still reports `UNSUPPORTED_COMPLETION_CLAIMS` with 356 unreferenced checked lines, so HANDOFF-02 remains open pending the evidence audit and clean gate result.
+  - 2026-12-31 follow-up: the advisory hook now names its read-only predicate `noWritesPerformed` (instead of the inverted `writesPerformed` field); the latest receipt reports `transactionReadOnly=true`, `noWritesPerformed=true`, and `validIdentity=true`. Regression test `sveltekit-frontend/src/lib/reconstruction/gan-validation-gate.spec.ts` passed 2/2; current unreferenced-claim census is 356, and HANDOFF-02 stays open.
+- 2026-12-31 independent refresh: `npx vitest run src/lib/components/reconstruction/SceneSplatPanel.spec.ts src/lib/reconstruction/gan-validation-gate.spec.ts src/lib/reconstruction/scene-camera-spline-v1.spec.ts` passed 14/14 (splat panel 3/3, GAN gate contract 2/2, spline 9/9). The live advisory still reports `UNSUPPORTED_COMPLETION_CLAIMS` with 348 unreferenced checked rows, so HANDOFF-02 remains open. HANDOFF-04's same spline regression passed 9/9 in this run; no checkbox state changed.
+- [ ] HANDOFF-03 One canonical camera track; `-v2` manifest only when a spline exists, with golden hashes proving v1 is unchanged.
+- [x] HANDOFF-04 Spline collision is rejected instead of dropping a point: `splineToCameraTrackV1` rejects two authored times that quantize to the same 30 fps key (`sveltekit-frontend/src/lib/reconstruction/scene-camera-spline-v1.ts`); regression case t=0 ms and t=10 ms passes in `sveltekit-frontend/src/lib/reconstruction/scene-camera-spline-v1.spec.ts` (9 tests, 2026-12-31).
+- [ ] HANDOFF-05 Real exports: 8 s at 24 fps with two audio tracks (192 frames) and 20 s at 24 fps (480 frames), checked with ffprobe and SHA-256.
+- [ ] HANDOFF-06 Then the workspace layout; WebGPU, SPZ, TAAU on GPU and the native tracer are separate later phases.
+- [ ] HANDOFF-07 Legal task matching (existing / partial / missing / needs operator), one change at a time, starting here; reuse existing data and owners.
+
+Local model drafts
+- `.tmp/review/legal-scaffold-2026-12-31/` holds `ornith-1.5-9b` drafts (PROPOSAL_ONLY, file paths are guesses); `receipts.ndjson` lists each batch. The run skips existing files, so rerunning it resumes.
+- Set `BODY_SIZE_LIMIT` for production; the default 512 KB is too small for uploads and exports.
+
+## HANDOFF 2026-12-31 (jester companion and batch tracker on /demos/agentic-errors; no boxes ticked)
+
+State: roaming jester (spline path, holographic CSS particles, harlequin texture), TAAU button (WebGL only), WebGPU/WebGL toggle, speech bubble on newly ticked `tasks.md` boxes, scaffold batch tracker. "Ticked" means declared, not verified. Screenshot: `docs/screenshots/2026-12-31-jester-companion.png`.
+
+- [ ] JESTER-01 Custom WebGPU shaders for the jester (TSL or WGSL node material: harlequin pattern, holographic rim, N64 posterize/dither) in the WebGPU path; keep `courtroom/n64/retro-shader.ts` as the single look owner and `shader-cache-manager.ts` as the WGSL cache; WebGL fallback stays.
+- [ ] JESTER-02 TAAU in the WebGPU path: feed `taau-resolve-v1` from WebGPU render targets instead of the GLSL capture and CPU readback.
+- [ ] JESTER-03 Browser checks: real tick triggers the bubble, resize turns TAAU off cleanly, reduced-motion stops roaming, repeated backend toggles free GPU resources.
+- [~] JESTER-04 Evidence tracker: the Jester companion now displays task progress snapshots, contextual insights, execution receipts and a minimized bubble. Existing HLL owners remain telemetry-only and have no production SvelteKit call site; HLL is approximate and cannot become task or evidence authority. Durable task-transition events and live receipt production remain open.
+  - 2027-01-01 current owner audit: 13 owners and 6,429 TypeScript/Svelte files scanned; zero task-transition production call sites and zero SvelteKit query.live() call sites. Receipt: .tmp/review/wave45-event-driven-owner-audit-v1.json. The companion Playwright test passed 1 expected / 0 unexpected with a mocked task snapshot, but global setup also created and archived three PW-TEST case rows (IDs recorded in .tmp/review/wave45-jester-playwright-v1.json). This run is fixture UI proof only, not authorized case E2E; no evidence upload or scene mutation was performed.
+- [ ] JESTER-05 Optional A2A notification of ticked tasks on top of `openspec-completions`.
+- [ ] JESTER-06 Other uncommitted scene-encoder edits (media scaffold, audio tracks, plan builder) belong to another session and had one type error at 10:43; review before committing.
+
+Jester task companion progress (2026-12-31): `OpenSpecJester.svelte` reads per-change checked/partial/open counts and bounded `TaskAttemptReceiptV1` summaries through the existing read-only completions route, shows deterministic context notes that distinguish ledger state from proof, opens a Bits UI details dialog, and minimizes to a notification bubble. Browser fixture test `sveltekit-frontend/tests/e2e/qa-jester-task-companion.spec.ts` passed 1/1 with zero page errors and a mocked receipts endpoint. It emulates reduced motion and verifies holographic particles are hidden, toggles WebGPU request on then off under SwiftShader/WebGPU-disabled Chromium, verifies TAAU disables with the WebGPU request and re-enables on WebGL, and checks modal/minimize/reopen behavior. Screenshot: `sveltekit-frontend/.tmp/review/jester-playwright-results-v2/qa-jester-task-companion-t-d0cac-thout-changing-ledger-state-chromium/task-companion-receipts-dialog.png`. Live read-only `GET /demos/agentic-errors/openspec-completions` returned HTTP 200, 9,394 task rows across 156 changes, and one existing BLOCKED receipt with task revision plus two evidence refs; this proves consumer read only, not receipt production. WebGPU hardware execution, repeated-toggle resource release, live receipt production, and independent evidence reads remain unproven. JESTER-03/04/05 remain open.
+
+## ADDED 2026-12-31 (mesh deform, marker sizing, blood; no boxes ticked)
+
+Jester click-to-dent exists on `/demos/agentic-errors` as a companion toy (not scene data). Not found in crime-scene reconstruction components by name search: marker resizing, blood effects. Blood code seen only in the detective/evidence viewers (`components/evidence/DetectiveModeCanvas.svelte`, `CrimeSceneViewer3D.svelte`).
+
+- [ ] DEFORM-01 Click-deform for scene meshes: reuse `scene/scene-deformation-brush-v1.ts` (revision receipt and undo); demonstrative props only, never evidence meshes.
+- [ ] MARKER-01 Resize evidence markers in the reconstruction scene (drag handle or size field), saved with the scene revision; marker size must not imply measured scale.
+- [ ] BLOOD-01 Demonstrative blood-stain decals (place, resize, rotate) linked to evidence IDs, labelled "Demonstrative reconstruction — not original footage"; no invented spatter physics.
+
+Implementation update (2026-12-31): `SceneRuntimeRecipeCanvas.svelte` now keeps orbit/pan navigation and adds click-to-place source-revision-bound illustrative markers and stain decals, resizable/rotatable in scene-local units. It also applies click dents only to unbound procedural props and stores sparse reversible edits with a base-geometry SHA-256 for guarded replay. Both edit kinds are carried by the existing `proceduralPreviewDraft` and case scene revision route; no new table or migration was introduced. The revision round-trip spec now saves and reopens an evidence marker, a blood decal, and a reversible deformation edit together (`scene-document-revisions-v1.spec.ts`, 19/19). Keep all three tasks unchecked until a browser test places/edits/saves/reopens these records against an authorized disposable case and verifies the revision readback; this run did not perform that write or browser proof.
+
+## PG18 catalog evidence 2026-12-31
+
+Read-only lookup of backticked names in open tasks. It shows the object exists, not that the task is done. No boxes ticked.
+
+- SCENE-02 (line 11): table `analysis_jobs` (195 rows); table `scene_generation_jobs` (0 rows); table `scene_document_revisions` (7 rows); table `scene_generation_job_events` (0 rows)
+- VR-00 (line 65): table `evidence` (880 rows)
+- MARK-02 (line 123): table `scene_assets` (3 rows)
+- E2E-04 (line 135): table `audio_transcripts` (4 rows); table `whisper_segments` (320 rows); table `analysis_jobs` (195 rows)
+- E2E-05 (line 137): table `evidence_frames` (0 rows)
+- LOC-PERSIST-01 (line 388): table `cases` (330 rows in the refreshed read-only snapshot; three additional `[PW-TEST]` rows are archived)
+- REG-INST-02 (line 415): table `scene_assets` (3 rows)
+- SWEEP-TRIAGE-03 (line 463): table `atlas_graph_authority_scores` (212398 rows); table `graph_node_metrics` (351276 rows)
+- SWEEP-TRIAGE-06 (line 471): table `rag_sessions` (0 rows); table `evidence` (880 rows)
+- CASE-03 (line 532): column `library_documents.effective_date`
+- STORYBOOK-03 (line 631): table `evidence_versions` (8 rows)
+- CASE-SCENE-E2E-02b (line 827): table `scene_generation_jobs` (0 rows); table `analysis_jobs` (195 rows)
+- SCENE-NEED-01 (line 1135): table `scene_assets` (3 rows)
+- SCENE-NEED-03 (line 1138): table `atlas_nes_lut_v1` (10 rows)
+- CR-05 (line 1155): table `case_investigation_facets` (0 rows)
+- COMP-01 (line 1332): table `scene_document_revisions` (7 rows)
+- JESTER-04 (line 1446): table `evidence` (880 rows)
+- **Exact PG18 catalog readback (2026-12-31, read-only):** independently checked all 17 task-to-table matches above against `legal_ai_db` PostgreSQL 18.7 in a repeatable-read read-only transaction. All 17 tables exist; the snapshot includes exact columns, nullability/types, indexes/index definitions, and row counts (60 indexes total). Receipt `.tmp/review/crime-scene-pg18-catalog-readback-20261231-v1.json`, SHA-256 `bbf1ac0c18776e5d8929c8a9c533faf035a40359d10ca436fa06b69e0c7aece3`. Catalog presence remains observation only; no task was checked off and no DDL/DML ran.
+- **Cross-change reconciliation:** this change's 17 catalog matches are included in the 46-row, five-change readback. All referenced tables and columns exist and all previously listed row counts match the same snapshot. Full column/index definitions: `.tmp/review/openspec-46-pg18-catalog-reconciliation-20261231-v4.json`, SHA-256 `29f857af26cfb55ce5d704ccc4c19393a771d50410ebad55b47d373ee16baa73`. This remains catalog evidence only.
+- **Fresh PG18 readback (2026-12-31):** all 35 referenced tables, 733 columns, and 260 index definitions were rechecked in one read-only repeatable-read transaction; all object identities match. The only row-count change from the prior snapshot is `cases` 327 → 330, explained by three `[PW-TEST]` rows now archived. Receipt `.tmp/review/wave35-pg18-catalog-refresh-20261231-v2.json`, SHA-256 `e97656fec82fee384d0cc1a4aed419f4a1af6ce8d65e5ed484929fe27372a107`. Catalog evidence only; no task was checked off.
+
+### Workflow integration evidence update 2026-12-31 (no checkboxes changed)
+
+- The case evidence board now links each exhibit to the existing case-scoped `SetTheSceneRequestV1` handoff (`EvidenceBoardPane.svelte` → `buildSetTheSceneHrefV1` → `CaseScenePlanBuilder`). The server validates the case ID and requested evidence IDs against evidence already loaded for that case. This opens a proposal workflow; it does not create a saved scene revision or admit evidence.
+- The Jester task-progress route now reads receipts through the same `receipt-store.ts` and `resolveOpenSpecReportDirectory()` owner used by the append tool, so configured `ATLAS_REPORTS_DIR` is shared by writer and reader. Focused route/receipt tests: 10/10; `svelte-check-native`: 0 errors, 0 warnings. The configured-directory adversarial fixture verifies the reader sees a receipt appended by the canonical helper.
+- `scripts/atlas/summarize-crime-scene-pg18-evidence-v1.mjs` summarizes the checksum-pinned, read-only 17-task PG18 catalog mapping in `.tmp/review/crime-scene-pg18-evidence-summary-v1.json`. Its four GAN state fields intentionally distinguish catalog object presence (`CREATED`), app wiring (not inferred), catalog-only readback (`PROVEN`), and checkbox declaration (`DONE` is not acceptance proof). Wrong-receipt-digest probe rejected before output creation. This summary does not update the task ledger.
+- **2026-12-31 focused implementation batch (no checkbox changes):** 11 existing specs passed, 78/78 assertions (validation score `1.000`). `SCENE-02` route/schema/panel/lifecycle/queue/dispatcher/worker coverage is partial implementation proof; live enablement, authorized job execution, and durable PG18 readback remain unproven. `VR-00` source-identity contract is partial proof; no current real-evidence upload/decoder run was performed. `MARK-02` mesh-asset identity, triangle validation, and route pass-through are partial proof; no new case data was written. Raw Vitest JSON: `.tmp/review/crime-scene-focused-tests-20261231-v1.json`; the checksum-bound task mapping receipt is generated by `scripts/atlas/record-crime-scene-test-evidence-v1.mjs` at `.tmp/review/crime-scene-task-validation-v1.json`.
+- **Scene ontology owner check (read-only, 2026-12-31):** current `scene-ontology-catalog-v1.json` contains **508 unique `pa:` concepts and 28 relations**, not the historical 506 count stated by older mesh-audit comments. `scripts/atlas/audit-mesh-requirements-v1.py` validates mesh-to-concept IDs against that catalog. Catalog membership is not taxonomy review or graph admission; no concepts or mappings were changed.
+- **Jester case-context handoff (2026-12-31, no task checkbox changes):** the existing minimizable companion is mounted on the case crime-scene page, exposes case evidence links and a scene-proposal link, and links receipt task keys to the OpenSpec studio task-receipt view. The browser spec passed 1/1 using mocked receipt data. Playwright global setup created three `[PW-TEST]` case fixtures and global teardown archived those same three; it did not upload evidence or save a scene. This is UI/fixture proof only, not case-workflow acceptance.
+- **Disposable evidence-upload gate (2026-12-31, no task checkbox changes):** added `sveltekit-frontend/tests/e2e/crime-scene-evidence-upload-gated.spec.ts`. It requires an explicitly named active `[PW-TEST]` case, `DATABASE_URL`, and `SCENE_RECONSTRUCTION_E2E_UPLOAD_AUTHORIZED=I_AUTHORIZE_DISPOSABLE_CASE_UPLOAD`; when authorized it uploads synthetic PNG bytes through the existing UI/API, checks returned case/evidence/job IDs and SHA-256, then confirms the evidence appears in reconstruction intake. The current upload UI queues OCR/AI/embedding work and the test intentionally leaves the immutable evidence row/object in place. It was run without the gate and skipped; no upload or case write occurred. Combined Playwright: Jester 1 passed, upload gate 1 skipped; `svelte-check-native`: 0 errors / 0 warnings. This is a prepared gate, not upload or workflow proof.
+- **Authorized actor preflight follow-up (2027-01-01, no task checkbox changes):** before upload, the gated test now reads the browser actor from `/api/auth/session` and performs the case lookup inside `BEGIN TRANSACTION READ ONLY`, requiring owner or assigned-attorney identity plus the `[PW-TEST]` and non-archived guards. The test source typechecks and Playwright lists the test; its body remains unrun because case ID, database URL, and upload authorization are absent. Receipt: `.tmp/review/crime-scene-authorized-preflight-validation-v1.json`. Intermediate native checks surfaced typed-event and tuple-scale errors in modified reconstruction code; both were fixed narrowly and cleared by the follow-up below.
+- **Validation follow-up (2027-01-01, no task checkbox changes):** the illustrative-layout event handler and modular recipe scale type now pass the full native check (`2275` files, `0` errors, `0` warnings). Prefab sizing and modular recipe regressions pass `20/20`; the gated upload test is discovered but remains unexecuted. The exact changes and hashes are in `.tmp/review/crime-scene-authorized-preflight-validation-v1.json`.
+- **Evidence-to-reconstruction action (2026-12-31, no task checkbox changes):** each already-authorized evidence row now uses `buildEvidenceReconstructionHrefV1`, which calls `buildSetTheSceneHrefV1` to produce a schema-valid evidence-first request with the evidence ID and a provisional prompt. `+page.server.ts` resolves evidence from the requested case and `validateSetTheSceneHandoffV1` rejects foreign-case, absent, duplicate, or empty evidence references before the builder receives the selection. Handoff and planner tests pass 15/15 (`validationScore: 1.000`): `set-the-scene-workflow-v1.spec.ts` 9/9, planner audit 2/2, cancellation 4/4. JSON receipt: `.tmp/review/crime-scene-action-tests-20261231-v2.json` (`sha256:d0e8e6650a05a11486bcca98157ec7d30a60caa885c4c81de765b76a7e88b45f`). Browser behavior for this new link remains unverified because the disposable real-upload gate was skipped.
+- **Case processing progress in Jester (2026-12-31, no task checkbox changes):** the server supplies at most eight active jobs joined to undeleted evidence in the current case. Jester subscribes to the existing case-authorized analysis-job SSE route and updates only after the shared event admission helper validates the case, job, evidence, source revision and increasing cursor. The minimized bubble remains mounted; event streams close on terminal status, stream control events, or component cleanup. Existing event admission tests pass 7/7 (`validationScore: 1.000`, report SHA-256 `263e0ecdb691df1004341884604564716854f2675b4c37e636cfd739f72a4613`); no live case stream or case write was performed. Receipts: `.tmp/review/crime-scene-progress-event-tests-v1.json`; `.tmp/review/crime-scene-task-validation-v3.json` records this owner set as `PARTIAL` and acceptance as false.
+- **Companion browser regression (2026-12-31):** Playwright Jester fixture passed 1/1 after the SSE wiring (`PLAYWRIGHT_SKIP_GLOBAL_SETUP=true`; no global case fixtures). The test covers opening receipt/context UI and minimizing, not a live evidence job or SSE event. JSON: `.tmp/review/crime-scene-jester-playwright-v2.json`. No case write or checkbox change.
+- **GAN unsupported-claim audit (2026-12-31):** the gate flagged `REG-OPT-06` because its sole evidence was a Svelte source path, with no retained browser receipt or rendering test. Reclassified it from checked to partial; no completion was added and the hook was not changed. Global advisory delta: 532 checked / 123 partial / 781 open with 348 unreferenced checked rows → 531 / 124 / 781 with 347. Latest receipt: `.tmp/review/crime-scene-gan-advisory-v4.json`; validation record: `.tmp/review/crime-scene-task-validation-v4.json` (`taskStateChange: checked-to-partial`).
+- **PG18-mapped owner/test batch (2026-12-31, no additional checkbox changes):** six existing plan, schema, scene-revision, location-candidate and video-storybook specs passed **58/58** (`validationScore: 1.000`). This is bounded fixture/contract evidence for `SCENE-02`, `LOC-PERSIST-01`, `STORYBOOK-03`, `CASE-SCENE-E2E-02b` and `COMP-01`; it does not prove live case persistence or task acceptance. Raw test receipt: `.tmp/review/crime-scene-pg18-task-batch-tests-v1.json`.
+- **SCENE-NEED-03 partial verification (2026-12-31):** marked partial after current rerun; existing compiler emits instanced markers, trajectory cones, camera views and near planes, and the compile route returns them. Current focused suites passed **19/19** (`validationScore: 1.000`); test receipt `.tmp/review/wave39-scene-forensic-primitives-tests-v1.json` SHA-256 `F3CF6F9593F559B80397BD3F363A37900AB9959AFEB051C28C6BE085BE0233BB`. Source owners: `sveltekit-frontend/src/lib/server/reconstruction/scene-compiler.ts` SHA-256 `A6FE74D0C0604E18B1BA9478AC1643C76229A2BCA92E28C5E8ECABD6CF67A4FC`; `sveltekit-frontend/src/routes/api/reconstruction/compile/+server.ts` SHA-256 `FBDC60FBDE5426E0A6E4F95334AE62B7CBA944516BC60BBC0341F706968FDC91`. Still open: canonical `atlas_nes_lut_v1` colour join and live case-scoped rendering/browser proof; fixture tests do not establish those behaviors.
+- **Post-Playwright fixture readback (2026-12-31):** a PostgreSQL 18.7 `BEGIN TRANSACTION READ ONLY` read found 333 `cases` rows and all three Playwright fixture IDs in `archived` status. Receipt `.tmp/review/crime-scene-playwright-fixture-pg18-readback-v1.json`; query writes: 0. This is a fixture lifecycle reconciliation, not authorization to use those cases for evidence testing.
+- `scripts/atlas/verify-crime-scene-evidence-workflow-v1.ps1` is the bounded rerun entry point. Command: `powershell -NoProfile -File scripts/atlas/verify-crime-scene-evidence-workflow-v1.ps1`; result: PG18 summary 17 task IDs/17 tables, legal OpenSpec valid, focused tests 18/18, `svelte-check-native` 0 errors/0 warnings, GAN advisory still `UNSUPPORTED_COMPLETION_CLAIMS` with 348 rows. It performs no task or case writes.
+- Source-lineage refresh: `scripts/atlas/audit-current-source-cohort-lineage-v1.mjs` against the existing admission receipt still reports `WORKSPACE_REVISION_SOURCE_MISMATCH`: 52 source revision matches, 0 rows matched the admitted current workspace frame `sha256:b2f3f976…`. Receipt `.tmp/review/current-source-cohort-lineage-refresh-20261231-v3.json`. This is Parent Atlas workspace lineage only; it does not change case evidence provenance or authorize rebinding.
+- Still not proven end to end: upload-to-authorized-derived-asset processing, segmentation/depth to case scene, taxonomy identity binding, authorized disposable-case scene save/reopen, two-track audio render, 8-second and 20-second exports, cancellation cleanup, and live receipt production. No case write, migration, task checkoff, commit, or push was performed.
+- **Inline evidence index refresh (2026-12-31):** `scripts/atlas/build-crime-scene-inline-evidence-index-v1.mjs` generated 17 task records plus one GAN gate record from the pinned PG18 summary, current test-validation receipt, task ledger, and advisory hook output. Each task keeps `CREATED`, `WIRED`, `PROVEN`, and `DONE` separate; no record is independently accepted and no checkbox changed. Index and checksum-bound receipt: `.tmp/review/crime-scene-inline-evidence-v1.ndjson` and `.tmp/review/crime-scene-inline-evidence-index-v1.json`. The index is observation-only; the global GAN gate remains `UNSUPPORTED_COMPLETION_CLAIMS`.
+- **Cross-change inline evidence index (2026-12-31):** 46 PG18 catalog matches across five changes are indexed at `.tmp/review/openspec-pg18-inline-evidence-v4.ndjson` with checksum receipt `.tmp/review/openspec-pg18-inline-evidence-index-v4.json`; the companion Ornith review is `.tmp/review/openspec-pg18-ornith-proposals-v7.json` and is PROPOSAL_ONLY. The index distinguishes 40 task IDs from six unkeyed section anchors and keeps CREATED/WIRED/PROVEN/DONE separate. Catalog matches and model suggestions do not complete tasks; no checkbox changed.
+
+## HANDOFF 2026-12-31 (evening) — no task checkboxes changed, nothing committed
+
+| Item | State | Evidence / next step |
+|---|---|---|
+| SCENE-26 video fps fallback | PARTIAL | `video-vlm-processor.ts` + spec; not run on a real AV1 file |
+| COMP-02 asset ID separation | NOT REPRODUCED | pin test added; server save route unread |
+| BATCH-03 / SCENE-13 marker size save | TESTS ADDED, no bug found | 8 tests; check `CaseStorybook`, `EvidenceVideoEventTimeline`, `Evidence3DModal` for dropped `spzMarkerSizes` (unchecked) |
+| Gable roof stand-in height | FIXED | `scene-modular-p0-recipes-v1.ts`, sizing spec |
+| `pushState` before router ready | FIX APPLIED, unverified | guards in dashboard, CaseOverview, evidence pages; type check after edit: 2276 files, 0 errors; no browser test |
+| OpenSpec evidence fabric DDL | APPLIED (empty) | see `parent-atlas-openspec-task-triage-pipeline/tasks.md` |
+| `evidence_sam2_masks` | HELD | SQL rehearsed and rolled back; apply with the first writer |
+
+Checks: 7 specs 62/62; `svelte-check-native` 2276 files, 0 errors (before the `pushState` edit).
+
+Next, in order:
+1. Try the three `pushState` buttons in a browser.
+2. Task board batch runner: `scripts/atlas/validate-task-batch-v1.mjs <cohort.json> <closure-receipt.json>` already re-runs checks and writes receipts (no DB writes). Open: how `cohort.json` is produced; whether a generator exists. Do not add a second runner; never tick boxes automatically.
+3. Before loading the new tables: fix task matching (reported, not rechecked: 22 exact / 1,576 mismatch / 735 missing) and name one receipt owner.
+4. Build photo → SAM2 → depth relief (then apply `evidence_sam2_masks`), then Blender GLB export.
+
+Disk: C: had about 2.6 GB free earlier today. Largest: Docker data 145 GB, `pagefile.sys` 62 GB. Nothing pruned or deleted.
+
+## SCENEAI: closed-loop video-to-scene reconstruction (PROPOSED 2026-12-31)
+
+Source: a comparison with NVIDIA SceneAnything pasted by the operator. Its readiness percentages and scores are illustrative, not measured, and are not recorded as status. "Start from" names files seen on disk by name; their behaviour was not re-verified unless noted.
+First slice: one room, 10-20 sampled frames, 5-15 editable objects, three judge/repair rounds, GLB export, marker placement, save/reopen.
+Rules: extend the named owner, no second geometry factory; inferred geometry and materials stay labelled apart from observed evidence; the judge and agents never admit evidence or tick tasks; no untrusted model scripts in the SvelteKit server.
+
+| ID | Priority | Start from |
+|---|---|---|
+| 01 catalog search | P0 | `scene-ontology-catalog-v1.json` |
+| 02 frames, camera pose | P0 | `reconstruction-frame-sampling-plan-v1.ts`, `evidence_pose_*` SQL (not applied) |
+| 03 segmentation, tracking | P0 | `sam2-mask-writer-v1.ts` (object storage only; no row in `evidence_sam2_masks`), SAM2 runner |
+| 04 revisioned scene manifest | P0 | `scene-document-revisions-v1.ts` |
+| 05 scene owner agent | P0 | none identified |
+| 06 Blender geometry author | P0 | `procedural-asset-factory-v1.ts`, `verify-blender-mcp-scene-pipeline-v1.mjs` |
+| 07-09 reference render, judge, bounded repair | P0 | none identified |
+| 10 TSL materials | P1 | `shader-registry.ts` |
+| 11 TRELLIS image-to-mesh | P1 | none; 8 GB card does not meet TRELLIS.2's stated 24 GB |
+| 12 multi-BVH, CHR3D | P1 | `chr3d-world-tile-codec-v1.ts`, `mbvh4-*` |
+| 13 save/reopen proof | P0 | scene revisions owner above |
+| 14 observed vs inferred classes | P0 | illustrative-layout opt-in label in `CaseScenePlanBuilder.svelte` |
+| 15 multi-scene benchmark | P1 | after 01-14 |
+
+- [ ] SCENEAI-01 Unified scene catalog search
+- [ ] SCENEAI-02 Video frame and camera pose extraction
+- [ ] SCENEAI-03 Object segmentation and tracking
+- [ ] SCENEAI-04 Revisioned scene manifest
+- [ ] SCENEAI-05 Scene owner agent
+- [ ] SCENEAI-06 Blender geometry author
+- [ ] SCENEAI-07 Automated reference-camera rendering
+- [ ] SCENEAI-08 Independent visual judge
+- [ ] SCENEAI-09 Bounded iterative scene repair
+- [ ] SCENEAI-10 TSL material author
+- [ ] SCENEAI-11 TRELLIS image-to-mesh integration
+- [ ] SCENEAI-12 Multi-BVH and CHR3D compilation
+- [ ] SCENEAI-13 PostgreSQL scene save/reopen proof
+- [ ] SCENEAI-14 Evidence versus inferred geometry classification
+- [ ] SCENEAI-15 Multi-scene reconstruction benchmark
+
+## MOTION: spline motion for placeholder actors (added 2026-12-31; no boxes ticked, no receipts written)
+
+Evidence: `sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.spec.ts`; `.tmp/reconstruction/motion-2026-12-31/motion-20s.mp4` (600 frames, 30 fps, sha256 `c9c4cdf080569190dce61e49f834e4d42648a0864b06bef13b137979de139b8c`).
+
+- [ ] MOTION-TAX-01 Bind catalog concept IDs to motion profiles (humanoid and vehicle only)
+- [ ] MOTION-SPLINE-01 Centripetal Catmull-Rom object paths sampled by arc length
+- [ ] MOTION-CAR-01 Sedan proxy with heading and ideal no-slip wheel rotation
+- [ ] MOTION-HUMAN-01 Humanoid proxy with procedural idle and walk (not glTF clips)
+- [ ] MOTION-UI-01 Point and timing editor exists; draggable viewport handles and timeline lanes remain
+- [ ] MOTION-BVH-01 Picker refits before a pick; not profiled with many moving objects
+- [ ] MOTION-ANCHOR-01 COCO-17 anchors for placeholder actors
+- [ ] MOTION-PACKET-01 Local ordinals to compact motion buffers
+- [ ] MOTION-SAVE-01 Bindings saved in the project and bundle; 600-frame export made; browser reopen and GLB baking not run
+- [ ] PHYSICS-KINEMATIC-01 Kinematic collider adapter (actors currently pass through scene objects)
+- [ ] PHYSICS-DYNAMIC-01 Optional rigid-body and vehicle dynamics
+
+## Wave 35 current PG18 evidence index (2027-01-01; observation only)
+
+This refresh links each catalog match to its current task line and records a deterministic catalog-reference score. The score is the fraction of listed PG18 references whose observed row count agrees with the prior ledger count (for a column reference, presence); it is not a task acceptance score. PG18 was queried in a read-only repeatable-read transaction. The index is observation-only; it does not admit evidence or change task states.
+
+Census: `.tmp/review/openspec-pg18-catalog-evidence-wave35-final-20270101.json`  
+Index: `.tmp/review/openspec-pg18-inline-evidence-wave35-final-20270101.ndjson`  
+Index receipt: `.tmp/review/openspec-pg18-inline-evidence-index-wave35-final-20270101.json`
+
+| Task | Current source ref | Catalog matches | Score | Current PG18 observation |
+|---|---|---:|---:|---|
+| SCENE-02 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L12 | 0/4 | 0.000 | analysis_jobs=197; scene_generation_jobs=1; scene_document_revisions=8; scene_generation_job_events=3 |
+| VR-00 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L67 | 0/1 | 0.000 | evidence=882 |
+| MARK-02 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L126 | 1/1 | 1.000 | scene_assets=3 |
+| E2E-04 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L139 | 2/3 | 0.667 | audio_transcripts=4; whisper_segments=320; analysis_jobs=197 |
+| E2E-05 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L141 | 1/1 | 1.000 | evidence_frames=0 |
+| LOC-PERSIST-01 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L392 | 0/1 | 0.000 | cases=337 |
+| REG-INST-02 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L419 | 1/1 | 1.000 | scene_assets=3 |
+| SWEEP-TRIAGE-03 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L467 | 2/2 | 1.000 | atlas_graph_authority_scores=212398; graph_node_metrics=351276 |
+| SWEEP-TRIAGE-06 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L475 | 1/2 | 0.500 | rag_sessions=0; evidence=882 |
+| CASE-03 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L536 | 1/1 | 1.000 | effective_date=present |
+| STORYBOOK-03 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L635 | 1/1 | 1.000 | evidence_versions=8 |
+| CASE-SCENE-E2E-02b | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L831 | 0/2 | 0.000 | scene_generation_jobs=1; analysis_jobs=197 |
+| SCENE-NEED-01 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1139 | 1/1 | 1.000 | scene_assets=3 |
+| SCENE-NEED-03 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1142 | 1/1 | 1.000 | atlas_nes_lut_v1=10 |
+| CR-05 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1159 | 1/1 | 1.000 | case_investigation_facets=0 |
+| COMP-01 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1336 | 0/1 | 0.000 | scene_document_revisions=8 |
+| JESTER-04 | legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1456 | 0/1 | 0.000 | evidence=882 |
+Verification receipts: focused HANDOFF-02/HANDOFF-04/GAN tests `.tmp/review/wave35-handoff-02-04-current-vitest-20270101.json` (14/14); native check `sveltekit-frontend/.tmp/review/wave35-svelte-check-native-current-20270101.txt` (2,280 files, 0 errors, 0 warnings); event-driven owner census `.tmp/review/parent-atlas-event-driven-owner-audit-wave35-current-20270101.json`; GAN advisory `.tmp/review/wave35-gan-gate-current-20270101.json` (340 unsupported claims). No task checkbox or state was changed.
+### Wave 35 current validation receipt (2027-01-01; observation only)
+
+- The focused crime-scene rerun passed 12 specs and 92/92 assertions. Task-linked contract scores remain partial evidence: `SCENE-01` 9/9 (1.000), `SCENE-02` 43/43 (1.000), `VR-00` 11/11 (1.000), and `MARK-02` 29/29 (1.000). These scores describe linked test assertions, not end-to-end acceptance.
+- The Jester companion Playwright fixture passed 1/1 with mocked taskboard/SSE responses; it proves the UI receipt dialog and minimize/reopen behavior only. It does not prove a live case event stream or evidence upload.
+- Validation receipt: `.tmp/review/crime-scene-task-validation-wave35-current-20270101.json`, SHA-256 `9bbdee1044ea5965f7b44a9c8784ade0f85ca3faad26143c9e20f639d1f039b5`. Playwright JSON: `sveltekit-frontend/.tmp/review/crime-scene-jester-playwright-wave35-current-20270101.json`, SHA-256 `f5c977c642150192b81de5e28321fbac4a9a4c67277b705a83ab8a0627451654`.
+- No task checkbox changed. The GAN completion gate remains authoritative and still reports unsupported claims; this note does not claim `PROVEN` or `DONE`.
+
+### Wave 35 current-source test evidence overlay (2027-01-01; observation only)
+
+- Re-ran the same focused suite against the current worktree: 12 specs, 92/92 assertions. The current-source overlay binds `SCENE-02` (43/43), `VR-00` (11/11), and `MARK-02` (29/29) to their task block hashes, test and implementation-owner file digests, and the fresh Vitest receipt. `SCENE-01` (9/9) is outside the 17-row PG18 catalog cohort and is not included in that overlay.
+- Overlay: `.tmp/review/wave35-task-test-evidence-overlay-v1-final3-20270101.json`; test receipt: `sveltekit-frontend/.tmp/review/crime-scene-task-wave35-rerun-20270101.json`; task validation receipt: `.tmp/review/crime-scene-task-validation-wave35-rerun4-20270101.json`.
+- These are deterministic implementation-test observations only. They do not establish authorized case execution, live database readback, or task completion. No checkbox changed; GAN remains the completion gate.
+
+### Wave 35 HANDOFF refresh (2027-01-01; observation only)
+
+- Fresh rerun of `SceneSplatPanel.spec.ts`, `gan-validation-gate.spec.ts`, and `scene-camera-spline-v1.spec.ts`: **14/14 assertions passed** (3/3, 2/2, 9/9 respectively). `HANDOFF-04` is proven for its isolated camera-spline collision regression. `HANDOFF-02` remains partial: its focused suites pass, but the global GAN gate still reports `UNSUPPORTED_COMPLETION_CLAIMS` and 340 unsupported checked rows.
+- Checksum-pinned receipt: `.tmp/review/wave35-handoff-02-04-current-rerun-20270101.json` (SHA-256 `fa9d7976c520df4307ad1b98e577dbca1d3925a21c37347d6f598e7d4a5d31c5`).
+- No task checkbox changed; this receipt records focused test evidence only and does not claim case-level or global task completion.
+
+### Wave 35 mapped candidate-suite refresh (2027-01-01; observation only)
+
+- Ran 16 non-integration Vitest specs identified by the read-only owner audit: **146/146 assertions passed**. PostgreSQL integration specs and Playwright/e2e suites were excluded; this is not proof of database or case workflow acceptance.
+- `npm run check:native` passed: 2,280 files, 0 errors, 0 warnings. The focused HANDOFF-02/04/GAN run separately passed 14/14; HANDOFF-02 remains partial because the global GAN gate still reports 340 unsupported checked rows.
+- Current-source, checksum-pinned run receipt: `.tmp/review/wave35-crime-scene-task-candidate-specs-rerun-20270101.json`.
+- No task checkbox changed. Test assertions are observations, not acceptance authority.
+
+### Wave 35 task-level test subset scores (2027-01-01; observation only)
+
+The checks below score only the executed, source-hash-bound unit/route assertions. A score of 1.000 is not task acceptance, live PG18/case proof, or authority to check off the task. Current-source overlay: `.tmp/review/wave35-task-test-evidence-overlay-v1-rerun5-20270101.json`.
+
+| Task | Passed / executed assertions | Score |
+|---|---:|---:|
+| SCENE-02 | 10 / 10 | 1.000 |
+| VR-00 | 11 / 11 | 1.000 |
+| MARK-02 | 29 / 29 | 1.000 |
+| E2E-05 | 14 / 14 | 1.000 |
+| REG-INST-02 | 25 / 25 | 1.000 |
+| SWEEP-TRIAGE-03 | 2 / 2 | 1.000 |
+| CASE-03 | 38 / 38 | 1.000 |
+| CASE-SCENE-E2E-02b | 4 / 4 | 1.000 |
+| SCENE-NEED-01 | 8 / 8 | 1.000 |
+| COMP-01 | 19 / 19 | 1.000 |
+| JESTER-04 | 5 / 5 | 1.000 |
+
+The remaining six of the 17 PG18-mapped tasks have no executed current test subset in this receipt (integration/e2e tests were excluded or no source/test owner was found). No checkbox changed; the global GAN gate remains unresolved.
+
+## HANDOFF 2026-12-31 (night): prompt to 3D scene, gap review (no boxes ticked, no receipts written)
+
+Scores are judgement from reading code and this ledger, not measurements, and are not task status. Nothing was run in a browser or against a model for this review. Checkbox count before this section: 96 ticked, 253 open.
+
+Overall: about 35/100. Editable primitive scene from a filled form: about 55. Realistic reconstruction from case media: about 20.
+
+| Stage | Score | Seen in code / ledger | Gap |
+|---|---:|---|---|
+| Typed prompt to field changes | 50 | `CaseScenePlanBuilder.svelte` `requestAssistantSuggestions`: patch reviewed, then applied to the form | No live model run in this review; `turbo` (:8090) reported down at session start |
+| Second prompt path (scene-intent) | 30 | `api/reconstruction/scene-intent`, called by `CaseStorybook.svelte` | Plan builder does not call it; two unconnected prompt-to-scene paths |
+| Form to plan to recipe to Three.js preview | 70 | `buildCaseScenePlanDraftV1`, `compileSceneRuntimeRecipeV1` | Primitive and prefab stand-ins |
+| Evidence to plan | 40 | sources are revision-pinned; prefill states it does not read file contents | No automatic facts from media |
+| Background generation job | 30 | route, dispatcher in `analysis/worker.ts`, tables exist | `SCENE_GENERATION_JOBS_ENABLED` defaults to false; live env value not read |
+| Save and reopen | 35 | revision owner and gated UI | `SCENE_PERSISTENCE_ENABLED` defaults to false; no save, independent readback, fresh-browser reopen |
+| Media to meshes | 20 | depth relief GLB near/mid/far; mesh search helpers and route | Meshes not placed in scenes; no labels; SAM2 mask table held |
+| Motion and editing | 45 | spline paths, placeholder actors | `scene-motion-edit-v1.spec.ts` failed on the sedan drag; fix not yet verified |
+| Render, judge, repair loop | 0 | none identified | SCENEAI-07..09 |
+| One end-to-end browser proof | 10 | `set-the-scene-workflow.spec.ts` uses configured fixtures | No single run from prompt to saved, reopened scene |
+
+Next, in order (reuses SCENEAI and MOTION rows; does not replace them):
+
+- [ ] PROMPT3D-01 Live run: one typed prompt on an authorized test case gives a reviewed patch, then a preview. Needs :8090 started by the operator.
+- [ ] PROMPT3D-02 Choose one prompt owner. Either feed scene-intent output into the plan builder patch contract, or state that scene-intent is storybook-only.
+- [ ] PROMPT3D-03 Playwright: prompt, apply, generate, preview, with a recorded model response so it runs without a GPU. Add a second opt-in live variant.
+- [ ] PROMPT3D-04 Save, independent PostgreSQL and storage readback, fresh-browser reopen (SCENEAI-13). Needs operator approval to enable persistence on a test setup.
+- [ ] PROMPT3D-05 Fix and verify the sedan drag (MOTION-UI-01).
+- [ ] PROMPT3D-06 Label the existing relief meshes and let a plan place one by asset ID, marked illustrative (SCENEAI-01, SCENEAI-14). Route tests: `assets/meshes/meshes.route.spec.ts` (4 pass, mocked helpers); no UI caller yet.
+- [ ] PROMPT3D-07 Run the background job once with the flag on in a test setup and read back the artifact.
+- [ ] PROMPT3D-08 After 01 to 04: reference render, judge, bounded repair (SCENEAI-07..09).
+
+PROMPT3D-05 note (2026-12-31): the sedan drag failure was in the test, which read the handle position before it settled; `drag()` now waits. `scene-motion-edit-v1.spec.ts` passed 2 of 2 runs after the change. Box left open (no receipt). Whether the handle jump matters to a user is unchecked.

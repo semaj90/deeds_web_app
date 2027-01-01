@@ -23,6 +23,33 @@ export function parseFrameRate(rate: string | undefined): number {
 	return Number.isFinite(fps) ? fps : 0;
 }
 
+/**
+ * Maps `ffprobe -show_format -show_streams -print_format json` output to video metadata.
+ * fps prefers r_frame_rate and falls back to avg_frame_rate when r_frame_rate is "0/0"
+ * (common for AV1 in containers that do not store a base rate). Throws on malformed JSON
+ * or a payload with no video stream.
+ */
+export function parseVideoMetadataFromFfprobe(json: string): {
+	duration: number;
+	width: number;
+	height: number;
+	codec: string;
+	fps: number;
+	bitrate: number;
+} {
+	const data = JSON.parse(json);
+	const videoStream = data.streams?.find((s: any) => s.codec_type === 'video');
+	if (!videoStream) throw new Error('No video stream in ffprobe output');
+	return {
+		duration: parseFloat(data.format?.duration || 0),
+		width: videoStream.width || 0,
+		height: videoStream.height || 0,
+		codec: videoStream.codec_name || 'unknown',
+		fps: parseFrameRate(videoStream.r_frame_rate) || parseFrameRate(videoStream.avg_frame_rate),
+		bitrate: parseInt(data.format?.bit_rate || 0)
+	};
+}
+
 interface VideoVLMJob {
 	evidenceId: string;
 	filePath: string;
@@ -133,17 +160,7 @@ export class VideoVLMProcessor {
 				}
 
 				try {
-					const data = JSON.parse(output);
-					const videoStream = data.streams.find((s: any) => s.codec_type === 'video');
-
-					resolve({
-						duration: parseFloat(data.format.duration || 0),
-						width: videoStream?.width || 0,
-						height: videoStream?.height || 0,
-						codec: videoStream?.codec_name || 'unknown',
-						fps: parseFrameRate(videoStream?.r_frame_rate),
-						bitrate: parseInt(data.format.bit_rate || 0)
-					});
+					resolve(parseVideoMetadataFromFfprobe(output));
 				} catch (error) {
 					reject(new Error('Failed to parse ffprobe output'));
 				}

@@ -4,6 +4,7 @@
 	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import SceneCameraPanel from '$lib/components/reconstruction/SceneCameraPanel.svelte';
 	import SceneKeyframePanel from '$lib/components/reconstruction/SceneKeyframePanel.svelte';
+	import SceneKeyframeAnnotations from '$lib/components/reconstruction/SceneKeyframeAnnotations.svelte';
 	import SceneExportDrawer from '$lib/components/reconstruction/SceneExportDrawer.svelte';
 	import TaauToggle from '$lib/components/reconstruction/TaauToggle.svelte';
 	import {
@@ -16,17 +17,27 @@
 		type RenderCapabilitiesV1, type RenderResolutionV1
 	} from '$lib/reconstruction/scene-render-contract-v1.js';
 	import { sceneHeaderJsonV1, type SceneRenderReportV1 } from '$lib/reconstruction/scene-render-report-v1.js';
-	import { lockSceneV1, initialEncoderSettingsV1 } from '$lib/reconstruction/scene-encoder-project-v1.js';
+	import { lockSceneV1, initialEncoderSettingsV1, type EncoderSettingsV1 } from '$lib/reconstruction/scene-encoder-project-v1.js';
 	import type { TaauViewResultV1 } from '$lib/webgpu/taau-three-capture-v1.js';
 	import AssetFactoryPacketPanel from '$lib/components/reconstruction/AssetFactoryPacketPanel.svelte';
+	import PoseOverlay from '$lib/components/reconstruction/PoseOverlay.svelte';
+	import { bindPoseRigV1, evaluatePoseV1, type BoundPoseRigV1, type PosePointV1 } from '$lib/characters/human-pose-anchors-v1.js';
 	import SceneMediaScaffoldPanel from '$lib/components/reconstruction/SceneMediaScaffoldPanel.svelte';
 	import SceneAudioTracks from '$lib/components/reconstruction/SceneAudioTracks.svelte';
 	import SceneAssetDropPanel from '$lib/components/reconstruction/SceneAssetDropPanel.svelte';
 	import SceneReliefPanel from '$lib/components/reconstruction/SceneReliefPanel.svelte';
+	import KeyframeReliefPanel from '$lib/components/reconstruction/KeyframeReliefPanel.svelte';
+	import SceneMotionPanel from '$lib/components/reconstruction/SceneMotionPanel.svelte';
+	import SceneSplineHandles from '$lib/components/reconstruction/SceneSplineHandles.svelte';
+	import { createMotionActorsV1 } from '$lib/reconstruction/scene-motion-actors-three-v1.js';
+	import { motionDemoV1, retimeMotionsV1, type SceneMotionBindingV1 } from '$lib/reconstruction/scene-motion-v1.js';
 	import SceneLodPanel from '$lib/components/reconstruction/SceneLodPanel.svelte';
 	import { buildSceneExportFormV1, type SceneAudioSelectionV1 } from '$lib/reconstruction/scene-audio-track-v1.js';
+	import { lockSceneEditorBundleV1, readSceneEditorFileV1, type SceneEditorAssetReferenceV1 } from '$lib/reconstruction/scene-editor-bundle-v1.js';
+	import type { SceneKeyframeAnnotationV1 } from '$lib/reconstruction/scene-keyframe-annotation-v1.js';
 	import type { LoadedSceneAssetV1 } from '$lib/components/reconstruction/scene-asset-loader-three-v1.js';
-	import { createEncoderPickerV1, type EncoderPickV1 } from '$lib/reconstruction/scene-encoder-picking-v1.js';
+	import type { SceneReliefMetaV1 } from '$lib/components/reconstruction/SceneReliefPanel.svelte';
+	import { createEncoderPickerV1, type EncoderPickV1, type MotionContactV1 } from '$lib/reconstruction/scene-encoder-picking-v1.js';
 	import { buildEncoderSceneV1, ENCODER_LAYERS_V1, type EncoderLayerIdV1, type EncoderMaterialLookV1 } from '$lib/reconstruction/scene-encoder-scene-three-v1.js';
 	import { buildGasStationPresetV1, PromptBlockoutPlanV1Schema, type PromptBlockoutPlanV1 } from '$lib/reconstruction/prompt-blockout-v1.js';
 	import {
@@ -47,6 +58,9 @@
 	} from '$lib/reconstruction/scene-encoder-keyframes-v1.js';
 
 	let canvas: HTMLCanvasElement;
+	let showPose = $state(false);
+	let poseView = $state.raw({ width: 1, height: 1, figures: [] as PosePointV1[][] });
+	let poseRigCount = $state(0);
 	let frame = $state(0);
 	let playing = $state(false);
 	let hidden = $state<EncoderLayerIdV1[]>(['tiles']);
@@ -67,6 +81,8 @@
 	let materialLook = $state<EncoderMaterialLookV1>('flat');
 	let materialStats = $state({ pages: 0, packedBytes: 0, decodedBytes: 0, cachedDecodedBytes: 0 });
 	let audioSelection = $state<SceneAudioSelectionV1>({ tracks: [], files: [], errors: [], ready: true });
+	let editAssets = $state<SceneEditorAssetReferenceV1[]>([]);
+	let keyframeAnnotations = $state<SceneKeyframeAnnotationV1[]>([]);
 	let importedAssetStatus = $state('');
 	let selectedPick = $state<EncoderPickV1 | null>(null);
 	let sceneForLod = $state.raw<THREE.Scene | null>(null);
@@ -82,6 +98,15 @@
 	let freeCamera = $state(false);
 	let projection = $state<CameraProjectionV1>('perspective');
 	let objectTracks = $state.raw<Record<string, ObjectTransformKeyV1[]>>({});
+	let motions = $state.raw<SceneMotionBindingV1[]>([]);
+	let showMotionPaths = $state(true);
+	let handleCamera = $state.raw<THREE.Camera | null>(null);
+	let contacts = $state.raw<MotionContactV1[]>([]);
+	let pins = $state.raw<{ id: string; name: string; x: number; y: number; world: string }[]>([]);
+	let scanNote = $state('');
+	let scanContacts = () => {};
+	let framePaths = () => {};
+	let editCameraPath = $state(false);
 	let trackTarget = $state('');
 	let trackOffset = $state({ x: 0, y: 0, z: 0, turn: 0, scale: 1 });
 	let timelineError = $state('');
@@ -184,7 +209,14 @@
 			picker.dispose();
 			picker = createEncoderPickerV1(built.scene);
 		};
+		const actors = createMotionActorsV1(built.scene);
 		const importedAssets = new Set<() => void>();
+		const poseRigs: BoundPoseRigV1[] = [];
+		const updatePose = () => {
+			if (!showPose) return;
+			const { clientWidth: width, clientHeight: height } = canvas;
+			poseView = { width: width || 1, height: height || 1, figures: [...poseRigs, ...actors.rigs()].map((rig) => evaluatePoseV1(rig, viewCamera, width, height, built.scene)) };
+		};
 		sceneForLod = built.scene;
 		attachImportedAsset = (object, assetId, dispose) => {
 			object.userData.sceneAssetId = assetId;
@@ -198,9 +230,15 @@
 			object.position.x -= center.x;
 			object.position.y -= fitted.min.y;
 			object.position.z -= center.z;
+			// Stand on the highest scene surface under the drop point, ignoring earlier imports.
+			const down = new THREE.Raycaster(new THREE.Vector3(0, 1000, 0), new THREE.Vector3(0, -1, 0));
+			const floor = down.intersectObjects(built.scene.children.filter((child) => !child.userData.sceneAssetId), true)[0];
+			if (floor) object.position.y += floor.point.y;
 			built.scene.add(object);
 			importedAssets.add(dispose);
 			importedCount = importedAssets.size;
+			const rig = bindPoseRigV1(object);
+			if (rig) poseRigs.push(rig);
 			rebuildPicker();
 			lodRevision += 1;
 			draw();
@@ -214,6 +252,11 @@
 			return found;
 		};
 		const animate = (at: number) => {
+			if (actors.sync(motions)) {
+				rebuildPicker();
+				lodRevision += 1;
+			}
+			actors.pose(at);
 			built.vehicle.position.set(...vehiclePositionAtV1(at, durationMs));
 			for (const [object, r] of rest) {
 				object.position.copy(r.p);
@@ -251,7 +294,37 @@
 		};
 		draw = () => {
 			previewShown = false;
+			scanNote = '';
+			// Path guides belong to the editor view only; thumbnails and export never show them.
+			actors.paths.visible = showMotionPaths;
 			render(frameToMsV1(frame, durationMs, fps), freeCamera);
+			actors.paths.visible = false;
+			poseRigCount = poseRigs.length + actors.rigs().length;
+			handleCamera = showMotionPaths && (motions.length || splinePoints.length) ? viewCamera.clone() : null;
+			contacts = picker.contacts(actors.roots());
+			pins = actors.landmarks().flatMap(({ objectId, name, world }) => {
+				const p = world.clone().project(viewCamera);
+				if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1) return [];
+				return [{ id: objectId, name, x: 50 + p.x * 50, y: 50 - p.y * 50, world: world.toArray().join(',') }];
+			});
+			updatePose();
+		};
+
+		scanContacts = () => {
+			pause();
+			const roots = actors.roots();
+			const start = frame;
+			let found = -1;
+			try {
+				for (let offset = 1; offset <= frameCount; offset++) {
+					const f = (start + offset) % frameCount;
+					animate(frameToMsV1(f, durationMs, fps));
+					if (picker.contacts(roots).length) { found = f; break; }
+				}
+			} finally {
+				seek(found < 0 ? start : found);
+			}
+			scanNote = found < 0 ? 'No proxy overlap across ' + frameCount + ' frames' : 'Overlap at frame ' + found;
 		};
 
 		const target = () => controls?.target ?? new THREE.Vector3(...poseAt(frameToMsV1(frame, durationMs, fps)).lookAt);
@@ -264,6 +337,7 @@
 		};
 		currentView = () => cameraPointFromViewV1(viewCamera, target());
 		setFreeCamera = (enabled) => {
+			editCameraPath = false;
 			const lookAt = target();
 			freeCamera = enabled;
 			if (enabled) openControls(lookAt);
@@ -286,6 +360,21 @@
 			freeCamera = true;
 			openControls(new THREE.Vector3(...point.lookAt));
 			draw();
+		};
+		framePaths = () => {
+			pause();
+			const bounds = new THREE.Box3();
+			for (const m of motions) for (const p of m.path.points) bounds.expandByPoint(new THREE.Vector3(...p));
+			for (const key of splinePoints) bounds.expandByPoint(new THREE.Vector3(...key.position));
+			try {
+				const top = frameBoundingBoxV1(bounds.expandByScalar(2), 'top', {
+					projection: 'orthographic', aspect: canvas.clientWidth / canvas.clientHeight
+				});
+				showMotionPaths = true;
+				editCameraPath = true;
+				projection = 'orthographic';
+				placeFree(top);
+			} catch (error) { timelineError = String(error); }
 		};
 		setProjection = (next) => {
 			if (projection === next) return;
@@ -313,9 +402,7 @@
 				return small.toDataURL('image/jpeg', 0.85);
 			});
 			if (freeCamera) {
-				viewCamera = viewCamera instanceof THREE.OrthographicCamera ? orthographic : perspective;
-				viewCamera.position.copy(kept.position);
-				viewCamera.quaternion.copy(kept.quaternion);
+				viewCamera = kept instanceof THREE.OrthographicCamera ? orthographic.copy(kept) : perspective.copy(kept);
 			}
 			draw();
 		};
@@ -336,6 +423,7 @@
 			const pointer = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
 			const raycaster = new THREE.Raycaster();
 			raycaster.setFromCamera(pointer, viewCamera);
+			picker.refit();
 			selectedPick = picker.pick(raycaster);
 		};
 		for (const { id } of ENCODER_LAYERS_V1) applyLayer(id, !hidden.includes(id));
@@ -513,9 +601,12 @@
 			attachImportedAsset = () => {};
 			pickScene = () => {};
 			picker.dispose();
+			actors.dispose();
+			framePaths = scanContacts = () => {};
 			sceneForLod = null;
 			for (const dispose of importedAssets) dispose();
 			importedAssets.clear();
+			poseRigs.length = 0;
 			rest.clear();
 			built.dispose();
 			renderer.dispose();
@@ -540,6 +631,7 @@
 			pause();
 			keyTrack = track;
 			splinePoints = points;
+			motions = retimeMotionsV1(motions, durationMs, next);
 			objectTracks = tracks;
 			durationMs = next;
 			frame = clampFrameV1(Math.round((at * fps) / 1000), next, fps);
@@ -584,6 +676,19 @@
 		}
 	}
 
+	/** Replaces paths and camera with the 20 s demonstration. Physics stays off. */
+	function loadMotionDemo() {
+		const demo = motionDemoV1();
+		pause();
+		if (freeCamera) setFreeCamera(false);
+		showMotionPaths = true;
+		setDuration(demo.durationMs);
+		if (durationMs !== demo.durationMs) return;
+		motions = demo.motions;
+		streetAngle = false;
+		setSpline(demo.camera);
+	}
+
 	function addObjectKey() {
 		const object = findTarget(trackTarget);
 		if (!object) return;
@@ -613,19 +718,28 @@
 			: ENCODER_LAYERS_V1.filter((l) => l.id !== 'fog' && l.id !== 'tiles').map((l) => ({ id: 'demo/' + l.id, label: l.label }))
 	);
 
+	/** Carried through from an opened project; this page has no editor for them. */
+	let criticalFrames: number[] = [];
+
+	/** The one serialisation of the editor, used for the scene revision hash and for the saved project. */
+	function projectSettings(): EncoderSettingsV1 {
+		return {
+			...initialEncoderSettingsV1(),
+			frame, streetAngle, hidden: $state.snapshot(hidden), hiddenBlockoutIds: $state.snapshot(hiddenBlockoutIds),
+			blockoutPlan: $state.snapshot(activeBlockout), materialLook, criticalFrames,
+			camera: { beatId: ENCODER_TRACK_V1.beatId, keyframes: keyTrack },
+			...(splinePoints.length >= 2 ? { cameraSpline: splinePoints } : {}),
+			easing: 'cubic-in-out',
+			objectTracks: Object.entries(objectTracks).map(([id, keys]) => ({ id, keys })),
+			...(motions.length ? { motions } : {}),
+			durationMs, fps
+		};
+	}
+
 	/** Digest of the scene revision manifest, or undefined when the saved format cannot hold this scene. */
 	async function manifestSha256(): Promise<string | undefined> {
 		try {
-			const { sha256 } = await lockSceneV1({
-				...initialEncoderSettingsV1(),
-				frame, streetAngle, hidden: $state.snapshot(hidden), hiddenBlockoutIds: $state.snapshot(hiddenBlockoutIds),
-				blockoutPlan: $state.snapshot(activeBlockout), materialLook,
-				camera: { beatId: ENCODER_TRACK_V1.beatId, keyframes: keyTrack },
-				cameraSpline: cameraSource === 'spline' ? splinePoints : undefined,
-				easing: 'cubic-in-out',
-				objectTracks: Object.entries(objectTracks).map(([id, keys]) => ({ id, keys })),
-				durationMs, fps
-			});
+			const { sha256 } = await lockSceneV1(projectSettings());
 			return sha256.replace(/^sha256:/, '');
 		} catch {
 			return undefined;
@@ -872,11 +986,15 @@
 		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
 
-	async function addReliefMesh(bytes: ArrayBuffer, name: string, assetId: string) {
+	async function addReliefMesh(bytes: ArrayBuffer, name: string, assetId: string, meta: SceneReliefMetaV1) {
 		try {
 			const { loadSceneAssetObjectV1 } = await import('$lib/components/reconstruction/scene-asset-loader-three-v1.js');
 			const loaded = await loadSceneAssetObjectV1({ format: 'glb', bytes: new Uint8Array(bytes) });
 			attachImportedAsset(loaded.object, assetId, loaded.dispose);
+			editAssets = [...editAssets, {
+				assetId, source: 'depth-relief', format: 'glb', name, byteLength: bytes.byteLength,
+				sha256: meta.glbSha256, placement: 'fit-5-units-center-base-v1', inputSha256: meta.inputSha256
+			}];
 			importedAssetStatus = `${name} added · GLB ${bytes.byteLength.toLocaleString()} bytes`;
 		} catch (error) {
 			importedAssetStatus = `Mesh load failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -885,22 +1003,67 @@
 
 	async function encode() {
 		try {
-			const payload = {
+			if (!audioSelection.ready) throw new Error(audioSelection.errors.join(' ') || 'Wait for audio file checksums to finish.');
+			const scene = {
 				...buildKeyframeDocumentV1(hidden, keyTrack, durationMs, 'cubic-in-out', fps),
 				...(splinePoints.length >= 2 ? { cameraSpline: splinePoints } : {}),
 				...(Object.keys(objectTracks).length ? { objectTracks } : {}),
+				...(motions.length ? { motions } : {}),
 				...(activeBlockout ? { blockoutPlan: activeBlockout, materialLook } : {})
 			};
-			const { blob, rawBytes } = await gzipJsonV1(payload);
+			const { manifest, sha256 } = await lockSceneEditorBundleV1({
+				scene, project: await lockSceneV1(projectSettings()), audioTracks: audioSelection.tracks, assets: editAssets, annotations: keyframeAnnotations
+			});
+			const { blob, rawBytes } = await gzipJsonV1({ manifest, sha256 });
 			const url = URL.createObjectURL(blob);
 			const link = document.createElement('a');
 			link.href = url;
-			link.download = 'scene-keyframes-v1.json.gz';
+			link.download = 'scene-edit-bundle-v1.json.gz';
 			link.click();
 			setTimeout(() => URL.revokeObjectURL(url), 1000);
-			encodeStatus = `Downloaded ${link.download}: ${blob.size} bytes gzip from ${rawBytes} bytes JSON.`;
+			encodeStatus = `Downloaded ${link.download}: ${blob.size} bytes gzip from ${rawBytes} bytes JSON · ${audioSelection.tracks.length} audio references · ${editAssets.length} mesh references · source bytes stay local.`;
 		} catch (error) {
 			encodeStatus = `Encoding failed: ${error instanceof Error ? error.message : String(error)}`;
+		}
+	}
+
+	async function openBundle(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || exporting) return;
+		try {
+			const { manifest, settings: s } = await readSceneEditorFileV1(file);
+			pause();
+			if (freeCamera) setFreeCamera(false);
+			// Draw with no tracks first so animated objects return to their rest pose.
+			objectTracks = {};
+			motions = [];
+			draw();
+			activeBlockout = s.blockoutPlan;
+			blockoutMeta = s.blockoutPlan ? { modelId: s.blockoutPlan.modelId, elapsedMs: 0 } : null;
+			blockoutError = '';
+			applyBlockout(s.blockoutPlan);
+			materialLook = s.materialLook;
+			applyMaterialLook(s.materialLook);
+			streetAngle = s.streetAngle;
+			durationMs = s.durationMs ?? ENCODER_DURATION_MS_V1;
+			fps = (s.fps ?? ENCODER_FPS_V1) as EncoderFpsV1;
+			keyTrack = s.camera.keyframes;
+			splinePoints = (s.cameraSpline ?? []) as CameraSplinePointV1[];
+			splineIndex = 0;
+			objectTracks = Object.fromEntries((s.objectTracks ?? []).map((t) => [t.id, t.keys as ObjectTransformKeyV1[]]));
+			motions = (s.motions ?? []) as SceneMotionBindingV1[];
+			criticalFrames = s.criticalFrames;
+			frame = s.frame;
+			keyframeAnnotations = manifest.annotations ?? [];
+			setHidden(s.hidden);
+			hiddenBlockoutIds = s.hiddenBlockoutIds;
+			for (const item of s.blockoutPlan?.items ?? []) setBlockoutItemVisible(item.id, !s.hiddenBlockoutIds.includes(item.id));
+			drawThumbnails();
+			encodeStatus = `Opened ${file.name}. Files are not in the bundle: re-add ${manifest.assets.length} mesh and ${manifest.audioTracks.length} audio file(s).`;
+		} catch (error) {
+			encodeStatus = `Could not open bundle: ${error instanceof Error ? error.message : String(error)}`;
 		}
 	}
 </script>
@@ -918,7 +1081,8 @@
 			</p>
 		</div>
 		<div>
-			<button type="button" class="se-primary" onclick={encode}>Encode Scene Keyframes</button>
+			<button type="button" class="se-primary" onclick={encode} disabled={exporting || !!renderError}>Export Edit Manifest</button>
+			<label>Open edit bundle <input type="file" accept=".gz,application/gzip" disabled={exporting || !!renderError} onchange={openBundle} data-testid="open-edit-bundle" /></label>
 			<button type="button" class="se-primary" onclick={exportVideo} disabled={exporting || !!renderError}>
 				{exporting ? 'Exporting…' : 'Export Video'}
 			</button>
@@ -1003,10 +1167,44 @@
 				<div class="se-screen">
 					<canvas bind:this={canvas} aria-label="Synthetic 3D street scene" onclick={pickScene}></canvas>
 					<canvas bind:this={overlay} class="se-overlay" hidden={!previewShown} aria-label="TAAU upscale preview"></canvas>
+					{#if showPose && !previewShown}
+						<PoseOverlay width={poseView.width} height={poseView.height} figures={poseView.figures} />
+					{/if}
+					{#if !previewShown && !exporting}
+						{#if handleCamera && !playing}
+							<SceneSplineHandles camera={handleCamera} {motions} cameras={editCameraPath ? splinePoints : []}
+								onedit={(next, keys) => { motions = next; if (editCameraPath) splinePoints = keys; draw(); }}
+								onfinish={() => drawThumbnails()} />
+						{/if}
+						{#each pins as pin (pin.id)}
+							<span class="se-pin" style:left={pin.x + '%'} style:top={pin.y + '%'} data-testid="motion-landmark"
+								data-world={pin.world}>{pin.id.slice(7)} · {pin.name.replaceAll('_', ' ')}</span>
+						{/each}
+					{/if}
 					<span class="se-hud se-left">{formatTimecodeV1(ms)} / {formatTimecodeV1(durationMs)}</span>
 					<span class="se-hud se-right">POS ({vec(pose.position)})</span>
 					<span class="se-hud se-top">Synthetic · not original footage</span>
 				</div>
+				{#if motions.length || splinePoints.length}
+					<div class="se-path-tools">
+						<button type="button" disabled={exporting} aria-pressed={editCameraPath}
+							onclick={() => editCameraPath ? setFreeCamera(false) : framePaths()}>
+							{editCameraPath ? 'Return to camera' : 'Edit paths overhead'}
+						</button>
+						{#if motions.length}
+							<button type="button" disabled={exporting} onclick={() => scanContacts()}>Next collision</button>
+							<output data-testid="motion-contacts" class:contact={contacts.length > 0}>
+								{scanNote || 'Frame ' + frame} · {contacts.length ? contacts.map(c => c.actor.slice(7) + ' ↔ ' + c.obstacle).join(' · ') : 'No overlap'}
+							</output>
+						{/if}
+						<small>BVH box estimates per frame · Motion stays unchanged</small>
+					</div>
+				{/if}
+				<label class="se-small">
+					<input type="checkbox" bind:checked={showPose} onchange={() => draw()} data-testid="pose-toggle" />
+					Show COCO-17 points ·
+					{poseRigCount ? `${poseRigCount} figure${poseRigCount === 1 ? '' : 's'} · estimated landmarks` : 'add a humanoid or an actor GLB'}
+				</label>
 				<p class="se-small" aria-live="polite" data-testid="scene-pick-status">
 					{selectedPick ? `BVH pick ${selectedPick.id} · ${selectedPick.distance.toFixed(2)} m` : 'BVH picking · click a visible scene object'}
 				</p>
@@ -1083,6 +1281,13 @@
 				<p class="se-small">Offsets and turn are from the object's starting pose.</p>
 			</section>
 
+			<SceneMotionPanel
+				{motions} {durationMs} showPaths={showMotionPaths} disabled={exporting || !sceneForLod} pick={selectedPick}
+				onchange={(next) => { motions = next; drawThumbnails(); }}
+				onpaths={(show) => { showMotionPaths = show; draw(); }}
+				ondemo={loadMotionDemo}
+			/>
+
 			<SceneAudioTracks {frame} {fps} {frameCount} onchange={(selection) => (audioSelection = selection)} />
 		</div>
 
@@ -1096,6 +1301,12 @@
 					<div><dt>Easing</dt><dd>{cameraSource === 'spline' ? 'Catmull-Rom' : 'Cubic in-out'}</dd></div>
 				</dl>
 			</section>
+			<SceneKeyframeAnnotations
+				framePtsUs={Math.round((frame * 1_000_000) / fps)}
+				previewUrl={thumbnails[active] ?? null}
+				bind:annotations={keyframeAnnotations}
+				disabled={exporting}
+			/>
 
 			<section class="se-card" data-testid="scene-layers-card">
 				<h2>Scene Graph Layers <em>{activeBlockout ? `${activeBlockout.items.length} PARTS` : `${ENCODER_LAYERS_V1.length} DEFAULT`}</em></h2>
@@ -1132,12 +1343,12 @@
 			<section class="se-card">
 				<h2>Encoding Spec</h2>
 				<dl>
-					<div><dt>Format</dt><dd>Keyframe JSON v1</dd></div>
+					<div><dt>Format</dt><dd>Scene edit bundle v1 · local asset references</dd></div>
 					<div><dt>Duration</dt><dd>{(durationMs / 1000).toFixed(2)} s at {fps} fps · {frameCount} frames</dd></div>
 					<div><dt>Renderer</dt><dd>Three.js WebGL2</dd></div>
 					<div><dt>Compression</dt><dd>gzip</dd></div>
 				</dl>
-				<p class="se-small">The download holds camera keyframes, the vehicle move and hidden layers. Export Video makes a separate MP4.</p>
+				<p class="se-small">The download holds the editable project (camera, object tracks, blockout, layers) and file references, not mesh or audio bytes. Export Video makes a separate MP4.</p>
 			</section>
 
 			{#if bspReport}
@@ -1156,10 +1367,16 @@
 			{/if}
 
 			<SceneAssetDropPanel onload={(asset, loaded: LoadedSceneAssetV1) => {
+				if (asset.format === 'spz') return;
 				attachImportedAsset(loaded.object, asset.sha256.slice(7, 39), loaded.dispose);
+				editAssets = [...editAssets, {
+					assetId: asset.sha256.slice(7, 39), source: 'local-file', format: asset.format, name: asset.name,
+					byteLength: asset.byteLength, sha256: asset.sha256, placement: 'fit-5-units-center-base-v1'
+				}];
 				importedAssetStatus = `${asset.name} added · ${asset.sha256.slice(0, 19)}…`;
 			}} />
-			<SceneReliefPanel onload={(bytes, meta) => addReliefMesh(bytes, `relief-${meta.name}`, meta.glbSha256.slice(7, 39))} />
+			<KeyframeReliefPanel onload={(bytes, meta) => addReliefMesh(bytes, 'keyframe-relief', meta.glbSha256.slice(7, 39), meta)} />
+			<SceneReliefPanel onload={(bytes, meta) => addReliefMesh(bytes, `relief-${meta.name}`, meta.glbSha256.slice(7, 39), meta)} />
 			{#if importedAssetStatus}<p class="se-small" role="status" data-testid="imported-asset-status">{importedAssetStatus}</p>{/if}
 			{#if sceneForLod}
 				<SceneLodPanel objects={[{ id: 'scene', object: sceneForLod, label: 'Whole scene' }]} revision={lodRevision} />
@@ -1206,6 +1423,14 @@
 	.se-viewbar { display: flex; justify-content: space-between; padding: 6px 12px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; color: #FAF8F3; border-bottom: 1px solid rgba(201, 168, 106, 0.4); }
 	.se-encoder .se-viewbar span { color: #FAF8F3; }
 	.se-screen { position: relative; }
+	.se-path-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: #262624; color: #fff; font: 12px ui-monospace, monospace; }
+	.se-path-tools small { margin-left: auto; color: #ddd6c8; }
+	.se-path-tools output.contact { color: #ffcc78; }
+	.se-encoder .se-viewport .se-small { color: #e8e1d5; margin: 6px 10px; }
+	.se-encoder .se-pin { position: absolute; transform: translate(-50%,calc(-100% - 12px)); pointer-events: none;
+		padding: 4px 6px; font: 11px ui-monospace,monospace; background: #18191cef; color: #ffe3a0; border-radius: 3px; }
+	.se-pin::after { content: ''; position: absolute; left: 50%; bottom: -12px; transform: translate(-50%,50%); width: 8px; height: 8px; border: 2px solid #161616; border-radius: 50%; background: #ffcf62; }
+	.se-hud { pointer-events: none; }
 	.se-overlay { position: absolute; inset: 0; height: 100%; pointer-events: none; }
 	.se-num { width: 4.5rem; }
 	canvas { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 44vh; }

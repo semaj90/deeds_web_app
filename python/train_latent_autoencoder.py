@@ -384,6 +384,91 @@ def inspect_ae_database_readiness(
             conn.close()
 
 
+EG2_FETCH_CHUNK_ROWS = 2000
+EG2_ROW_FIELDS = (
+    "id", "source_ref", "source_revision", "workspace_revision",
+    "representation_id", "model_revision", "input_sha256",
+)
+
+
+def parse_vector_text_chunk(texts: list[str | None]):
+    """Parse pgvector '[x,y,...]' strings into one finite [n,768] float32 block."""
+    import numpy as np
+
+    block = np.empty((len(texts), 768), dtype=np.float32)
+    for row_index, text in enumerate(texts):
+        if text is None:
+            raise ValueError("EG2_FP32_NULL_VALUE")
+        vector = np.fromstring(text.strip("[]"), sep=",", dtype=np.float32)
+        if vector.size != 768:
+            raise ValueError(f"target EG2 representation must be [N,768], got width {vector.size}")
+        block[row_index] = vector
+    if not np.isfinite(block).all():
+        raise ValueError("target EG2 embedding contains non-finite values")
+    return block
+
+
+def collect_eg2_rows(cursor, cohort: dict[str, str] | None = None, chunk_rows: int = EG2_FETCH_CHUNK_ROWS):
+    """Drain an executed cursor in chunks, checking each row and keeping vectors as packed FP32.
+
+    Only one chunk of vector text is alive at a time. Returns ({field: list}, [N,768] float32).
+    """
+    import numpy as np
+
+    columns: dict[str, list] = {field: [] for field in EG2_ROW_FIELDS}
+    packed = bytearray()
+    while rows := cursor.fetchmany(chunk_rows):
+        for row in rows:
+            if cohort is not None and row["input_sha256"] != cohort.get(row["id"]):
+                raise ValueError("EG2_COHORT_INPUT_DIGEST_DRIFT")
+            if row["input_truncated"] is not False:
+                raise ValueError("EG2_INPUT_TRUNCATION_UNQUALIFIED")
+            if (
+                row["source_ref"] is None
+                or not row["source_ref"].strip()
+                or row["embedding_content_hash"] is None
+                or row["embedding_content_hash"] != row["source_content_hash"]
+            ):
+                raise ValueError("EG2_SOURCE_BINDING_STALE_OR_MISSING")
+            for field in EG2_ROW_FIELDS:
+                columns[field].append(row[field])
+        packed += parse_vector_text_chunk([row["embedding"] for row in rows]).data
+    vectors = np.frombuffer(packed, dtype=np.float32).reshape(-1, 768)
+    return columns, vectors
+
+
+def iter_training_batches(matrix, indices, batch_size: int, generator, device):
+    """Yield shuffled batches of matrix[indices], moving one batch at a time to the device.
+
+    The matrix stays in host memory. Trailing batches of fewer than 2 rows are skipped.
+    """
+    import torch
+
+    order = torch.randperm(len(indices), generator=generator).numpy()
+    for start in range(0, len(order), batch_size):
+        batch_indices = indices[order[start:start + batch_size]]
+        if len(batch_indices) < 2:
+            continue
+        yield torch.from_numpy(matrix[batch_indices]).to(device)
+
+
+def encode_in_batches(model, matrix, indices, batch_size: int, device) -> dict:
+    """Run the model over matrix[indices] in batches; outputs are gathered as host arrays."""
+    import numpy as np
+    import torch
+
+    if len(indices) == 0:
+        raise ValueError("ENCODE_EMPTY_SELECTION")
+    parts: dict[str, list] = {}
+    with torch.no_grad():
+        for start in range(0, len(indices), batch_size):
+            batch = torch.from_numpy(matrix[indices[start:start + batch_size]]).to(device)
+            for name, value in model(batch).items():
+                if name.startswith(("latent", "decoded")):
+                    parts.setdefault(name, []).append(value.cpu().numpy())
+    return {name: np.concatenate(values) for name, values in parts.items()}
+
+
 def fetch_semantic_768(database_url: str, limit: int, cohort: dict[str, str] | None = None):
     """Read-only EG2 source, exact representation/model scoped and joined to chunk revisions."""
     import numpy as np
@@ -392,7 +477,9 @@ def fetch_semantic_768(database_url: str, limit: int, cohort: dict[str, str] | N
 
     conn = psycopg2.connect(database_url)
     try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        conn.set_session(readonly=True)
+        # A named (server-side) cursor, so PostgreSQL sends rows in chunks instead of all at once.
+        with conn.cursor(name="ae_eg2_rows", cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             sql = """SELECT e.source_id::text AS id, c.source_ref, c.source_revision, c.workspace_revision,
                             e.representation_id, e.model_revision, e.input_sha256, e.input_truncated,
                             e.content_hash AS embedding_content_hash, c.content_hash AS source_content_hash,
@@ -408,46 +495,14 @@ def fetch_semantic_768(database_url: str, limit: int, cohort: dict[str, str] | N
                 sql += " LIMIT %s"
                 params += (int(limit),)
             cur.execute(sql, params)
-            rows = cur.fetchall()
+            columns, vectors = collect_eg2_rows(cur, cohort)
     finally:
         conn.close()
     if cohort is not None:
         expected = len(cohort) if limit <= 0 else min(limit, len(cohort))
-        if len(rows) != expected:
+        if len(columns["id"]) != expected:
             raise ValueError("EG2_COHORT_ROWS_MISSING_OR_DUPLICATED")
-        if any(row["input_sha256"] != cohort[row["id"]] for row in rows):
-            raise ValueError("EG2_COHORT_INPUT_DIGEST_DRIFT")
-    if not rows:
-        return [], [], [], [], [], [], [], np.empty((0, 768), dtype=np.float32)
-    ids = [row["id"] for row in rows]
-    source_refs = [row["source_ref"] for row in rows]
-    source_revisions = [row["source_revision"] for row in rows]
-    workspace_revisions = [row["workspace_revision"] for row in rows]
-    representation_ids = [row["representation_id"] for row in rows]
-    model_revisions = [row["model_revision"] for row in rows]
-    input_sha256s = [row["input_sha256"] for row in rows]
-    if any(row["embedding"] is None for row in rows):
-        raise ValueError("EG2_FP32_NULL_VALUE")
-    if any(row["input_truncated"] is not False for row in rows):
-        raise ValueError("EG2_INPUT_TRUNCATION_UNQUALIFIED")
-    if any(
-        row["source_ref"] is None
-        or not row["source_ref"].strip()
-        or row["embedding_content_hash"] is None
-        or row["embedding_content_hash"] != row["source_content_hash"]
-        for row in rows
-    ):
-        raise ValueError("EG2_SOURCE_BINDING_STALE_OR_MISSING")
-    # pgvector returns a string like "[0.1,0.2,...]" via psycopg2 without a registered adapter.
-    vectors = np.array(
-        [np.fromstring(row["embedding"].strip("[]"), sep=",", dtype=np.float32) for row in rows],
-        dtype=np.float32,
-    )
-    if vectors.ndim != 2 or vectors.shape[1] != 768:
-        raise ValueError(f"target EG2 representation must be [N,768], got {vectors.shape}")
-    if not np.isfinite(vectors).all():
-        raise ValueError("target EG2 embedding contains non-finite values")
-    return ids, source_refs, source_revisions, workspace_revisions, representation_ids, model_revisions, input_sha256s, vectors
+    return (*(columns[field] for field in EG2_ROW_FIELDS), vectors)
 
 
 def build_input_row_digest_ledger(
@@ -607,7 +662,7 @@ def semantic_matrix_checksum(embeddings: np.ndarray) -> str:
     on, not just their row identities. Catches the case row_identity_checksum can't: same ids,
     different embedding values (e.g. a re-embedding run between snapshot and training)."""
     import numpy as np
-    return sha256(np.ascontiguousarray(embeddings, dtype=np.float32).tobytes()).hexdigest()
+    return sha256(np.ascontiguousarray(embeddings, dtype=np.float32).data).hexdigest()
 
 
 def source_grouped_split(source_refs: list[str], val_fraction: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
@@ -769,8 +824,7 @@ def main() -> None:
         "train_source_count": train_source_count, "val_source_count": val_source_count,
     }))
 
-    train_tensor = torch.from_numpy(embeddings[train_idx]).to(device)
-    val_tensor = torch.from_numpy(embeddings[val_idx]).to(device)
+    batch_generator = torch.Generator().manual_seed(args.seed)
 
     config = NestedAutoencoderConfig(seed=args.seed)
     model = NestedSemanticAutoencoder(config).to(device)
@@ -779,12 +833,8 @@ def main() -> None:
     started_at = time.time()
     for epoch in range(args.epochs):
         model.train()
-        epoch_perm = torch.randperm(train_tensor.shape[0], device=device)
         epoch_loss_sum, batch_count = 0.0, 0
-        for start in range(0, train_tensor.shape[0], args.batch_size):
-            batch = train_tensor[epoch_perm[start:start + args.batch_size]]
-            if batch.shape[0] < 2:
-                continue
+        for batch in iter_training_batches(embeddings, train_idx, args.batch_size, batch_generator, device):
             optimizer.zero_grad()
             outputs = model(batch)
             loss, _metrics = nested_autoencoder_loss(outputs, config)
@@ -795,18 +845,17 @@ def main() -> None:
         avg_loss = epoch_loss_sum / max(batch_count, 1)
 
         model.eval()
-        with torch.no_grad():
-            val_outputs = model(val_tensor)
-            val_metrics = evaluate_nested_latents(
-                semantic_768=val_tensor.cpu().numpy(),
-                latent256=val_outputs["latent256"].cpu().numpy(),
-                latent128=val_outputs["latent128"].cpu().numpy(),
-                latent64=val_outputs["latent64"].cpu().numpy(),
-                decoded256=val_outputs["decoded256"].cpu().numpy(),
-                decoded128=val_outputs["decoded128"].cpu().numpy(),
-                decoded64=val_outputs["decoded64"].cpu().numpy(),
-                k=10,
-            )
+        val_outputs = encode_in_batches(model, embeddings, val_idx, args.batch_size, device)
+        val_metrics = evaluate_nested_latents(
+            semantic_768=embeddings[val_idx],
+            latent256=val_outputs["latent256"],
+            latent128=val_outputs["latent128"],
+            latent64=val_outputs["latent64"],
+            decoded256=val_outputs["decoded256"],
+            decoded128=val_outputs["decoded128"],
+            decoded64=val_outputs["decoded64"],
+            k=10,
+        )
         print(json.dumps({"event": "epoch_complete", "epoch": epoch, "train_avg_loss": avg_loss, "val_metrics": val_metrics}))
 
     duration_s = time.time() - started_at
@@ -842,7 +891,7 @@ def main() -> None:
         "autocast": "disabled",
         "quantization": "none",
     }
-    receipt["mrl_prefix_baselines"] = mrl_prefix_baselines(val_tensor.cpu().numpy(), k=10)
+    receipt["mrl_prefix_baselines"] = mrl_prefix_baselines(embeddings[val_idx], k=10)
     receipt["train_rows"] = len(train_idx)
     receipt["val_rows"] = len(val_idx)
     receipt["checkpoint_path"] = args.out

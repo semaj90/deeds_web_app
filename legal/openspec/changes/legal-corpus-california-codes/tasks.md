@@ -446,3 +446,28 @@ Traps learned (read before working): Git Bash rewrites `/home/...` arguments, so
 - Vector index is used only when candidates are taken before the text-hash filter; final check 85-190 ms on 3 queries.
 - Ranking miss: "penalty for driving on a suspended license" puts Veh. Code 14601.5 at rank 26 and 14601 at 31. No labelled question set found.
 - Not done: live request through the running app; private-upload filter on the old `legal_chunks.embedding` query (that path is likely never reached: EG1 query embedding is retired).
+
+## PG18 catalog evidence 2026-12-31
+
+Read-only lookup of backticked names in open tasks. It shows the object exists, not that the task is done. No boxes ticked.
+
+- LC-EG2-01 (line 73): table `legal_chunks_eg2_embeddings` (80858 rows); table `legal_glossary_eg2_embeddings` (864 rows)
+- LC-DATA-04 (line 74): table `library_documents` (15 rows)
+- RH-15b (line 183): table `error_logs` (1787 rows); table `atlas_packets` (61721 rows)
+- XWALK-01 (line 239): table `feature_domain` (61659 rows)
+- QL-01 (line 240): table `atlas_external_doc_pages` (442 rows)
+- QL-03 (line 242): table `atlas_external_doc_pages` (442 rows)
+- SOM-01 (line 245): table `atlas_packets` (61721 rows)
+- SOM-01b (line 246): table `atlas_packets` (61721 rows)
+- DIRECTORY-TOC-CENTROID-AUDIT-01 (line 261): table `atlas_cluster_models` (6 rows); table `gpu_cluster_centroids` (64 rows)
+- EVIDENCE-INTEGRITY-02 (line 271): table `atlas_cluster_models` (6 rows)
+- LABEL-VALIDATION-01 (line 273): table `feature_domain` (61659 rows); column `atlas_packets.domain_class`; table `ontology_keywords` (31097 rows)
+- SEARCH-GOLDEN-01 (line 345): table `codebase_chunk_index` (399533 rows)
+- SEARCH-GOLDEN-01 (line 346): table `legal_chunks` (80943 rows); table `legal_nodes` (49535 rows)
+- RECIPE-CONFLICT-01 (line 357): table `atlas_cluster_models` (6 rows)
+- SEM768-PLAN-01 (line 363): column `atlas_packets.embedding`
+- TP-4 (line 377): table `error_logs` (1787 rows)
+- **Cross-change exact PG18 readback (2026-12-31, read-only):** these catalog matches are included in the 46-row, five-change reconciliation. All referenced tables/columns exist and listed row counts match the snapshot; deterministic catalog-reference score is 1.0 (task-acceptance score remains unscored/null); exact columns and 260 index definitions are in `.tmp/review/openspec-46-pg18-catalog-reconciliation-20261231-v4.json` (SHA-256 `29f857af26cfb55ce5d704ccc4c19393a771d50410ebad55b47d373ee16baa73`). Catalog evidence does not prove task completion; no DDL/DML or task checkoffs.
+
+
+- **Cross-change inline evidence index (2026-12-31):** 46 PG18 catalog matches across five changes are indexed at `.tmp/review/openspec-pg18-inline-evidence-v4.ndjson` with checksum receipt `.tmp/review/openspec-pg18-inline-evidence-index-v4.json`; the companion Ornith review is `.tmp/review/openspec-pg18-ornith-proposals-v7.json` and is PROPOSAL_ONLY. The index distinguishes 40 task IDs from six unkeyed section anchors and keeps CREATED/WIRED/PROVEN/DONE separate. Catalog matches and model suggestions do not complete tasks; no checkbox changed.

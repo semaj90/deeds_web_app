@@ -1,0 +1,95 @@
+{
+  "schema": "atlas.task-validation-batch.v1",
+  "databaseWrites": 0,
+  "validatedAt": "2026-12-31T22:28:55.539Z",
+  "matrix": [
+    {
+      "declaredId": "REG-KEY-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798756135559/REG-KEY-01.json",
+      "receiptSha256": "sha256:a8a03d01bdc1cc6440543f929f63384fcc07f6b0828964aa33b24092f97a6afa",
+      "seconds": 15.8,
+      "notProven": [
+        "Key is UUIDv8 over canonical JSON via the existing uuid.derive owner (no new scheme)",
+        "Key is a lookup handle only, never an upsert authority"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "REG-PROXY-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798756135559/REG-PROXY-01.json",
+      "receiptSha256": "sha256:78f26fef2883d4a88f5a6bce1e149969463de812f160c64c83b7be528fe1ed01",
+      "seconds": 15.7,
+      "notProven": [
+        "Centre-fan caps",
+        "Browser check of the button and label (task says still open)"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "REG-INST-01",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798756135559/REG-INST-01.json",
+      "receiptSha256": "sha256:c17510cd24cf686fabdf8d40215144c8554179651b7408628434cfdfdcf2a74a",
+      "seconds": 14.3,
+      "notProven": [
+        "Performs no database write"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "15.B2",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798756135559/15.B2.json",
+      "receiptSha256": "sha256:d3d72acf2eb89c70948eb68451b08e778e026b7383655f2154f22864865010f6",
+      "seconds": 12.1,
+      "notProven": [
+        "Brick, floor, door and transparent fixtures",
+        "Rendered pixels, UV orientation and real WebGL2 output"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "15.C1a",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798756135559/15.C1a.json",
+      "receiptSha256": "sha256:4182ea1df207c7089693e8a8849a50c9a36ff3455c4201f4a5dddac1f38e5d69",
+      "seconds": 11.3,
+      "notProven": [
+        "WebGLRenderTarget itself and rendered upscale (task says NOT DONE)"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "15.C2",
+      "qualification": "PARTIAL",
+      "receipt": "docs/reports/task-validation/batch-1798756135559/15.C2.json",
+      "receiptSha256": "sha256:89834f7a63a191aa38f069075795a9b3b7c4f5c7beccebe745101d277b78282b",
+      "seconds": 12,
+      "notProven": [
+        "No evidence component imports the retro modules (grep)",
+        "Runtime viewers exercised in a browser"
+      ],
+      "rowProposal": null
+    },
+    {
+      "declaredId": "15.D2",
+      "qualification": "PROVEN",
+      "receipt": "docs/reports/task-validation/batch-1798756135559/15.D2.json",
+      "receiptSha256": "sha256:3c8f69ba77bf107b0f5965c68309a0b0078e992dd84df78d4693ad29c256c802",
+      "seconds": 12.1,
+      "notProven": [],
+      "rowProposal": {
+        "task_hash": "sha256:bb6ea8a7c95fda5cb87ce6c02f4beee0e91d51f29c67fb0292f05ac53e323911",
+        "receipt_sha256": "sha256:3c8f69ba77bf107b0f5965c68309a0b0078e992dd84df78d4693ad29c256c802",
+        "result": "PASS",
+        "validated_at": "2026-12-31T22:28:55.539Z",
+        "validator": "validate-task-batch-v1",
+        "validation_command": "node.exe node_modules/vitest/vitest.mjs run src/lib/splat/reviewed-motion-display-v1.spec.ts --reporter=json",
+        "source_ref": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L236",
+        "receipt_path": "docs/reports/task-validation/batch-1798756135559/15.D2.json"
+      }
+    }
+  ]
+}

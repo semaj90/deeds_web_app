@@ -15,6 +15,30 @@ const params = { schema: 'parent-atlas.case-scene-fetch-parameters/v1', caseId, 
 	interpretation: { who: 'pseudonymous_visual_handles', why: 'hypothesis_or_unknown', clocks: 'source_local_unaligned', geometry: 'illustrative_uncalibrated' } };
 
 describe('case scene plan draft v1', () => {
+	it('persists only source-revision-bound illustrative mesh annotations on known scene objects', () => {
+		const candidate = buildCaseScenePlanDraftV1({ caseId, sceneId, expectedSceneRevision: 0, parameters: params,
+			environmentKind: 'urban', seed: 2, actors: [],
+			objects: [{ objectId: 'OBJECT-01', registryId: 'box', label: 'Illustrative wall', positionMeters: [0, 0, 0] }],
+			events: [{ eventId: 'EVENT-MARKER', label: 'Source-bound annotation', cueType: 'custom', sourceEvidenceId: evidenceId,
+				startMs: 0, endMs: 1000, uncertaintyMs: 0, targetKind: 'primitive', targetId: 'OBJECT-01',
+				action: 'visible', fromMeters: [0, 0, 0], toMeters: [0, 0, 0] }]
+		});
+		const marker = { id: '22222222-2222-4222-8222-222222222222', kind: 'BLOOD_DECAL', evidenceId,
+			sourceRevision: `sha256:${sha256}`, objectId: 'OBJECT-01', positionLocal: [0, 0.1, 0] as [number, number, number],
+			normalLocal: [0, 1, 0] as [number, number, number], size: 0.35, rotationRad: 0,
+			label: 'Demonstrative stain · exhibit', authority: 'ILLUSTRATIVE_HYPOTHESIS' } as const;
+		const draft = { schema: 'parent-atlas.scene-preview-draft/v1' as const, plan: { ...candidate, planHash: sha256 }, annotations: [], surfaceAnnotations: [marker] };
+		expect(scenePreviewDraftV1Schema.safeParse(draft).success).toBe(true);
+		expect(scenePreviewDraftV1Schema.safeParse({ ...draft, surfaceAnnotations: [{ ...marker, sourceRevision: `sha256:${'c'.repeat(64)}` }] }).success).toBe(false);
+		expect(scenePreviewDraftV1Schema.safeParse({ ...draft, surfaceAnnotations: [{ ...marker, objectId: 'OBJECT-UNKNOWN' }] }).success).toBe(false);
+		expect(scenePreviewDraftV1Schema.safeParse({ ...draft, surfaceAnnotations: [{ ...marker, normalLocal: [0, 0, 2] }] }).success).toBe(false);
+		const deformation = { id: '55555555-5555-4555-8555-555555555555', objectId: 'OBJECT-01', vertexCount: 3,
+			baseGeometrySha256: sha256, deltas: [{ vertexIndex: 1, dx: 0, dy: -0.1, dz: 0 }], authority: 'ILLUSTRATIVE_HYPOTHESIS' };
+		expect(scenePreviewDraftV1Schema.safeParse({ ...draft, deformationEdits: [deformation] }).success).toBe(true);
+		expect(scenePreviewDraftV1Schema.safeParse({ ...draft, deformationEdits: [{ ...deformation, objectId: 'ACTOR-01' }] }).success).toBe(false);
+		expect(scenePreviewDraftV1Schema.safeParse({ ...draft, deformationEdits: [{ ...deformation, deltas: [{ ...deformation.deltas[0], vertexIndex: 3 }] }] }).success).toBe(false);
+	});
+
 	it('round-trips signed prop rotation and rejects actor targets or out-of-range angles', () => {
 		const input = { caseId, sceneId, expectedSceneRevision: 0, parameters: params, environmentKind: 'beach' as const, seed: 1,
 			actors: [{ actorId: 'ACTOR-01', label: 'Neutral placeholder', appearance: 'Illustrative', evidenceIds: [] }],

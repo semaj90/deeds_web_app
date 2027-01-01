@@ -590,3 +590,14 @@ Current state from code (not run): the durable video worker caps frame samples a
     | PDF | mocked only | none | open |
     | JPG, PNG, WebP, TIFF | 128 px preview passes | passes (preview route) | open |
     | Audio, video | mocked worker tests | mocked | open, needs a real runtime run |
+
+## PG18 catalog evidence 2026-12-31
+
+Read-only lookup of backticked names in open tasks. It shows the object exists, not that the task is done. No boxes ticked.
+
+- 5.2 (line 109): table `audio_transcripts` (4 rows); table `whisper_segments` (320 rows)
+- TYPE-02 (line 568): table `evidence` (880 rows)
+- **Cross-change exact PG18 readback (2026-12-31, read-only):** these catalog matches are included in the 46-row, five-change reconciliation. All referenced tables/columns exist and listed row counts match the snapshot; deterministic catalog-reference score is 1.0 (task-acceptance score remains unscored/null); exact columns and 260 index definitions are in `.tmp/review/openspec-46-pg18-catalog-reconciliation-20261231-v4.json` (SHA-256 `29f857af26cfb55ce5d704ccc4c19393a771d50410ebad55b47d373ee16baa73`). Catalog evidence does not prove task completion; no DDL/DML or task checkoffs.
+
+
+- **Cross-change inline evidence index (2026-12-31):** 46 PG18 catalog matches across five changes are indexed at `.tmp/review/openspec-pg18-inline-evidence-v4.ndjson` with checksum receipt `.tmp/review/openspec-pg18-inline-evidence-index-v4.json`; the companion Ornith review is `.tmp/review/openspec-pg18-ornith-proposals-v7.json` and is PROPOSAL_ONLY. The index distinguishes 40 task IDs from six unkeyed section anchors and keeps CREATED/WIRED/PROVEN/DONE separate. Catalog matches and model suggestions do not complete tasks; no checkbox changed.

@@ -51,7 +51,7 @@ async function readCappedMultipart(request: Request): Promise<FormData> {
 	if (Number(request.headers.get('content-length') ?? 0) > bodyBytes) throw tooLarge();
 	if (!request.body) throw fail(400, 'RELIEF_MALFORMED', 'Empty body');
 
-	const fieldCaps: Record<string, number> = { ...fileBytes, invertDepth: 8 };
+	const fieldCaps: Record<string, number> = { ...fileBytes, invertDepth: 8, camera: 128, depthUnit: 32 };
 	const delimiter = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
 	let buffer = Buffer.allocUnsafe(64 * 1024);
 	let length = 0;
@@ -99,8 +99,8 @@ async function readCappedMultipart(request: Request): Promise<FormData> {
 				partStart = searchFrom = found + delimiter.length;
 				partCap = PART_HEADER_BYTES;
 				headerRead = false;
-				// Four fields plus the closing delimiter.
-				if (++delimiters > 5) throw fail(400, 'RELIEF_INVALID_FIELDS', 'Too many form parts');
+				// Six fields plus the closing delimiter.
+				if (++delimiters > 7) throw fail(400, 'RELIEF_INVALID_FIELDS', 'Too many form parts');
 			}
 		}
 	} catch (cause) {
@@ -122,7 +122,10 @@ const fieldsSchema = z
 		image: z.instanceof(File),
 		mask: z.instanceof(File),
 		depth: z.instanceof(File),
-		invertDepth: z.enum(['true', 'false']).default('false')
+		invertDepth: z.enum(['true', 'false']).default('false'),
+		/** JSON `[fx, fy, cx, cy]` in image pixels: depth is then distance along the camera axis. */
+		camera: z.string().optional(),
+		depthUnit: z.coerce.number().positive().max(1000).optional()
 	})
 	.strict();
 
@@ -256,6 +259,21 @@ function runProducer(args: string[], signal: AbortSignal): Promise<void> {
 	});
 }
 
+const positive = z.number().finite().positive();
+const cameraSchema = z.tuple([positive, positive, z.number().finite().nonnegative(), z.number().finite().nonnegative()]);
+
+function parseCamera(text: string): z.infer<typeof cameraSchema> {
+	let value: unknown;
+	try {
+		value = JSON.parse(text);
+	} catch {
+		value = null;
+	}
+	const parsed = cameraSchema.safeParse(value);
+	if (!parsed.success) throw fail(400, 'RELIEF_INVALID_FIELDS', 'camera must be [fx, fy, cx, cy] with fx and fy above 0');
+	return parsed.data;
+}
+
 const digestSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
 const manifestSchema = z.object({
@@ -266,6 +284,8 @@ const manifestSchema = z.object({
 	depthScale: z.number(),
 	jumpThreshold: z.number(),
 	invertDepth: z.boolean(),
+	camera: cameraSchema.nullable().optional(),
+	depthUnit: z.number().nullable().optional(),
 	canonicalAuthority: z.literal(false),
 	variants: z
 		.array(
@@ -286,7 +306,8 @@ const manifestSchema = z.object({
 let running = 0;
 
 /**
- * Body: multipart `image`, `mask`, `depth` files and `invertDepth` ("true"/"false").
+ * Body: multipart `image`, `mask`, `depth` files and `invertDepth` ("true"/"false"), plus optional
+ * `camera` and `depthUnit` (metres per depth value) for back-projected geometry.
  * Reply: multipart with a `meta` JSON field and one `glb.<variant>` file per variant.
  * Errors are always `{ error, message }`. Nothing is stored; the temp directory is removed.
  */
@@ -312,11 +333,20 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				Buffer.from(await file.arrayBuffer())
 			)
 		);
+		const camera = fields.data.camera === undefined ? null : parseCamera(fields.data.camera);
+		if (camera && fields.data.invertDepth === 'true')
+			throw fail(400, 'RELIEF_INVALID_FIELDS', 'Invert depth does not apply to camera depth');
+		if (!camera && fields.data.depthUnit !== undefined)
+			throw fail(400, 'RELIEF_INVALID_FIELDS', 'depthUnit needs a camera');
 		const imageInfo = sniff(image, 'image');
 		const maskInfo = sniff(mask, 'mask');
 		const depthInfo = sniff(depth, 'depth');
 		if (imageInfo.width !== maskInfo.width || imageInfo.height !== maskInfo.height)
 			throw fail(400, 'RELIEF_SIZE_MISMATCH', 'The mask must have the same pixel size as the image');
+		if (camera && (depthInfo.width !== maskInfo.width || depthInfo.height !== maskInfo.height))
+			throw fail(400, 'RELIEF_SIZE_MISMATCH', 'Camera depth must have the same pixel size as the image');
+		if (camera && (camera[2] > imageInfo.width || camera[3] > imageInfo.height))
+			throw fail(400, 'RELIEF_INVALID_FIELDS', 'The camera centre must lie inside the image');
 
 		dir = await mkdtemp(path.join(tmpdir(), 'scene-relief-'));
 		// Names come from the sniffed type only; the producer picks its NPY loader by suffix.
@@ -334,7 +364,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				'--mask', paths.mask,
 				'--depth', paths.depth,
 				'--out', paths.out,
-				...(invertDepth ? ['--invert-depth'] : [])
+				...(invertDepth ? ['--invert-depth'] : []),
+				...(camera ? ['--camera', ...camera.map(String), '--depth-unit', String(fields.data.depthUnit ?? 1)] : [])
 			],
 			request.signal
 		);
@@ -348,7 +379,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			manifest.data.inputSha256.rgb !== sha256(image) ||
 			manifest.data.inputSha256.mask !== sha256(mask) ||
 			manifest.data.inputSha256.depth !== sha256(depth) ||
-			manifest.data.invertDepth !== invertDepth
+			manifest.data.invertDepth !== invertDepth ||
+			JSON.stringify(manifest.data.camera ?? null) !== JSON.stringify(camera)
 		)
 			throw invalidOutput();
 

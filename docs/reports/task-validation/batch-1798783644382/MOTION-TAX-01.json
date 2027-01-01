@@ -1,0 +1,60 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "MOTION-TAX-01",
+  "taskId": "MOTION-TAX-01",
+  "taskHash": "sha256:733deb42614f57f75f82c139e3cc0a02657fa809dbf94f14e53d1a7ab8d77592",
+  "fingerprint": "sha256:4bb34eab0c1699449750fd815cea39a759cd066a1a630577a4e0a1c0adda104d",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1586",
+  "validatedAt": "2027-01-01T06:07:24.364Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.ts",
+      "sha256": "sha256:02fb2523a32bbcda0aeda2271b26f39c8cd0e1f8a2d42be2efed7ca1b27ed9f5",
+      "uncommitted": true
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.spec.ts",
+      "sha256": "sha256:80f1375a3b3d3ec6ef9ef38864d03257d79953ebc3304614e57beab25f6531d9"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "profiles bind only catalog concept IDs",
+      "command": "motion",
+      "tests": [
+        "binds only concept IDs"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "a wrong concept is rejected",
+      "command": "motion",
+      "tests": [
+        "rejects a wrong concept"
+      ],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "motion",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/reconstruction/scene-motion-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 14484,
+      "outputSha256": "sha256:40abdacc80d2c7163a412ec58e3c497c4e02f2582878a5b31519dbe26ac11d8d",
+      "passed": 6,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}
