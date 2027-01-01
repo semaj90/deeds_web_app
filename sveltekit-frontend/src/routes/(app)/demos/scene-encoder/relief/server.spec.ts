@@ -188,6 +188,25 @@ describe('scene-encoder relief route', () => {
 		expect(args.join(' ')).not.toContain('evil');
 	}, 60_000);
 
+	it('back-projects through a camera and reports it', async () => {
+		const camera = '[200,200,128,128]';
+		const response = await call({ body: form({ camera, depthUnit: '10' }) });
+		expect(response.status).toBe(200);
+		const meta = JSON.parse(String((await response.formData()).get('meta')));
+		expect([meta.camera, meta.depthUnit]).toEqual([[200, 200, 128, 128], 10]);
+	}, 60_000);
+
+	it.each([
+		['text that is not JSON', { camera: 'fx=1' }],
+		['a zero focal length', { camera: '[0,200,128,128]' }],
+		['a centre outside the image', { camera: '[200,200,999,128]' }],
+		['inverted camera depth', { camera: '[200,200,128,128]', invertDepth: 'true' }],
+		['a depth unit with no camera', { depthUnit: '0.001' }]
+	])('refuses %s before running Python', async (_label, parts) => {
+		await expectError(call({ body: form(parts) }), 400, 'RELIEF_INVALID_FIELDS');
+		expect(hoisted.spawn).not.toHaveBeenCalled();
+	});
+
 	it('reports an empty mask without leaking temp paths', async () => {
 		await expectError(call({ body: form({ mask: png(SIZE, SIZE, 1, () => [0]) }) }), 422, 'RELIEF_MASK_EMPTY');
 	}, 60_000);

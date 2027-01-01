@@ -90,7 +90,11 @@ export function buildSceneAudioFilterArgsV1(input: {
 	});
 
 	const labels = tracks.map((_, i) => `[a${i}]`).join('');
-	const mix = tracks.length > 1 ? `amix=inputs=${tracks.length}:duration=longest:normalize=0,` : '';
-	chains.push(`${labels}${mix}apad,atrim=end=${seconds(durationMs)}[aout]`);
+	// Length comes from a finite silent track mixed in with the clips. `apad` hung some FFmpeg
+	// builds and left the audio short on others.
+	chains.push(`anullsrc=channel_layout=stereo:sample_rate=48000:d=${seconds(durationMs)}[silence]`);
+	chains.push(
+		`${labels}[silence]amix=inputs=${tracks.length + 1}:duration=longest:normalize=0,atrim=end=${seconds(durationMs)}[aout]`
+	);
 	return ['-filter_complex', chains.join(';'), '-map', '[aout]'];
 }

@@ -1,0 +1,77 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "REG-KEY-01",
+  "taskId": "crime-scene-reconstruction#REG-KEY-01",
+  "taskHash": "sha256:b888e846d6de88c923737147d45327e98e9a96d1eca48e80c0d0a1cfd06ee11e",
+  "fingerprint": "sha256:e86b012afbc37690adb8a14c1e8f4e46fd5c84c9a2f6e8ce5286b9cd144c002b",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L409",
+  "validatedAt": "2026-12-31T22:28:55.539Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-primitive-key-v1.ts",
+      "sha256": "sha256:9a1c01cb06dcf11116a9f121c8cd62d2a9e09eb3f6d115f14e1d1d7464509ae3",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-primitive-key-v1.spec.ts",
+      "sha256": "sha256:94953d3a7ded4279710a2304d90343985db81ef58228f618ef6079982432b058",
+      "uncommitted": false
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-primitive-key-v1.spec.ts",
+      "sha256": "sha256:94953d3a7ded4279710a2304d90343985db81ef58228f618ef6079982432b058"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Deterministic lookup key for identical inputs",
+      "command": "keySpec",
+      "tests": [
+        "is deterministic for the same inputs"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Key changes when kind, detail, material or scene revision changes",
+      "command": "keySpec",
+      "tests": [
+        "changes when any input changes"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Key is UUIDv8 over canonical JSON via the existing uuid.derive owner (no new scheme)",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    },
+    {
+      "text": "Key is a lookup handle only, never an upsert authority",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "keySpec",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/splat/scene-primitive-key-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 15786,
+      "outputSha256": "sha256:9a818fd768dccb81f1716b0d92c116239a7c0bc2eb8fe62c103e7be5a3032e18",
+      "passed": 3,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

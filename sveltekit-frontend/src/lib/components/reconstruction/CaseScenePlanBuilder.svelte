@@ -10,10 +10,12 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 	import { SceneGenerationPlanV1Schema, type SceneGenerationPlanV1 } from '$lib/reconstruction/scene-generation-plan-v1.js';
 	import { compileSceneRuntimeRecipeV1, type SceneRuntimeRecipeV1 } from '$lib/reconstruction/scene-runtime-recipe-v1.js';
 	import SceneRuntimeRecipeCanvas from './SceneRuntimeRecipeCanvas.svelte';
+	import { withIllustrativeOfficeLayoutV1 } from '$lib/reconstruction/scene-office-layout-preview-v1.js';
 	import SceneGenerationJobPanel from './SceneGenerationJobPanel.svelte';
 	import { sceneCameraPresetLabelsV1, sceneCameraPresetV1Schema } from '$lib/reconstruction/scene-camera-cue-v1.js';
 	import { reviewedContourSceneSourcesV1 } from '$lib/reconstruction/scene-reviewed-polygons-v1.js';
 	import type { CaseSceneIntakeContextV1 } from '$lib/reconstruction/case-scene-fetch-contract-v1.js';
+	import { buildScenePromptPrefillV1 } from '$lib/reconstruction/scene-prompt-prefill-v1.js';
 	import { SCENE_PRIMITIVE_KINDS_V1 } from '$lib/splat/scene-primitive-registry-v1.js';
 	import { searchSceneAuthoringCatalogV1, type SceneAuthoringCatalogEntryV1 } from '$lib/reconstruction/scene-authoring-catalog-v1.js';
 	import { sceneDocumentV1Schema, type SceneDocumentV1 } from '$lib/splat/scene-document-v1.js';
@@ -60,6 +62,10 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 		revision?: { manifest: SceneDocumentV1; manifestSha256: string };
 	} | null>(null);
 	let proposal = $state.raw<typeof preview>(null);
+	// Display-only opt-in, tied to one plan so a different plan always starts unchecked.
+	let officeLayoutPlanHash = $state<string | null>(null);
+	const officeLayoutShown = $derived(preview?.plan.environment.kind === 'indoor' && officeLayoutPlanHash === preview.plan.planHash);
+	const displayRecipe = $derived(preview && officeLayoutShown ? withIllustrativeOfficeLayoutV1(preview.recipe) : preview?.recipe);
 	let planAudit = $state.raw<CaseScenePlanAuditV1 | null>(null);
 	let contourBase = $state.raw<NonNullable<NonNullable<typeof preview>['revision']> | null>(null);
 	let polygonEditsDirty = $state(false);
@@ -247,6 +253,20 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 
 	function toggleEvidence(id: string) {
 		selectedEvidenceIds = selectedEvidenceIds.includes(id) ? selectedEvidenceIds.filter((item) => item !== id) : [...selectedEvidenceIds, id];
+	}
+	function prefillScenePrompt() {
+		assistantQuestion = buildScenePromptPrefillV1({
+			caseIntake: caseSceneIntake,
+			evidence: selectedEvidence.map(({ id, title, mimeType }) => ({ id, title, mimeType })),
+			actors,
+			events: events.map(({ eventId, label, sourceEvidenceId, startMs, endMs, uncertaintyMs }) => ({ eventId, label, sourceEvidenceId, startMs, endMs, uncertaintyMs })),
+			why: whyBrief,
+			how: howBrief
+		});
+	}
+	function setOfficeLayoutFromEvent(event: Event) {
+		const checked = (event.currentTarget as HTMLInputElement | null)?.checked ?? false;
+		officeLayoutPlanHash = checked ? preview?.plan.planHash ?? null : null;
 	}
 	function addActor() {
 		if (actors.length >= 64) return;
@@ -604,6 +624,8 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 				<h3>Ask the case assistant</h3>
 				<p class="hint">It can suggest edits to Who, What/When, Where, Why, and How using this case context and selected evidence. Suggestions stay provisional. They do not change case intake, approve claims, render geometry, or save the scene.</p>
 				<label>Your request<textarea rows="3" maxlength="1200" bind:value={assistantQuestion} placeholder="Organize the selected evidence into separate source-clock event proposals…" disabled={assistantStatus !== 'idle'}></textarea></label>
+				<button type="button" onclick={prefillScenePrompt} disabled={assistantStatus !== 'idle'}>Auto-fill from Who / What / Why / How</button>
+				<p class="hint">Auto-fill uses the current form and selected evidence names/IDs. It does not read file contents or verify claims; review and edit the prompt before asking.</p>
 				<div class="actions"><button type="button" onclick={requestAssistantSuggestions} disabled={!assistantQuestion.trim() || assistantStatus !== 'idle'}>{assistantStatus === 'idle' ? 'Ask for suggestions' : 'Assistant working…'}</button>
 					{#if assistantStatus !== 'idle'}<button type="button" onclick={cancelAssistantRequest}>Cancel</button>{/if}</div>
 				{#if assistantStreamText}<details open><summary>{assistantStatus === 'streaming' ? 'Streaming draft response' : 'Assistant response'}</summary><pre>{assistantStreamText}</pre></details>{/if}
@@ -615,7 +637,8 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 				</div>{/if}
 			</section>
 			<section class="environment-step"><h3>Environment</h3><label>Scene shape<select bind:value={environmentKind}>{#each envOptions as option}<option value={option.value}>{option.label}</option>{/each}</select></label><p class="hint">World coordinates are illustrative and uncalibrated. This preview places repeated assets efficiently in one scene area; large-world streaming remains future work.</p></section>
-			<section class="evidence-step"><h3>Case evidence</h3><p class="hint">Choose only sources relevant to this scene. Each event uses one source clock lane.</p>
+			<section class="evidence-step"><h3>Case evidence</h3><p class="hint">Choose only sources relevant to this scene. Each event uses one source clock lane. Upload files to this case first, then return here and select them.</p>
+				<a class="case-upload-link" href={`/cases/${encodeURIComponent(caseId)}/evidence/upload`}>Upload evidence to this case →</a>
 				{#if evidenceItems.length}<ul class="evidence-list">{#each evidenceItems as item (item.id)}<li><label><input type="checkbox" checked={selectedEvidenceIds.includes(item.id)} onchange={() => toggleEvidence(item.id)} /><span>{item.title || 'Untitled evidence'}<small>{item.mimeType ?? 'Media type unavailable'} · {item.id.slice(0, 8)}</small></span></label></li>{/each}</ul>{:else}<p>No evidence available. You can still make an evidence-free blockout.</p>{/if}
 			</section>
 			<section class="objects-step"><h3>People and scene objects</h3><p class="hint">People are pseudonymous visual handles. A scene proxy does not establish identity, age, or role.</p>
@@ -728,12 +751,19 @@ import { requestScenePreviewV1, ScenePreviewRequestErrorV1 } from '$lib/reconstr
 					openPlanHash={(proposal ?? preview)?.plan.planHash ?? null} onOpenRecipe={openWorkerRecipe} />
 			{/key}
 		{/if}
-		{#if preview}
+		{#if preview && displayRecipe}
 			<div class="preview" aria-label="Generated scene preview">
-				{#key `${preview.plan.planHash}:${preview.generatedJobId ?? 'local'}`}
-					<SceneRuntimeRecipeCanvas plan={preview.plan} recipe={preview.recipe} revision={preview.revision} {evidenceItems}
-						bind:annotations bind:saving preparing={busy} persistenceEnabled={scenePersistenceEnabled}
-						onPolygonEditsChanged={(dirty) => { polygonEditsDirty = dirty; }}
+				{#if preview.plan.environment.kind === 'indoor'}
+					<label class="layout-toggle"><input type="checkbox" checked={officeLayoutShown} disabled={saving || busy || polygonEditsDirty}
+						onchange={setOfficeLayoutFromEvent} /> Show illustrative office layout (not evidence)</label>
+					{#if officeLayoutShown}<p class="hint" role="note">Illustrative only. Saving is off while the layout is shown, and edits or notes made in this view are not kept.</p>{/if}
+				{/if}
+				{#key `${preview.plan.planHash}:${preview.generatedJobId ?? 'local'}:${officeLayoutShown}`}
+					<SceneRuntimeRecipeCanvas plan={preview.plan} recipe={displayRecipe} revision={preview.revision} {evidenceItems}
+						bind:annotations={() => annotations, (value) => { if (!officeLayoutShown) annotations = value; }}
+						bind:saving preparing={busy} persistenceEnabled={scenePersistenceEnabled && !officeLayoutShown}
+						persistenceBlockedReason={officeLayoutShown ? 'Saving is off while the illustrative office layout is shown. Untick it to save.' : null}
+						onPolygonEditsChanged={(dirty) => { polygonEditsDirty = dirty && !officeLayoutShown; }}
 						onObjectSelected={(objectId) => workflowActor.send({ type: 'SELECT_OBJECT', objectId })}
 						onSaveRequested={() => workflowActor.send({ type: 'SAVE_REQUESTED' })}
 						onSaveFailed={(message) => workflowActor.send({ type: 'SAVE_FAILED', message })}

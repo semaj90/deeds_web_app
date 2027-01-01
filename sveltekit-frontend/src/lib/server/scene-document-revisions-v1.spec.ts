@@ -94,7 +94,26 @@ describe('scene document revision v1 admission', () => {
 				identityPolicy: 'pseudonymous_visual_handles', motivePolicy: 'unknown_or_cited_hypothesis' }
 		});
 		const note = { id: commandId, eventId: 'EVENT-01', sourceTimeMs: binding.startMs, text: 'Compare this placement with the source', objectId: 'bedroom-1-desk' };
-		const draft = { schema: 'parent-atlas.scene-preview-draft/v1', plan, annotations: [note] };
+		const surfaceAnnotations = [
+			{
+				id: '88888888-8888-4888-8888-888888888888', kind: 'EVIDENCE_MARKER', evidenceId,
+				sourceRevision, objectId: 'OBJECT-ALARM', positionLocal: [0.25, 0.5, -0.75],
+				normalLocal: [0, 1, 0], size: 0.42, rotationRad: 0.3,
+				label: 'Fixture demonstrative marker', authority: 'ILLUSTRATIVE_HYPOTHESIS'
+			},
+			{
+				id: '99999999-9999-4999-8999-999999999999', kind: 'BLOOD_DECAL', evidenceId,
+				sourceRevision, objectId: 'OBJECT-ALARM', positionLocal: [-0.25, 0.1, 0.4],
+				normalLocal: [0, 1, 0], size: 0.65, rotationRad: -0.2,
+				label: 'Fixture demonstrative stain', authority: 'ILLUSTRATIVE_HYPOTHESIS'
+			}
+		];
+		const deformationEdits = [{
+			id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', objectId: 'OBJECT-ALARM', vertexCount: 8,
+			baseGeometrySha256: 'a'.repeat(64), deltas: [{ vertexIndex: 2, dx: 0.01, dy: -0.02, dz: 0.03 }],
+			authority: 'ILLUSTRATIVE_HYPOTHESIS'
+		}];
+		const draft = { schema: 'parent-atlas.scene-preview-draft/v1', plan, annotations: [note], surfaceAnnotations, deformationEdits };
 		const evidenceBindings = [{ evidenceId, sourceRevision }];
 		const command = sceneRevisionCommandV1Schema.parse({ commandId, expectedRevision: 0,
 			manifest: manifest({ evidenceBindings, proceduralPreviewDraft: draft }) });

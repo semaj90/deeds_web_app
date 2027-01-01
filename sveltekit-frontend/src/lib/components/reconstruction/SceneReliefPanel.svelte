@@ -16,6 +16,9 @@
 		depthScale: number;
 		jumpThreshold: number;
 		invertDepth: boolean;
+		/** `[fx, fy, cx, cy]` when the mesh was back-projected through a camera, else null. */
+		camera?: [number, number, number, number] | null;
+		depthUnit?: number | null;
 		canonicalAuthority: false;
 	};
 </script>
@@ -43,13 +46,20 @@
 
 	let files = $state.raw<Partial<Record<Field, File>>>({});
 	let invertDepth = $state(false);
+	const cameraKeys = ['fx', 'fy', 'cx', 'cy'] as const;
+	let camera = $state<Record<(typeof cameraKeys)[number], number | null>>({ fx: null, fy: null, cx: null, cy: null });
+	let depthUnit = $state(0.001);
+	const cameraValues = $derived(cameraKeys.map((key) => camera[key]));
+	const cameraFilled = $derived(cameraValues.filter((value) => value !== null).length);
 	let dragOver = $state<Field | null>(null);
 	let busy = $state(false);
 	let message = $state('');
 	let variants = $state.raw<Variant[]>([]);
 	let controller: AbortController | undefined;
 
-	const ready = $derived(Boolean(files.image && files.mask && files.depth) && !busy);
+	const ready = $derived(
+		Boolean(files.image && files.mask && files.depth) && !busy && (cameraFilled === 0 || cameraFilled === 4)
+	);
 
 	/** A changed input makes any result, finished or in flight, describe other bytes. */
 	function reset() {
@@ -84,7 +94,11 @@
 			body.set('image', image);
 			body.set('mask', mask);
 			body.set('depth', depth);
-			body.set('invertDepth', String(invertDepth));
+			if (cameraFilled === 4) {
+				body.set('invertDepth', 'false');
+				body.set('camera', JSON.stringify(cameraValues));
+				body.set('depthUnit', String(depthUnit));
+			} else body.set('invertDepth', String(invertDepth));
 			const response = await fetch(endpoint, { method: 'POST', body, signal: mine.signal });
 			if (!response.ok) {
 				const failure = await response.json().catch(() => null);
@@ -149,8 +163,22 @@
 		{/each}
 	</div>
 
+	<details class="camera">
+		<summary>Camera calibration (optional)</summary>
+		<p class="note">
+			Use only with measured depth along the camera axis, the same size as the image. Fill all four values
+			to back-project the mesh; leave them empty for a relative relief.
+		</p>
+		<div class="fields">
+			{#each cameraKeys as key (key)}
+				<label>{key}<input type="number" step="any" min="0" data-testid="relief-camera-{key}" bind:value={camera[key]} oninput={reset} /></label>
+			{/each}
+			<label>metres per depth value<input type="number" step="any" min="0" data-testid="relief-depth-unit" bind:value={depthUnit} oninput={reset} /></label>
+		</div>
+	</details>
+
 	<div class="actions">
-		<label><input type="checkbox" bind:checked={invertDepth} onchange={reset} /> Invert depth (brighter is farther)</label>
+		<label><input type="checkbox" bind:checked={invertDepth} onchange={reset} disabled={cameraFilled === 4} /> Invert depth (brighter is farther)</label>
 		<button type="button" disabled={!ready} onclick={run}>{busy ? 'Generating…' : 'Generate relief'}</button>
 	</div>
 
@@ -227,6 +255,19 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	.fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+		gap: 0.5rem;
+	}
+	.fields label {
+		display: grid;
+		font-size: 0.75rem;
+	}
+	.fields input {
+		width: 100%;
+		min-width: 0;
 	}
 	button:disabled {
 		opacity: 0.5;

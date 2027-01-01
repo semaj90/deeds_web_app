@@ -8,7 +8,7 @@ import { onMount, onDestroy } from 'svelte';
 import { createActor, type ActorRefFrom } from 'xstate';
 import Icon from '$lib/components/ui/Icon.svelte';
 import { getEvidenceUploadDurationSamples, recordEvidenceUploadDuration } from './upload-progress-storage';
-import { admitEvidenceProgressEventV1, caseEvidenceProgressEventUrlV1 } from './evidence-progress-event-client-v1.js';
+import { admitEvidenceProgressEventV1, caseEvidenceProgressEventUrlV1, parseEvidenceProgressControlCodeV1 } from './evidence-progress-event-client-v1.js';
 import AnalysisStageFailures from './AnalysisStageFailures.svelte';
 import { fetchAnalysisCompletionV1, readAnalysisCompletionV1, type AnalysisCompletionStateV1 } from './analysis-completion-state-v1.js';
 import { evidenceUploadProgressMachine } from '$lib/machines/evidence-upload-progress-machine';
@@ -45,6 +45,9 @@ let elapsedTimer: ReturnType<typeof setInterval> | undefined;
 // SSE connection
 let eventSource: EventSource | null = null;
 let lastEventSequence = 0n;
+// Drops since the last admitted event; native reconnect is cut off past the limit.
+const MAX_CONSECUTIVE_DROPS = 5;
+let consecutiveDrops = 0;
 let actor: ActorRefFrom<typeof evidenceUploadProgressMachine> | undefined;
 let actorSubscription: { unsubscribe: () => void } | undefined;
 
@@ -139,6 +142,7 @@ function connectSSE() {
 		});
 		if (!result.accepted) return;
 		lastEventSequence = result.sequence;
+		consecutiveDrops = 0;
 		const data = result.envelope;
 		const status = data.status;
 		const terminalStep = status === 'completed' ? 'complete' : status === 'failed' ? 'error' : null;
@@ -164,8 +168,15 @@ function connectSSE() {
 		}
 	});
 
-	eventSource.addEventListener('stream-error', () => {
-		// The EventSource instance remains open; native reconnection resends Last-Event-ID.
+	eventSource.addEventListener('stream-error', (e) => {
+		// A source mismatch is permanent for this job: reconnecting would replay the same rejected event.
+		if (parseEvidenceProgressControlCodeV1('stream-error', (e as MessageEvent<string>).data) === 'SOURCE_REVISION_UNAVAILABLE') {
+			actor?.send({ type: 'STREAM_ENDED', message: 'The evidence source revision could not be verified. Refresh the evidence status.' });
+			eventSource?.close();
+			eventSource = null;
+			return;
+		}
+		// Otherwise the EventSource stays open; native reconnection resends Last-Event-ID.
 		actor?.send({ type: 'CONNECTION_LOST' });
 	});
 
@@ -224,6 +235,13 @@ function connectSSE() {
 	});
 
 	eventSource.onerror = () => {
+		// readyState 2 (CLOSED) means the browser will not retry, e.g. a 401, 403 or 404 response.
+		if (eventSource?.readyState === 2 || ++consecutiveDrops >= MAX_CONSECUTIVE_DROPS) {
+			actor?.send({ type: 'STREAM_ENDED', message: 'Processing status is unavailable. Refresh the evidence status.' });
+			eventSource?.close();
+			eventSource = null;
+			return;
+		}
 		// Keep this EventSource alive so browser-managed reconnect preserves its cursor.
 		actor?.send({ type: 'CONNECTION_LOST' });
 	};

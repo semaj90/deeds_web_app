@@ -39,7 +39,7 @@ function inspectLatestGanReadonlyReceipt() {
 			database: db?.database ?? null,
 			port: db?.port ?? null,
 			transactionReadOnly: txReadOnly,
-			writesPerformed: parsed?.writesPerformed === false,
+			noWritesPerformed: parsed?.writesPerformed === false,
 			validIdentity: Boolean(db?.database && db?.port && txReadOnly && parsed?.writesPerformed === false),
 		};
 	} catch {

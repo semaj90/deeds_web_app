@@ -1,0 +1,38 @@
+{
+  "schema": "atlas.eg2-gpu-topk-nibble-check.v1",
+  "rows": 223539,
+  "queries": 200,
+  "device": "NVIDIA GeForce RTX 3060 Ti",
+  "canonicalAuthority": false,
+  "databaseWrites": false,
+  "exact": {
+    "gpuSeconds": 0.78,
+    "cpuSeconds": 0.28,
+    "gpuRecallAgainstCpu": 1.0,
+    "identicalIdSetQueries": 200
+  },
+  "nibble4bit": [
+    {
+      "variant": "none",
+      "recallAt10": 0.832,
+      "recallAt10AfterExactRerankOf100": 1.0,
+      "codeBytes": 86733132,
+      "fp32Bytes": 686711808
+    },
+    {
+      "variant": "isoquant_fast",
+      "recallAt10": 0.8945,
+      "recallAt10AfterExactRerankOf100": 1.0,
+      "codeBytes": 86733132,
+      "fp32Bytes": 686711808
+    },
+    {
+      "variant": "isoquant_full",
+      "recallAt10": 0.9205,
+      "recallAt10AfterExactRerankOf100": 1.0,
+      "codeBytes": 86733132,
+      "fp32Bytes": 686711808
+    }
+  ],
+  "peakTorchVramMiB": 213
+}

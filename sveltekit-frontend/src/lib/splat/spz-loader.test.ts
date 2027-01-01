@@ -176,6 +176,34 @@ describe('parseSpz: fail-closed cases', () => {
 		expectCode(buildSpz({ streams: validStreams(), flags: 0x2 }), 'SPZ_EXTENSIONS_UNSUPPORTED');
 	});
 
+	it('accepts only a RUB coordinate record and the LichtFeld stamp', () => {
+		const record = (type: number, payload: number[]) => {
+			const b = new Uint8Array(8 + payload.length);
+			new DataView(b.buffer).setUint32(0, type, true);
+			new DataView(b.buffer).setUint32(4, payload.length, true);
+			b.set(payload, 8);
+			return b;
+		};
+		// splice records between the 32-byte header and the TOC
+		const withRecords = (...records: Uint8Array[]) => {
+			const base = buildSpz({ streams: validStreams(), flags: 0x2 });
+			const ext = records.flatMap((r) => [...r]);
+			const out = new Uint8Array([...base.subarray(0, 32), ...ext, ...base.subarray(32)]);
+			new DataView(out.buffer).setUint32(16, 32 + ext.length, true);
+			return out;
+		};
+		const rub = record(0xadbe0003, [4, 0, 0, 0]);
+		const stamp = record(0x4c465001, [123, 125]);
+		expect(parseSpz(withRecords(rub, stamp))).toEqual(parseSpz(buildSpz({ streams: validStreams() })));
+		for (const bad of [
+			withRecords(record(0xadbe0003, [6, 0, 0, 0])),
+			withRecords(record(0xadbe0002, [0, 0, 0, 0])),
+			withRecords(rub, rub),
+			withRecords(record(0x4c465001, new Array(5000).fill(0))),
+			withRecords(rub.subarray(0, 10))
+		]) expectCode(bad, 'SPZ_EXTENSIONS_UNSUPPORTED');
+	});
+
 	it('rejects a stream count other than six', () => {
 		expectCode(buildSpz({ streams: validStreams(), numStreams: 5 }), 'SPZ_STREAM_COUNT_UNEXPECTED');
 	});

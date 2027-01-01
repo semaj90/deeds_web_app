@@ -38,6 +38,7 @@ function eventRow(eventSeq: string, status: string) {
 		stage: status,
 		status,
 		source_revision: `sha256:${'0'.repeat(64)}`,
+		current_source_revision: `sha256:${'0'.repeat(64)}`,
 		progress: status === 'completed' ? '100' : '40',
 	};
 }
@@ -250,6 +251,50 @@ describe('case-scoped evidence job SSE', () => {
 		const body = await response.text();
 		expect(body).toContain('event: stream-error\ndata: {"code":"PROGRESS_READ_UNAVAILABLE"}\n\n');
 		expect(body).not.toContain('analysis_job_events does not exist');
+	});
+
+	it('withholds an event recorded under a superseded evidence hash and ends with SOURCE_REVISION_UNAVAILABLE', async () => {
+		const staleRevision = `sha256:${'1'.repeat(64)}`;
+		const currentRevision = `sha256:${'2'.repeat(64)}`;
+		execute
+			.mockResolvedValueOnce({ rows: [scopedJobRow()] })
+			.mockResolvedValueOnce(pollRows([
+				{ ...eventRow('42', 'running'), source_revision: staleRevision, current_source_revision: currentRevision },
+			]));
+		const response = await GET({
+			params: { caseId, jobId },
+			locals: { user: { id: 7 } },
+			request: request(),
+		} as never);
+
+		expect(response.status).toBe(200);
+		const body = await response.text();
+		expect(body).toContain('event: stream-error\ndata: {"code":"SOURCE_REVISION_UNAVAILABLE"}\n\n');
+		expect(body).not.toContain('event: analysis-progress');
+		expect(body).not.toContain(staleRevision);
+		expect(body).not.toContain('id: 42');
+	});
+
+	it('delivers only the prefix of events that match the current evidence hash', async () => {
+		const currentRevision = `sha256:${'2'.repeat(64)}`;
+		execute
+			.mockResolvedValueOnce({ rows: [scopedJobRow()] })
+			.mockResolvedValueOnce(pollRows([
+				{ ...eventRow('40', 'queued'), source_revision: currentRevision, current_source_revision: currentRevision },
+				{ ...eventRow('41', 'running'), source_revision: `sha256:${'1'.repeat(64)}`, current_source_revision: currentRevision },
+				{ ...eventRow('42', 'completed'), source_revision: currentRevision, current_source_revision: currentRevision },
+			]));
+		const response = await GET({
+			params: { caseId, jobId },
+			locals: { user: { id: 7 } },
+			request: request(),
+		} as never);
+
+		const body = await response.text();
+		expect(body).toContain('id: 40\n');
+		expect(body).not.toContain('id: 41\n');
+		expect(body).not.toContain('id: 42\n');
+		expect(body).toContain('SOURCE_REVISION_UNAVAILABLE');
 	});
 
 	it('ends explicitly when retention removed events newer than the client cursor', async () => {

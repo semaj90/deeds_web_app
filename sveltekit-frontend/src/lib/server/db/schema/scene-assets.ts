@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, customType, index, integer, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { cases } from '../schema-postgres.js';
 
 /** Case scene object bytes in SeaweedFS; separate from both legal evidence and Atlas code artifacts. */
@@ -23,4 +23,25 @@ export const sceneAssets = pgTable('scene_assets', {
 	check('scene_assets_sha256_ck', sql`${table.sha256} ~ '^[0-9a-f]{64}$'`),
 	check('scene_assets_byte_length_ck', sql`${table.byteLength} > 0 and ${table.byteLength} <= 67108864`),
 	check('scene_assets_content_type_ck', sql`(${table.format} = 'GLB' and ${table.contentType} = 'model/gltf-binary') or (${table.format} = 'SOG' and ${table.contentType} = 'application/vnd.parent-atlas.streamed-sog+json') or (${table.format} = 'PNG' and ${table.contentType} = 'image/png') or (${table.format} = 'WEBP' and ${table.contentType} = 'image/webp') or (${table.format} = 'MOTION_GLB' and ${table.contentType} = 'model/gltf-binary')`)
+]);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/** Editable search fields for a scene asset; `scene_assets` itself rejects UPDATE. Never evidence. */
+export const sceneAssetMeshMetadata = pgTable('scene_asset_mesh_metadata', {
+	assetId: uuid('asset_id').primaryKey().references(() => sceneAssets.assetId, { onDelete: 'restrict' }),
+	label: text('label').notNull(),
+	taxonomyCode: smallint('taxonomy_code').notNull(),
+	lod: smallint('lod').notNull(),
+	triangleCount: integer('triangle_count').notNull(),
+	featureMask: bytea('feature_mask').notNull().default(sql`decode(repeat('00', 32), 'hex')`),
+	updatedBy: integer('updated_by').notNull(),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => [
+	index('scene_asset_mesh_metadata_label_idx').on(table.label),
+	check('scene_asset_mesh_metadata_label_ck', sql`${table.label} = btrim(${table.label}) and char_length(${table.label}) between 1 and 120`),
+	check('scene_asset_mesh_metadata_taxonomy_ck', sql`${table.taxonomyCode} between 0 and 255`),
+	check('scene_asset_mesh_metadata_lod_ck', sql`${table.lod} between 0 and 2`),
+	check('scene_asset_mesh_metadata_triangles_ck', sql`${table.triangleCount} > 0`),
+	check('scene_asset_mesh_metadata_mask_ck', sql`octet_length(${table.featureMask}) = 32`)
 ]);

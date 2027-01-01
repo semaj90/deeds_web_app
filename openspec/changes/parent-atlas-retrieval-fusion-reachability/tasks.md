@@ -18,9 +18,9 @@ calls `rrf-multi-vector.ts::fuseLanesViaRrf` for content/summary/title/keywords.
 These are separate paths, not one proven nested call chain. The route checks
 `locals.user`; this is authentication, not proof of an admin-role gate.
 
-- [x] RF6-EXECUTOR-LANE-TRACE-01 record the above current call sites and retain
+- [x] RF6-EXECUTOR-LANE-TRACE-01 record the above current call sites and retain; evidence receipt: `.tmp/review/rf6-executor-lane-owner-current-source-v1.json` (11/11 current-source checks).
   SearchRuntime as the production spine; do not elevate combineViaRRF.
-- [x] RF6-EXECUTOR-LANE-OWNER-01 extend the existing owner matrix with explicit
+- [x] RF6-EXECUTOR-LANE-OWNER-01 extend the existing owner matrix with explicit; evidence receipt: `.tmp/review/rf6-executor-lane-owner-current-source-v1.json` (11/11 current-source checks).
   delegate/retain decisions for these paths and define logical dense lane vs executor
   metadata (qdrant/turbovec/cuvs/cagra); supersede only conflicting matrix decisions.
   **PROVEN 2026-09-05 by current-source trace**:
@@ -32,7 +32,7 @@ These are separate paths, not one proven nested call chain. The route checks
   `multi-vector-orchestrator.ts::fuseLanesViaRrf` remains a separate path pending its
   envelope/replay. Executor labels are evidence, never additional dense votes. No
   runtime, datastore, cache, model, or endpoint writes occurred.
-- [x] RF6-SEMANTIC-VOTE-01 after that decision, implement one semantic vote per
+- [x] RF6-SEMANTIC-VOTE-01 after that decision, implement one semantic vote per; current regression receipt: `.tmp/review/rf6-current-searchruntime-fusion-tests-v1.json` (49/49 fixture tests; no live executor claim).
   revision-qualified candidate, preserve executor evidence, and prove duplicate
   hits/rank ties plus distinct canonical chunks using focused regressions.
   **PROVEN 2026-09-05** by `scripts/atlas/prove-rf6-semantic-vote-v1.mjs`:
@@ -43,29 +43,20 @@ These are separate paths, not one proven nested call chain. The route checks
   RRF contribution regardless of Qdrant/TurboVec executor count. Distinct hydrated
   chunks and source revisions remain separate; equal-score executor ties replay
   deterministically. No datastore, cache, model, or endpoint writes occurred.
-- [x] RF6-SEMANTIC-REPLAY-01 run a bounded read-only production-spine replay with
-  both semantic executors; no promotion, exposure, ledger, cache, or model writes.
-  **PROVEN 2026-09-06** by the direct-owner replay
-  `scripts/atlas/prove-rf6-semantic-live-readonly-v1.mjs`, which deliberately
-  bypasses `/api/search/rrf` because that route writes `rrf:query_counts` and
-  `rrf:query:{hash}` analytics. The real
-  `rrf-integration.ts::multiLaneRetrievalWithRRF` path returned Qdrant=1 and
-  TurboVec=7 live candidates. Three returned candidates carried semantic support;
-  all reconstructed to exactly one logical semantic RRF contribution, with zero
-  vote violations. Read-only mode suppresses embedding-cache writeback and skips
-  the optional Gemma/Bifrost concept-enrichment branch. PostgreSQL tuple-write
-  stats were unchanged; relevant Valkey key/type/value fingerprints were
-  unchanged; Qdrant, Neo4j, and model writes were not performed. Receipt:
-  `docs/reports/rf6-semantic-live-readonly-replay-v1.json`. Focused regressions
-  (`rrf-canonical-identity.test.ts`, `rf6-live-replay-01.test.ts`) also pass 17/17.
+- [~] RF6-SEMANTIC-REPLAY-01 attempted bounded read-only production-spine replay; partial, not proven. Receipt: `docs/reports/rf6-semantic-live-readonly-replay-v1.json` (`RF6_SEMANTIC_REPLAY_NOT_PROVEN`, Qdrant=1, TurboVec=0).
+  Acceptance requires both semantic executors; promotion, exposure, ledger, cache,
+  and model writes are out of scope.
+  The retained report is authoritative for this attempt: `bothSemanticExecutorsReturned=false`.
+  An older prose sentence in this ledger said TurboVec=7; it conflicts with the
+  receipt's TurboVec=0 and is not accepted as evidence. The replay bypassed
+  `/api/search/rrf` because that route writes analytics. The report records the
+  read-only mode, no datastore/cache/model writes, and one logical vote for the
+  single semantic result; that does not satisfy the two-executor gate. The current
+  fixture regressions are separately recorded in
+  `.tmp/review/rf6-current-searchruntime-fusion-tests-v1.json` (49/49).
 
-  **Current rerun note 2026-09-06:** the intended SvelteKit/`tsx` launcher reached
-  the live path, but this attempt returned Qdrant=1 and TurboVec=0 because the
-  configured TurboVec gRPC lane was unavailable. The receipt therefore remains
-  `RF6_SEMANTIC_REPLAY_NOT_PROVEN` for this attempt; the earlier successful
-  read-only receipt above is retained as historical evidence. A seeded Qdrant
-  timeout was also corrected to fall through to the unfiltered canonical
-  `semantic_768` query instead of suppressing the entire dense lane.
+  A seeded Qdrant timeout was corrected to fall through to the unfiltered
+  canonical `semantic_768` query instead of suppressing the entire dense lane.
 
   **Runtime diagnosis 2026-09-06:** the TurboVec gRPC health probe itself is
   reachable, but reports `indexed=0` and `dim=64`. The current semantic replay
@@ -129,14 +120,14 @@ this boundary; no Qdrant data or projection writes are part of the change.
 
 ### RF6-SEMANTIC-VOTE-PRECONDITIONS-01 — 2026-09-05
 
-- [x] Current-source precondition audit completed by
+- [x] Current-source precondition audit: fail-closed status now requires all checks; current receipt `.tmp/review/rf6-semantic-vote-preconditions-current-source-v3.json` passes 15/15 checks. Status reducer regression: `scripts/atlas/lib/rf6-preconditions-status-v1.test.mjs` (2/2); no runtime proof.
   `scripts/atlas/prove-rf6-semantic-vote-preconditions-v1.mjs`.
   The proof now records the additive HTTP and canonical split-gRPC source path.
   The proof remains a source-contract precondition, not a live promotion claim;
   complete cross-executor qualification still requires the live gRPC replay.
   Report:
   `docs/reports/rf6-semantic-vote-preconditions-v1.json`.
-- [x] `TURBOVEC-CANONICAL-ENVELOPE-HTTP-01` — additive HTTP propagation implemented:
+- [x] `TURBOVEC-CANONICAL-ENVELOPE-HTTP-01` — additive HTTP identity propagation; evidence receipts: `.tmp/review/rf6-semantic-vote-preconditions-current-source-v3.json` and `.tmp/review/turbovec-prefilter-current-test-v1.json` (15 source checks, 1 adapter test; no live endpoint claim).
   `scripts/atlas/prove-turbovec-ann-grpc.mjs` carries Qdrant identity/revision payload
   fields into `/build`, the live owner `sveltekit-frontend/scripts/turbovec-sidecar.py`
   retains them by stable index position and returns them as optional `identity`, and
@@ -145,8 +136,8 @@ this boundary; no Qdrant data or projection writes are part of the change.
   Node syntax checks plus the focused SearchRuntime fusion regression passed; the
   canonical `turbovec.proto` now carries the optional `CandidateIdentity` envelope,
   while `turbovec_cuda.proto` remains compatibility-only.
-- [x] `TURBOVEC-CANONICAL-ENVELOPE-GRPC-01` — implementation wiring completed but
-  live-proven status remains open: `TurboVecService` now owns ANN health/search,
+- [x] `TURBOVEC-CANONICAL-ENVELOPE-GRPC-01` — implementation wiring evidence receipt: `.tmp/review/rf6-semantic-vote-preconditions-current-source-v3.json` (15/15 source checks); live-proven status remains open.
+  `TurboVecService` now owns ANN health/search,
   `GpuBridgeService` owns tensor methods, and the bridge keeps the deprecated
   `TurboVecCudaService` registered for compatibility. The canonical ANN response
   carries optional identity/revision metadata from the Python sidecar. Static source

@@ -15,12 +15,31 @@ describe('GAN Validation Gate & PG18 / Ontology Recommender Integration', () => 
 			hook: string;
 			status: string;
 			census: { total: number; done: number; partial: number; open: number };
+			violations: Array<{ code: string; count: number }>;
 			policy: string;
+			latestReadonlyReceipt: null | {
+				transactionReadOnly: boolean;
+				noWritesPerformed: boolean;
+				validIdentity: boolean;
+			};
 		};
 		expect(parsed.hook).toBe('gan-validation-gate');
-		// The hook's clear status is CENSUS_CLEAR (zero violations); it never emits PASS.
-		expect(parsed.status).toBe('CENSUS_CLEAR');
+		// Match the hook's documented state machine; a dirty repository must remain visibly dirty.
+		const expectedStatus = parsed.violations.length > 0
+			? 'UNSUPPORTED_COMPLETION_CLAIMS'
+			: parsed.census.done > 0
+				? 'REFERENCED_CLAIMS_STILL_REQUIRE_INDEPENDENT_READBACK'
+				: 'CENSUS_CLEAR';
+		expect(parsed.status).toBe(expectedStatus);
+		if (parsed.status === 'UNSUPPORTED_COMPLETION_CLAIMS') {
+			expect(parsed.violations.some((violation) => violation.code === 'DONE_WITHOUT_EVIDENCE_REF')).toBe(true);
+		}
 		expect(parsed.policy).toBe('CREATED != WIRED != PROVEN != DONE');
+		if (parsed.latestReadonlyReceipt) {
+			expect(parsed.latestReadonlyReceipt.transactionReadOnly).toBe(true);
+			expect(parsed.latestReadonlyReceipt.noWritesPerformed).toBe(true);
+			expect(parsed.latestReadonlyReceipt.validIdentity).toBe(true);
+		}
 		expect(parsed.census.total).toBe(
 			parsed.census.done + parsed.census.partial + parsed.census.open
 		);

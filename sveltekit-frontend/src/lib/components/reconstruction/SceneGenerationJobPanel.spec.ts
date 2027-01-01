@@ -94,3 +94,113 @@ describe('Scene Builder generation jobs', () => {
 		await waitFor(() => expect(onOpenRecipe).toHaveBeenCalledWith(jobId, recipe, expect.objectContaining({ sceneId, planHash: plan.planHash }), null));
 	});
 });
+
+describe('Scene generation job live stream', () => {
+	class StubEventSource {
+		static instances: StubEventSource[] = [];
+		static last(): StubEventSource | undefined { return StubEventSource.instances.at(-1); }
+		listeners = new Map<string, (ev: MessageEvent<string>) => void>();
+		onerror: (() => void) | null = null;
+		closed = false;
+		constructor(public url: string) { StubEventSource.instances.push(this); }
+		addEventListener(name: string, fn: (ev: MessageEvent<string>) => void) { this.listeners.set(name, fn); }
+		emit(name: string, data: unknown, lastEventId = '') {
+			this.listeners.get(name)?.({ data: JSON.stringify(data), lastEventId } as MessageEvent<string>);
+		}
+		close() { this.closed = true; }
+	}
+
+	it('admits stored events into the status line and keeps terminal status after the stream closes', async () => {
+		StubEventSource.instances = [];
+		vi.stubGlobal('EventSource', StubEventSource);
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ jobId, sceneId, planHash: plan.planHash, status: 'queued' })));
+		const view = render(SceneGenerationJobPanel, { caseId, plan: null, disabled: false });
+		await fireEvent.click(await view.findByRole('button', { name: 'Refresh job status' }));
+		await waitFor(() => expect(StubEventSource.last()?.url).toBe(`/api/cases/${caseId}/scene-reconstruction/jobs/${jobId}/events`));
+		const source = StubEventSource.last()!;
+		const frame = (sequence: number, fromStatus: string | null, toStatus: string, reasonCode: string) => ({
+			eventId: `00000000-0000-4000-8000-00000000000${sequence}`, jobId, caseId, sequence,
+			fromStatus, toStatus, reasonCode, createdAt: '2026-12-31T23:51:48.000Z',
+		});
+		source.emit('scene-job-event', frame(1, null, 'queued', 'PLAN_ADMITTED'), '1');
+		source.emit('scene-job-event', frame(2, 'queued', 'running', 'WORKER_CLAIMED'), '2');
+		source.emit('scene-job-event', frame(3, 'running', 'completed', 'VERIFIED_RECIPE_PUBLISHED'), '3');
+		await waitFor(() => expect(view.getByRole('status')).toHaveTextContent('Scene recipe ready'));
+		expect(source.closed).toBe(true);
+		expect(view.queryByRole('button', { name: 'Refresh job status' })).toBeNull();
+		expect(view.queryByText(/%/)).toBeNull();
+		vi.unstubAllGlobals();
+	});
+
+	it('closes the stream on unmount', async () => {
+		StubEventSource.instances = [];
+		vi.stubGlobal('EventSource', StubEventSource);
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ jobId, sceneId, planHash: plan.planHash, status: 'running' })));
+		const view = render(SceneGenerationJobPanel, { caseId, plan: null, disabled: false });
+		await fireEvent.click(await view.findByRole('button', { name: 'Refresh job status' }));
+		await waitFor(() => expect(StubEventSource.last()).toBeDefined());
+		const source = StubEventSource.last()!;
+		view.unmount();
+		expect(source.closed).toBe(true);
+		vi.unstubAllGlobals();
+	});
+});
+
+describe('Scene generation job stream lifecycle', () => {
+	class RefusableEventSource {
+		static instances: RefusableEventSource[] = [];
+		readyState = 1;
+		listeners = new Map<string, (ev: MessageEvent<string>) => void>();
+		onerror: (() => void) | null = null;
+		closed = false;
+		constructor(public url: string) { RefusableEventSource.instances.push(this); }
+		addEventListener(name: string, fn: (ev: MessageEvent<string>) => void) { this.listeners.set(name, fn); }
+		close() { this.closed = true; }
+	}
+	const queued = () => response({ jobId, sceneId, planHash: plan.planHash, status: 'queued' });
+	const mount = async (fetchJob: ReturnType<typeof vi.fn>) => {
+		RefusableEventSource.instances = [];
+		vi.stubGlobal('EventSource', RefusableEventSource);
+		vi.stubGlobal('fetch', fetchJob);
+		const view = render(SceneGenerationJobPanel, { caseId, plan: null, disabled: false });
+		await waitFor(() => expect(RefusableEventSource.instances).toHaveLength(1));
+		return view;
+	};
+
+	it('reconnects after a dropped stream instead of stopping', async () => {
+		const view = await mount(vi.fn().mockResolvedValueOnce(queued()));
+		RefusableEventSource.instances[0]!.onerror?.();
+		await waitFor(() => expect(view.getByText('Reconnecting live updates…')).toBeInTheDocument());
+		await waitFor(() => expect(RefusableEventSource.instances).toHaveLength(2), { timeout: 3000 });
+		expect(RefusableEventSource.instances[0]!.closed).toBe(true);
+		view.unmount();
+		expect(RefusableEventSource.instances[1]!.closed).toBe(true);
+	});
+
+	it('still notices completion when an open stream goes silent', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const view = await mount(vi.fn()
+				.mockResolvedValueOnce(queued())
+				.mockResolvedValueOnce(response({ jobId, sceneId, status: 'completed', progress: 100 })));
+			await vi.advanceTimersByTimeAsync(30_000);
+			await waitFor(() => expect(view.getByText('Scene recipe ready')).toBeInTheDocument());
+			expect(RefusableEventSource.instances[0]!.closed).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('reads the status when the stream is refused and says access is gone on 404', async () => {
+		const fetchJob = vi.fn()
+			.mockResolvedValueOnce(queued())
+			.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, job: null, error: 'Not found' }), { status: 404 }));
+		const view = await mount(fetchJob);
+		const source = RefusableEventSource.instances[0]!;
+		source.readyState = 2;
+		source.onerror?.();
+		await waitFor(() => expect(view.getByText('This job is no longer available to you.')).toBeInTheDocument());
+		expect(fetchJob).toHaveBeenCalledTimes(2);
+		expect(RefusableEventSource.instances).toHaveLength(1);
+	});
+});

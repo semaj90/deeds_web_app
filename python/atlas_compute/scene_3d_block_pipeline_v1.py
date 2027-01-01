@@ -41,6 +41,10 @@ GLB_MAGIC_LE_V1 = 0x46546C67  # b"glTF"
 SPZ_MAGIC_LE_V1 = 0x5053474E  # b"NGSP"
 SPZ_VERSION_V4 = 4
 SPZ_HEADER_BYTES_V1 = 32
+SPZ_EXT_MAX_BYTES_V1 = 4096
+SPZ_EXT_ADOBE_COORDINATE_SYSTEM_V1 = 0xADBE0003
+SPZ_EXT_LICHTFELD_PROVENANCE_V1 = 0x4C465001
+SPZ_COORDINATE_RUB_V1 = 4
 
 
 def _sha256_bytes(data: bytes | memoryview) -> str:
@@ -263,6 +267,33 @@ def validate_glb_bytes_v1(data: bytes) -> dict[str, Any]:
     return {"format": "glb", "version": 2, "byteLength": len(data), "sha256": _sha256_bytes(data)}
 
 
+def _check_spz_extensions_v1(data: bytes, end: int) -> None:
+    """Walk [u32 type][u32 length][payload] records up to the TOC; same rules as `spz-loader.ts`."""
+
+    def fail(why: str) -> None:
+        raise ValueError(f"SPZ_EXTENSIONS_UNSUPPORTED:{why}")
+
+    if end <= SPZ_HEADER_BYTES_V1 or end > len(data) or end - SPZ_HEADER_BYTES_V1 > SPZ_EXT_MAX_BYTES_V1:
+        fail(f"extension area ends at {end}")
+    seen: set[int] = set()
+    at = SPZ_HEADER_BYTES_V1
+    while at < end:
+        if at + 8 > end:
+            fail("truncated record header")
+        kind, length = struct.unpack_from("<II", data, at)
+        if length > end - at - 8:
+            fail("truncated record payload")
+        if kind in seen:
+            fail(f"duplicate record 0x{kind:x}")
+        seen.add(kind)
+        if kind == SPZ_EXT_ADOBE_COORDINATE_SYSTEM_V1:
+            if length != 4 or struct.unpack_from("<I", data, at + 8)[0] != SPZ_COORDINATE_RUB_V1:
+                fail("coordinate system is not RUB")
+        elif kind != SPZ_EXT_LICHTFELD_PROVENANCE_V1:
+            fail(f"unknown record 0x{kind:x}")
+        at += 8 + length
+
+
 def validate_spz_v4_header_v1(
     data: bytes,
     *,
@@ -280,7 +311,7 @@ def validate_spz_v4_header_v1(
     if version != SPZ_VERSION_V4:
         raise ValueError(f"SPZ_UNSUPPORTED_VERSION:{version}")
     if flags & 0x2:
-        raise ValueError("SPZ_EXTENSIONS_UNSUPPORTED")
+        _check_spz_extensions_v1(data, struct.unpack_from("<I", data, 16)[0])
     sh_coeffs = (sh_degree + 1) ** 2 - 1
     # positions(12B) + alphas(4B) + colors(12B) + scales(12B) + rotations(16B) + sh(sh_coeffs*12B)
     estimated_decoded_bytes = num_points * (56 + sh_coeffs * 12)

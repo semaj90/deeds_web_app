@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   adaptProfilesToCandidateFeatureMatrixV1,
+  encodeCandidateFeaturePresencePfb1V1,
   retrievalCandidateFeatureMatrixReceiptV1Schema,
   serializeCandidateFeatureMatrixAdapterV1,
   verifyCandidateFeatureMatrixAdapterReadbackV1,
 } from './candidate-feature-matrix-adapter-v1.js';
+import { decodePackedFeatureBlockV1 } from '$lib/gpu/packed-feature-block-v1.js';
 import type { ChunkRetrievalProfileV1 } from './chunk-retrieval-profile-v1.js';
 import { candidateOrdinalMapChecksum, materializeCandidateOrdinalMap } from '../atlas/features/canonical-candidate-v1.js';
 import { formatSha256RevisionV1, normalizeSha256HexV1 } from '../atlas/prefill/canonical-hash-v1.js';
@@ -127,6 +129,31 @@ describe('candidate feature matrix adapter v1', () => {
     expect(result.matrix.presence_mask[0]).toBe(0);
     expect(result.matrix.presence_mask[21]).toBe(1);
     expect(result.matrix.presence_mask[22]).toBe(1);
+  });
+
+  it('packs only the revision-bound availability mask and preserves ordinal bindings', async () => {
+    const candidates = [profile('a'), profile('b')];
+    const result = adaptProfilesToCandidateFeatureMatrixV1({
+      profiles: candidates,
+      ordinalMap: ordinalMap(candidates),
+      executorProvenance: [{ executor: 'fixture', executorRevision: 'fixture:v1' }],
+    });
+    const packed = await encodeCandidateFeaturePresencePfb1V1(result);
+    const decoded = await decodePackedFeatureBlockV1(packed.bytes, packed.featureMapRevision);
+    const bits = Array.from({ length: decoded.logicalBitCount }, (_, index) =>
+      (decoded.maskBytes[index >> 3]! >> (index & 7)) & 1);
+
+    expect(packed.schema).toBe('atlas.candidate-feature-presence-pfb1.v1');
+    expect(packed.candidateOrdinalMapRevision).toBe(result.ordinalMapRevision);
+    expect(packed.candidateOrdinalMapChecksum).toBe(result.ordinalMapChecksum);
+    expect(packed.featureVocabularyChecksum).toBe(result.receipt.featureVocabularyChecksum);
+    expect(packed.rowBindingChecksum).toBe(result.rowBindingChecksum);
+    expect(packed.matrixChecksum).toBe(result.matrixChecksum);
+    expect(packed.nibbleCount).toBe(0);
+    expect(bits).toEqual(Array.from(result.matrix.presence_mask));
+    expect(packed.canonicalAuthority).toBe(false);
+    expect(packed.writesPerformed).toBe(false);
+    expect(packed.rankingPromotion).toBe(false);
   });
 
   it('rejects mixed revisions and duplicate canonical packet keys', () => {

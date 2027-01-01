@@ -1,0 +1,56 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "MOTION-SPLINE-01",
+  "taskId": "MOTION-SPLINE-01",
+  "taskHash": "sha256:f685c09ea627c2c282930f6de4639bbf6c35b52109043656608af3f5168dbcc5",
+  "fingerprint": "sha256:77767ab04ebeb6008e7538fdb7c151b1df92cdb703cc6168194cfb1e3516f4fc",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1587",
+  "validatedAt": "2027-01-01T06:07:24.364Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.ts",
+      "sha256": "sha256:02fb2523a32bbcda0aeda2271b26f39c8cd0e1f8a2d42be2efed7ca1b27ed9f5",
+      "uncommitted": true
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/reconstruction/scene-motion-v1.spec.ts",
+      "sha256": "sha256:80f1375a3b3d3ec6ef9ef38864d03257d79953ebc3304614e57beab25f6531d9"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "sampled by arc length",
+      "command": "motion",
+      "tests": [
+        "travels by arc length"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "curve is centripetal Catmull-Rom on a bent path (no test)",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "motion",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/reconstruction/scene-motion-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 14484,
+      "outputSha256": "sha256:40abdacc80d2c7163a412ec58e3c497c4e02f2582878a5b31519dbe26ac11d8d",
+      "passed": 6,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

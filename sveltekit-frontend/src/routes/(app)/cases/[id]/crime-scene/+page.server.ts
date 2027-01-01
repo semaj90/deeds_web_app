@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { PageServerLoad } from './$types';
 import { db } from '$lib/server/db/client.js';
-import { evidence } from '$lib/server/db/schema-postgres.js';
+import { analysisJobs, evidence } from '$lib/server/db/schema-postgres.js';
 import { sceneMarkers } from '$lib/server/db/schema/scene-markers.js';
 import { sceneAssets } from '$lib/server/db/schema/scene-assets.js';
 import { listInvestigation, listSummaryExports } from '$lib/server/investigation/investigation-v1.js';
@@ -45,13 +45,20 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		const savedImagePromise = validScene && storyEvent === null && storyImage && isUuid(storyImage)
 			? readSavedImageStorybookChapterV1({ caseId, sceneId: validScene, revision: storyRevision, chapterId: storyImage }).catch(() => null)
 			: Promise.resolve(null);
-		let sceneSourcesUnavailable = false;
+		// Same case-scoped filter for the bounded live list and the total count.
+			const activeEvidenceJobWhere = and(
+				eq(evidence.caseId, caseId),
+				isNull(evidence.deletedAt),
+				inArray(analysisJobs.status, ['queued', 'running']),
+				or(isNull(analysisJobs.caseId), eq(analysisJobs.caseId, caseId))
+			);
+			let sceneSourcesUnavailable = false;
 		const sceneSourcesPromise = listLatestSceneDocumentSourceProjectionsV1({ caseId, maxScenes: 50 }).catch((cause) => {
 			sceneSourcesUnavailable = true;
 			console.error('[crime-scene] scene source projection unavailable', cause instanceof Error ? cause.name : 'unknown');
 			return { scenes: [], unavailableRevisionCount: 0 };
 		});
-		const [markers, assets, facets, exportsList, availableEvidence, sceneSourceProjection, savedChapter, savedImageChapter] = await Promise.all([
+		const [markers, assets, facets, exportsList, availableEvidence, evidenceProcessingJobs, activeEvidenceJobCountRows, sceneSourceProjection, savedChapter, savedImageChapter] = await Promise.all([
 			db
 				.select({
 					id: sceneMarkers.id,
@@ -99,6 +106,24 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 				.where(and(eq(evidence.caseId, caseId), isNull(evidence.deletedAt)))
 				.orderBy(desc(evidence.uploadedAt))
 				.limit(100),
+			db
+				.select({
+					jobId: analysisJobs.id,
+					evidenceId: analysisJobs.evidenceId,
+					jobType: analysisJobs.jobType,
+					status: analysisJobs.status,
+					progress: analysisJobs.progress
+				})
+				.from(analysisJobs)
+				.innerJoin(evidence, eq(evidence.id, analysisJobs.evidenceId))
+				.where(activeEvidenceJobWhere)
+					.orderBy(desc(analysisJobs.updatedAt))
+					.limit(8),
+				db
+					.select({ count: count() })
+					.from(analysisJobs)
+					.innerJoin(evidence, eq(evidence.id, analysisJobs.evidenceId))
+					.where(activeEvidenceJobWhere),
 			sceneSourcesPromise,
 			savedChapterPromise,
 			savedImagePromise
@@ -153,6 +178,8 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 			assets,
 			facets,
 			availableEvidence,
+			evidenceProcessingJobs,
+			activeEvidenceJobCount: Number(activeEvidenceJobCountRows[0]?.count ?? 0),
 			storybookChapters: media.map(({ id, title }) => ({ id, title })),
 			storybookChapter: chapter ? { id: chapter.id, title: chapter.title, kind: chapter.mimeType?.startsWith('video/') ? 'video' as const : 'image' as const } : null,
 			videoStorybook,
@@ -181,6 +208,8 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 			assets: [],
 			facets: [],
 			availableEvidence: [],
+			evidenceProcessingJobs: [],
+			activeEvidenceJobCount: 0,
 			storybookChapters: [],
 			storybookChapter: null,
 			videoStorybook: null,

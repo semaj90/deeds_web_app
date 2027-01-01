@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-07-25T23:37:20.275Z",
-  "schemaFilesScanned": 203,
-  "totalColumnDeclarations": 3742,
+  "timestamp": "2027-01-01T01:46:24.352Z",
+  "schemaFilesScanned": 263,
+  "totalColumnDeclarations": 4999,
   "focusColumns": [
     "user_id",
     "uploaded_by"
@@ -9,19 +9,20 @@
   "focusDeclarationsCount": 77,
   "liveDbDistribution": {
     "user_id": {
-      "integer": 45,
-      "text": 2
+      "integer": 47,
+      "text": 3,
+      "character varying": 1
     },
     "uploaded_by": {
       "integer": 2
     }
   },
   "drift": {
-    "totalMismatches": 94,
+    "totalMismatches": 103,
     "byFile": {
-      "sveltekit-frontend/src/lib/server/db/archived-schemas/additional-tables.ts": 47,
-      "sveltekit-frontend/src/lib/server/db/archived-schemas/schema-actual.ts": 2,
-      "sveltekit-frontend/src/lib/server/db/archived-schemas/vector-schema.ts": 45
+      "sveltekit-frontend/src/lib/server/db/archived-schemas/additional-tables.ts": 51,
+      "sveltekit-frontend/src/lib/server/db/archived-schemas/schema-actual.ts": 4,
+      "sveltekit-frontend/src/lib/server/db/archived-schemas/vector-schema.ts": 48
     },
     "details": [
       {
@@ -110,6 +111,16 @@
         "varName": "userId",
         "colName": "user_id",
         "drizzleDeclared": "uuid",
+        "liveTable": "authorization_audit_log",
+        "liveType": "text",
+        "severity": "MEDIUM"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/additional-tables.ts",
+        "line": 45,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "uuid",
         "liveTable": "canvas_states",
         "liveType": "integer",
         "severity": "HIGH (uuid→int migrated)"
@@ -380,6 +391,26 @@
         "varName": "userId",
         "colName": "user_id",
         "drizzleDeclared": "uuid",
+        "liveTable": "route_interaction_log",
+        "liveType": "character varying",
+        "severity": "MEDIUM"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/additional-tables.ts",
+        "line": 45,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "uuid",
+        "liveTable": "route_runtime_packets",
+        "liveType": "integer",
+        "severity": "HIGH (uuid→int migrated)"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/additional-tables.ts",
+        "line": 45,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "uuid",
         "liveTable": "saved_citations",
         "liveType": "text",
         "severity": "MEDIUM"
@@ -490,6 +521,16 @@
         "varName": "userId",
         "colName": "user_id",
         "drizzleDeclared": "uuid",
+        "liveTable": "workflow_runs",
+        "liveType": "integer",
+        "severity": "HIGH (uuid→int migrated)"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/additional-tables.ts",
+        "line": 45,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "uuid",
         "liveTable": "yorha_chat_sessions",
         "liveType": "integer",
         "severity": "HIGH (uuid→int migrated)"
@@ -502,6 +543,26 @@
         "drizzleDeclared": "integer",
         "liveTable": "admin_ai_chat_sessions",
         "liveType": "text",
+        "severity": "MEDIUM"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/schema-actual.ts",
+        "line": 28,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "integer",
+        "liveTable": "authorization_audit_log",
+        "liveType": "text",
+        "severity": "MEDIUM"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/schema-actual.ts",
+        "line": 28,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "integer",
+        "liveTable": "route_interaction_log",
+        "liveType": "character varying",
         "severity": "MEDIUM"
       },
       {
@@ -860,6 +921,26 @@
         "varName": "userId",
         "colName": "user_id",
         "drizzleDeclared": "text",
+        "liveTable": "route_interaction_log",
+        "liveType": "character varying",
+        "severity": "MEDIUM"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/vector-schema.ts",
+        "line": 26,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "text",
+        "liveTable": "route_runtime_packets",
+        "liveType": "integer",
+        "severity": "MEDIUM"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/vector-schema.ts",
+        "line": 26,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "text",
         "liveTable": "saved_reports",
         "liveType": "integer",
         "severity": "MEDIUM"
@@ -951,6 +1032,16 @@
         "colName": "user_id",
         "drizzleDeclared": "text",
         "liveTable": "user_research_tasks",
+        "liveType": "integer",
+        "severity": "MEDIUM"
+      },
+      {
+        "file": "sveltekit-frontend/src/lib/server/db/archived-schemas/vector-schema.ts",
+        "line": 26,
+        "varName": "userId",
+        "colName": "user_id",
+        "drizzleDeclared": "text",
+        "liveTable": "workflow_runs",
         "liveType": "integer",
         "severity": "MEDIUM"
       },

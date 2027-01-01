@@ -185,3 +185,16 @@ The authority path is immutable source bytes/revision → bounded 8095 AST/LangE
 
 - Validation receipts have an existing owner, `python/atlas_compute/validation_receipt_kernel_v1.py` (commit `c3f918386c5`). Tasks in this change that need a receipt should use it. It does not authorize an operation or strip reasoning fields; the caller must.
 - Sections 9 to 13 cover Atlas and workstation work beyond the product proposal. They are not part of the four-card proposal feature. Moving them is an open operator decision.
+
+## PG18 catalog evidence 2026-12-31
+
+Read-only lookup of backticked names in open tasks. It shows the object exists, not that the task is done. No boxes ticked.
+
+- 0.1 (line 3): table `feature_registry` (0 rows); table `atlas_svg_glyphs` (100 rows)
+- 0.3 (line 11): table `feature_registry` (0 rows)
+- 12.1 (line 143): table `codebase_chunk_index` (399533 rows)
+- 12.11 (line 162): table `evidence` (880 rows)
+- **Cross-change exact PG18 readback (2026-12-31, read-only):** these catalog matches are included in the 46-row, five-change reconciliation. All referenced tables/columns exist and listed row counts match the snapshot; deterministic catalog-reference score is 1.0 (task-acceptance score remains unscored/null); exact columns and 260 index definitions are in `.tmp/review/openspec-46-pg18-catalog-reconciliation-20261231-v4.json` (SHA-256 `29f857af26cfb55ce5d704ccc4c19393a771d50410ebad55b47d373ee16baa73`). Catalog evidence does not prove task completion; no DDL/DML or task checkoffs.
+
+
+- **Cross-change inline evidence index (2026-12-31):** 46 PG18 catalog matches across five changes are indexed at `.tmp/review/openspec-pg18-inline-evidence-v4.ndjson` with checksum receipt `.tmp/review/openspec-pg18-inline-evidence-index-v4.json`; the companion Ornith review is `.tmp/review/openspec-pg18-ornith-proposals-v7.json` and is PROPOSAL_ONLY. The index distinguishes 40 task IDs from six unkeyed section anchors and keeps CREATED/WIRED/PROVEN/DONE separate. Catalog matches and model suggestions do not complete tasks; no checkbox changed.

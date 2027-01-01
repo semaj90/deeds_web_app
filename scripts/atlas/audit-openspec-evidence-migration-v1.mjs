@@ -46,7 +46,37 @@ export function auditOpenSpecEvidenceMigration(root = ROOT) {
   const relationChecks = Object.fromEntries(requiredRelations.map((relation) => [relation, new RegExp(`\\b${relation}\\b`, 'i').test(sql)]));
   const forbiddenMutation = hasForbiddenMigrationMutation(sql);
   const sidecarEntries = contents.map(({ relativePath }) => sidecars.find((entry) => entry.file === relativePath.replace('sveltekit-frontend/drizzle/', '')) ?? null);
-  const sidecarChecks = Object.fromEntries(contents.map(({ relativePath }, index) => [relativePath, sidecarEntries[index]?.status === 'design_unapplied']));
+  const sidecarValidationDetails = {};
+  const sidecarChecks = Object.fromEntries(contents.map(({ relativePath }, index) => {
+    const entry = sidecarEntries[index];
+    if (entry?.status === 'design_unapplied') {
+      sidecarValidationDetails[relativePath] = { valid: true, reason: 'DESIGN_ONLY' };
+      return [relativePath, true];
+    }
+    if (entry?.status !== 'applied' || !entry.readbackReceipt || !entry.readbackReceiptSha256) {
+      sidecarValidationDetails[relativePath] = { valid: false, reason: 'APPLIED_RECEIPT_FIELDS_MISSING' };
+      return [relativePath, false];
+    }
+    try {
+      const receiptPath = path.join(root, entry.readbackReceipt);
+      const receiptBytes = fs.readFileSync(receiptPath);
+      const receipt = JSON.parse(receiptBytes.toString('utf8'));
+      const digest = sha256(receiptBytes.toString('utf8'));
+      const checks = {
+        checksumMatches: digest === entry.readbackReceiptSha256,
+        appliedReadbackStatus: receipt.status === 'APPLIED_AND_INDEPENDENTLY_READ_BACK',
+        ddlApplied: receipt.ddlApplied === true,
+        noDataRows: receipt.dataRowsWritten === false,
+        noTaskEvidenceRows: receipt.taskEvidenceRowsWritten === false,
+      };
+      const valid = Object.values(checks).every(Boolean);
+      sidecarValidationDetails[relativePath] = { valid, receiptPath: entry.readbackReceipt, checks };
+      return [relativePath, valid];
+    } catch (error) {
+      sidecarValidationDetails[relativePath] = { valid: false, reason: error instanceof Error ? error.message : String(error) };
+      return [relativePath, false];
+    }
+  }));
   const checks = {
     allRequiredRelationsPresent: Object.values(relationChecks).every(Boolean),
     canonicalVector768: /vector\(768\)/i.test(sql),
@@ -54,7 +84,7 @@ export function auditOpenSpecEvidenceMigration(root = ROOT) {
     retrievalMetadataIndexes: /openspec_evidence_chunks_metadata_idx/i.test(sql) && /evidence_receipts_state_revision_idx/i.test(sql),
     trigramAndFtsIndexes: /pg_trgm/i.test(sql) && /gin_trgm_ops/i.test(sql) && /to_tsvector\('simple',\s*content\)/i.test(sql),
     noMutationStatements: !forbiddenMutation,
-    allSidecarsDesignUnapplied: Object.values(sidecarChecks).every(Boolean),
+    allSidecarStatesValid: Object.values(sidecarChecks).every(Boolean),
     proofStateDerivedInView: /CASE[\s\S]*WHEN[\s\S]*PROVEN[\s\S]*ELSE\s+'CLAIM_ONLY'/i.test(sql),
     readbackReceiptRequired: /readback/i.test(sql),
     stableCanonicalTaskKey: /canonical_task_key\s+text/i.test(sql) && /openspec_tasks_canonical_key_uidx/i.test(sql),
@@ -69,7 +99,9 @@ export function auditOpenSpecEvidenceMigration(root = ROOT) {
     receiptsBoundToTaskRevision: /canonical_task_key,\s*task_revision[\s\S]*REFERENCES public\.openspec_task_revisions\(canonical_task_key,\s*revision\)/i.test(sql),
     lifecycleSeparatedFromProof: /lifecycle_state\s+text[\s\S]*FINALIZED/i.test(sql) && /AS\s+proof_state/i.test(sql) && !/evidence_state\s+text/i.test(sql),
   };
-  const status = Object.values(checks).every(Boolean) ? 'DESIGN_VALIDATED_UNAPPLIED' : 'DESIGN_VALIDATION_FAILED';
+  const status = Object.values(checks).every(Boolean)
+    ? (sidecarEntries.some((entry) => entry?.status === 'applied') ? 'DESIGN_VALIDATED_WITH_READBACK_APPLIED_SIDECARS' : 'DESIGN_VALIDATED_UNAPPLIED')
+    : 'DESIGN_VALIDATION_FAILED';
   return {
     schema: 'atlas.openspec-evidence-migration-dry-run.v1',
     generatedAt: new Date().toISOString(),
@@ -78,6 +110,8 @@ export function auditOpenSpecEvidenceMigration(root = ROOT) {
     migrations: contents.map(({ relativePath, text }) => ({ path: relativePath, checksum: sha256(text), bytes: Buffer.byteLength(text, 'utf8') })),
     relations: relationChecks,
     sidecars: sidecarChecks,
+    sidecarValidationDetails,
+    sidecarStatuses: Object.fromEntries(contents.map(({ relativePath }, index) => [relativePath, sidecarEntries[index]?.status ?? 'MISSING'])),
     checks,
     canonicalAuthority: 'PostgreSQL 18 after authorized apply and independent readback; not established by this dry-run',
     sideEffects: { sqlApplied: false, databaseMutated: false, rowsSeeded: false },

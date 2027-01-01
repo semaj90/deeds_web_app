@@ -6,11 +6,12 @@
  *
  * Fail-closed by design. Anything outside the verified subset throws an SpzError with a stable code:
  *   - legacy versions 1-3 (gzip) and any version other than 4
- *   - extension records (header flag 0x2): the reference warns that decoding may be wrong without them
+ *   - extension records (header flag 0x2), except two bounded ones: the Adobe coordinate-system record
+ *     when it says RUB, and the LichtFeld provenance stamp (metadata, ignored)
  *   - anything but the six standard streams, a TOC that does not line up, or trailing bytes
  *   - a decompressed stream whose size does not match numPoints and shDegree
  *
- * Output coordinate system is RUB (the reference default when no extension is present). The caller must
+ * Output coordinate system is RUB (the reference default, and the only declared value accepted). The caller must
  * record that in its manifest; it is not inferred from the file.
  */
 import { decompress } from 'fzstd';
@@ -38,6 +39,10 @@ const HEADER_BYTES = 32;
 const STREAM_COUNT = 6;
 const FLAG_ANTIALIASED = 0x1;
 const FLAG_HAS_EXTENSIONS = 0x2;
+const EXT_ADOBE_COORDINATE_SYSTEM = 0xadbe0003;
+const EXT_LICHTFELD_PROVENANCE = 0x4c465001;
+const EXT_MAX_BYTES = 4096;
+const COORDINATE_RUB = 4; // CoordinateSystem::RUB in the reference splat-types.h
 const SQRT1_2 = 0.707106781186547524401;
 export const COLOR_SCALE = 0.15;
 export const SPZ_COLOR_SCALE = 0.15;
@@ -123,6 +128,30 @@ export function shCoeffsForDegree(degree: number): number {
 	return (degree + 1) * (degree + 1) - 1;
 }
 
+/** Walk the [u32 type][u32 length][payload] records between the header and the TOC. */
+function checkExtensions(bytes: Uint8Array, dv: DataView, end: number): void {
+	const fail = (why: string): never => {
+		throw new SpzError('SPZ_EXTENSIONS_UNSUPPORTED', why);
+	};
+	if (end <= HEADER_BYTES || end > bytes.length || end - HEADER_BYTES > EXT_MAX_BYTES) fail(`extension area ends at ${end}`);
+	const seen = new Set<number>();
+	let at = HEADER_BYTES;
+	while (at < end) {
+		if (at + 8 > end) fail('truncated record header');
+		const type = dv.getUint32(at, true);
+		const length = dv.getUint32(at + 4, true);
+		if (length > end - at - 8) fail('truncated record payload');
+		if (seen.has(type)) fail(`duplicate record 0x${type.toString(16)}`);
+		seen.add(type);
+		if (type === EXT_ADOBE_COORDINATE_SYSTEM) {
+			if (length !== 4 || dv.getUint32(at + 8, true) !== COORDINATE_RUB) fail('coordinate system is not RUB');
+		} else if (type !== EXT_LICHTFELD_PROVENANCE) {
+			fail(`unknown record 0x${type.toString(16)}`);
+		}
+		at += 8 + length;
+	}
+}
+
 /** Predict the total decoded Float32Array payload from the fixed SPZ v4 header. */
 export function estimateSpzDecodedByteLength(bytes: Uint8Array, maxPoints = SPZ_DEFAULT_MAX_POINTS): number {
 	if (bytes.length < HEADER_BYTES) throw new SpzError('SPZ_TRUNCATED_HEADER');
@@ -170,12 +199,13 @@ export function parseSpz(bytes: Uint8Array, options: SpzParseOptions = {}): SpzD
 	if (shDegree > 4) throw new SpzError('SPZ_SH_DEGREE_INVALID', `degree ${shDegree}`);
 	const decodedByteLength = estimateSpzDecodedByteLength(bytes, maxPoints);
 	if (decodedByteLength > maxDecodedBytes) throw new SpzError('SPZ_DECODED_TOO_LARGE', `${decodedByteLength} > ${maxDecodedBytes}`);
-	if (flags & FLAG_HAS_EXTENSIONS) throw new SpzError('SPZ_EXTENSIONS_UNSUPPORTED');
+	const hasExtensions = (flags & FLAG_HAS_EXTENSIONS) !== 0;
+	if (hasExtensions) checkExtensions(bytes, dv, tocByteOffset);
 	// The reference writer omits zero-size streams, so degree 0 has no SH stream (verified against
 	// ply_to_spz output from Niantic's official C++ encoder: numStreams = 5 for shDegree 0).
 	const expectedStreams = shDegree === 0 ? 5 : STREAM_COUNT;
 	if (numStreams !== expectedStreams) throw new SpzError('SPZ_STREAM_COUNT_UNEXPECTED', `${numStreams}`);
-	if (tocByteOffset !== HEADER_BYTES) throw new SpzError('SPZ_TOC_OFFSET_UNEXPECTED', `${tocByteOffset}`);
+	if (!hasExtensions && tocByteOffset !== HEADER_BYTES) throw new SpzError('SPZ_TOC_OFFSET_UNEXPECTED', `${tocByteOffset}`);
 	for (let i = 20; i < HEADER_BYTES; i++) {
 		if (bytes[i] !== 0) throw new SpzError('SPZ_RESERVED_NONZERO');
 	}

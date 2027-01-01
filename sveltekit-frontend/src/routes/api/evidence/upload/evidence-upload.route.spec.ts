@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -327,6 +328,93 @@ describe('POST /api/evidence/upload durable job boundary', () => {
 			const other = await (await post(key, '8')).json();
 			expect(other.evidenceId).not.toBe(body.evidenceId);
 			expect((await post('short')).status).toBe(400);
+		});
+	});
+
+	describe('byte identity and case scope', () => {
+		const caseId = '89317a13-5ec2-4919-8795-1128bb01fdce';
+		const otherCaseId = '22222222-2222-4222-8222-222222222222';
+		// UTF-8 BOM, zero bytes, high bytes, CRLF, and a PDF-like header.
+		const payload = Uint8Array.from([
+			0xef, 0xbb, 0xbf, 0x00, 0xff, 0x00, 0x7f, 0x80, 0x0d, 0x0a, 0x00, 0x1a, 0x25, 0x50, 0x44, 0x46,
+		]);
+
+		function binaryRequest(id: string, bytes: Uint8Array): Request {
+			const file = {
+				name: 'exhibit.bin',
+				type: 'application/octet-stream',
+				size: bytes.byteLength,
+				arrayBuffer: async () => bytes.slice().buffer,
+			};
+			const fields = new Map<string, unknown>([
+				['file', file],
+				['caseId', id],
+				['title', 'Binary exhibit'],
+				['evidenceType', 'document'],
+				['enableAiAnalysis', 'false'],
+				['enableOcr', 'false'],
+				['enableEmbeddings', 'false'],
+				['enableSummarization', 'false'],
+			]);
+			const form = { get: (key: string) => fields.get(key) ?? null, keys: () => fields.keys() };
+			return {
+				url: 'http://localhost/api/evidence/upload',
+				headers: new Headers(),
+				signal: new AbortController().signal,
+				formData: async () => form as unknown as FormData,
+			} as unknown as Request;
+		}
+
+		it('stores the SHA-256 of the exact uploaded bytes, including BOM and zero bytes', async () => {
+			const expected = createHash('sha256').update(Buffer.from(payload)).digest('hex');
+			const response = await POST({
+				request: binaryRequest(caseId, payload),
+				locals: { user: { id: '7' } },
+			} as never);
+
+			expect(response.status).toBe(201);
+			expect(mocks.insertValues).toMatchObject({ hash: `sha256:${expected}` });
+			expect(mocks.putFileToSeaweed).toHaveBeenCalledWith(
+				expect.objectContaining({ metadata: { 'X-Evidence-Hash': expected } }),
+			);
+			const stored = Buffer.from(mocks.putFileToSeaweed.mock.calls[0][0].bytes);
+			expect(stored.equals(Buffer.from(payload))).toBe(true);
+			expect(createHash('sha256').update(stored).digest('hex')).toBe(expected);
+		});
+
+		it('scopes the storage object key and stored URL to the authorized case', async () => {
+			const response = await POST({
+				request: binaryRequest(caseId, payload),
+				locals: { user: { id: '7' } },
+			} as never);
+
+			expect(response.status).toBe(201);
+			const key = mocks.uploadedObjectKey;
+			expect(key?.startsWith(`evidence/${caseId}/`)).toBe(true);
+			expect(key).not.toContain(otherCaseId);
+			expect(mocks.insertValues).toMatchObject({
+				caseId,
+				fileUrl: `seaweed://legal-evidence/${key}`,
+			});
+			expect(mocks.putFileToSeaweed).toHaveBeenCalledWith(
+				expect.objectContaining({ bucket: 'legal-evidence', objectKey: key }),
+			);
+		});
+
+		it('returns a non-disclosing 404 for a case the user cannot access and writes nothing', async () => {
+			mocks.getAuthorizedCase.mockResolvedValueOnce(null);
+			const response = await POST({
+				request: binaryRequest(otherCaseId, payload),
+				locals: { user: { id: '7' } },
+			} as never);
+
+			expect(response.status).toBe(404);
+			expect(mocks.getAuthorizedCase).toHaveBeenCalledWith(otherCaseId, 7);
+			expect(mocks.createUploadedFile).not.toHaveBeenCalled();
+			expect(mocks.putFileToSeaweed).not.toHaveBeenCalled();
+			expect(mocks.insertValues).toBeNull();
+			expect(mocks.enqueueJob).not.toHaveBeenCalled();
+			expect(mocks.deleteFile).not.toHaveBeenCalled();
 		});
 	});
 });

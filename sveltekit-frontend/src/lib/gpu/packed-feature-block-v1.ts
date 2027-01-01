@@ -133,6 +133,63 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 	return true;
 }
 
+function assertUint32(value: number, field: string): void {
+	if (!Number.isSafeInteger(value) || value < 0 || value > 0xffff_ffff) {
+		throw new Error(`PFB1_UINT32_INVALID:${field}`);
+	}
+}
+
+/** Encode the canonical cross-language PFB1 wire format. */
+export async function encodePackedFeatureBlockV1(input: {
+	featureMapRev: number;
+	candidateCount: number;
+	featureCount: number;
+	bits: readonly (0 | 1 | boolean)[];
+	nibbles: readonly number[];
+}): Promise<Uint8Array> {
+	assertUint32(input.featureMapRev, 'featureMapRev');
+	assertUint32(input.candidateCount, 'candidateCount');
+	assertUint32(input.featureCount, 'featureCount');
+	const capacity = input.candidateCount * input.featureCount;
+	if (!Number.isSafeInteger(capacity) || input.bits.length > capacity || input.nibbles.length > capacity) {
+		throw new Error('PFB1_LOGICAL_COUNT_EXCEEDS_CAPACITY');
+	}
+	const maskBytes = new Uint8Array(Math.ceil(input.bits.length / 8));
+	for (let index = 0; index < input.bits.length; index++) {
+		const bit = input.bits[index];
+		if (bit !== 0 && bit !== 1 && typeof bit !== 'boolean') {
+			throw new Error(`PFB1_BIT_INVALID:${index}`);
+		}
+		if (bit === 1 || bit === true) maskBytes[index >> 3] |= 1 << (index & 7);
+	}
+	const nibbleBytes = new Uint8Array(Math.ceil(input.nibbles.length / 2));
+	for (let index = 0; index < input.nibbles.length; index++) {
+		const nibble = input.nibbles[index];
+		if (!Number.isInteger(nibble) || nibble < 0 || nibble > 0xf) {
+			throw new Error(`PFB1_NIBBLE_OUT_OF_RANGE:${index}`);
+		}
+		nibbleBytes[index >> 1] |= nibble << ((index & 1) * 4);
+	}
+	const [maskSha, nibbleSha] = await Promise.all([sha256Bytes(maskBytes), sha256Bytes(nibbleBytes)]);
+	const output = new Uint8Array(PFB1_HEADER_BYTES + maskBytes.byteLength + nibbleBytes.byteLength);
+	output.set(PFB1_MAGIC, 0);
+	const view = new DataView(output.buffer);
+	view.setUint32(4, PFB1_SCHEMA_VERSION, true);
+	view.setUint32(8, input.featureMapRev, true);
+	view.setUint32(12, input.candidateCount, true);
+	view.setUint32(16, input.featureCount, true);
+	view.setUint8(20, BIT_ORDER_LSB0);
+	view.setUint8(21, NIBBLE_ORDER_LOW_THEN_HIGH);
+	view.setUint8(22, INTEGER_ENDIAN_LITTLE);
+	view.setBigUint64(24, BigInt(input.bits.length), true);
+	view.setBigUint64(32, BigInt(input.nibbles.length), true);
+	output.set(maskSha, 40);
+	output.set(nibbleSha, 72);
+	output.set(maskBytes, PFB1_HEADER_BYTES);
+	output.set(nibbleBytes, PFB1_HEADER_BYTES + maskBytes.byteLength);
+	return output;
+}
+
 export async function decodePackedFeatureBlockV1(
 	blob: Uint8Array,
 	expectedFeatureMapRev?: number

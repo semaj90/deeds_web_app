@@ -1,0 +1,34 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "MOTION-UI-01",
+  "taskId": "MOTION-UI-01",
+  "taskHash": "sha256:df765b45c88bbe19204c3fde5cf5bfeebe937ba90b86afc8fd64c9bdc1667389",
+  "fingerprint": "sha256:57243491be90ba8f870c8c6a63339d7277af3b54de1b4cc143a97688ab6c051f",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L1590",
+  "validatedAt": "2027-01-01T06:11:21.038Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/components/reconstruction/SceneMotionPanel.svelte",
+      "sha256": "sha256:256838f1900c9fa08d33aacc69ff2e96e42d3c3ab1ce7aa55ee2f58ef8f72348",
+      "uncommitted": true
+    }
+  ],
+  "testInputs": [],
+  "criteria": [
+    {
+      "text": "point and timing editor (no test)",
+      "status": "NOT_CHECKED"
+    },
+    {
+      "text": "draggable viewport handles and timeline lanes (not built)",
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [],
+  "qualification": "NOT_CHECKED"
+}

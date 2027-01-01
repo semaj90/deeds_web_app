@@ -1,0 +1,81 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "15.D2",
+  "taskId": "crime-scene-reconstruction#15.D2",
+  "taskHash": "sha256:bb6ea8a7c95fda5cb87ce6c02f4beee0e91d51f29c67fb0292f05ac53e323911",
+  "fingerprint": "sha256:b51bf97a881379abb3f8214950a25b50d7cbb805c8d24ca71e887caac586969f",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L236",
+  "validatedAt": "2026-12-31T22:28:55.539Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/reviewed-motion-display-v1.ts",
+      "sha256": "sha256:61a578ed10da70c670515275512d103da694cc14a85a82ee7dda041edafb5c9c",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/splat/reviewed-motion-display-v1.spec.ts",
+      "sha256": "sha256:b065665f929b24e66f4bdea3ee9c1cf7beada00977a617bf62d909b0b63785d3",
+      "uncommitted": false
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/reviewed-motion-display-v1.spec.ts",
+      "sha256": "sha256:b065665f929b24e66f4bdea3ee9c1cf7beada00977a617bf62d909b0b63785d3"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Builds display-only snapped positions to the requested grid",
+      "command": "motionSpec",
+      "tests": [
+        "snaps display positions to the requested grid"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Reviewed coordinates identical across display cells",
+      "command": "motionSpec",
+      "tests": [
+        "keeps reviewed coordinates identical across different display cells"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Input points not mutated",
+      "command": "motionSpec",
+      "tests": [
+        "does not mutate the input points"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Reviewed record frozen",
+      "command": "motionSpec",
+      "tests": [
+        "freezes the reviewed record"
+      ],
+      "status": "PROVEN"
+    }
+  ],
+  "commands": [
+    {
+      "name": "motionSpec",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/splat/reviewed-motion-display-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 12119,
+      "outputSha256": "sha256:d771777e2beee21d164d227e1b2311877d4340a5c0af5a969e12d64cd7b7f487",
+      "passed": 6,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PROVEN"
+}

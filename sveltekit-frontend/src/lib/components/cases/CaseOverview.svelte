@@ -218,10 +218,15 @@
 	function openDocumentModal(e: MouseEvent, id: string) {
 		if (e.metaKey || e.ctrlKey) return;
 		e.preventDefault();
-		pushState(window.location.pathname, {
-			showDocumentModal: true,
-			documentId: id
-		});
+		try {
+			pushState(window.location.pathname, {
+				showDocumentModal: true,
+				documentId: id
+			});
+		} catch {
+			// Router not started yet (click during load or reload).
+			window.location.assign(`/evidence/${id}/view`);
+		}
 	}
 
 	function setTab(tab: TabId) {

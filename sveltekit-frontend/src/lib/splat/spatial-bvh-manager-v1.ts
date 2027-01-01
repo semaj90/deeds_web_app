@@ -115,6 +115,23 @@ export class SpatialBvhManagerV1 {
 		return this.tlas.raycast(raycaster, []).sort((a, b) => a.distance - b.distance);
 	}
 
+	/** World-space broad phase. The caller owns collision filters and the narrow phase. */
+	queryBox(box: THREE.Box3): THREE.Object3D[] {
+		const hits: THREE.Object3D[] = [];
+		this.tlas?.shapecast({
+			intersectsBounds: bounds => bounds.intersectsBox(box),
+			intersectsObject: object => { hits.push(object); }
+		});
+		return hits;
+	}
+
+	/** Rigid transforms leave the local triangle trees unchanged. Refresh only the top level. */
+	refitRigid(): void {
+		if (!this.tlas) return;
+		for (const root of this.roots) root.updateWorldMatrix(true, true);
+		this.tlas.refit();
+	}
+
 	/** Refit deformed skinned geometry and object bounds after animation advances. */
 	refit(): void {
 		if (!this.tlas) return;

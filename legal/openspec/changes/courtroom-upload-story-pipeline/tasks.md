@@ -421,3 +421,20 @@ This matrix connects the 56 executable BDD scenario declarations in `sveltekit-f
 - [ ] 17D.12: Stored evidence remains available when analysis fails (`case-evidence-analysis.feature:86-93`).
 - [ ] 17D.13: Retry resumes safely after worker interruption (`case-evidence-analysis.feature:94-100`).
 - [ ] 17D.14: Case authorization enforced when opening analysis (`case-evidence-analysis.feature:101-105`).
+
+## PG18 catalog evidence 2026-12-31
+
+Read-only lookup of backticked names in open tasks. It shows the object exists, not that the task is done. No boxes ticked.
+
+- MAP-04 (line 173): table `evidence` (880 rows); table `analysis_jobs` (195 rows)
+- Inventory (line 290): table `evidence_transcript_segments` (0 rows)
+- Stage (line 326): table `analysis_jobs` (195 rows)
+- Stage (line 328): table `evidence_media_assets` (0 rows); column `evidence_frames.storage_uri`
+- Stage (line 329): table `evidence_frames` (0 rows); table `evidence_media_assets` (0 rows)
+- Stage (line 331): table `evidence_frames` (0 rows)
+- Stage (line 332): table `evidence_vectors` (1 rows); table `evidence_vector_projection_outbox` (0 rows)
+- **Cross-change exact PG18 readback (2026-12-31, read-only):** these catalog matches are included in the 46-row, five-change reconciliation. All referenced tables/columns exist and listed row counts match the snapshot; deterministic catalog-reference score is 1.0 (task-acceptance score remains unscored/null); exact columns and 260 index definitions are in `.tmp/review/openspec-46-pg18-catalog-reconciliation-20261231-v4.json` (SHA-256 `29f857af26cfb55ce5d704ccc4c19393a771d50410ebad55b47d373ee16baa73`). Catalog evidence does not prove task completion; no DDL/DML or task checkoffs.
+- **Bounded upload/video owner regression batch (2026-12-31, no checkbox changes):** five existing specs passed **66/66** across source-bound upload payload/persistence receipts, durable video processing, video ingest, 9×8 dHash filtering, and the evidence processing worker. Receipt `.tmp/review/courtroom-upload-owner-tests-v1.json` (SHA-256 `187e3c696b9f1c0f64b8696bc49b26fa4c34b333e0284dc862baf37f92e2c836`). Fixture and contract coverage only: no real case upload, live PostgreSQL write/readback, SeaweedFS artifact round-trip, or OpenSpec acceptance was performed.
+
+
+- **Cross-change inline evidence index (2026-12-31):** 46 PG18 catalog matches across five changes are indexed at `.tmp/review/openspec-pg18-inline-evidence-v4.ndjson` with checksum receipt `.tmp/review/openspec-pg18-inline-evidence-index-v4.json`; the companion Ornith review is `.tmp/review/openspec-pg18-ornith-proposals-v7.json` and is PROPOSAL_ONLY. The index distinguishes 40 task IDs from six unkeyed section anchors and keeps CREATED/WIRED/PROVEN/DONE separate. Catalog matches and model suggestions do not complete tasks; no checkbox changed.

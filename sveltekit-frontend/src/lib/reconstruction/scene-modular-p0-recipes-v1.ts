@@ -12,6 +12,7 @@
  */
 
 import { z } from 'zod';
+import { SCENE_PRIMITIVE_REGISTRY_V1 } from '../splat/scene-primitive-registry-v1.js';
 import {
 	createGeometryRecipeV1,
 	type SceneGeometryRecipeV1,
@@ -948,6 +949,34 @@ export interface SelectablePlanComponentV1 {
  * Compiles any ScenePrefabV1 into selectable plan components so case scene plans
  * and event evaluators can target individual modular doors, lights, and furniture.
  */
+export function recipeSizeMetersV1(recipe: SceneGeometryRecipeV1): [number, number, number] {
+	const { width, height, depth, radius } = recipe.dimensions as Record<string, number | undefined>;
+	const diameter = radius === undefined ? undefined : radius * 2;
+	return [width ?? diameter ?? 0, height ?? 0, depth ?? diameter ?? 0];
+}
+
+/**
+ * The runtime draws a primitive at its registry default size times `scale`, so the
+ * compiled scale is the component's multiplier times recipe size over default size.
+ */
+function runtimeScale(recipe: SceneGeometryRecipeV1 | undefined, multiplier: readonly unknown[]): [number, number, number] {
+	const size = recipe ? recipeSizeMetersV1(recipe) : [0, 0, 0];
+	// Kinds the registry lacks (for example 'glb') are drawn as a box by the runtime.
+	const kind = (recipe && recipe.primitiveKind in SCENE_PRIMITIVE_REGISTRY_V1 ? recipe.primitiveKind : 'box') as keyof typeof SCENE_PRIMITIVE_REGISTRY_V1;
+	const base = SCENE_PRIMITIVE_REGISTRY_V1[kind].dimensionsMeters;
+	const axis = (index: 0 | 1 | 2) => {
+		const value = multiplier[index];
+		const multiplierValue = typeof value === 'number' && Number.isFinite(value) ? value : 1;
+		return multiplierValue * (size[index]! > 0 && base[index] > 0 ? size[index]! / base[index] : 1);
+	};
+	return [axis(0), axis(1), axis(2)];
+}
+
+function polygonMidHeightV1(recipe: SceneGeometryRecipeV1 | undefined): number {
+	const heights = recipe?.polygonVertices?.map((vertex) => vertex[1] ?? 0) ?? [];
+	return heights.length ? (Math.min(...heights) + Math.max(...heights)) / 2 : 0;
+}
+
 export function compilePrefabToPlanComponentsV1(
 	prefab: ScenePrefabV1,
 	recipes: readonly SceneGeometryRecipeV1[]
@@ -971,7 +1000,10 @@ export function compilePrefabToPlanComponentsV1(
 			primitiveKind: recipe?.primitiveKind ?? 'box',
 			position: [
 				c.relativeTransform.position[0] ?? 0,
-				c.relativeTransform.position[1] ?? 0,
+				// A polygon outline is measured from its own origin, but the runtime's box
+				// stand-in is centred, so shift it to the outline's middle (upright parts only).
+				(c.relativeTransform.position[1] ?? 0) +
+					polygonMidHeightV1(recipe) * (c.relativeTransform.scale[1] ?? 1),
 				c.relativeTransform.position[2] ?? 0
 			] as [number, number, number],
 			rotationXyzw: [
@@ -980,11 +1012,7 @@ export function compilePrefabToPlanComponentsV1(
 				c.relativeTransform.rotationXyzw[2] ?? 0,
 				c.relativeTransform.rotationXyzw[3] ?? 1
 			] as [number, number, number, number],
-			scale: [
-				c.relativeTransform.scale[0] ?? 1,
-				c.relativeTransform.scale[1] ?? 1,
-				c.relativeTransform.scale[2] ?? 1
-			] as [number, number, number],
+			scale: runtimeScale(recipe, c.relativeTransform.scale),
 			capability
 		};
 	});

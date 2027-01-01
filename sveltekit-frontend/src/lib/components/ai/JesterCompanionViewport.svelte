@@ -234,6 +234,57 @@
 					taauNote = '';
 				};
 
+				// Click dents the companion mesh, double-click restores it. Toy only: never used on evidence.
+				type Mesh = import('three').Mesh;
+				const rest = new Map<Mesh, Float32Array>();
+				const raycaster = new THREE.Raycaster();
+				let downAt = [0, 0];
+				const onDown = (e: PointerEvent) => (downAt = [e.clientX, e.clientY]);
+				const onUp = (e: PointerEvent) => {
+					// A drag orbits the camera and must not dent.
+					if (!roam || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+					const box = canvasEl!.getBoundingClientRect();
+					raycaster.setFromCamera(
+						new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2),
+						camera
+					);
+					const hit = raycaster.intersectObject(loaded, true)[0];
+					if (!hit) return;
+					const mesh = hit.object as Mesh;
+					const position = mesh.geometry.getAttribute('position');
+					if (!rest.has(mesh)) rest.set(mesh, Float32Array.from(position.array));
+					const toLocal = mesh.matrixWorld.clone().invert();
+					const centre = hit.point.clone().applyMatrix4(toLocal);
+					// World-space brush size and depth, expressed in the mesh's own units.
+					const unit = 1 / mesh.getWorldScale(new THREE.Vector3()).x;
+					const push = raycaster.ray.direction.clone().transformDirection(toLocal).multiplyScalar(0.14 * unit);
+					const radius = 0.3 * unit;
+					const vertex = new THREE.Vector3();
+					for (let i = 0; i < position.count; i++) {
+						vertex.fromBufferAttribute(position, i);
+						const reach = 1 - vertex.distanceTo(centre) / radius;
+						if (reach <= 0) continue;
+						vertex.addScaledVector(push, reach * reach * (3 - 2 * reach));
+						position.setXYZ(i, vertex.x, vertex.y, vertex.z);
+					}
+					position.needsUpdate = true;
+					mesh.geometry.computeVertexNormals();
+					mesh.geometry.computeBoundingSphere();
+				};
+				const onReset = () => {
+					for (const [mesh, original] of rest) {
+						const position = mesh.geometry.getAttribute('position');
+						(position.array as Float32Array).set(original);
+						position.needsUpdate = true;
+						mesh.geometry.computeVertexNormals();
+						mesh.geometry.computeBoundingSphere();
+					}
+				};
+				canvasEl.addEventListener('pointerdown', onDown);
+				canvasEl.addEventListener('pointerup', onUp);
+				canvasEl.addEventListener('dblclick', onReset);
+				const listening = canvasEl;
+
 				const resizeObserver = new ResizeObserver(() => {
 					if (disposed || !containerEl) return;
 					const w = Math.max(containerEl.clientWidth, 160);
@@ -289,6 +340,9 @@
 
 				cleanup = () => {
 					resizeObserver.disconnect();
+					listening.removeEventListener('pointerdown', onDown);
+					listening.removeEventListener('pointerup', onUp);
+					listening.removeEventListener('dblclick', onReset);
 					taau?.dispose();
 					mat.map?.dispose();
 					controls.dispose();

@@ -1,0 +1,49 @@
+{
+  "schema": "atlas.openspec-evidence-retrieval-migration-receipt.v1",
+  "status": "APPLIED_AND_INDEPENDENTLY_READ_BACK",
+  "generatedAtUtc": "2027-01-01T04:01:56.202Z",
+  "database": {
+    "name": "legal_ai_db",
+    "serverVersionNum": 180007,
+    "hostPort": 5434,
+    "serverPort": 5432
+  },
+  "migrationPath": "sveltekit-frontend/drizzle/manual/20261001_openspec_evidence_retrieval_v1.sql",
+  "migrationSha256": "sha256:3a13e9abfe85ce3fcca0d806e3add9cb210f32d1312f48b6bf9724d8db828071",
+  "expectedIndexes": [
+    "openspec_evidence_chunks_metadata_idx",
+    "evidence_receipts_state_revision_idx",
+    "openspec_tasks_task_text_trgm_idx",
+    "openspec_evidence_chunks_content_fts_idx"
+  ],
+  "indexesBefore": [],
+  "indexesAfter": [
+    {
+      "indexname": "evidence_receipts_state_revision_idx",
+      "indexdef": "CREATE INDEX evidence_receipts_state_revision_idx ON public.evidence_receipts USING btree (verdict, workspace_revision, change_id, task_id)"
+    },
+    {
+      "indexname": "openspec_evidence_chunks_content_fts_idx",
+      "indexdef": "CREATE INDEX openspec_evidence_chunks_content_fts_idx ON public.openspec_evidence_chunks USING gin (to_tsvector('simple'::regconfig, content))"
+    },
+    {
+      "indexname": "openspec_evidence_chunks_metadata_idx",
+      "indexdef": "CREATE INDEX openspec_evidence_chunks_metadata_idx ON public.openspec_evidence_chunks USING btree (change_id, task_id, workspace_revision, representation_revision)"
+    },
+    {
+      "indexname": "openspec_tasks_task_text_trgm_idx",
+      "indexdef": "CREATE INDEX openspec_tasks_task_text_trgm_idx ON public.openspec_tasks USING gin (task_text gin_trgm_ops)"
+    }
+  ],
+  "relationCountsBefore": {
+    "evidence_chunks": "0",
+    "evidence_receipts": "0",
+    "tasks": "0"
+  },
+  "dataRowsWritten": false,
+  "taskEvidenceRowsWritten": false,
+  "writesPerformed": true,
+  "ddlApplied": true,
+  "canonicalAuthority": false,
+  "taskCompletionAuthority": false
+}

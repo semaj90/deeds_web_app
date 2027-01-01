@@ -1,0 +1,88 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "15.C1a",
+  "taskId": "crime-scene-reconstruction#15.C1a",
+  "taskHash": "sha256:6817329223ef178f9ac29847035e011029a29d1f2c47a9f4c3affba14caf7b6f",
+  "fingerprint": "sha256:036206342a22ef64ea0060b4fbcf0ac9b263ff6b1163881e8f466f9bedd6461f",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L231",
+  "validatedAt": "2026-12-31T22:28:55.539Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/retro-framebuffer-config-v1.ts",
+      "sha256": "sha256:0c4396b313a9d6efe4b36760b11570d522c3454a5075cb0125ee04fdaaf96c75",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/splat/retro-framebuffer-config-v1.spec.ts",
+      "sha256": "sha256:ea7472097e34adb4a994e491fece0e1d5819b405bef25e4f9e0508a4a38a4f0d",
+      "uncommitted": false
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/retro-framebuffer-config-v1.spec.ts",
+      "sha256": "sha256:ea7472097e34adb4a994e491fece0e1d5819b405bef25e4f9e0508a4a38a4f0d"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Presets: 320x180 default, 160x90 and 640x360",
+      "command": "retroSpec",
+      "tests": [
+        "defaults to the 320x180 target",
+        "offers the 160x90 and 640x360 options"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Nearest filtering and no per-frame readback",
+      "command": "retroSpec",
+      "tests": [
+        "no per-frame readback"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Every configuration labelled as demonstrative",
+      "command": "retroSpec",
+      "tests": [
+        "labels every configuration as a demonstrative reconstruction"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Integer upscale check",
+      "command": "retroSpec",
+      "tests": [
+        "computes an exact integer upscale"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "WebGLRenderTarget itself and rendered upscale (task says NOT DONE)",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "retroSpec",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/splat/retro-framebuffer-config-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 11286,
+      "outputSha256": "sha256:19c0b632e24b7f2243a30462d3db698e16dd6227813d04b82f312b963c2226a1",
+      "passed": 6,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

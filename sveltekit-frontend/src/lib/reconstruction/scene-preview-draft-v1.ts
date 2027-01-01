@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { SceneGenerationPlanV1Schema } from './scene-generation-plan-v1.js';
 import { sceneObjectTransformEditV1Schema } from './scene-object-transform-edits-v1.js';
 import { sceneContourNoteV1Schema, scenePolygonEditV1Schema } from './scene-reviewed-polygons-v1.js';
+import { sceneIllustrativeMarkerV1Schema } from './scene-illustrative-markers-v1.js';
+import { sceneDeformationEditV1Schema } from './scene-deformation-edits-v1.js';
 
 export const HOUSE_ROOMS_V1 = [
 	['bedroom-1', 'Bedroom 1', -1, -6, 'bed'],
@@ -36,8 +38,12 @@ export const scenePreviewDraftV1Schema = z.object({
 	polygonEdits: z.array(scenePolygonEditV1Schema).max(32).optional(),
 	contourNotes: z.array(sceneContourNoteV1Schema).max(100).optional(),
 	/** Local moves of planned actors and primitives, stored only by an explicit scene save. */
-	transformEdits: z.array(sceneObjectTransformEditV1Schema).max(500).optional()
-}).strict().superRefine(({ plan, annotations, transformEdits }, ctx) => {
+	transformEdits: z.array(sceneObjectTransformEditV1Schema).max(500).optional(),
+	/** Case-linked visual markups. They remain hypotheses in scene-local coordinates. */
+	surfaceAnnotations: z.array(sceneIllustrativeMarkerV1Schema).max(500).optional(),
+	/** Sparse reversible geometry edits; only unbound procedural primitives may be changed. */
+	deformationEdits: z.array(sceneDeformationEditV1Schema).max(200).optional()
+}).strict().superRefine(({ plan, annotations, transformEdits, surfaceAnnotations, deformationEdits }, ctx) => {
 	const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
 	// Reviewed inputs and asset-backed scenes use their existing admission owners.
 	if (plan.environment.coordinateStatus !== 'illustrative_uncalibrated' || plan.environment.kind === 'custom' ||
@@ -63,6 +69,20 @@ export const scenePreviewDraftV1Schema = z.object({
 		if (!movable.has(objectId)) issue(['transformEdits', index, 'objectId'], 'Only planned actors and primitives can be moved');
 		if (moved.has(objectId)) issue(['transformEdits', index, 'objectId'], 'Duplicate transform edit');
 		moved.add(objectId);
+	}
+	const sourceRevisions = new Map(plan.sources.map((source) => [source.evidenceId, source.sourceRevision.toLowerCase()]));
+	const annotationIds = new Set<string>();
+	for (const [index, marker] of (surfaceAnnotations ?? []).entries()) {
+		if (annotationIds.has(marker.id)) issue(['surfaceAnnotations', index, 'id'], 'Duplicate scene annotation ID');
+		annotationIds.add(marker.id);
+		if (!selectableObjects.has(marker.objectId)) issue(['surfaceAnnotations', index, 'objectId'], 'Annotation target is outside this scene');
+		if (sourceRevisions.get(marker.evidenceId) !== marker.sourceRevision.toLowerCase()) {
+			issue(['surfaceAnnotations', index, 'sourceRevision'], 'Annotation must match an evidence source revision in this scene');
+		}
+	}
+	const deformableIds = new Set(plan.primitives.map((primitive) => primitive.objectId));
+	for (const [index, edit] of (deformationEdits ?? []).entries()) {
+		if (!deformableIds.has(edit.objectId)) issue(['deformationEdits', index, 'objectId'], 'Only procedural props can be deformed; evidence-bound meshes stay immutable');
 	}
 	const ids = new Set<string>();
 	for (const [index, note] of annotations.entries()) {

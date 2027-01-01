@@ -1,6 +1,8 @@
 -- OpenSpec evidence fabric v1.
 -- Design-only sidecar: do not apply until schema-owner review, dry-run validation,
 -- and explicit operator authorization. No task, receipt, or projection rows are seeded.
+-- Applied 2026-12-31 to legal_ai_db with operator approval. Pre-image: none of the six
+-- tables, the view or the named indexes existed. Post-check: 7 relations, 0 rows, indexes valid.
 
 CREATE TABLE IF NOT EXISTS public.openspec_changes (
   change_id text PRIMARY KEY,

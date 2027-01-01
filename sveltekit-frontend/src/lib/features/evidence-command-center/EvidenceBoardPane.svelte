@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { evidenceCommandCenter } from '$lib/stores/evidenceCommandCenter.store.svelte';
+	import { buildSetTheSceneHrefV1 } from '$lib/reconstruction/set-the-scene-workflow-v1.js';
 
 	interface EvidenceRow {
 		id: string;
@@ -22,6 +23,16 @@
 	const toggleEvidenceSelection = (id: string) => {
 		evidenceCommandCenter.toggleEvidenceSelection(id);
 	};
+
+	function reconstructionHref(evidenceId: string) {
+		return buildSetTheSceneHrefV1({
+			schema: 'parent-atlas.set-the-scene-request/v1',
+			caseId,
+			mode: 'evidence',
+			prompt: 'Create a source-bound reconstruction proposal from this evidence. Keep inferred details provisional and cite the selected source.',
+			sourceEvidenceIds: [evidenceId]
+		});
+	}
 </script>
 
 <div class="flex flex-col gap-3 h-full">
@@ -114,6 +125,14 @@
 								class="mt-1 mr-2 text-[9px] text-[#6bffdf] underline underline-offset-2"
 							>
 								Details
+							</a>
+							<a
+								href={reconstructionHref(ev.id)}
+								class="mt-1 mr-2 text-[9px] text-[#ffdf6b] underline underline-offset-2"
+								aria-label={`Create reconstruction from evidence: ${ev.file_name ?? 'Untitled evidence'}`}
+								onclick={(event) => event.stopPropagation()}
+							>
+								Create reconstruction from evidence
 							</a>
 
 							{#if ev.hasFile}

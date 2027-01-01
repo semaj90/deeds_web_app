@@ -39,6 +39,21 @@ def test_pfb1_roundtrip_and_sliding_windows():
     assert read_nibble_window_v1(decoded.nibble_bytes, start=1, length=4, logical_count=5) == nibbles[1:5]
 
 
+def test_pfb1_typescript_interop_golden_bytes():
+    blob = encode_packed_feature_block_v1(
+        feature_map_rev=17,
+        candidate_count=2,
+        feature_count=9,
+        bits=[1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1],
+        nibbles=[3, 12, 7, 15, 5],
+    )
+    assert blob.hex() == (
+        "50464231010000001100000002000000090000000000000011000000000000000500000000000000"
+        "701b184435419dfe8ee510b4076861f64c381f42b3b8b7b806c1a8032c5fadfc5bb3ea309655b5"
+        "ff92c51c58b324ce6a099b43e78650ba5bc5effbc73bd4c6e04d9701c3f705"
+    )
+
+
 def test_pfb1_header_integers_are_little_endian_on_the_wire():
     # Literal bytes, not a round-trip: a symmetric big-endian encoder/decoder would pass a round-trip.
     blob = encode_packed_feature_block_v1(

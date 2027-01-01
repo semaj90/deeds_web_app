@@ -1,0 +1,87 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "REG-INST-01",
+  "taskId": "crime-scene-reconstruction#REG-INST-01",
+  "taskHash": "sha256:e3bd4c384fbc08cdb479272fe2cf109f09e4763b35fd3f8ee2c247f95352be2f",
+  "fingerprint": "sha256:f0b84eeac008e25e8913287bb1e554593635cde91bad303cfcf49dd2372ee279",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L414",
+  "validatedAt": "2026-12-31T22:28:55.539Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-primitive-instance-v1.ts",
+      "sha256": "sha256:4824c0c1c20ebaea1d585d90d9b69d3e61a310dd2c2621d6af4e2ae979180e23",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-primitive-instance-v1.spec.ts",
+      "sha256": "sha256:f2dc6392c72a4ca25d5216475898db242bac9ba138d76196a079897161a5ff28",
+      "uncommitted": false
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-primitive-instance-v1.spec.ts",
+      "sha256": "sha256:f2dc6392c72a4ca25d5216475898db242bac9ba138d76196a079897161a5ff28"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Serializable placeholder record with schema, provenance, default transform and derived key",
+      "command": "instanceSpec",
+      "tests": [
+        "builds a placeholder record with defaults and a derived key"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Key is the same for identical inputs, ignores transform, and changes with scene revision",
+      "command": "instanceSpec",
+      "tests": [
+        "keeps the same key for identical inputs"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Triangle count and budget flag",
+      "command": "instanceSpec",
+      "tests": [
+        "reports the triangle count and budget status"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Rejects blank material or revision, non-finite vectors, non-positive scale",
+      "command": "instanceSpec",
+      "tests": [
+        "rejects blank material or scene revision"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Performs no database write",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "instanceSpec",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/splat/scene-primitive-instance-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 14340,
+      "outputSha256": "sha256:e7e3ee4f3c94350fe8c8866bb65d5bccb6180e35de54e3b3bc38d9f56fb0527e",
+      "passed": 4,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

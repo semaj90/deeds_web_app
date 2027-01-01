@@ -1,0 +1,101 @@
+{
+  "schema": "atlas.task-validation-receipt-proposal.v1",
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "persisted": false,
+  "declaredId": "REG-PROXY-01",
+  "taskId": "crime-scene-reconstruction#REG-PROXY-01",
+  "taskHash": "sha256:f0e2264c31e9ce8f1bffeddd50a3115ee63848dfd752b7ab4cabc3d78180984c",
+  "fingerprint": "sha256:6bb0f1766f639a422913b84fb755416fde90f1505afb9162f9737f291f2d6961",
+  "sourceRef": "legal/openspec/changes/crime-scene-reconstruction/tasks.md#L413",
+  "validatedAt": "2026-12-31T22:28:55.539Z",
+  "validator": "validate-task-batch-v1 (command re-run; criteria mapped by Claude Code, not independently reviewed)",
+  "gitHead": "cf8bd47bc4f236def8bbedf923d035486e33ed8a",
+  "implementation": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-placeholder-proxy-v1.ts",
+      "sha256": "sha256:4bae146e24f02be1bf1c2440e25eebc26a62aa7fd713023ba85a9ce11de7b1c3",
+      "uncommitted": false
+    },
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-placeholder-proxy-v1.spec.ts",
+      "sha256": "sha256:8e148f7776cf1ad777432b8afa03fd6c76500933a4e63355622dcea1a5f96cf3",
+      "uncommitted": false
+    }
+  ],
+  "testInputs": [
+    {
+      "path": "sveltekit-frontend/src/lib/splat/scene-placeholder-proxy-v1.spec.ts",
+      "sha256": "sha256:8e148f7776cf1ad777432b8afa03fd6c76500933a4e63355622dcea1a5f96cf3"
+    }
+  ],
+  "criteria": [
+    {
+      "text": "Proxy has 24 triangles and 8 floats per vertex",
+      "command": "proxySpec",
+      "tests": [
+        "produces 24 triangles with 8 floats per vertex"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Index range is valid",
+      "command": "proxySpec",
+      "tests": [
+        "uses only valid, in-range indices"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Unit normals on every vertex",
+      "command": "proxySpec",
+      "tests": [
+        "has unit-length normals on every vertex"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Extents within the declared radius and half-depth",
+      "command": "proxySpec",
+      "tests": [
+        "stays within the declared radius and half-depth"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Invalid dimensions rejected",
+      "command": "proxySpec",
+      "tests": [
+        "rejects non-positive or non-finite dimensions"
+      ],
+      "status": "PROVEN"
+    },
+    {
+      "text": "Centre-fan caps",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    },
+    {
+      "text": "Browser check of the button and label (task says still open)",
+      "command": null,
+      "tests": [],
+      "status": "NOT_CHECKED"
+    }
+  ],
+  "commands": [
+    {
+      "name": "proxySpec",
+      "command": "node.exe node_modules/vitest/vitest.mjs run src/lib/splat/scene-placeholder-proxy-v1.spec.ts --reporter=json",
+      "cwd": "sveltekit-frontend",
+      "exitCode": 0,
+      "ok": true,
+      "durationMs": 15697,
+      "outputSha256": "sha256:db8659375a1c546fef5dc2504127fa5420d7234166e046125198b71097a9a151",
+      "passed": 5,
+      "failed": 0,
+      "notRun": 0
+    }
+  ],
+  "qualification": "PARTIAL"
+}

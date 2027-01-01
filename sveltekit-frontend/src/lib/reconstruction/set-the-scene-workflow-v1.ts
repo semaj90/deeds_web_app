@@ -84,3 +84,13 @@ export function buildSetTheSceneHrefV1(input: SetTheSceneRequestV1): string {
 	for (const sourceId of request.sourceEvidenceIds) query.append('sourceEvidenceId', sourceId);
 	return `/cases/${encodeURIComponent(request.caseId)}/crime-scene?${query.toString()}`;
 }
+
+export function buildEvidenceReconstructionHrefV1(caseId: string, evidenceId: string): string {
+	return buildSetTheSceneHrefV1({
+		schema: 'parent-atlas.set-the-scene-request/v1',
+		caseId,
+		mode: 'evidence',
+		prompt: 'Create a provisional reconstruction proposal from this selected case evidence. Cite sources and separate observed, measured, inferred, and illustrative content.',
+		sourceEvidenceIds: [evidenceId]
+	});
+}

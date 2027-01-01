@@ -256,7 +256,11 @@
 		e.preventDefault();
 		viewEvidenceId = id;
 		showViewModal = true;
-		pushState(window.location.pathname, { showDocumentModal: true, documentId: id });
+		try {
+			pushState(window.location.pathname, { showDocumentModal: true, documentId: id });
+		} catch {
+			// Router not started yet (click during load or reload).
+		}
 		analytics.track('evidence_uploaded', { action: 'view_detail', evidenceId: id });
 	}
 
