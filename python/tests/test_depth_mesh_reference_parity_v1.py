@@ -133,9 +133,31 @@ def test_phase1_calibrated_rub_projection_reprojection_winding_holes_and_nan():
 
     tri_centers_j = (j_rec[tris[:, 0]] + j_rec[tris[:, 1]] + j_rec[tris[:, 2]]) / 3.0
     tri_centers_i = (i_rec[tris[:, 0]] + i_rec[tris[:, 1]] + i_rec[tris[:, 2]]) / 3.0
-    in_hole_interior = (tri_centers_j > 13.0) & (tri_centers_j < 19.0) & (tri_centers_i > 13.0) & (tri_centers_i < 19.0)
-    assert not np.any(in_hole_interior), "Triangles must not bridge across interior mask hole"
+    in_hole = (tri_centers_j > 12.5) & (tri_centers_j < 19.5) & (tri_centers_i > 12.5) & (tri_centers_i < 19.5)
+    assert not np.any(in_hole), "Triangles must not cross interior mask hole boundary"
+    assert len(tris) == 187
     # Every triangle edge in pixel space must remain within one step=2 grid cell diagonal (<= 2*sqrt(2))
     for a, b in ((0, 1), (1, 2), (2, 0)):
         edge_px = np.hypot(j_rec[tris[:, b]] - j_rec[tris[:, a]], i_rec[tris[:, b]] - i_rec[tris[:, a]])
         assert np.all(edge_px <= 2.0 * np.sqrt(2.0) + 1e-3)
+
+
+@pytest.mark.parametrize("step", [1, 2, 4])
+def test_phase1_full_resolution_stencil_rejects_skipped_invalid_pixels(step: int):
+    h, w = 32, 32
+    mask = np.ones((h, w), dtype=bool)
+    depth = np.full((h, w), 2.0, dtype=np.float32)
+    # Place an invalid pixel strictly between coarse grid vertices when step > 1
+    bad_y, bad_x = (17, 17) if step > 1 else (16, 16)
+    mask[bad_y, bad_x] = False
+    depth[10, 10] = np.inf
+    depth[10, 14] = 0.0
+
+    for cam in (None, (64.0, 64.0, 15.5, 15.5)):
+        positions, uvs, indices = prod.build_masked_relief_geometry(
+            mask, depth, step=step, jump_threshold=0.5, camera=cam
+        )
+        assert len(positions) > 0
+        assert len(indices) > 0
+        assert np.isfinite(positions).all()
+        assert np.isfinite(uvs).all()

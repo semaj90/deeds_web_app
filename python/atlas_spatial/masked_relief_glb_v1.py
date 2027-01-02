@@ -238,11 +238,12 @@ def build_masked_relief_geometry(
     (farthest - nearest) / nearest > ``jump_threshold``. ``depth_scale`` is not used.
     """
     h, w = mask.shape
-    m = mask[::step, ::step].astype(bool)
+    valid = mask.astype(bool) & np.isfinite(depth)
+    if camera is not None:
+        valid &= depth > 0
+    m = valid[::step, ::step]
     z_raw = depth[::step, ::step].astype(np.float64)
     gh, gw = m.shape
-    if camera is not None:
-        m = m & (z_raw > 0)
 
     if not np.any(m):
         return (
@@ -282,6 +283,11 @@ def build_masked_relief_geometry(
     uv_v = (ys * step) / max(h - 1, 1)
     uvs = np.stack([uv_u, uv_v], axis=1).astype(np.float32)
 
+    offsets = np.arange(step + 1)
+    diagonal = offsets[:, None] + offsets[None, :]
+    support_abc = diagonal <= step
+    support_bcd = diagonal >= step
+
     tris: list[tuple[int, int, int]] = []
     for gy in range(gh - 1):
         for gx in range(gw - 1):
@@ -289,11 +295,15 @@ def build_masked_relief_geometry(
             b = int(vid_grid[gy, gx + 1])
             c = int(vid_grid[gy + 1, gx])
             d = int(vid_grid[gy + 1, gx + 1])
+            cell = valid[
+                gy * step : (gy + 1) * step + 1,
+                gx * step : (gx + 1) * step + 1,
+            ]
             if a >= 0 and b >= 0 and c >= 0:
-                if joined((gy, gx), (gy, gx + 1), (gy + 1, gx)):
+                if cell[support_abc].all() and joined((gy, gx), (gy, gx + 1), (gy + 1, gx)):
                     tris.append((a, c, b))
             if b >= 0 and c >= 0 and d >= 0:
-                if joined((gy, gx + 1), (gy + 1, gx), (gy + 1, gx + 1)):
+                if cell[support_bcd].all() and joined((gy, gx + 1), (gy + 1, gx), (gy + 1, gx + 1)):
                     tris.append((b, c, d))
 
     indices = np.asarray(tris, dtype=np.uint32).reshape(-1)
