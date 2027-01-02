@@ -12,6 +12,7 @@
 	import { savedObjectPlaceholdersV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 	import { buildEvidenceReconstructionHrefV1 } from '$lib/reconstruction/set-the-scene-workflow-v1.js';
 	import CaseScenePlanBuilder from '$lib/components/reconstruction/CaseScenePlanBuilder.svelte';
+	import CaseReconstructionPipelineBar from '$lib/components/reconstruction/CaseReconstructionPipelineBar.svelte';
 	import OpenSpecJester from '$lib/components/agent/OpenSpecJester.svelte';
 	import type { ScenePalettePreviewV1 } from '$lib/splat/indexed-palette-artifact-v1.js';
 	import type { StorybookVideoCitationV1 } from '$lib/shared/storybook-video-chapter-v1.js';
@@ -79,6 +80,21 @@
 		<a class="case-action" href={`/cases/${encodeURIComponent(data.caseId)}/board`}>Open evidence board</a>
 		<a class="case-action" href={`/cases/${encodeURIComponent(data.caseId)}/board?view=detective`}>Place and save evidence marker</a>
 	</nav>
+
+	<CaseReconstructionPipelineBar
+		caseId={data.caseId}
+		availableEvidence={data.availableEvidence}
+		activeEvidenceJobCount={data.activeEvidenceJobCount}
+		totalProcessingJobCount={data.evidenceProcessingJobs.length}
+		markerCount={data.markers.length}
+		assetCount={data.assets.length}
+		savedSceneCount={data.sceneSources.length}
+		facetCount={data.facets.length}
+		scenePersistenceEnabled={data.scenePersistenceEnabled}
+		sceneGenerationJobsEnabled={data.sceneGenerationJobsEnabled}
+		latestExportStatus={data.latestExport?.status ?? null}
+		loadError={data.loadError}
+	/>
 
 	{#key data.caseId}
 		<CaseScenePlanBuilder caseId={data.caseId} caseSceneIntake={data.caseSceneIntake} evidenceItems={data.availableEvidence}
