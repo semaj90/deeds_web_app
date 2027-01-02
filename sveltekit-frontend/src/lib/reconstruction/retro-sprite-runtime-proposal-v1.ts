@@ -20,8 +20,8 @@ export function acquireSpriteMipV1(registry:SharedTextureRegistryV1,mip:SpriteMi
   const rgba=decodeSpriteMipV1(mip);
   const key=buildSharedTextureCacheKeyV1({
     securityScope:scope,codec:'rgba8',formatVersion:1,
-    lod:SPRITE_SIZES_V1.indexOf(mip.size),pageId:'retro-sprite',
-    sha256:sha256HexSync(mip.size+':'+mip.packedSha256+':'+mip.paletteSha256)
+    lod:SPRITE_SIZES_V1.indexOf(mip.size),pageId:0,
+    sha256:sha256HexSync('retro-sprite-v1:'+mip.size+':'+mip.packedSha256+':'+mip.paletteSha256)
   });
   const texture=registry.acquire(key,()=>{
     const t=new THREE.DataTexture(rgba,mip.size,mip.size,THREE.RGBAFormat);
