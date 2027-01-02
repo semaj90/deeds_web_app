@@ -23,6 +23,10 @@
 		type MorphWeightCodecKindV1
 	} from '$lib/reconstruction/morph-weight-codec-v1.js';
 	import { SpatialBvhManagerV1 } from '$lib/splat/spatial-bvh-manager-v1.js';
+	import {
+		packMorphTargetsToDataArrayTextureV1,
+		type PackedMorphDeltaTextureV1
+	} from '$lib/reconstruction/morph-delta-texture-packer-v1.js';
 
 	const GLB_URL = '/parent-atlas/jester-morph-v1/jester-head.glb';
 	const WEIGHT_KEYS: readonly (keyof FacialExpressionWeightsV1)[] = [
@@ -54,8 +58,17 @@
 	let bruteDistance = $state<number | null>(null);
 	let rayDelta = $state<number | null>(null);
 	let materialContract = $state<AtlasFacialMaterialV1 | null>(null);
+	let atlasStats = $state<{
+		format: string;
+		layers: number;
+		width: number;
+		height: number;
+		byteLength: number;
+		rawFp32EquivalentBytes: number;
+	} | null>(null);
 
 	let headMesh: THREE.Mesh | null = null;
+	let packedAtlas: PackedMorphDeltaTextureV1 | null = null;
 	let bvhManager: SpatialBvhManagerV1 | null = null;
 	let renderer: THREE.WebGLRenderer | null = null;
 	let scene: THREE.Scene | null = null;
@@ -193,6 +206,22 @@
 				staticMeshCount = inv.staticMeshCount;
 				poseRevision = inv.poseRevision;
 
+				if (headMesh.geometry.morphAttributes.position?.length) {
+					const atlas = packMorphTargetsToDataArrayTextureV1(
+						headMesh.geometry,
+						headMesh.morphTargetDictionary
+					);
+					packedAtlas = atlas;
+					atlasStats = {
+						format: atlas.format,
+						layers: atlas.layerCount,
+						width: atlas.width,
+						height: atlas.height,
+						byteLength: atlas.byteLength,
+						rawFp32EquivalentBytes: atlas.rawFp32EquivalentBytes
+					};
+				}
+
 				scene = new THREE.Scene();
 				scene.background = new THREE.Color(0x0f172a);
 				camera = new THREE.PerspectiveCamera(38, 4 / 3, 0.05, 20);
@@ -228,6 +257,8 @@
 		return () => {
 			disposed = true;
 			if (rafId) cancelAnimationFrame(rafId);
+			packedAtlas?.dispose();
+			packedAtlas = null;
 			bvhManager?.dispose();
 			if (headMesh) {
 				headMesh.geometry.dispose();
@@ -270,6 +301,10 @@
 				<div><span>Brute hit (m)</span><strong data-testid="brute-dist">{bruteDistance !== null ? bruteDistance.toFixed(5) : '—'}</strong></div>
 				<div><span>Ray delta</span><strong data-testid="ray-delta">{rayDelta !== null ? rayDelta.toFixed(6) : '—'}</strong></div>
 				<div><span>Owner</span><strong>{materialContract?.deformationOwner ?? '—'}</strong></div>
+				{#if atlasStats}
+					<div><span>Morph Atlas</span><strong data-testid="morph-atlas-format">{atlasStats.format} · {atlasStats.layers}L ({atlasStats.width}×{atlasStats.height})</strong></div>
+					<div><span>Atlas Bytes</span><strong data-testid="morph-atlas-bytes">{atlasStats.byteLength} / {atlasStats.rawFp32EquivalentBytes}</strong></div>
+				{/if}
 			</div>
 		</div>
 

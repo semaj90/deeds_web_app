@@ -15,6 +15,11 @@ test.describe('Jester mouth-curve & pose-aware BVH preview', () => {
 		await expect(page.getByTestId('pose-revision')).toHaveText('1', { timeout: 20_000 });
 		await expect(page.getByTestId('bvh-readout')).toContainText('morphedMeshCount1');
 		await expect(page.getByTestId('bvh-readout')).toContainText('staticMeshCount0');
+		await expect(page.getByTestId('morph-atlas-format')).toContainText('RGBA16F · 10L');
+		const bytesText = (await page.getByTestId('morph-atlas-bytes').textContent()) ?? '';
+		const [packedB, fp32B] = bytesText.split('/').map((s) => Number(s.trim()));
+		expect(packedB).toBeGreaterThan(0);
+		expect(packedB).toBeLessThan(fp32B!);
 
 		const initialPath = await page.getByTestId('bezier-upper-path').getAttribute('d');
 		expect(initialPath).toBeTruthy();

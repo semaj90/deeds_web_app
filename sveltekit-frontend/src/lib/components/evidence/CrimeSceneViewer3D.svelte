@@ -35,7 +35,9 @@
 	import { createShotStageThreeV1, loadShotActorModelV1, modelTriangleCountV1 } from '$lib/reconstruction/cutscene-shots-three-v1.js';
 	import { applyShotBudgetV1, shotActorNeedsDetailV1, type ShotObjectV1 } from '$lib/reconstruction/cutscene-shots-v1.js';
 	import { compileSceneDynamicsV1, type SceneDynamicsV1 } from '$lib/reconstruction/scene-dynamics-v1.js';
-	import { DualClockMixerControllerV1 } from '$lib/reconstruction/dual-clock-timeline-v1.js';
+	import { DualClockMixerControllerV1, type TimelineTrackItemV1 } from '$lib/reconstruction/dual-clock-timeline-v1.js';
+	import { resolveActiveRigClipAtTimeV1 } from '$lib/reconstruction/evidence-event-rig-bridge-v1.js';
+	import { SceneResidencyManagerV1, type SceneResidencyStatsV1 } from '$lib/splat/scene-residency-manager-v1.js';
 	import { createAnimationClipRegistryV1, type AnimationClipActionV1 } from '$lib/courtroom/animation-clip-registry-v1.js';
 	import { createIndexedPaletteShaderMaterialV1 } from '$lib/splat/indexed-palette-shader-v1.js';
 	import { createMode7FloorMaterialV1, type Mode7FloorViewV1 } from '$lib/splat/mode7-floor-three-v1.js';
@@ -174,6 +176,8 @@
 	let transformControls: TransformControls | null = null;
 	// ENG-01: Centralized SceneController for CommandHistory (undo/redo) across all object mutations
 	const sceneController = new SceneControllerV1();
+	// Gap 3.3: Scene-level 8 MiB decoded-byte residency manager (Pinned / Warm / Evictable)
+	const sceneResidency = new SceneResidencyManagerV1();
 	let animId: number = 0;
 	let raycaster = new THREE.Raycaster();
 	let mouse = new THREE.Vector2();
@@ -1985,6 +1989,20 @@
 		return applyHistoryToScene(sceneController.redo());
 	}
 
+	/** Gap 3.3: Expose the 8 MiB Pinned/Warm/Evictable scene residency manager & telemetry */
+	export function getSceneResidencyManager(): SceneResidencyManagerV1 {
+		return sceneResidency;
+	}
+
+	export function getSceneResidencyStats(): SceneResidencyStatsV1 {
+		return sceneResidency.getStats();
+	}
+
+	/** Gap 2.3: Resolve the active skeletal clip trigger from bridged video-event timeline items */
+	export function resolveRigClipTrigger(items: readonly TimelineTrackItemV1[], timeSeconds: number) {
+		return resolveActiveRigClipAtTimeV1(items, timeSeconds);
+	}
+
 	onMount(() => {
 		if (viewport) return;
 		initScene();
@@ -2017,6 +2035,7 @@
 	onDestroy(() => {
 		// This viewer owns its registry and transform arena; tearing it down must not
 		// reset the shared inspector FSM used by another active view.
+		sceneResidency.clear();
 		scenePrimitiveManager.clear(false);
 		pickBvhManager.dispose();
 		if (animId) cancelAnimationFrame(animId);
