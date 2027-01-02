@@ -40,4 +40,21 @@ describe('SceneToolbar', () => {
 		expect((screen.getByRole('button', { name: 'Place marker' }) as HTMLButtonElement).disabled).toBe(true);
 		expect(screen.getByRole('status').textContent).toContain('Open a case exhibit first.');
 	});
+
+	it('wires transform tool modes and undo/redo buttons when callbacks are provided', async () => {
+		const onSelectToolMode = vi.fn();
+		const onUndo = vi.fn();
+		const onRedo = vi.fn();
+		render(SceneToolbar, {
+			props: { toolMode: 'translate', onSelectToolMode, onUndo, onRedo }
+		});
+		expect(screen.getByRole('group', { name: 'Transform tools' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Move' }).getAttribute('aria-pressed')).toBe('true');
+		await fireEvent.click(screen.getByRole('button', { name: 'Rotate' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+		expect(onSelectToolMode).toHaveBeenCalledWith('rotate');
+		expect(onUndo).toHaveBeenCalledTimes(1);
+		expect(onRedo).toHaveBeenCalledTimes(1);
+	});
 });

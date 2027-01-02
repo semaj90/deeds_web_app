@@ -1,6 +1,16 @@
 <script lang="ts">
 	import Icon from '$lib/components/ui/Icon.svelte';
 
+	type SceneToolbarMode = 'select' | 'translate' | 'rotate' | 'scale' | 'measure';
+
+	const TOOL_BUTTONS: readonly { id: SceneToolbarMode; label: string; icon: string; shortcut?: string }[] = [
+		{ id: 'select', label: 'Select', icon: 'mouse-pointer' },
+		{ id: 'translate', label: 'Move', icon: 'move', shortcut: 'W' },
+		{ id: 'rotate', label: 'Rotate', icon: 'rotate-cw', shortcut: 'E' },
+		{ id: 'scale', label: 'Scale', icon: 'maximize', shortcut: 'R' },
+		{ id: 'measure', label: 'Measure', icon: 'ruler' }
+	];
+
 	interface Props {
 		/** Title shown beside the toolbar, e.g. "3D scene". */
 		title?: string;
@@ -10,6 +20,14 @@
 		onTogglePlaceMarker?: () => void;
 		/** Whether marker placement mode is currently active. */
 		markerActive?: boolean;
+		/** Active transform/editing tool mode (optional; shows tool group when onSelectToolMode is set). */
+		toolMode?: SceneToolbarMode | 'marker' | 'primitive';
+		/** Change the active transform/editing tool mode. */
+		onSelectToolMode?: (mode: SceneToolbarMode) => void;
+		/** Undo last SceneController command. */
+		onUndo?: () => void;
+		/** Redo last undone SceneController command. */
+		onRedo?: () => void;
 		/** Disables every action, for example while a save is in flight. */
 		disabled?: boolean;
 		/** Disables placement only, with the reason shown to the user. */
@@ -21,6 +39,10 @@
 		onResetView,
 		onTogglePlaceMarker,
 		markerActive = false,
+		toolMode,
+		onSelectToolMode,
+		onUndo,
+		onRedo,
 		disabled = false,
 		placementDisabledReason = ''
 	}: Props = $props();
@@ -45,6 +67,26 @@
 		</button>
 	</div>
 
+	{#if onSelectToolMode}
+		<div class="scene-toolbar-group" role="group" aria-label="Transform tools">
+			{#each TOOL_BUTTONS as tool (tool.id)}
+				<button
+					type="button"
+					class="scene-tool"
+					class:active={toolMode === tool.id}
+					aria-pressed={toolMode === tool.id}
+					onclick={() => onSelectToolMode(tool.id)}
+					{disabled}
+					title={tool.shortcut ? `${tool.label} (${tool.shortcut})` : tool.label}
+					aria-label={tool.label}
+				>
+					<Icon name={tool.icon} size={14} />
+					<span>{tool.label}</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
+
 	<div class="scene-toolbar-group" role="group" aria-label="Edit">
 		<button
 			type="button"
@@ -59,6 +101,32 @@
 			<Icon name="map-pin" size={14} />
 			<span>{markerActive ? 'Stop placing' : 'Place marker'}</span>
 		</button>
+		{#if onUndo}
+			<button
+				type="button"
+				class="scene-tool"
+				onclick={() => onUndo()}
+				{disabled}
+				title="Undo (Ctrl+Z)"
+				aria-label="Undo"
+			>
+				<Icon name="rotate-ccw" size={14} />
+				<span>Undo</span>
+			</button>
+		{/if}
+		{#if onRedo}
+			<button
+				type="button"
+				class="scene-tool"
+				onclick={() => onRedo()}
+				{disabled}
+				title="Redo (Ctrl+Shift+Z)"
+				aria-label="Redo"
+			>
+				<Icon name="rotate-cw" size={14} />
+				<span>Redo</span>
+			</button>
+		{/if}
 	</div>
 
 	{#if placementDisabledReason}

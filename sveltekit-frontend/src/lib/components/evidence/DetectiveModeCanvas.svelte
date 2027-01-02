@@ -1758,6 +1758,13 @@
 					{#if !demoMode}
 						<SceneToolbar
 							title="3D scene"
+							toolMode={transformMode}
+							onSelectToolMode={(mode) => {
+								transformMode = mode;
+								placeMessage = '';
+							}}
+							onUndo={() => crimeViewerRef?.undoSceneCommand()}
+							onRedo={() => crimeViewerRef?.redoSceneCommand()}
 							markerActive={transformMode === 'marker'}
 							onResetView={() => crimeViewerRef?.resetCameraOrbit()}
 							onTogglePlaceMarker={() => {
