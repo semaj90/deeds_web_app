@@ -93,7 +93,7 @@ fn cs(@builtin(global_invocation_id) id: vec3<u32>) { /* one thread per pixel */
 - `textureSample` is fragment-only. In compute use `textureLoad` or `textureSampleLevel`.
 - Read-back is async (`mapAsync`). Do not block on it.
 
-### 3.3 Three.js TSL (Three Shading Language) **(verify names against 0.186)**
+### 3.3 Three.js TSL (Three Shading Language) **(core exports verified in `three@0.186.1`: `Fn`, `uv`, `texture`, `time`, `vec3`, `float`, `mix`, `smoothstep`, `sin`, `positionLocal`, `normalLocal`, `uniform`)**
 
 ```ts
 import * as THREE from 'three/webgpu';

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 // Three.js ShaderMaterial: keep the source mesh vertex colors / PBR base colors as a palette.
 // We use view-space normals and a view-space light vector to avoid mixing coordinate spaces.
 export const RETRO_VERTEX_SHADER_GLSL = /* glsl */ `
+  uniform float uVertexSnap;
   varying vec3 vNormalView;
   varying vec3 vPositionView;
   varying vec2 vUv;
@@ -11,7 +12,13 @@ export const RETRO_VERTEX_SHADER_GLSL = /* glsl */ `
     vec4 posView = modelViewMatrix * vec4(position, 1.0);
     vNormalView = normalize(normalMatrix * normal);
     vPositionView = posView.xyz;
-    gl_Position = projectionMatrix * posView;
+    vec4 clipPos = projectionMatrix * posView;
+    // PS1-style clip-space vertex snapping (presentation only; source geometry stays untouched)
+    if (uVertexSnap > 0.0 && clipPos.w > 0.0) {
+      vec2 grid = vec2(uVertexSnap, uVertexSnap * 0.75);
+      clipPos.xy = floor(clipPos.xy / clipPos.w * grid + 0.5) / grid * clipPos.w;
+    }
+    gl_Position = clipPos;
   }
 `;
 
@@ -62,9 +69,11 @@ export const RETRO_FRAGMENT_SHADER_GLSL = /* glsl */ `
 `;
 
 export const LOOKS = Object.freeze({
-  n64: { steps: 3, specular: 0.02, specPower: 14, rim: 0.01, dither: 0.30, scale: 0.55 },
-  toy: { steps: 0, specular: 0.38, specPower: 22, rim: 0.16, dither: 0, scale: 1.0 },
-  toon: { steps: 4, specular: 0.12, specPower: 30, rim: 0.38, dither: 0, scale: 1.0 },
+  n64: { steps: 3, specular: 0.02, specPower: 14, rim: 0.01, dither: 0.30, scale: 0.55, vertexSnap: 0, affine: 0.0 },
+  ps1: { steps: 4, specular: 0.0, specPower: 1, rim: 0.0, dither: 0.35, scale: 0.5, vertexSnap: 160, affine: 1.0 },
+  snes: { steps: 5, specular: 0.08, specPower: 16, rim: 0.05, dither: 0.20, scale: 0.5, vertexSnap: 0, affine: 0.0 },
+  toy: { steps: 0, specular: 0.38, specPower: 22, rim: 0.16, dither: 0, scale: 1.0, vertexSnap: 0, affine: 0.0 },
+  toon: { steps: 4, specular: 0.12, specPower: 30, rim: 0.38, dither: 0, scale: 1.0, vertexSnap: 0, affine: 0.0 },
 });
 
 export function makeRetroMaterial(sourceColor = new THREE.Color('#60e0bb'), map: THREE.Texture | null = null) {
@@ -79,6 +88,8 @@ export function makeRetroMaterial(sourceColor = new THREE.Color('#60e0bb'), map:
       uSpecPower: { value: 14 },
       uRim: { value: 0.01 },
       uDither: { value: 0.3 },
+      uVertexSnap: { value: 0 },
+      uAffine: { value: 0.0 },
       uMap: { value: map },
       uUseMap: { value: map ? 1 : 0 },
     },
@@ -160,6 +171,8 @@ export function applyLookToMaterial(material, look) {
   u.uSpecPower.value = settings.specPower;
   u.uRim.value = settings.rim;
   u.uDither.value = settings.dither;
+  if (u.uVertexSnap) u.uVertexSnap.value = settings.vertexSnap;
+  if (u.uAffine) u.uAffine.value = settings.affine;
   return settings;
 }
 
