@@ -11,7 +11,7 @@
 
   type Backend = 'webgl2' | 'webgpu';
   type Renderer = THREE.WebGLRenderer | import('three/webgpu').WebGPURenderer;
-  let host: HTMLDivElement;
+  let host: HTMLDivElement = $state()!;
   let mode = $state<Backend>('webgl2');
   let status = $state('Initializing preview');
   let expanded = $state(false);
@@ -25,7 +25,7 @@
   const camera = new THREE.PerspectiveCamera(45,1,0.05,100);
   const registry = new SharedTextureRegistryV1(4*1024*1024);
   const placed = new THREE.Group();
-  const sprite = new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshStandardMaterial());
+  const sprite = new THREE.Mesh<THREE.PlaneGeometry,THREE.Material>(new THREE.PlaneGeometry(2,2),new THREE.MeshStandardMaterial());
   let renderer:Renderer | undefined;
   let controls:OrbitControls | undefined;
   let nodeMaterial:typeof import('three/webgpu').MeshStandardNodeMaterial | undefined;
@@ -63,7 +63,7 @@
     old.dispose();
     held?.release(); held=next;
     registry.evictToBudget();
-    stats=registry.stats();
+    const current=registry.stats();stats={hits:current.hits,misses:current.misses,estimatedGpuBytes:current.estimatedGpuBytes};
   }
 
   function resize():void {
@@ -206,7 +206,7 @@
       live=false;generation++;cancelAnimationFrame(raf);observer.disconnect();controls?.dispose();
       renderer?.dispose();renderer?.domElement.remove();held?.release();registry.disposeAll();
       sprite.material.dispose();sprite.geometry.dispose();disposeObject(placed);
-      grid.geometry.dispose();grid.material.dispose();
+      grid.geometry.dispose();for(const material of Array.isArray(grid.material)?grid.material:[grid.material])material.dispose();
     };
   });
 </script>
