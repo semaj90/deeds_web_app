@@ -13,7 +13,9 @@ import {
 	encodePaletteToN64Rgba16BeV1,
 	encodePixelPayloadSizeV1,
 	generateMaterialIndicesV1,
+	packCi4HighNibbleFirstV1,
 	packCi4IndicesV1,
+	swapCi4NibbleOrderV1,
 	packMaterialDescriptor32bV1,
 	specToDescriptorV1,
 	unpackCi4IndicesV1,
@@ -109,7 +111,13 @@ describe('procedural-material-bank-v1 (TEX-01, TEX-02, TEX-06, 128² CI4 ladder)
 		expect(asset.tlutBytes).toBe(32);
 		expect(asset.totalTmemBytes).toBe(2080);
 		expect(asset.fitsN64Tmem4KiB).toBe(true);
+		expect(asset.ci4NibbleOrder).toBe('LOW_NIBBLE_FIRST');
 		expect(asset.canonicalAuthority).toBe(false);
+
+		// Verify explicit LOW <-> HIGH nibble conversion matches Python masked_relief_glb_v1 `(even << 4) | odd`
+		const hi = packCi4HighNibbleFirstV1(idx64, 64);
+		expect(swapCi4NibbleOrderV1(packCi4IndicesV1(idx64, 64))).toEqual(hi);
+		expect(swapCi4NibbleOrderV1(hi)).toEqual(asset.packedCi4);
 
 		const idx128 = generateMaterialIndicesV1('brick', 128, brick.defaultSeed);
 		expect(() => buildTiny3dCi4TextureAssetV1('brick', idx128, 128, brick.paletteHex)).toThrow(

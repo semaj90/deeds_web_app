@@ -141,7 +141,7 @@ export const sceneObjectFourIdentitySchemaV1 = z
 			.strict(),
 		spatialIdentity: z
 			.object({
-				coordinateFrame: z.enum(['GLTF_Y_UP_METERS', 'SPZ_RUB', 'CAMERA_LOCAL_UNSCALED']),
+				coordinateFrame: z.enum(['GLTF_Y_UP_METERS', 'SPZ_RUB', 'LOCAL_UNCALIBRATED']),
 				position: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
 				bvhAnchorId: z.string().min(1).max(128).optional()
 			})

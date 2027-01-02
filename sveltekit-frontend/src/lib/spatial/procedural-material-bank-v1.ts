@@ -500,6 +500,8 @@ export interface Tiny3dCi4TextureAssetV1 {
 	readonly width: 16 | 32 | 64;
 	readonly height: 16 | 32 | 64;
 	readonly format: 'CI4';
+	/** Explicit nibble convention distinguishing CHR3D/CPU (LOW_NIBBLE_FIRST) from N64 RDP hardware (HIGH_NIBBLE_FIRST). */
+	readonly ci4NibbleOrder: 'LOW_NIBBLE_FIRST' | 'HIGH_NIBBLE_FIRST';
 	readonly tlutFormat: 'RGBA16_BE_5551';
 	readonly packedCi4Bytes: number;
 	readonly tlutBytes: 32;
@@ -510,6 +512,30 @@ export interface Tiny3dCi4TextureAssetV1 {
 	readonly packedCi4: Uint8Array;
 	readonly tlutRgba16Be: Uint8Array;
 	readonly canonicalAuthority: false;
+}
+
+/** Swap low/high 4-bit nibbles per byte to convert between CHR3D LOW_NIBBLE_FIRST and N64 RDP/Tiny3D HIGH_NIBBLE_FIRST. */
+export function swapCi4NibbleOrderV1(packed: Uint8Array): Uint8Array {
+	const out = new Uint8Array(packed.byteLength);
+	for (let i = 0; i < packed.byteLength; i++) {
+		const b = packed[i]!;
+		out[i] = ((b & 0x0f) << 4) | ((b >>> 4) & 0x0f);
+	}
+	return out;
+}
+
+/** Pack CI4 indices in N64 RDP / Tiny3D hardware order: `(even << 4) | odd` (matches `masked_relief_glb_v1.py`). */
+export function packCi4HighNibbleFirstV1(indices: Uint8Array, size: 16 | 32 | 64 | 128): Uint8Array {
+	if (indices.length !== size * size) {
+		throw new RangeError(`CI4_HIGH_NIBBLE_LENGTH_MISMATCH:${indices.length}!=${size * size}`);
+	}
+	const out = new Uint8Array((indices.length + 1) >> 1);
+	for (let i = 0; i < out.byteLength; i++) {
+		const even = indices[i * 2]! & 0x0f;
+		const odd = (indices[i * 2 + 1] ?? 0) & 0x0f;
+		out[i] = (even << 4) | odd;
+	}
+	return out;
 }
 
 /**
@@ -536,6 +562,7 @@ export function buildTiny3dCi4TextureAssetV1(
 		width: size,
 		height: size,
 		format: 'CI4',
+		ci4NibbleOrder: 'LOW_NIBBLE_FIRST',
 		tlutFormat: 'RGBA16_BE_5551',
 		packedCi4Bytes: packedCi4.byteLength,
 		tlutBytes: 32,
