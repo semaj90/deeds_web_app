@@ -4,6 +4,7 @@
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { sha256BytesHexSync } from '$lib/reconstruction/sha256-sync-v1';
   import { SharedTextureRegistryV1 } from '$lib/reconstruction/shared-texture-registry-v1';
   import { acquireSpriteMipV1 } from '$lib/reconstruction/retro-sprite-runtime-proposal-v1';
   import { buildSpritePyramidV1, SPRITE_SIZES_V1, type SpritePyramidV1,
@@ -32,6 +33,70 @@
   let textureNode:typeof import('three/tsl').texture | undefined;
   let held:ReturnType<typeof acquireSpriteMipV1> | undefined;
   let generation=0, frame=0, raf=0, live=false;
+  let spriteSource:Uint8Array = syntheticSprite();
+  let sources:{name:string; bytes:Uint8Array; offset:[number,number,number]}[]=[];
+  const sessionLimit=32*1024*1024;
+
+  function base64(bytes:Uint8Array):string {
+    let binary='';
+    for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    return btoa(binary);
+  }
+  function decodeSource(data:unknown,sha:unknown):Uint8Array {
+    if(typeof data!=='string'||typeof sha!=='string'||data.length>Math.ceil(sessionLimit/3)*4)
+      throw new Error('Invalid embedded source');
+    const raw=atob(data),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+    if(sha256BytesHexSync(bytes)!==sha)throw new Error('Source integrity mismatch');
+    return bytes;
+  }
+  function saveSession():void {
+    try{
+      const doc={schema:'atlas.retro-preview-session.v1',status:'PROPOSAL_ONLY',size,
+        camera:camera.position.toArray(),target:controls?.target.toArray()??[0,0.75,0],
+        sprite:{bytes:base64(spriteSource),sha256:sha256BytesHexSync(spriteSource)},
+        meshes:sources.map(s=>({name:s.name,offset:s.offset,bytes:base64(s.bytes),sha256:sha256BytesHexSync(s.bytes)}))};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download='atlas-retro-preview.json';a.click();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      status='Local preview download requested (not a case revision)';
+    }catch(e){status=String(e);}
+  }
+  function vec3(value:unknown):[number,number,number] {
+    if(!Array.isArray(value)||value.length!==3||!value.every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<1e6))
+      throw new Error('Invalid transform');
+    return [value[0],value[1],value[2]];
+  }
+  async function reopenSession(file:File):Promise<void> {
+    if(file.size>48*1024*1024)throw new Error('Session exceeds 48 MiB JSON limit');
+    const doc=JSON.parse(await file.text());
+    if(doc?.schema!=='atlas.retro-preview-session.v1'||!SPRITE_SIZES_V1.includes(doc.size)
+      ||!Array.isArray(doc.meshes)||doc.meshes.length>64)throw new Error('Unsupported local session');
+    const pos=vec3(doc.camera),target=vec3(doc.target);
+    const rgba=decodeSource(doc.sprite?.bytes,doc.sprite?.sha256);
+    const nextPyramid=buildSpritePyramidV1({direction:0,lighting:'day',rgba});
+    const nextGroup=new THREE.Group();
+    const nextSources:typeof sources=[];
+    let total=rgba.length;
+    try{
+      for(const item of doc.meshes){
+        if(typeof item?.name!=='string'||item.name.length>255)throw new Error('Invalid mesh name');
+        const offset=vec3(item.offset),bytes=decodeSource(item.bytes,item.sha256);
+        total+=bytes.length;if(total>sessionLimit)throw new Error('Session payload exceeds 32 MiB');
+        const buffer=bytes.slice().buffer as ArrayBuffer;
+        validateGlb(buffer);
+        const result=await new GLTFLoader().parseAsync(buffer,'');
+        result.scene.position.add(new THREE.Vector3(...offset));nextGroup.add(result.scene);
+        nextSources.push({name:item.name,offset,bytes});
+      }
+      if(!live){disposeObject(nextGroup);return;}
+      disposeObject(placed);placed.clear();
+      while(nextGroup.children.length)placed.add(nextGroup.children[0]);
+      sources=nextSources;names=sources.map(s=>s.name);
+      spriteSource=rgba;pyramid=nextPyramid;size=doc.size;
+      camera.position.set(...pos);controls?.target.set(...target);camera.lookAt(...target);
+      refresh();status='Reopened and verified local session';
+    }catch(e){disposeObject(nextGroup);throw e;}
+  }
 
   function syntheticSprite():Uint8Array {
     const rgba = new Uint8Array(64*64*4);
@@ -149,13 +214,17 @@
     if(busy) return;
     busy=true;
     try{
-      if(file.size>32*1024*1024) throw new Error('Canary file limit: 32 MiB');
+      if(file.name.toLowerCase().endsWith('.json')){await reopenSession(file);expanded=true;return;}
+      if(file.size>sessionLimit) throw new Error('Canary file limit: 32 MiB');
       if(file.name.toLowerCase().endsWith('.glb')){
+        if(sources.length>=64||sources.reduce((sum,s)=>sum+s.bytes.length,0)+file.size+spriteSource.length>sessionLimit)
+          throw new Error('Session payload / mesh count limit');
         const buffer=await file.arrayBuffer();validateGlb(buffer);
         const result=await new GLTFLoader().parseAsync(buffer,'');
         if(!live){disposeObject(result.scene);return;}
         if(point)result.scene.position.add(point);
         placed.add(result.scene);names=[...names,file.name];
+        sources.push({name:file.name,bytes:new Uint8Array(buffer),offset:point?[point.x,point.y,point.z]:[0,0,0]});
         status='Imported local GLB; source unchanged';
       } else if(file.type==='image/png' || file.name.toLowerCase().endsWith('.png')) {
         const bitmap=await createImageBitmap(file);
@@ -168,9 +237,9 @@
           ctx.drawImage(bitmap,0,0);rgba=new Uint8Array(ctx.getImageData(0,0,64,64).data);
         }finally{bitmap.close();}
         if(!live)return;
-        pyramid=buildSpritePyramidV1({direction:0,lighting:'day',rgba});
+        spriteSource=rgba;pyramid=buildSpritePyramidV1({direction:0,lighting:'day',rgba});
         refresh();status='Derived seven levels from '+file.name;
-      } else throw new Error('Drop a self-contained .glb or 64 × 64 .png');
+      } else throw new Error('Drop a self-contained .glb, 64 × 64 .png, or saved preview .json');
       expanded=true;
     }catch(e){status=String(e);}finally{busy=false;}
   }
@@ -193,7 +262,7 @@
     const grid=new THREE.GridHelper(20,20,0x82929e,0x465566);scene.add(grid);
     sprite.position.y=1.04;scene.add(sprite,placed);
     camera.position.set(4,3,5);
-    pyramid=buildSpritePyramidV1({direction:0,lighting:'day',rgba:syntheticSprite()});
+    pyramid=buildSpritePyramidV1({direction:0,lighting:'day',rgba:spriteSource});
     const observer=new ResizeObserver(resize);observer.observe(host);
     void changeBackend('webgl2');
     const tick=()=>{
@@ -217,13 +286,14 @@
     <div class="toolbar">
       <button onclick={()=>void changeBackend('webgl2')} aria-pressed={mode==='webgl2'}>WebGL2</button>
       <button onclick={()=>void changeBackend('webgpu')} aria-pressed={mode==='webgpu'}>WebGPU / TSL</button>
+      <button onclick={saveSession} disabled={busy}>Save local preview</button>
       <button onclick={()=>expanded=true}>Inspect assets</button>
     </div>
   </header>
   <div class="viewport" class:dragging={dropped} bind:this={host} role="region" aria-label="3D asset preview"
     ondragover={(e)=>{e.preventDefault();dropped=true;}} ondragleave={()=>dropped=false} ondrop={drop}></div>
   <div class="foot">
-    <label>Import GLB / 64×64 PNG <input type="file" accept=".glb,.png" disabled={busy}
+    <label>Import GLB / 64×64 PNG / preview JSON <input type="file" accept=".glb,.png,.json" disabled={busy}
        onchange={(e)=>{const f=e.currentTarget.files?.[0];if(f)void ingest(f);e.currentTarget.value='';}} /></label>
     <span role="status">{status}</span>
   </div>
