@@ -40,11 +40,15 @@ export const COLLECTION_SCHEMAS = Object.fromEntries(
 		{
 			vectors: schema.vectors,
 			size: getCollectionDimension(name),
+			vectorSizes: 'vectorSizes' in schema ? (schema.vectorSizes as Readonly<Record<string, number>>) : undefined,
 			distance: VECTOR_CONFIG.DISTANCE_METRIC.QDRANT,
 			quantized: true,
 		},
 	])
-) as Record<string, { vectors: readonly string[]; size: number; distance: string; quantized: boolean }>;
+) as Record<
+	string,
+	{ vectors: readonly string[]; size: number; vectorSizes?: Readonly<Record<string, number>>; distance: string; quantized: boolean }
+>;
 
 type QdrantCollectionConfig = {
   params?: {
@@ -126,9 +130,10 @@ export async function checkQdrantHealth(
               } else {
                 // Verify vector size
                 const vectorConfig = (config.vectors as any)[expectedVector];
-                if (vectorConfig.size !== expectedSchema.size) {
+                const expectedSize = expectedSchema.vectorSizes?.[expectedVector] ?? expectedSchema.size;
+                if (vectorConfig.size !== expectedSize) {
                   issues.push(
-                    `Vector ${expectedVector} size mismatch: expected ${expectedSchema.size}, got ${vectorConfig.size}`
+                    `Vector ${expectedVector} size mismatch: expected ${expectedSize}, got ${vectorConfig.size}`
                   );
                   schemaValid = false;
                 }

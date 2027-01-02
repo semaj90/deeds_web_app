@@ -129,6 +129,7 @@ export const VECTOR_CONFIG = {
     },
     atlas_codebase_eg2_mrl_v1: {
       vectors: ['eg2_768', 'eg2_256'],
+      vectorSizes: { eg2_768: 768, eg2_256: 256 },
       on_disk_payload: true,
     },
     codebase_chunks_eg2_768_q8: {
