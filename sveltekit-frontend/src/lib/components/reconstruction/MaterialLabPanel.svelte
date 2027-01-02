@@ -15,6 +15,11 @@
 		type ProceduralMaterialKindV1,
 		type RenderModeIdV1
 	} from '$lib/spatial/procedural-material-bank-v1.js';
+	import {
+		RETRO_PBR_MATERIAL_REVISION_V1,
+		RETRO_PBR_PALETTE_BYTES_V1,
+		planRetroPbrBudgetV1
+	} from '$lib/spatial/retro-pbr-material-texel-v1.js';
 
 	const bankManifest = buildMaterialBankManifestV1();
 
@@ -23,7 +28,12 @@
 	let encoding = $state<PixelEncodingKindV1>('4bpp');
 	let seed = $state<number>(42);
 	let renderMode = $state<RenderModeIdV1>('toon');
+	let retroPbrTslPreview = $state(false);
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
+
+	const retroPbrPayloadBytes = $derived(resolution * resolution * 2 + RETRO_PBR_PALETTE_BYTES_V1);
+	const retroPbrGpuUploadBytes = $derived(resolution * resolution * 4 + RETRO_PBR_PALETTE_BYTES_V1);
+	const retroPbrBudget = $derived(planRetroPbrBudgetV1(838_272, retroPbrPayloadBytes, 0));
 
 	const selectedSpec = $derived(
 		PROCEDURAL_MATERIAL_BANK_V1.find((m) => m.id === selectedId) ?? PROCEDURAL_MATERIAL_BANK_V1[6]!
@@ -146,6 +156,16 @@
 					class="w-24 rounded border border-slate-600 bg-slate-950 px-2 py-0.5 text-slate-100"
 				/>
 			</label>
+
+			<label class="mt-2 flex items-center gap-2 text-[11px] text-slate-300">
+				<input
+					type="checkbox"
+					bind:checked={retroPbrTslPreview}
+					data-testid="retro-pbr-tsl-toggle"
+					class="accent-sky-400"
+				/>
+				<span>Opt-in Retro-PBR TSL preview (experimental; CI4 default)</span>
+			</label>
 		</div>
 
 		<div class="flex flex-col items-center justify-center rounded border border-slate-700 bg-slate-950 p-3">
@@ -214,6 +234,30 @@
 					{descriptorHex}
 				</div>
 			</div>
+
+			{#if retroPbrTslPreview}
+				<div
+					class="space-y-1 rounded border border-sky-700/60 bg-sky-950/30 p-2 text-[10px]"
+					role="status"
+					data-testid="retro-pbr-tsl-budget"
+				>
+					<div class="font-bold text-sky-300">{RETRO_PBR_MATERIAL_REVISION_V1}</div>
+					<div class="flex justify-between">
+						<span class="text-slate-300">Packed C/N/R/A + LUT</span>
+						<span class="text-emerald-300">{retroPbrPayloadBytes.toLocaleString()} B</span>
+					</div>
+					<div class="flex justify-between">
+						<span class="text-slate-300">Planned GPU upload</span>
+						<span class="text-amber-200">{retroPbrGpuUploadBytes.toLocaleString()} B</span>
+					</div>
+					<div class="flex justify-between">
+						<span class="text-slate-300">1 MiB hard-limit headroom</span>
+						<span class={retroPbrBudget.withinTarget ? 'text-emerald-300' : 'text-rose-300'}>
+							{retroPbrBudget.hardLimitRemaining.toLocaleString()} B ({retroPbrBudget.withinTarget ? 'FITS' : retroPbrBudget.withinHardLimit ? 'HARD-LIMIT ONLY' : 'OVER'})
+						</span>
+					</div>
+				</div>
+			{/if}
 		</div>
 	</div>
 </section>
