@@ -37,10 +37,52 @@
 		parseViewportShaderDropV1,
 		type ViewportShaderDropResultV1
 	} from '$lib/reconstruction/viewport-shader-drop-v1.js';
+	import {
+		estimateProjectedHeightPixelsV1,
+		focusSceneObjectV1,
+		selectProjectedScreenLodV1,
+		type ProjectedLodTierV1
+	} from '$lib/reconstruction/scene-object-focus-lod-v1.js';
 
 	let appliedShaderDrop = $state<ViewportShaderDropResultV1 | null>(null);
 	let shaderDropOver = $state(false);
+	let namedSceneObjects = $state<string[]>([]);
+	let selectedFocusObject = $state('');
+	let focusedLodTier = $state<ProjectedLodTierV1 | null>(null);
+	let focusedProjectedPx = $state(0);
 	const dropRaycaster = new THREE.Raycaster();
+
+	function focusNamedSceneObject(name: string) {
+		selectedFocusObject = name;
+		if (!name || !currentGroup || !camera || !controls) {
+			focusedLodTier = null;
+			focusedProjectedPx = 0;
+			return;
+		}
+		const target = currentGroup.getObjectByName(name);
+		if (!target) return;
+		try {
+			const res = focusSceneObjectV1(target, {
+				mode: 'focus-object',
+				view: 'front',
+				fov: camera.fov,
+				aspect: camera.aspect,
+				margin: 1.15
+			});
+			camera.position.set(res.shot.position[0], res.shot.position[1], res.shot.position[2]);
+			controls.target.set(res.shot.lookAt[0], res.shot.lookAt[1], res.shot.lookAt[2]);
+			controls.update();
+			const heightM = Math.max(0.05, res.boundsMax[1] - res.boundsMin[1]);
+			const distM = Math.max(0.05, camera.position.distanceTo(controls.target));
+			const px = estimateProjectedHeightPixelsV1(heightM, distM, camera.fov, canvasEl?.clientHeight || 240);
+			focusedProjectedPx = Math.round(px);
+			focusedLodTier = selectProjectedScreenLodV1(px, focusedLodTier);
+			status = `Focused ${name} (camera-only · ${focusedLodTier} · ~${focusedProjectedPx}px)`;
+			if (renderer && scene) renderer.render(scene, camera);
+		} catch {
+			// Ignore empty/unfocusable helper nodes
+		}
+	}
 
 	function handleViewportDragOver(event: DragEvent) {
 		if (!event.dataTransfer?.types.includes(VIEWPORT_SHADER_DROP_MIME_V1)) return;
@@ -1126,11 +1168,25 @@
 			const loaded = gltf.scene;
 			if (load !== modelLoad || !scene) { disposeLoadedModelResources(loaded); return; }
 			let meshCount = 0;
+			const names: string[] = [];
 			loaded.traverse((obj) => {
 				if (obj instanceof THREE.Mesh) meshCount += 1;
+				if (obj !== loaded && obj.name && !names.includes(obj.name) && names.length < 64) {
+					let hasMesh = obj instanceof THREE.Mesh;
+					if (!hasMesh) {
+						obj.traverse((child) => {
+							if (child instanceof THREE.Mesh) hasMesh = true;
+						});
+					}
+					if (hasMesh) names.push(obj.name);
+				}
 			});
 			fitAndReplaceGroup(loaded);
 			registerLoadedMaterials(loaded);
+			namedSceneObjects = names;
+			selectedFocusObject = '';
+			focusedLodTier = null;
+			focusedProjectedPx = 0;
 			localLabel = `${label} · ${meshCount} meshes (${formatBundledModelSizeV1(buffer.byteLength)})`;
 			status = '';
 		} catch (err) {
@@ -1456,6 +1512,26 @@
 				· <code>tile_id={appliedShaderDrop.tile_id}</code>
 			{/if}
 			→ <span>{appliedShaderDrop.meshName}</span>
+		</div>
+	{/if}
+	{#if namedSceneObjects.length > 0}
+		<div class="shader-drop-status" data-testid="scene-object-focus-bar">
+			<label>
+				Focus object:
+				<select
+					aria-label="Focus scene object"
+					value={selectedFocusObject}
+					onchange={(e) => focusNamedSceneObject((e.currentTarget as HTMLSelectElement).value)}
+				>
+					<option value="">Full scene ({namedSceneObjects.length} nodes)</option>
+					{#each namedSceneObjects as objName (objName)}
+						<option value={objName}>{objName}</option>
+					{/each}
+				</select>
+			</label>
+			{#if focusedLodTier}
+				<span>· LOD: <code>{focusedLodTier}</code> (~{focusedProjectedPx}px · camera-only)</span>
+			{/if}
 		</div>
 	{/if}
 	<div class="taxonomy-meta-strip">

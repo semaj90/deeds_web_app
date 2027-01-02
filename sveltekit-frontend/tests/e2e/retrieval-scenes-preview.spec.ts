@@ -21,6 +21,16 @@ test.describe('Retrieval scene GLB Three.js preview', () => {
 
 		// Verify classroom.glb actually fetched, parsed by GLTFLoader, and reported mesh count in the preview label
 		await expect(dialog.getByText(/Classroom Scene Template.*meshes/i).first()).toBeVisible({ timeout: 20_000 });
+
+		// Verify Focus Scene Object selector populates named nodes and frames via camera-only + screen-space LOD
+		const focusBar = dialog.getByTestId('scene-object-focus-bar');
+		await expect(focusBar).toBeVisible({ timeout: 10_000 });
+		const focusSelect = dialog.getByLabel('Focus scene object');
+		const firstObjValue = await focusSelect.locator('option').nth(1).getAttribute('value');
+		expect(firstObjValue).toBeTruthy();
+		await focusSelect.selectOption(firstObjValue!);
+		await expect(focusBar).toContainText(/LOD:/);
+		await expect(focusBar).toContainText(/camera-only/);
 		expect(pageErrors).toEqual([]);
 	});
 });
