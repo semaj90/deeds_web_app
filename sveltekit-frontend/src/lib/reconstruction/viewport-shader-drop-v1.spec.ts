@@ -85,4 +85,37 @@ describe('viewport-shader-drop-v1', () => {
 		mat.dispose();
 		mesh.geometry.dispose();
 	});
+
+	it('applies Fourier ocean variants and Retro-PBR WebGL2 fallback with clean disposal', () => {
+		const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+		mesh.name = 'water_plane';
+
+		applyShaderDropToThreeMeshV1(mesh, {
+			schema: 'atlas.viewport-shader-drop.v1',
+			shader_id: 'ocean_mirror',
+			title_id: 'Ocean Mirror (Fourier)',
+			tile_id: 'texture:ocean_mirror',
+			kind: 'texture'
+		});
+		expect(mesh.material).toBeInstanceOf(THREE.MeshStandardMaterial);
+		expect((mesh.material as THREE.MeshStandardMaterial).map).toBeInstanceOf(THREE.DataTexture);
+		expect(mesh.material.userData.__atlasOceanVariant).toBe('ocean_mirror');
+
+		applyShaderDropToThreeMeshV1(mesh, {
+			schema: 'atlas.viewport-shader-drop.v1',
+			shader_id: 'retro-pbr-brick',
+			title_id: 'Retro-PBR Brick',
+			kind: 'shader'
+		});
+		const pbrMat = mesh.material as THREE.MeshStandardMaterial;
+		expect(pbrMat).toBeInstanceOf(THREE.MeshStandardMaterial);
+		expect(pbrMat.userData.atlasRetroPbrRendererPath).toBe('webgl2-unpacked-fallback');
+		expect(pbrMat.map).toBeInstanceOf(THREE.DataTexture);
+		expect(pbrMat.normalMap).toBeInstanceOf(THREE.DataTexture);
+		expect(pbrMat.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+		expect(pbrMat.aoMap).toBeInstanceOf(THREE.DataTexture);
+
+		(pbrMat.userData.__atlasShaderDropDispose as () => void)();
+		mesh.geometry.dispose();
+	});
 });

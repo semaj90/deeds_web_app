@@ -190,3 +190,88 @@ export function applySceneAssistantChangesV1(draft: SceneAssistantDraftV1, chang
 	}
 	return next;
 }
+
+export interface SceneIntentBridgeInputV1 {
+	readonly title: string;
+	readonly environment?: {
+		readonly location?: string;
+		readonly setting?: string;
+	};
+	readonly actors?: ReadonlyArray<{
+		readonly id?: string;
+		readonly name?: string;
+		readonly role?: string;
+		readonly description?: string;
+	}>;
+}
+
+function mapEnvironmentKindFromIntent(intent: SceneIntentBridgeInputV1, fallback: SceneAssistantDraftV1['environmentKind']): SceneAssistantDraftV1['environmentKind'] {
+	const text = `${intent.environment?.location ?? ''} ${intent.environment?.setting ?? ''}`.toLowerCase();
+	if (text.includes('beach') || text.includes('shore') || text.includes('coast')) return 'beach';
+	if (text.includes('bedroom') || text.includes('house') || text.includes('residence')) return 'four-bedroom-house';
+	if (text.includes('indoor') || text.includes('room') || text.includes('hall') || text.includes('office') || text.includes('lobby')) return 'indoor';
+	if (text.includes('street') || text.includes('urban') || text.includes('alley') || text.includes('intersection')) return 'urban';
+	return fallback;
+}
+
+/** PROMPT3D-02 bridge: converts a validated /api/reconstruction/scene-intent payload into
+ * the canonical reviewed SceneAssistantPatchV1 contract (preserving draft token & evidence guards).
+ */
+export function bridgeSceneIntentToAssistantPatchV1(
+	intent: SceneIntentBridgeInputV1,
+	baseDraftToken: string,
+	draft: SceneAssistantDraftV1,
+	allowedPrimitiveIds: readonly string[]
+): SceneAssistantPatchV1 {
+	const nextEnv = mapEnvironmentKindFromIntent(intent, draft.environmentKind);
+	const changes: Array<SceneAssistantPatchV1['changes'][number]> = [
+		{
+			changeId: 'where-intent',
+			field: 'where',
+			value: {
+				environmentKind: nextEnv,
+				objects: draft.objects
+			},
+			sourceEvidenceIds: [],
+			uncertainty: 'Derived from demonstrative scene-intent proposal; verify against case evidence.',
+			rationale: `Scene intent "${intent.title}" proposed environment "${nextEnv}".`
+		}
+	];
+	if (intent.actors && intent.actors.length > 0) {
+		const existingById = new Map(draft.actors.map((a) => [a.actorId, a]));
+		const bridgedActors: SceneDraftActorV1[] = [...draft.actors];
+		let seq = draft.actors.length + 1;
+		for (const raw of intent.actors.slice(0, 16)) {
+			const clean = (raw.id ?? `INTENT-${seq}`).toUpperCase().replace(/[^A-Z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || `INTENT-${seq}`;
+			const actorId = clean.startsWith('ACTOR-') ? clean : `ACTOR-${clean}`;
+			seq++;
+			if (existingById.has(actorId)) continue;
+			bridgedActors.push({
+				actorId,
+				label: (raw.name || raw.role || actorId).slice(0, 120),
+				appearance: (raw.description || raw.role || 'Illustrative actor from scene-intent').slice(0, 500),
+				evidenceIds: []
+			});
+			existingById.set(actorId, bridgedActors[bridgedActors.length - 1]!);
+		}
+		changes.push({
+			changeId: 'who-intent',
+			field: 'who',
+			value: bridgedActors,
+			sourceEvidenceIds: [...new Set(bridgedActors.flatMap((a) => a.evidenceIds))],
+			uncertainty: 'Unverified actor proxy proposed by scene-intent extractor.',
+			rationale: `Bridged ${bridgedActors.length - draft.actors.length} actor(s) from scene-intent "${intent.title}".`
+		});
+	}
+	return parseSceneAssistantPatchV1(
+		{
+			schema: 'parent-atlas.scene-assistant-patch/v1',
+			baseDraftToken,
+			summary: `Bridged scene-intent "${intent.title}" into reviewed scene-plan patch.`,
+			changes
+		},
+		baseDraftToken,
+		draft,
+		allowedPrimitiveIds
+	);
+}

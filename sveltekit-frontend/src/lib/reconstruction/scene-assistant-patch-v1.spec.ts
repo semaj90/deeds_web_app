@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySceneAssistantChangesV1, buildSceneAssistantPromptV1, createSceneAssistantDraftTokenV1, parseSceneAssistantPatchV1, sceneAssistantChatIdV1, type SceneAssistantDraftV1 } from './scene-assistant-patch-v1.js';
+import { applySceneAssistantChangesV1, bridgeSceneIntentToAssistantPatchV1, buildSceneAssistantPromptV1, createSceneAssistantDraftTokenV1, parseSceneAssistantPatchV1, sceneAssistantChatIdV1, type SceneAssistantDraftV1 } from './scene-assistant-patch-v1.js';
 
 const evidenceId = '11111111-1111-4111-8111-111111111111';
 const caseId = '22222222-2222-4222-8222-222222222222';
@@ -78,5 +78,24 @@ describe('scene assistant patch v1', () => {
 		}, baseDraftToken, expandedDraft, ['box']);
 		const changed = applySceneAssistantChangesV1(expandedDraft, patch.changes, ['what-group']);
 		expect(changed.events[0]?.additionalTargets).toEqual(proposal.additionalTargets);
+	});
+
+	it('bridges /api/reconstruction/scene-intent output into the canonical SceneAssistantPatchV1 contract (PROMPT3D-02)', async () => {
+		const baseDraftToken = await createSceneAssistantDraftTokenV1(draft);
+		const patch = bridgeSceneIntentToAssistantPatchV1(
+			{
+				title: 'Lobby Entry Proposal',
+				environment: { location: 'Main office lobby', setting: 'indoor' },
+				actors: [{ id: 'witness_1', name: 'Witness A', role: 'bystander', description: 'Standing near entrance' }]
+			},
+			baseDraftToken,
+			draft,
+			['box']
+		);
+		expect(patch.schema).toBe('parent-atlas.scene-assistant-patch/v1');
+		expect(patch.changes.map((c) => c.changeId)).toEqual(['where-intent', 'who-intent']);
+		const next = applySceneAssistantChangesV1(draft, patch.changes, ['where-intent', 'who-intent']);
+		expect(next.environmentKind).toBe('indoor');
+		expect(next.actors.some((a) => a.actorId === 'ACTOR-WITNESS-1' && a.label === 'Witness A')).toBe(true);
 	});
 });
