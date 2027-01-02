@@ -1113,6 +1113,31 @@
 		}
 	}
 
+	async function loadArtifactGlbUrl(url: string, label: string) {
+		if (!scene || !url.startsWith('/parent-atlas/') || !url.endsWith('.glb')) return;
+		const load = ++modelLoad;
+		status = `Loading ${label}...`;
+		try {
+			const res = await fetch(url, { credentials: 'same-origin' });
+			if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+			const buffer = await res.arrayBuffer();
+			const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+			const gltf = await new GLTFLoader().parseAsync(buffer, '');
+			const loaded = gltf.scene;
+			if (load !== modelLoad || !scene) { disposeLoadedModelResources(loaded); return; }
+			let meshCount = 0;
+			loaded.traverse((obj) => {
+				if (obj instanceof THREE.Mesh) meshCount += 1;
+			});
+			fitAndReplaceGroup(loaded);
+			registerLoadedMaterials(loaded);
+			localLabel = `${label} · ${meshCount} meshes (${formatBundledModelSizeV1(buffer.byteLength)})`;
+			status = '';
+		} catch (err) {
+			if (load === modelLoad) status = err instanceof Error ? err.message : 'Failed to load scene GLB.';
+		}
+	}
+
 	async function handleLocalModel(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
@@ -1212,8 +1237,16 @@
 				const initLegal = findLegalDemonstrativePrimitiveV1(currentHit.id);
 				legalParams = initLegal ? defaultParamsForSpecV1(initLegal) : {};
 				selectedBundledId = initBundled;
+				const artifactUrl =
+					typeof currentHit.meta?.artifactUrl === 'string' &&
+					currentHit.meta.artifactUrl.startsWith('/parent-atlas/') &&
+					currentHit.meta.artifactUrl.endsWith('.glb')
+						? currentHit.meta.artifactUrl
+						: '';
 				if (initBundled) {
 					void loadBundledModel(initBundled);
+				} else if (artifactUrl) {
+					void loadArtifactGlbUrl(artifactUrl, currentHit.label);
 				} else {
 					const hintFx =
 						currentHit.kind === 'ontology' || currentHit.kind === 'environment'
