@@ -22,7 +22,7 @@ describe('/api/reconstruction/catalog-search', () => {
 		};
 		expect(body.ok).toBe(true);
 		expect(body.countsByKind.ontology).toBeGreaterThanOrEqual(500);
-		expect(body.countsByKind.environment).toBe(6);
+		expect(body.countsByKind.environment).toBe(10);
 		expect(body.countsByKind.parametric_primitive).toBe(10);
 		expect(body.countsByKind.blueprint).toBe(3);
 		expect(body.countsByKind.authoring_primitive).toBe(10);
@@ -57,7 +57,7 @@ describe('/api/reconstruction/catalog-search', () => {
 		const body = (await res.json()) as { total: number; countsByKind: Record<string, number>; hits: Array<{ kind: string }> };
 		expect(body.total).toBe(3);
 		expect(body.hits.map((h) => h.kind)).toEqual(['blueprint', 'blueprint', 'blueprint']);
-		expect(body.countsByKind.environment).toBe(6);
+		expect(body.countsByKind.environment).toBe(10);
 	});
 
 	it('finds the ocean LOD recipe under textures', async () => {

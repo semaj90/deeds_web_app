@@ -24,7 +24,7 @@ export interface CatalogSearchHitV1 {
 	kind: CatalogKindV1;
 	label: string;
 	summary: string;
-	source: 'scene-ontology-catalog-v1' | 'world-scene-taxonomy-v1' | 'asset-factory-static' | 'pg18' | 'scene-authoring-catalog-v1' | 'shader-registry' | 'procedural-material-bank-v1' | 'ocean-fourier-v1';
+	source: 'scene-ontology-catalog-v1' | 'world-scene-taxonomy-v1' | 'asset-factory-static' | 'pg18' | 'scene-authoring-catalog-v1' | 'shader-registry' | 'procedural-material-bank-v1' | 'ocean-fourier-v1' | 'retrieval-scenes-v1';
 	score: number;
 	meta: Record<string, unknown>;
 }
@@ -318,6 +318,32 @@ export const GET: RequestHandler = async ({ url }) => {
 					tlutBytes: 32,
 					manifestUrl: '/parent-atlas/ocean-fourier-v1/manifest.json',
 					license: 'MIT (PureMetal Labs)'
+				}
+			});
+		}
+
+		for (const sceneTpl of [
+			{ id: 'classroom', label: 'Classroom Scene Template (24 objects)', conceptId: 'pa:space.room', artifact: 'classroom.glb', objectCount: 24, keywords: 'classroom school room desks chairs shelves chalkboard backpack student desk template glb' },
+			{ id: 'study-office', label: 'Study / Office Scene Template (8 objects)', conceptId: 'pa:space.room', artifact: 'study-office.glb', objectCount: 8, keywords: 'study office workstation computer desk chair bookshelf lamp template glb' },
+			{ id: 'living-room', label: 'Living Room Scene Template (7 objects)', conceptId: 'pa:space.room', artifact: 'living-room.glb', objectCount: 7, keywords: 'living room sofa couch coffee table lamp furniture interior template glb' },
+			{ id: 'prop-library', label: 'Prop Inspection Room Template (9 objects)', conceptId: 'pa:space.room', artifact: 'prop-library.glb', objectCount: 9, keywords: 'prop library inspection room bag backpack bottle phone storage crate template glb' }
+		]) {
+			const id = `scene-template:${sceneTpl.id}`;
+			const score = scoreMatch(terms, id, sceneTpl.label, sceneTpl.keywords);
+			if (score < 0) continue;
+			hits.push({
+				id,
+				kind: 'environment',
+				label: sceneTpl.label,
+				summary: `Reusable graybox GLB scene template (${sceneTpl.objectCount} named objects with camera-focus bounds)`,
+				source: 'retrieval-scenes-v1',
+				score,
+				meta: {
+					conceptId: sceneTpl.conceptId,
+					objectCount: sceneTpl.objectCount,
+					artifactUrl: `/parent-atlas/retrieval-scenes-v1/${sceneTpl.artifact}`,
+					manifestUrl: '/parent-atlas/retrieval-scenes-v1/retrieval-manifest.json',
+					canonicalAuthority: false
 				}
 			});
 		}

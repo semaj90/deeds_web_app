@@ -1,0 +1,1995 @@
+{
+  "schema": "atlas.scene-retrieval-demo-pack.v1",
+  "status": "STANDALONE_PROPOSAL_NOT_PRODUCTION_SCHEMA",
+  "ontologySource": "semaj90/deeds_web_app main scene-ontology-catalog-v1.json",
+  "scenes": [
+    {
+      "sceneId": "classroom",
+      "conceptId": "pa:space.room",
+      "queries": [
+        "classroom",
+        "school room",
+        "desks and chairs"
+      ],
+      "artifact": "classroom.glb",
+      "sha256": "sha256:dd10f04c2d6b9f7c493a8f8f6b9e4c9abad46791191e46531e12b2e505c23fe2",
+      "byteLength": 40396,
+      "objects": [
+        {
+          "objectId": "classroom/floor",
+          "conceptId": "pa:space.structure.floor-slab",
+          "query": "floor",
+          "nodeIndex": 1,
+          "position": [
+            0,
+            -0.08,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -3.5,
+              -0.16,
+              -3.0
+            ],
+            "max": [
+              3.5,
+              0.0,
+              3.0
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              -0.08,
+              8.465930393560335
+            ],
+            "lookAt": [
+              0.0,
+              -0.08,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/back-wall",
+          "conceptId": "pa:space.structure.wall",
+          "query": "back wall",
+          "nodeIndex": 3,
+          "position": [
+            0,
+            1.5,
+            -3.0
+          ],
+          "bounds": {
+            "min": [
+              -3.5,
+              0.0,
+              -3.075
+            ],
+            "max": [
+              3.5,
+              3.0,
+              -2.925
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              1.5,
+              2.540930393560336
+            ],
+            "lookAt": [
+              0.0,
+              1.5,
+              -3.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/left-wall",
+          "conceptId": "pa:space.structure.wall",
+          "query": "left wall",
+          "nodeIndex": 5,
+          "position": [
+            -3.5,
+            1.5,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -3.575,
+              0.0,
+              -3.0
+            ],
+            "max": [
+              -3.425,
+              3.0,
+              3.0
+            ]
+          },
+          "focus": {
+            "position": [
+              -3.5,
+              1.5,
+              7.164518395093589
+            ],
+            "lookAt": [
+              -3.5,
+              1.5,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-00",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 00",
+          "nodeIndex": 11,
+          "position": [
+            -1.8,
+            0,
+            -1.2
+          ],
+          "bounds": {
+            "min": [
+              -2.35,
+              0.0,
+              -1.475
+            ],
+            "max": [
+              -1.25,
+              0.75,
+              -0.9249999999999999
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.8,
+              0.375,
+              0.11612959877339746
+            ],
+            "lookAt": [
+              -1.8,
+              0.375,
+              -1.2
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-00",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 00",
+          "nodeIndex": 18,
+          "position": [
+            -1.8,
+            0,
+            -0.6499999999999999
+          ],
+          "bounds": {
+            "min": [
+              -2.0300000000000002,
+              0.0,
+              -0.8849999999999999
+            ],
+            "max": [
+              -1.57,
+              1.005,
+              -0.42499999999999993
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.8000000000000003,
+              0.5025,
+              0.9701136623563523
+            ],
+            "lookAt": [
+              -1.8000000000000003,
+              0.5025,
+              -0.6549999999999999
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-01",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 01",
+          "nodeIndex": 24,
+          "position": [
+            0,
+            0,
+            -1.2
+          ],
+          "bounds": {
+            "min": [
+              -0.55,
+              0.0,
+              -1.475
+            ],
+            "max": [
+              0.55,
+              0.75,
+              -0.9249999999999999
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.375,
+              0.11612959877339746
+            ],
+            "lookAt": [
+              0.0,
+              0.375,
+              -1.2
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-01",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 01",
+          "nodeIndex": 31,
+          "position": [
+            0,
+            0,
+            -0.6499999999999999
+          ],
+          "bounds": {
+            "min": [
+              -0.23,
+              0.0,
+              -0.8849999999999999
+            ],
+            "max": [
+              0.23,
+              1.005,
+              -0.42499999999999993
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.5025,
+              0.9701136623563523
+            ],
+            "lookAt": [
+              0.0,
+              0.5025,
+              -0.6549999999999999
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-02",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 02",
+          "nodeIndex": 37,
+          "position": [
+            1.8,
+            0,
+            -1.2
+          ],
+          "bounds": {
+            "min": [
+              1.25,
+              0.0,
+              -1.475
+            ],
+            "max": [
+              2.35,
+              0.75,
+              -0.9249999999999999
+            ]
+          },
+          "focus": {
+            "position": [
+              1.8,
+              0.375,
+              0.11612959877339746
+            ],
+            "lookAt": [
+              1.8,
+              0.375,
+              -1.2
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-02",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 02",
+          "nodeIndex": 44,
+          "position": [
+            1.8,
+            0,
+            -0.6499999999999999
+          ],
+          "bounds": {
+            "min": [
+              1.57,
+              0.0,
+              -0.8849999999999999
+            ],
+            "max": [
+              2.0300000000000002,
+              1.005,
+              -0.42499999999999993
+            ]
+          },
+          "focus": {
+            "position": [
+              1.8000000000000003,
+              0.5025,
+              0.9701136623563523
+            ],
+            "lookAt": [
+              1.8000000000000003,
+              0.5025,
+              -0.6549999999999999
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-10",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 10",
+          "nodeIndex": 50,
+          "position": [
+            -1.8,
+            0,
+            0.5
+          ],
+          "bounds": {
+            "min": [
+              -2.35,
+              0.0,
+              0.22499999999999998
+            ],
+            "max": [
+              -1.25,
+              0.75,
+              0.775
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.8,
+              0.375,
+              1.8161295987733972
+            ],
+            "lookAt": [
+              -1.8,
+              0.375,
+              0.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-10",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 10",
+          "nodeIndex": 57,
+          "position": [
+            -1.8,
+            0,
+            1.05
+          ],
+          "bounds": {
+            "min": [
+              -2.0300000000000002,
+              0.0,
+              0.8150000000000001
+            ],
+            "max": [
+              -1.57,
+              1.005,
+              1.2750000000000001
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.8000000000000003,
+              0.5025,
+              2.6701136623563526
+            ],
+            "lookAt": [
+              -1.8000000000000003,
+              0.5025,
+              1.0450000000000002
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-11",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 11",
+          "nodeIndex": 63,
+          "position": [
+            0,
+            0,
+            0.5
+          ],
+          "bounds": {
+            "min": [
+              -0.55,
+              0.0,
+              0.22499999999999998
+            ],
+            "max": [
+              0.55,
+              0.75,
+              0.775
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.375,
+              1.8161295987733972
+            ],
+            "lookAt": [
+              0.0,
+              0.375,
+              0.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-11",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 11",
+          "nodeIndex": 70,
+          "position": [
+            0,
+            0,
+            1.05
+          ],
+          "bounds": {
+            "min": [
+              -0.23,
+              0.0,
+              0.8150000000000001
+            ],
+            "max": [
+              0.23,
+              1.005,
+              1.2750000000000001
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.5025,
+              2.6701136623563526
+            ],
+            "lookAt": [
+              0.0,
+              0.5025,
+              1.0450000000000002
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-12",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 12",
+          "nodeIndex": 76,
+          "position": [
+            1.8,
+            0,
+            0.5
+          ],
+          "bounds": {
+            "min": [
+              1.25,
+              0.0,
+              0.22499999999999998
+            ],
+            "max": [
+              2.35,
+              0.75,
+              0.775
+            ]
+          },
+          "focus": {
+            "position": [
+              1.8,
+              0.375,
+              1.8161295987733972
+            ],
+            "lookAt": [
+              1.8,
+              0.375,
+              0.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-12",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 12",
+          "nodeIndex": 83,
+          "position": [
+            1.8,
+            0,
+            1.05
+          ],
+          "bounds": {
+            "min": [
+              1.57,
+              0.0,
+              0.8150000000000001
+            ],
+            "max": [
+              2.0300000000000002,
+              1.005,
+              1.2750000000000001
+            ]
+          },
+          "focus": {
+            "position": [
+              1.8000000000000003,
+              0.5025,
+              2.6701136623563526
+            ],
+            "lookAt": [
+              1.8000000000000003,
+              0.5025,
+              1.0450000000000002
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-20",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 20",
+          "nodeIndex": 89,
+          "position": [
+            -1.8,
+            0,
+            2
+          ],
+          "bounds": {
+            "min": [
+              -2.35,
+              0.0,
+              1.725
+            ],
+            "max": [
+              -1.25,
+              0.75,
+              2.275
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.8,
+              0.375,
+              3.316129598773397
+            ],
+            "lookAt": [
+              -1.8,
+              0.375,
+              2.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-20",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 20",
+          "nodeIndex": 96,
+          "position": [
+            -1.8,
+            0,
+            2.55
+          ],
+          "bounds": {
+            "min": [
+              -2.0300000000000002,
+              0.0,
+              2.315
+            ],
+            "max": [
+              -1.57,
+              1.005,
+              2.775
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.8000000000000003,
+              0.5025,
+              4.170113662356352
+            ],
+            "lookAt": [
+              -1.8000000000000003,
+              0.5025,
+              2.545
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-21",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 21",
+          "nodeIndex": 102,
+          "position": [
+            0,
+            0,
+            2
+          ],
+          "bounds": {
+            "min": [
+              -0.55,
+              0.0,
+              1.725
+            ],
+            "max": [
+              0.55,
+              0.75,
+              2.275
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.375,
+              3.316129598773397
+            ],
+            "lookAt": [
+              0.0,
+              0.375,
+              2.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-21",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 21",
+          "nodeIndex": 109,
+          "position": [
+            0,
+            0,
+            2.55
+          ],
+          "bounds": {
+            "min": [
+              -0.23,
+              0.0,
+              2.315
+            ],
+            "max": [
+              0.23,
+              1.005,
+              2.775
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.5025,
+              4.170113662356352
+            ],
+            "lookAt": [
+              0.0,
+              0.5025,
+              2.545
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/desk-22",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "desk 22",
+          "nodeIndex": 115,
+          "position": [
+            1.8,
+            0,
+            2
+          ],
+          "bounds": {
+            "min": [
+              1.25,
+              0.0,
+              1.725
+            ],
+            "max": [
+              2.35,
+              0.75,
+              2.275
+            ]
+          },
+          "focus": {
+            "position": [
+              1.8,
+              0.375,
+              3.316129598773397
+            ],
+            "lookAt": [
+              1.8,
+              0.375,
+              2.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/chair-22",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "chair 22",
+          "nodeIndex": 122,
+          "position": [
+            1.8,
+            0,
+            2.55
+          ],
+          "bounds": {
+            "min": [
+              1.57,
+              0.0,
+              2.315
+            ],
+            "max": [
+              2.0300000000000002,
+              1.005,
+              2.775
+            ]
+          },
+          "focus": {
+            "position": [
+              1.8000000000000003,
+              0.5025,
+              4.170113662356352
+            ],
+            "lookAt": [
+              1.8000000000000003,
+              0.5025,
+              2.545
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/bookcase",
+          "conceptId": "pa:object.furniture.bookcase",
+          "query": "bookcase",
+          "nodeIndex": 129,
+          "position": [
+            2.8,
+            0,
+            -2.6
+          ],
+          "bounds": {
+            "min": [
+              2.2699999999999996,
+              0.0,
+              -2.81
+            ],
+            "max": [
+              3.33,
+              1.7,
+              -2.39
+            ]
+          },
+          "focus": {
+            "position": [
+              2.8,
+              0.85,
+              -0.03010624278029983
+            ],
+            "lookAt": [
+              2.8,
+              0.85,
+              -2.6
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/school-bag",
+          "conceptId": "pa:object.personal-item.bag",
+          "query": "school bag",
+          "nodeIndex": 133,
+          "position": [
+            -1.8,
+            0.75,
+            -1.2
+          ],
+          "bounds": {
+            "min": [
+              -1.98,
+              0.75,
+              -1.295
+            ],
+            "max": [
+              -1.62,
+              1.255,
+              -1.0450000000000002
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.8,
+              1.0025,
+              -0.3439727368259127
+            ],
+            "lookAt": [
+              -1.8,
+              1.0025,
+              -1.17
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "classroom/water-bottle",
+          "conceptId": "pa:object.personal-item.bottle",
+          "query": "water bottle",
+          "nodeIndex": 136,
+          "position": [
+            0.3,
+            0.75,
+            0.5
+          ],
+          "bounds": {
+            "min": [
+              0.2625,
+              0.75,
+              0.4625
+            ],
+            "max": [
+              0.33749999999999997,
+              1.0325,
+              0.5375
+            ]
+          },
+          "focus": {
+            "position": [
+              0.3,
+              0.89125,
+              1.0375
+            ],
+            "lookAt": [
+              0.3,
+              0.89125,
+              0.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        }
+      ],
+      "authority": "ILLUSTRATIVE_ONLY",
+      "coordinateFrame": "RUB_Y_UP_METERS_SYNTHETIC",
+      "overview": {
+        "position": [
+          7,
+          6,
+          8
+        ],
+        "lookAt": [
+          0,
+          1,
+          0
+        ],
+        "fov": 45
+      }
+    },
+    {
+      "sceneId": "study-office",
+      "conceptId": "pa:space.room.study",
+      "queries": [
+        "study",
+        "office",
+        "workstation"
+      ],
+      "artifact": "study-office.glb",
+      "sha256": "sha256:7ea973adbf12f1c697e9b8913468ec0f88e06d2bdc27b29268adc3b994366999",
+      "byteLength": 27908,
+      "objects": [
+        {
+          "objectId": "study-office/floor",
+          "conceptId": "pa:space.structure.floor-slab",
+          "query": "floor",
+          "nodeIndex": 1,
+          "position": [
+            0,
+            -0.08,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -2.5,
+              -0.16,
+              -2.5
+            ],
+            "max": [
+              2.5,
+              0.0,
+              2.5
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              -0.08,
+              6.40423599540024
+            ],
+            "lookAt": [
+              0.0,
+              -0.08,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "study-office/back-wall",
+          "conceptId": "pa:space.structure.wall",
+          "query": "back wall",
+          "nodeIndex": 3,
+          "position": [
+            0,
+            1.5,
+            -2.5
+          ],
+          "bounds": {
+            "min": [
+              -2.5,
+              0.0,
+              -2.575
+            ],
+            "max": [
+              2.5,
+              3.0,
+              -2.425
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              1.5,
+              1.7395183950935893
+            ],
+            "lookAt": [
+              0.0,
+              1.5,
+              -2.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "study-office/left-wall",
+          "conceptId": "pa:space.structure.wall",
+          "query": "left wall",
+          "nodeIndex": 5,
+          "position": [
+            -2.5,
+            1.5,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -2.575,
+              0.0,
+              -2.5
+            ],
+            "max": [
+              -2.425,
+              3.0,
+              2.5
+            ]
+          },
+          "focus": {
+            "position": [
+              -2.5,
+              1.5,
+              6.664518395093589
+            ],
+            "lookAt": [
+              -2.5,
+              1.5,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "study-office/work-desk",
+          "conceptId": "pa:object.furniture.desk",
+          "query": "work desk",
+          "nodeIndex": 11,
+          "position": [
+            0,
+            0,
+            -1.5
+          ],
+          "bounds": {
+            "min": [
+              -0.825,
+              0.0,
+              -1.85
+            ],
+            "max": [
+              0.825,
+              0.75,
+              -1.15
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.375,
+              0.13839787848207896
+            ],
+            "lookAt": [
+              0.0,
+              0.375,
+              -1.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "study-office/desk-chair",
+          "conceptId": "pa:object.furniture.chair",
+          "query": "desk chair",
+          "nodeIndex": 18,
+          "position": [
+            0,
+            0,
+            -0.7
+          ],
+          "bounds": {
+            "min": [
+              -0.23,
+              0.0,
+              -0.9349999999999999
+            ],
+            "max": [
+              0.23,
+              1.005,
+              -0.475
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.5025,
+              0.9201136623563523
+            ],
+            "lookAt": [
+              0.0,
+              0.5025,
+              -0.705
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "study-office/computer",
+          "conceptId": "pa:object.appliance.computer",
+          "query": "computer",
+          "nodeIndex": 22,
+          "position": [
+            0,
+            0.75,
+            -1.5
+          ],
+          "bounds": {
+            "min": [
+              -0.26,
+              0.745,
+              -1.585
+            ],
+            "max": [
+              0.26,
+              1.215,
+              -1.415
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.98,
+              -0.762558784768671
+            ],
+            "lookAt": [
+              0.0,
+              0.98,
+              -1.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "study-office/bookcase",
+          "conceptId": "pa:object.furniture.bookcase",
+          "query": "bookcase",
+          "nodeIndex": 29,
+          "position": [
+            -1.8,
+            0,
+            -2.1
+          ],
+          "bounds": {
+            "min": [
+              -2.33,
+              0.0,
+              -2.31
+            ],
+            "max": [
+              -1.27,
+              1.7,
+              -1.8900000000000001
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.8,
+              0.85,
+              0.46989375721970017
+            ],
+            "lookAt": [
+              -1.8,
+              0.85,
+              -2.1
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "study-office/bottle",
+          "conceptId": "pa:object.personal-item.bottle",
+          "query": "bottle",
+          "nodeIndex": 32,
+          "position": [
+            0.6,
+            0.75,
+            -1.5
+          ],
+          "bounds": {
+            "min": [
+              0.5625,
+              0.75,
+              -1.5375
+            ],
+            "max": [
+              0.6375,
+              1.0325,
+              -1.4625
+            ]
+          },
+          "focus": {
+            "position": [
+              0.6,
+              0.89125,
+              -0.9624999999999999
+            ],
+            "lookAt": [
+              0.6,
+              0.89125,
+              -1.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        }
+      ],
+      "authority": "ILLUSTRATIVE_ONLY",
+      "coordinateFrame": "RUB_Y_UP_METERS_SYNTHETIC",
+      "overview": {
+        "position": [
+          7,
+          6,
+          8
+        ],
+        "lookAt": [
+          0,
+          1,
+          0
+        ],
+        "fov": 45
+      }
+    },
+    {
+      "sceneId": "living-room",
+      "conceptId": "pa:space.room.living-room",
+      "queries": [
+        "living room",
+        "lounge",
+        "sofa"
+      ],
+      "artifact": "living-room.glb",
+      "sha256": "sha256:56cf972a94ae3da8433e587eb336158b0ffa1a62885924fa205f3a77771b220b",
+      "byteLength": 19828,
+      "objects": [
+        {
+          "objectId": "living-room/floor",
+          "conceptId": "pa:space.structure.floor-slab",
+          "query": "floor",
+          "nodeIndex": 1,
+          "position": [
+            0,
+            -0.08,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -3.0,
+              -0.16,
+              -2.5
+            ],
+            "max": [
+              3.0,
+              0.0,
+              2.5
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              -0.08,
+              7.1850831944802875
+            ],
+            "lookAt": [
+              0.0,
+              -0.08,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "living-room/back-wall",
+          "conceptId": "pa:space.structure.wall",
+          "query": "back wall",
+          "nodeIndex": 3,
+          "position": [
+            0,
+            1.5,
+            -2.5
+          ],
+          "bounds": {
+            "min": [
+              -3.0,
+              0.0,
+              -2.575
+            ],
+            "max": [
+              3.0,
+              3.0,
+              -2.425
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              1.5,
+              2.2600831944802877
+            ],
+            "lookAt": [
+              0.0,
+              1.5,
+              -2.5
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "living-room/left-wall",
+          "conceptId": "pa:space.structure.wall",
+          "query": "left wall",
+          "nodeIndex": 5,
+          "position": [
+            -3.0,
+            1.5,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -3.075,
+              0.0,
+              -2.5
+            ],
+            "max": [
+              -2.925,
+              3.0,
+              2.5
+            ]
+          },
+          "focus": {
+            "position": [
+              -3.0,
+              1.5,
+              6.664518395093589
+            ],
+            "lookAt": [
+              -3.0,
+              1.5,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "living-room/sofa",
+          "conceptId": "pa:object.furniture.sofa",
+          "query": "sofa",
+          "nodeIndex": 11,
+          "position": [
+            0,
+            0,
+            -1.5
+          ],
+          "bounds": {
+            "min": [
+              -1.065,
+              0.04000000000000001,
+              -1.9549999999999998
+            ],
+            "max": [
+              1.065,
+              1.095,
+              -1.06
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.5675,
+              0.6032045340405023
+            ],
+            "lookAt": [
+              0.0,
+              0.5675,
+              -1.5074999999999998
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "living-room/coffee-table",
+          "conceptId": "pa:object.furniture.table",
+          "query": "coffee table",
+          "nodeIndex": 17,
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -0.55,
+              0.0,
+              -0.325
+            ],
+            "max": [
+              0.55,
+              0.43,
+              0.325
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              0.215,
+              1.1839319189880528
+            ],
+            "lookAt": [
+              0.0,
+              0.215,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "living-room/bookcase",
+          "conceptId": "pa:object.furniture.bookcase",
+          "query": "bookcase",
+          "nodeIndex": 24,
+          "position": [
+            -2.2,
+            0,
+            -2.1
+          ],
+          "bounds": {
+            "min": [
+              -2.7300000000000004,
+              0.0,
+              -2.31
+            ],
+            "max": [
+              -1.6700000000000002,
+              1.7,
+              -1.8900000000000001
+            ]
+          },
+          "focus": {
+            "position": [
+              -2.2,
+              0.85,
+              0.46989375721970017
+            ],
+            "lookAt": [
+              -2.2,
+              0.85,
+              -2.1
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "living-room/bag",
+          "conceptId": "pa:object.personal-item.bag",
+          "query": "bag",
+          "nodeIndex": 28,
+          "position": [
+            1.9,
+            0,
+            0.6
+          ],
+          "bounds": {
+            "min": [
+              1.72,
+              0.0,
+              0.505
+            ],
+            "max": [
+              2.08,
+              0.505,
+              0.755
+            ]
+          },
+          "focus": {
+            "position": [
+              1.9,
+              0.2525,
+              1.4560272631740876
+            ],
+            "lookAt": [
+              1.9,
+              0.2525,
+              0.63
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        }
+      ],
+      "authority": "ILLUSTRATIVE_ONLY",
+      "coordinateFrame": "RUB_Y_UP_METERS_SYNTHETIC",
+      "overview": {
+        "position": [
+          7,
+          6,
+          8
+        ],
+        "lookAt": [
+          0,
+          1,
+          0
+        ],
+        "fov": 45
+      }
+    },
+    {
+      "sceneId": "prop-library",
+      "conceptId": "pa:space.room.closet",
+      "queries": [
+        "asset inspection",
+        "storage room",
+        "personal items"
+      ],
+      "artifact": "prop-library.glb",
+      "sha256": "sha256:e0aeaa126a3e343038f417720a85762f8b54ce1e9d232912c91430455b6a9e97",
+      "byteLength": 28068,
+      "objects": [
+        {
+          "objectId": "prop-library/floor",
+          "conceptId": "pa:space.structure.floor-slab",
+          "query": "floor",
+          "nodeIndex": 1,
+          "position": [
+            0,
+            -0.08,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -2.0,
+              -0.16,
+              -2.0
+            ],
+            "max": [
+              2.0,
+              0.0,
+              2.0
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              -0.08,
+              5.123388796320192
+            ],
+            "lookAt": [
+              0.0,
+              -0.08,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "prop-library/back-wall",
+          "conceptId": "pa:space.structure.wall",
+          "query": "back wall",
+          "nodeIndex": 3,
+          "position": [
+            0,
+            1.5,
+            -2.0
+          ],
+          "bounds": {
+            "min": [
+              -2.0,
+              0.0,
+              -2.075
+            ],
+            "max": [
+              2.0,
+              3.0,
+              -1.925
+            ]
+          },
+          "focus": {
+            "position": [
+              0.0,
+              1.5,
+              2.2395183950935893
+            ],
+            "lookAt": [
+              0.0,
+              1.5,
+              -2.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "prop-library/left-wall",
+          "conceptId": "pa:space.structure.wall",
+          "query": "left wall",
+          "nodeIndex": 5,
+          "position": [
+            -2.0,
+            1.5,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -2.075,
+              0.0,
+              -2.0
+            ],
+            "max": [
+              -1.925,
+              3.0,
+              2.0
+            ]
+          },
+          "focus": {
+            "position": [
+              -2.0,
+              1.5,
+              6.164518395093589
+            ],
+            "lookAt": [
+              -2.0,
+              1.5,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "prop-library/storage-shelf",
+          "conceptId": "pa:object.furniture.bookcase",
+          "query": "storage shelf",
+          "nodeIndex": 12,
+          "position": [
+            -1,
+            0,
+            -1.4
+          ],
+          "bounds": {
+            "min": [
+              -1.53,
+              0.0,
+              -1.6099999999999999
+            ],
+            "max": [
+              -0.47000000000000003,
+              1.7,
+              -1.19
+            ]
+          },
+          "focus": {
+            "position": [
+              -1.0,
+              0.85,
+              1.1698937572197003
+            ],
+            "lookAt": [
+              -1.0,
+              0.85,
+              -1.4
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "prop-library/display-table",
+          "conceptId": "pa:object.furniture.table",
+          "query": "display table",
+          "nodeIndex": 18,
+          "position": [
+            0.55,
+            0,
+            0
+          ],
+          "bounds": {
+            "min": [
+              -0.25,
+              0.0,
+              -0.425
+            ],
+            "max": [
+              1.35,
+              0.8,
+              0.425
+            ]
+          },
+          "focus": {
+            "position": [
+              0.55,
+              0.4,
+              1.674355518528077
+            ],
+            "lookAt": [
+              0.55,
+              0.4,
+              0.0
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "prop-library/blue-bag",
+          "conceptId": "pa:object.personal-item.bag",
+          "query": "blue bag",
+          "nodeIndex": 22,
+          "position": [
+            0.2,
+            0.8,
+            0
+          ],
+          "bounds": {
+            "min": [
+              0.020000000000000018,
+              0.8,
+              -0.095
+            ],
+            "max": [
+              0.38,
+              1.305,
+              0.155
+            ]
+          },
+          "focus": {
+            "position": [
+              0.2,
+              1.0525,
+              0.8560272631740874
+            ],
+            "lookAt": [
+              0.2,
+              1.0525,
+              0.03
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "prop-library/second-bag",
+          "conceptId": "pa:object.personal-item.bag",
+          "query": "second bag",
+          "nodeIndex": 26,
+          "position": [
+            0.85,
+            0.8,
+            0
+          ],
+          "bounds": {
+            "min": [
+              0.6699999999999999,
+              0.8,
+              -0.095
+            ],
+            "max": [
+              1.03,
+              1.305,
+              0.155
+            ]
+          },
+          "focus": {
+            "position": [
+              0.85,
+              1.0525,
+              0.8560272631740874
+            ],
+            "lookAt": [
+              0.85,
+              1.0525,
+              0.03
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "prop-library/small-bottle",
+          "conceptId": "pa:object.personal-item.bottle",
+          "query": "small bottle",
+          "nodeIndex": 29,
+          "position": [
+            1.15,
+            0.8,
+            0.25
+          ],
+          "bounds": {
+            "min": [
+              1.1124999999999998,
+              0.8,
+              0.2125
+            ],
+            "max": [
+              1.1875,
+              1.0825,
+              0.2875
+            ]
+          },
+          "focus": {
+            "position": [
+              1.15,
+              0.94125,
+              0.7875
+            ],
+            "lookAt": [
+              1.15,
+              0.94125,
+              0.25
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        },
+        {
+          "objectId": "prop-library/phone",
+          "conceptId": "pa:object.personal-item.phone",
+          "query": "phone",
+          "nodeIndex": 31,
+          "position": [
+            0.45,
+            0.815,
+            0.26
+          ],
+          "bounds": {
+            "min": [
+              0.41250000000000003,
+              0.7999999999999999,
+              0.185
+            ],
+            "max": [
+              0.4875,
+              0.83,
+              0.335
+            ]
+          },
+          "focus": {
+            "position": [
+              0.45,
+              0.815,
+              0.835
+            ],
+            "lookAt": [
+              0.45,
+              0.815,
+              0.26
+            ],
+            "fov": 45,
+            "aspect": 1.7777777777777777,
+            "margin": 1.15,
+            "view": "front"
+          }
+        }
+      ],
+      "authority": "ILLUSTRATIVE_ONLY",
+      "coordinateFrame": "RUB_Y_UP_METERS_SYNTHETIC",
+      "overview": {
+        "position": [
+          7,
+          6,
+          8
+        ],
+        "lookAt": [
+          0,
+          1,
+          0
+        ],
+        "fov": 45
+      }
+    }
+  ]
+}
