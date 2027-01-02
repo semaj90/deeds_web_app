@@ -1,3 +1,4 @@
+import { RETRO_PBR_MATERIAL_REVISION_V1, validateRetroPbrMaterialV1, type RetroPbrMaterialAssetV1 } from '../spatial/retro-pbr-material-texel-v1.js';
 import {
 	INDEXED_PALETTE16_V1,
 	INDEXED_PALETTE_TEXTURE_REVISION_V1,
@@ -263,4 +264,60 @@ export function createIndexedPaletteTslMaterialV1(
 	};
 	material.needsUpdate = true;
 	return { material, textures };
+}
+
+/** Experimental packed Retro-PBR path; existing CI4 renderer remains untouched.
+ * Uses RGBA8 upload for portability (two packed bytes in R/G, B=0, A=255).
+ * GPU allocation is reported independently, not as the CHR3D storage size.
+ * UVs must be present and tangent-space convention must agree with authoring.
+ */
+export function createRetroPbrTslMaterialV1(three: any, asset: RetroPbrMaterialAssetV1, normalStrength = 1) {
+	validateRetroPbrMaterialV1(asset);
+	if (!Number.isFinite(normalStrength) || normalStrength < 0 || normalStrength > 2) throw new RangeError('Invalid normal strength');
+	const tsl = three?.TSL;
+	if (!tsl?.normalMap || !three.MeshStandardNodeMaterial || !three.DataTexture) throw new Error('RETRO_PBR_TSL_UNAVAILABLE');
+	const { texture, uv, vec2, float, mod, floor, clamp, normalMap } = tsl;
+	const rgba = new Uint8Array(asset.width * asset.height * 4);
+	for (let i = 0; i < asset.width * asset.height; i++) {
+		rgba.set([asset.texelsLE[i * 2]!, asset.texelsLE[i * 2 + 1]!, 0, 255], i * 4);
+	}
+	const textures: any[] = [];
+	function upload(bytes: Uint8Array, width: number, height: number, colorSpace: any) {
+		const t = new three.DataTexture(bytes, width, height, three.RGBAFormat, three.UnsignedByteType);
+		textures.push(t);
+		t.colorSpace = colorSpace;
+		t.flipY = false; t.unpackAlignment = 1;
+		t.magFilter = t.minFilter = three.NearestFilter;
+		t.wrapS = t.wrapT = three.ClampToEdgeWrapping;
+		t.generateMipmaps = false; t.needsUpdate = true;
+		return t;
+	}
+	let material: any;
+	try {
+		const packed = upload(rgba, asset.width, asset.height, three.NoColorSpace);
+		const color = upload(asset.colorPalette.slice(), 16, 1, three.SRGBColorSpace);
+		const normals = upload(asset.normalPalette.slice(), 16, 1, three.NoColorSpace);
+		const coord = uv();
+		const x = floor(clamp(coord.x, float(0), float(0.999999)).mul(asset.width));
+		const y = floor(clamp(float(1).sub(coord.y), float(0), float(0.999999)).mul(asset.height));
+		const p = texture(packed).sample(vec2(x.add(0.5).div(asset.width), y.add(0.5).div(asset.height)));
+		const lo = floor(p.r.mul(255).add(0.5));
+		const hi = floor(p.g.mul(255).add(0.5));
+		const paletteUv = (index: any) => vec2(index.add(0.5).div(16), 0.5);
+		material = new three.MeshStandardNodeMaterial();
+		material.colorNode = texture(color).sample(paletteUv(mod(lo, 16))).rgb;
+		material.normalNode = normalMap(texture(normals).sample(paletteUv(floor(lo.div(16)))).rgb, vec2(normalStrength));
+		material.roughnessNode = mod(hi, 16).div(15);
+		material.aoNode = floor(hi.div(16)).div(15);
+		material.metalness = 0;
+		material.name = RETRO_PBR_MATERIAL_REVISION_V1;
+		material.userData = { atlasMaterialRevision: asset.revision, atlasMaterialProvenance: asset.provenance };
+		material.needsUpdate = true;
+		return { material, textures, gpuTexelBytes: rgba.byteLength + 128,
+			dispose() { material.dispose(); textures.forEach(t => t.dispose()); } };
+	} catch (error) {
+		material?.dispose();
+		textures.forEach(t => t.dispose());
+		throw error;
+	}
 }

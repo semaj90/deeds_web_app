@@ -148,12 +148,16 @@ export function resolveBarycentricEvidenceAnchorV1(
 		);
 	}
 
-	const [a, b, c] = readLocalTriangle(mesh.geometry, valid.vertexIndices);
+	const [i0, i1, i2] = valid.vertexIndices;
+	if (i0 === undefined || i1 === undefined || i2 === undefined) {
+		throw new Error('INVALID_VERTEX_INDICES');
+	}
+	const [a, b, c] = readLocalTriangle(mesh.geometry, [i0, i1, i2]);
 	const [u, v, w] = valid.barycentric;
 	const localPoint = new THREE.Vector3()
-		.addScaledVector(a, u)
-		.addScaledVector(b, v)
-		.addScaledVector(c, w);
+		.addScaledVector(a, u ?? 0)
+		.addScaledVector(b, v ?? 0)
+		.addScaledVector(c, w ?? 0);
 
 	mesh.updateMatrixWorld(true);
 	const worldPoint = localPoint.clone().applyMatrix4(mesh.matrixWorld);

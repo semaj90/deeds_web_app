@@ -7,6 +7,7 @@
  * and `sha256-sync-v1.ts` (`sha256BytesHexSync`). Zero DOM, zero DB writes, zero GPU handles —
  * safe for SvelteKit 2 SSR manifest serialization and CSR on-demand texture expansion.
  */
+import { buildRetroPbrMaterialAssetV1, type NormalV1 } from './retro-pbr-material-texel-v1.js';
 import { sha256BytesHexSync } from '$lib/reconstruction/sha256-sync-v1.js';
 import {
 	packSpatialMatrixV1,
@@ -546,4 +547,22 @@ export function buildTiny3dCi4TextureAssetV1(
 		tlutRgba16Be,
 		canonicalAuthority: false
 	};
+}
+
+/** Experimental Retro-PBR derivative of the existing CI4 bank. No source mesh or
+ * evidence identity is modified; author-supplied tangent normals/AO remain illustrative.
+ */
+export function buildRetroPbrProceduralMaterialV1(
+	spec: ProceduralMaterialSpecV1,
+	size: 16 | 32 | 64 | 128,
+	channels: { normals: readonly NormalV1[]; roughness: ArrayLike<number>; ao: ArrayLike<number> },
+	seed = spec.defaultSeed
+) {
+	if (![16, 32, 64, 128].includes(size)) throw new RangeError('Invalid material size');
+	if (spec.paletteHex.some(hex => !/^#?[0-9a-fA-F]{6}$/.test(hex))) throw new RangeError('Invalid palette hex');
+	return buildRetroPbrMaterialAssetV1({
+		width: size, height: size, colorPalette: hexPaletteToRgbaBytesV1(spec.paletteHex),
+		colorIndices: generateMaterialIndicesV1(spec.id, size, seed),
+		normals: channels.normals, roughness: channels.roughness, ao: channels.ao
+	});
 }

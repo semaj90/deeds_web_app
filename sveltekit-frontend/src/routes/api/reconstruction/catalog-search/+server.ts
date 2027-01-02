@@ -24,7 +24,7 @@ export interface CatalogSearchHitV1 {
 	kind: CatalogKindV1;
 	label: string;
 	summary: string;
-	source: 'scene-ontology-catalog-v1' | 'world-scene-taxonomy-v1' | 'asset-factory-static' | 'pg18' | 'scene-authoring-catalog-v1' | 'shader-registry' | 'procedural-material-bank-v1';
+	source: 'scene-ontology-catalog-v1' | 'world-scene-taxonomy-v1' | 'asset-factory-static' | 'pg18' | 'scene-authoring-catalog-v1' | 'shader-registry' | 'procedural-material-bank-v1' | 'ocean-fourier-v1';
 	score: number;
 	meta: Record<string, unknown>;
 }
