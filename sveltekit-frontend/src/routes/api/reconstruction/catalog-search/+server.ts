@@ -296,6 +296,32 @@ export const GET: RequestHandler = async ({ url }) => {
 			});
 		}
 
+		for (const fourierTex of [
+			{ id: 'ocean_mirror', label: 'Ocean Mirror (Fourier)', keywords: 'ocean sky mirror fresnel reflection fourier fft phillips n64 ci4 lod texture' },
+			{ id: 'ocean_sparkle', label: 'Ocean Sparkle (Fourier)', keywords: 'ocean sun glitter sparkle specular fourier fft phillips n64 ci4 lod texture' },
+			{ id: 'ocean_foam', label: 'Ocean Foam (Fourier)', keywords: 'ocean crest foam jacobian waves fourier fft phillips n64 ci4 lod texture' }
+		]) {
+			const id = `texture:${fourierTex.id}`;
+			const score = scoreMatch(terms, id, fourierTex.label, fourierTex.keywords);
+			if (score < 0) continue;
+			hits.push({
+				id,
+				kind: 'texture',
+				label: fourierTex.label,
+				summary: 'Tileable Tessendorf/Phillips FFT CI4 texture with 32, 16 and 8 px LODs',
+				source: 'ocean-fourier-v1',
+				score,
+				meta: {
+					format: 'CI4',
+					lodSizes: [32, 16, 8],
+					tlutFormat: 'RGBA16_BE_5551',
+					tlutBytes: 32,
+					manifestUrl: '/parent-atlas/ocean-fourier-v1/manifest.json',
+					license: 'MIT (PureMetal Labs)'
+				}
+			});
+		}
+
 		hits.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 		const countsByKind: Record<string, number> = {};
 		for (const h of hits) countsByKind[h.kind] = (countsByKind[h.kind] ?? 0) + 1;

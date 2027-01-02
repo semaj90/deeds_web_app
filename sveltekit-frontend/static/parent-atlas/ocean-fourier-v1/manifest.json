@@ -1,0 +1,164 @@
+{
+  "schema": "atlas.ocean-fourier-ci4-pack.v1",
+  "license": "MIT (PureMetal Labs)",
+  "canonicalAuthority": false,
+  "sampleTimeSec": 1.25,
+  "entries": [
+    {
+      "id": "ocean_mirror",
+      "catalogId": "texture:ocean_mirror",
+      "license": "MIT (PureMetal Labs)",
+      "sourceRef": "Ocean/oc_sea.py (Tessendorf/Phillips 64x64 FFT)",
+      "paletteHex": [
+        "#071b2e",
+        "#0b263d",
+        "#0f324d",
+        "#143f5e",
+        "#194c6e",
+        "#205a7e",
+        "#28698e",
+        "#32789d",
+        "#3e88ac",
+        "#4d98ba",
+        "#5fa8c6",
+        "#74b8d2",
+        "#8cc8dc",
+        "#a6d7e6",
+        "#c2e5ef",
+        "#e2f3f8"
+      ],
+      "tlutBytes": 32,
+      "tlutPath": "/parent-atlas/ocean-fourier-v1/ocean_mirror-tlut-rgba16be.bin",
+      "lods": [
+        {
+          "size": 32,
+          "ci4Bytes": 512,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_mirror-32.ci4",
+          "ci4Sha256": "sha256:0e21c50e49fbae356217bd15d2ef9b77b634d8e6912e40759a83b5a6bb434581",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_mirror-32.png",
+          "fitsN64Tmem4KiB": true
+        },
+        {
+          "size": 16,
+          "ci4Bytes": 128,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_mirror-16.ci4",
+          "ci4Sha256": "sha256:a0072540371049570b4c35bd7b1eb0c276bc5b24f93a89402889336720b49b28",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_mirror-16.png",
+          "fitsN64Tmem4KiB": true
+        },
+        {
+          "size": 8,
+          "ci4Bytes": 32,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_mirror-8.ci4",
+          "ci4Sha256": "sha256:b2085581001cade9194c6cb8a3d32a5329d4145c45bd5f66e1f6186198f348b7",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_mirror-8.png",
+          "fitsN64Tmem4KiB": true
+        }
+      ]
+    },
+    {
+      "id": "ocean_sparkle",
+      "catalogId": "texture:ocean_sparkle",
+      "license": "MIT (PureMetal Labs)",
+      "sourceRef": "Ocean/oc_sea.py (Tessendorf/Phillips 64x64 FFT)",
+      "paletteHex": [
+        "#0b1320",
+        "#141e30",
+        "#202a3f",
+        "#30394e",
+        "#43475c",
+        "#59576a",
+        "#726977",
+        "#8c7b82",
+        "#a68f8c",
+        "#bfa595",
+        "#d6bc9d",
+        "#e7d2a8",
+        "#f3e4b8",
+        "#faf1cb",
+        "#fdf8e0",
+        "#fffef4"
+      ],
+      "tlutBytes": 32,
+      "tlutPath": "/parent-atlas/ocean-fourier-v1/ocean_sparkle-tlut-rgba16be.bin",
+      "lods": [
+        {
+          "size": 32,
+          "ci4Bytes": 512,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_sparkle-32.ci4",
+          "ci4Sha256": "sha256:fa64d5c623610594200a40cc2bea7737bf06af036561aa3ad43b62d630a799e6",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_sparkle-32.png",
+          "fitsN64Tmem4KiB": true
+        },
+        {
+          "size": 16,
+          "ci4Bytes": 128,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_sparkle-16.ci4",
+          "ci4Sha256": "sha256:224c7a312e413bfc5d784995170412ba17f45e46c69157a824bebeb3851f2d7b",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_sparkle-16.png",
+          "fitsN64Tmem4KiB": true
+        },
+        {
+          "size": 8,
+          "ci4Bytes": 32,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_sparkle-8.ci4",
+          "ci4Sha256": "sha256:4facb529a32c9566cce77b35489d23e7bdfb832e6f854a379bef70ba403c5154",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_sparkle-8.png",
+          "fitsN64Tmem4KiB": true
+        }
+      ]
+    },
+    {
+      "id": "ocean_foam",
+      "catalogId": "texture:ocean_foam",
+      "license": "MIT (PureMetal Labs)",
+      "sourceRef": "Ocean/oc_sea.py (Tessendorf/Phillips 64x64 FFT)",
+      "paletteHex": [
+        "#0c2d3b",
+        "#12394a",
+        "#184658",
+        "#1f5467",
+        "#286375",
+        "#337383",
+        "#418491",
+        "#52959f",
+        "#66a7ad",
+        "#7db9ba",
+        "#96cac7",
+        "#b0dad4",
+        "#c8e7df",
+        "#dcefe9",
+        "#edf6f2",
+        "#f9fcfb"
+      ],
+      "tlutBytes": 32,
+      "tlutPath": "/parent-atlas/ocean-fourier-v1/ocean_foam-tlut-rgba16be.bin",
+      "lods": [
+        {
+          "size": 32,
+          "ci4Bytes": 512,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_foam-32.ci4",
+          "ci4Sha256": "sha256:e242f98a3a4f86ff9141f293b66a944ce662fd73cb076755a12f362656f8bde2",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_foam-32.png",
+          "fitsN64Tmem4KiB": true
+        },
+        {
+          "size": 16,
+          "ci4Bytes": 128,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_foam-16.ci4",
+          "ci4Sha256": "sha256:de216447392f0707df055b948b8941a9b2cbe4790c634cdb641f52164c8e5e18",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_foam-16.png",
+          "fitsN64Tmem4KiB": true
+        },
+        {
+          "size": 8,
+          "ci4Bytes": 32,
+          "ci4Path": "/parent-atlas/ocean-fourier-v1/ocean_foam-8.ci4",
+          "ci4Sha256": "sha256:b3b2b7a182751da2625e83f545516e781cc2a08d19cc727b8324213b65ed3919",
+          "pngPath": "/parent-atlas/ocean-fourier-v1/ocean_foam-8.png",
+          "fitsN64Tmem4KiB": true
+        }
+      ]
+    }
+  ]
+}

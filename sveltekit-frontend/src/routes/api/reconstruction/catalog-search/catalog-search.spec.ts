@@ -27,7 +27,7 @@ describe('/api/reconstruction/catalog-search', () => {
 		expect(body.countsByKind.blueprint).toBe(3);
 		expect(body.countsByKind.authoring_primitive).toBe(10);
 		expect(body.countsByKind.shader).toBeGreaterThanOrEqual(10);
-		expect(body.countsByKind.texture).toBe(10);
+		expect(body.countsByKind.texture).toBe(13);
 		expect(body.hits).toHaveLength(50);
 	});
 
@@ -63,16 +63,15 @@ describe('/api/reconstruction/catalog-search', () => {
 	it('finds the ocean LOD recipe under textures', async () => {
 		const url = new URL('http://localhost/api/reconstruction/catalog-search?q=ocean+lod&kind=texture');
 		const response = await GET({ url } as Parameters<typeof GET>[0]);
-		expect(await response.json()).toMatchObject({
-			ok: true,
-			total: 1,
-			hits: [{
-				id: 'texture:ocean_swell',
-				kind: 'texture',
-				source: 'procedural-material-bank-v1',
-				meta: { format: 'CI4', lodSizes: [128, 64, 32, 16], paletteBytes: 64 }
-			}]
-		});
+		const body = await response.json();
+		expect(body.ok).toBe(true);
+		expect(body.total).toBe(4);
+		expect(body.hits.map((h: { id: string }) => h.id)).toEqual([
+			'texture:ocean_foam',
+			'texture:ocean_mirror',
+			'texture:ocean_sparkle',
+			'texture:ocean_swell'
+		]);
 	});
 
 	it('supports ?source=pg against mocked PG18 rows', async () => {
