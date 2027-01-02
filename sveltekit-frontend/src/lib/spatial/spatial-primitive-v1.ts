@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { buildReliefGrid } from '../components/evidence/relief-grid.js';
 import { buildBspFromCenteredBoxesV1, walkBspItemIndicesV1 } from './bsp-tree-v1.js';
-import { packXyz10V1, unpackXyz10V1 } from './chr3d-world-tile-codec-v1.js';
+import { packXyz10V1 } from './chr3d-world-tile-codec-v1.js';
+import { decodeSpatialArtifactV1, encodeSpatialArtifactV1, type SpatialBoundsV1 } from './spatial-artifact-codec-v1.js';
 import {
 	buildFlatBvhV1,
 	raycastAabbBruteForceV1,
@@ -17,6 +18,7 @@ import {
 	type Ray3V1
 } from './procedural-world-bvh-v1.js';
 
+export { decodeSpatialArtifactV1, encodeSpatialArtifactV1, type SpatialBoundsV1 };
 export const SPATIAL_PRIMITIVE_SCHEMA_V1 = 'atlas.spatial-primitive.v1' as const;
 export const SPATIAL_PRIMITIVE_MAX_ARTIFACT_BYTES_V1 = 1024 * 1024;
 
@@ -53,44 +55,6 @@ const digest = (data: string | Uint8Array) => `sha256:${createHash('sha256').upd
 /** Fixed key order, so equal parameters always give the same revision. */
 export function parameterRevisionV1(p: SpatialPrimitiveParametersV1): string {
 	return digest(JSON.stringify([SPATIAL_PRIMITIVE_SCHEMA_V1, p.cols, p.rows, p.reliefScale, p.frameSize]));
-}
-
-export type SpatialBoundsV1 = { min: [number, number, number]; max: [number, number, number] };
-
-/** Artifact layout: u32 LE vertexCount, u32 LE triangleCount, XYZ10 u32 words, then u16 LE indices. */
-export function encodeSpatialArtifactV1(words: Uint32Array, indices: Uint16Array): Uint8Array {
-	const out = new Uint8Array(8 + words.length * 4 + indices.length * 2);
-	const view = new DataView(out.buffer);
-	view.setUint32(0, words.length, true);
-	view.setUint32(4, indices.length / 3, true);
-	for (let i = 0; i < words.length; i++) view.setUint32(8 + i * 4, words[i]!, true);
-	const base = 8 + words.length * 4;
-	for (let i = 0; i < indices.length; i++) view.setUint16(base + i * 2, indices[i]!, true);
-	return out;
-}
-
-export function decodeSpatialArtifactV1(bytes: Uint8Array, bounds: SpatialBoundsV1) {
-	if (bytes.byteLength < 8) throw new Error('SPATIAL_ARTIFACT_TRUNCATED');
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	const vertexCount = view.getUint32(0, true);
-	const triangleCount = view.getUint32(4, true);
-	if (bytes.byteLength !== 8 + vertexCount * 4 + triangleCount * 6) {
-		throw new Error('SPATIAL_ARTIFACT_LENGTH_MISMATCH');
-	}
-	const positions = new Float32Array(vertexCount * 3);
-	for (let v = 0; v < vertexCount; v++) {
-		const q = unpackXyz10V1(view.getUint32(8 + v * 4, true));
-		for (let a = 0; a < 3; a++) {
-			positions[v * 3 + a] = bounds.min[a]! + (q[a]! / 1023) * (bounds.max[a]! - bounds.min[a]!);
-		}
-	}
-	const indices = new Uint16Array(triangleCount * 3);
-	const base = 8 + vertexCount * 4;
-	for (let i = 0; i < indices.length; i++) {
-		indices[i] = view.getUint16(base + i * 2, true);
-		if (indices[i]! >= vertexCount) throw new Error('SPATIAL_ARTIFACT_INDEX_OUT_OF_RANGE');
-	}
-	return { positions, indices };
 }
 
 export function triangleBoxesV1(positions: Float32Array, indices: Uint16Array): Aabb3V1[] {
