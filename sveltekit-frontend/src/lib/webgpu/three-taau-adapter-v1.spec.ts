@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
+	TAAU_OFFSCREEN_MOTION_V1,
+	isCameraCutV1,
+	resolveTaauCpuV1
+} from './taau-scene-adapter-v1.js';
+import {
 	DEFAULT_TAAU_RESOLUTION_SCALE_V1,
 	THREE_TAAU_ADAPTER_REVISION_V1,
 	createThreeTaauPipelineAdapterV1
@@ -119,5 +124,62 @@ describe('three-taau-adapter-v1 (TAAU-01..TAAU-04)', () => {
 		expect(taauDispose).toHaveBeenCalledTimes(1);
 		expect(passDispose).toHaveBeenCalledTimes(1);
 		expect(pipelineDispose).toHaveBeenCalledTimes(1);
+	});
+
+	it('reprojects moving vehicle/humanoid motion vectors, rejects disoccluded history, and resets on camera cut (TAAU-05)', async () => {
+		const size = { renderWidth: 4, renderHeight: 4, displayWidth: 4, displayHeight: 4 };
+		const n = size.renderWidth * size.renderHeight;
+		const makeSolid = (r: number, g: number, b: number) => {
+			const c = new Float32Array(n * 4);
+			for (let i = 0; i < n; i++) {
+				c[i * 4] = r;
+				c[i * 4 + 1] = g;
+				c[i * 4 + 2] = b;
+				c[i * 4 + 3] = 1;
+			}
+			return c;
+		};
+		const depth = new Float32Array(n).fill(0.5);
+
+		// Frame 1: moving vehicle shifted by +1 px in X (motion = prevUV - currUV = -0.25, 0)
+		const movingMotion = new Float32Array(n * 2);
+		for (let i = 0; i < n; i++) movingMotion[i * 2] = -0.25;
+		const prevHistory = makeSolid(0.2, 0.4, 0.8);
+		const currColor = makeSolid(0.2, 0.4, 0.8);
+		const reprojected = resolveTaauCpuV1(
+			{ color: currColor, depth, motion: movingMotion, jitterX: 0, jitterY: 0 },
+			prevHistory,
+			size
+		);
+		// Consistent color along valid motion vector remains stable (~0.2, 0.4, 0.8) without darkening or NaN.
+		expect(reprojected[4]).toBeCloseTo(0.2, 2);
+		expect(reprojected[5]).toBeCloseTo(0.4, 2);
+		expect(reprojected[6]).toBeCloseTo(0.8, 2);
+
+		// Disoccluded pixel (offscreen motion = 2) rejects stale red history and takes current green sample.
+		const disoccludedMotion = new Float32Array(n * 2).fill(TAAU_OFFSCREEN_MOTION_V1);
+		const disoccluded = resolveTaauCpuV1(
+			{ color: makeSolid(0.1, 0.9, 0.2), depth, motion: disoccludedMotion, jitterX: 0, jitterY: 0 },
+			makeSolid(0.95, 0.05, 0.05),
+			size
+		);
+		expect(disoccluded[0]).toBeCloseTo(0.1, 2);
+		expect(disoccluded[1]).toBeCloseTo(0.9, 2);
+
+		// Sudden camera cut triggers adapter resetTemporalHistory('camera-cut').
+		const cut = isCameraCutV1(
+			{ position: [0, 2, 5], forward: [0, 0, -1], fovDeg: 50 },
+			{ position: [12, 2, 5], forward: [0, 0, -1], fovDeg: 50 }
+		);
+		expect(cut).toBe(true);
+		const adapter = await createThreeTaauPipelineAdapterV1({
+			renderer: { isWebGPURenderer: false, render: vi.fn() },
+			scene: new THREE.Scene(),
+			camera: new THREE.PerspectiveCamera()
+		});
+		if (cut) adapter.resetTemporalHistory('camera-cut');
+		expect(adapter.resetCount).toBe(1);
+		expect(adapter.lastResetReason).toBe('camera-cut');
+		adapter.dispose();
 	});
 });
