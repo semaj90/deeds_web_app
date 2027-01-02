@@ -6,6 +6,7 @@
 		RENDER_MODES_V1,
 		buildCi4LodPyramidV1,
 		buildMaterialBankManifestV1,
+		buildRetroPbrProceduralMaterialV1,
 		decodeCi4ToRgbaV1,
 		encodePixelPayloadSizeV1,
 		generateMaterialIndicesV1,
@@ -18,7 +19,9 @@
 	import {
 		RETRO_PBR_MATERIAL_REVISION_V1,
 		RETRO_PBR_PALETTE_BYTES_V1,
-		planRetroPbrBudgetV1
+		planRetroPbrBudgetV1,
+		unpackRetroPbrToMapsV1,
+		type NormalV1
 	} from '$lib/spatial/retro-pbr-material-texel-v1.js';
 
 	const bankManifest = buildMaterialBankManifestV1();
@@ -29,7 +32,12 @@
 	let seed = $state<number>(42);
 	let renderMode = $state<RenderModeIdV1>('toon');
 	let retroPbrTslPreview = $state(false);
+	let retroPbrNormalStrength = $state(1.0);
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
+	let pbrAlbedoCanvas = $state<HTMLCanvasElement | null>(null);
+	let pbrNormalCanvas = $state<HTMLCanvasElement | null>(null);
+	let pbrRoughnessCanvas = $state<HTMLCanvasElement | null>(null);
+	let pbrAoCanvas = $state<HTMLCanvasElement | null>(null);
 
 	const retroPbrPayloadBytes = $derived(resolution * resolution * 2 + RETRO_PBR_PALETTE_BYTES_V1);
 	const retroPbrGpuUploadBytes = $derived(resolution * resolution * 4 + RETRO_PBR_PALETTE_BYTES_V1);
@@ -38,6 +46,30 @@
 	const selectedSpec = $derived(
 		PROCEDURAL_MATERIAL_BANK_V1.find((m) => m.id === selectedId) ?? PROCEDURAL_MATERIAL_BANK_V1[6]!
 	);
+
+	const retroPbrPreviewData = $derived.by(() => {
+		if (!retroPbrTslPreview) return null;
+		const size = resolution;
+		const count = size * size;
+		const baseRoughness = selectedSpec.roughness / 255;
+		const normals: NormalV1[] = new Array(count);
+		const roughness = new Float32Array(count);
+		const ao = new Float32Array(count);
+		for (let y = 0; y < size; y++) {
+			for (let x = 0; x < size; x++) {
+				const i = y * size + x;
+				const nx = Math.sin((x / size) * Math.PI * 4) * 0.25 * retroPbrNormalStrength;
+				const ny = Math.cos((y / size) * Math.PI * 4) * 0.25 * retroPbrNormalStrength;
+				const nz = Math.sqrt(Math.max(0.1, 1 - nx * nx - ny * ny));
+				normals[i] = [nx, ny, nz];
+				roughness[i] = Math.min(1, Math.max(0, baseRoughness + (((x ^ y) & 3) - 1.5) * 0.05));
+				ao[i] = Math.min(1, Math.max(0.2, 0.85 - ((x % 8 === 0 || y % 8 === 0) ? 0.35 : 0)));
+			}
+		}
+		const built = buildRetroPbrProceduralMaterialV1(selectedSpec, size, { normals, roughness, ao }, seed);
+		const maps = unpackRetroPbrToMapsV1(built.asset);
+		return { asset: built.asset, angularErrorDegrees: built.angularErrorDegrees, maps };
+	});
 	const payloadStats = $derived(encodePixelPayloadSizeV1(resolution, encoding));
 	const descriptorBytes = $derived(packMaterialDescriptor32bV1(specToDescriptorV1(selectedSpec, seed)));
 	const descriptorHex = $derived(
@@ -67,6 +99,25 @@
 		canvasEl.height = size;
 		const img = new ImageData(new Uint8ClampedArray(rgba), size, size);
 		ctx.putImageData(img, 0, 0);
+	});
+
+	$effect(() => {
+		const data = retroPbrPreviewData;
+		if (!data) return;
+		const pairs: Array<[HTMLCanvasElement | null, Uint8Array]> = [
+			[pbrAlbedoCanvas, data.maps.albedoRgba],
+			[pbrNormalCanvas, data.maps.normalRgba],
+			[pbrRoughnessCanvas, data.maps.roughnessRgba],
+			[pbrAoCanvas, data.maps.aoRgba]
+		];
+		for (const [el, bytes] of pairs) {
+			if (!el) continue;
+			const ctx = el.getContext('2d');
+			if (!ctx) continue;
+			el.width = data.maps.width;
+			el.height = data.maps.height;
+			ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes), data.maps.width, data.maps.height), 0, 0);
+		}
 	});
 </script>
 
@@ -237,7 +288,7 @@
 
 			{#if retroPbrTslPreview}
 				<div
-					class="space-y-1 rounded border border-sky-700/60 bg-sky-950/30 p-2 text-[10px]"
+					class="space-y-1.5 rounded border border-sky-700/60 bg-sky-950/30 p-2 text-[10px]"
 					role="status"
 					data-testid="retro-pbr-tsl-budget"
 				>
@@ -256,6 +307,43 @@
 							{retroPbrBudget.hardLimitRemaining.toLocaleString()} B ({retroPbrBudget.withinTarget ? 'FITS' : retroPbrBudget.withinHardLimit ? 'HARD-LIMIT ONLY' : 'OVER'})
 						</span>
 					</div>
+					{#if retroPbrPreviewData}
+						<label class="flex items-center justify-between gap-2 pt-1 text-slate-300">
+							<span>Normal strength ({retroPbrNormalStrength.toFixed(2)})</span>
+							<input
+								type="range"
+								min="0"
+								max="2"
+								step="0.1"
+								bind:value={retroPbrNormalStrength}
+								class="w-24 accent-sky-400"
+							/>
+						</label>
+						<div class="flex justify-between text-slate-400">
+							<span>Normal quant error (deg)</span>
+							<span>
+								mean {retroPbrPreviewData.angularErrorDegrees.mean.toFixed(2)}° · max {retroPbrPreviewData.angularErrorDegrees.max.toFixed(2)}°
+							</span>
+						</div>
+						<div class="grid grid-cols-4 gap-1 pt-1 text-center" data-testid="retro-pbr-channel-strip">
+							<div>
+								<canvas bind:this={pbrAlbedoCanvas} class="mx-auto h-10 w-10 rounded border border-slate-700" style="image-rendering: pixelated;" aria-label="Retro-PBR Albedo"></canvas>
+								<div class="mt-0.5 text-[9px] text-slate-400">Albedo</div>
+							</div>
+							<div>
+								<canvas bind:this={pbrNormalCanvas} class="mx-auto h-10 w-10 rounded border border-slate-700" style="image-rendering: pixelated;" aria-label="Retro-PBR Normal"></canvas>
+								<div class="mt-0.5 text-[9px] text-slate-400">Normal</div>
+							</div>
+							<div>
+								<canvas bind:this={pbrRoughnessCanvas} class="mx-auto h-10 w-10 rounded border border-slate-700" style="image-rendering: pixelated;" aria-label="Retro-PBR Roughness"></canvas>
+								<div class="mt-0.5 text-[9px] text-slate-400">Rough</div>
+							</div>
+							<div>
+								<canvas bind:this={pbrAoCanvas} class="mx-auto h-10 w-10 rounded border border-slate-700" style="image-rendering: pixelated;" aria-label="Retro-PBR AO"></canvas>
+								<div class="mt-0.5 text-[9px] text-slate-400">AO</div>
+							</div>
+						</div>
+					{/if}
 				</div>
 			{/if}
 		</div>

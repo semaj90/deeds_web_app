@@ -1,4 +1,9 @@
-import { RETRO_PBR_MATERIAL_REVISION_V1, validateRetroPbrMaterialV1, type RetroPbrMaterialAssetV1 } from '../spatial/retro-pbr-material-texel-v1.js';
+import {
+	RETRO_PBR_MATERIAL_REVISION_V1,
+	unpackRetroPbrToMapsV1,
+	validateRetroPbrMaterialV1,
+	type RetroPbrMaterialAssetV1
+} from '../spatial/retro-pbr-material-texel-v1.js';
 import {
 	INDEXED_PALETTE16_V1,
 	INDEXED_PALETTE_TEXTURE_REVISION_V1,
@@ -318,6 +323,77 @@ export function createRetroPbrTslMaterialV1(three: any, asset: RetroPbrMaterialA
 	} catch (error) {
 		material?.dispose();
 		textures.forEach(t => t.dispose());
+		throw error;
+	}
+}
+
+/** WebGL2 compatibility fallback for RetroPbrMaterialAssetV1.
+ * Unpacks to RGBA8 albedo (sRGB), tangent normal (UNORM), roughness (linear), and AO (linear)
+ * DataTextures matching the exact bit-unpack and color-space conventions of createRetroPbrTslMaterialV1.
+ */
+export function createRetroPbrWebGl2MaterialV1(three: any, asset: RetroPbrMaterialAssetV1, normalStrength = 1) {
+	validateRetroPbrMaterialV1(asset);
+	if (!Number.isFinite(normalStrength) || normalStrength < 0 || normalStrength > 2) {
+		throw new RangeError('Invalid normal strength');
+	}
+	if (!three?.MeshStandardMaterial || !three?.DataTexture || !three?.Vector2) {
+		throw new Error('RETRO_PBR_WEBGL2_UNAVAILABLE');
+	}
+	const maps = unpackRetroPbrToMapsV1(asset);
+	const textures: any[] = [];
+	function upload(bytes: Uint8Array, colorSpace: any) {
+		const t = new three.DataTexture(bytes, maps.width, maps.height, three.RGBAFormat, three.UnsignedByteType);
+		textures.push(t);
+		t.colorSpace = colorSpace;
+		t.flipY = false;
+		t.unpackAlignment = 1;
+		t.magFilter = t.minFilter = three.NearestFilter;
+		t.wrapS = t.wrapT = three.ClampToEdgeWrapping;
+		t.generateMipmaps = false;
+		t.needsUpdate = true;
+		return t;
+	}
+	let material: any;
+	try {
+		const albedoTex = upload(maps.albedoRgba, three.SRGBColorSpace);
+		const normalTex = upload(maps.normalRgba, three.NoColorSpace);
+		const roughnessTex = upload(maps.roughnessRgba, three.NoColorSpace);
+		const aoTex = upload(maps.aoRgba, three.NoColorSpace);
+		material = new three.MeshStandardMaterial({
+			map: albedoTex,
+			normalMap: normalTex,
+			normalScale: new three.Vector2(normalStrength, normalStrength),
+			roughnessMap: roughnessTex,
+			roughness: 1,
+			aoMap: aoTex,
+			aoMapIntensity: 1,
+			metalness: 0
+		});
+		material.name = `${RETRO_PBR_MATERIAL_REVISION_V1} · WebGL2`;
+		material.userData = {
+			atlasMaterialRevision: asset.revision,
+			atlasMaterialProvenance: asset.provenance,
+			atlasRetroPbrRendererPath: 'webgl2-unpacked-fallback'
+		};
+		material.needsUpdate = true;
+		const gpuTexelBytes =
+			maps.albedoRgba.byteLength +
+			maps.normalRgba.byteLength +
+			maps.roughnessRgba.byteLength +
+			maps.aoRgba.byteLength;
+		return {
+			material,
+			textures,
+			maps,
+			gpuTexelBytes,
+			dispose() {
+				material.dispose();
+				textures.forEach((t) => t.dispose());
+			}
+		};
+	} catch (error) {
+		material?.dispose();
+		textures.forEach((t) => t.dispose());
 		throw error;
 	}
 }

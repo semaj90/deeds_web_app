@@ -135,3 +135,75 @@ export function planRetroPbrBudgetV1(worldBytes: number, materialBytes: number, 
 		withinHardLimit: totalBytes <= WORLD_PACKET_MAX_BYTES_V1,
 		hardLimitRemaining: WORLD_PACKET_MAX_BYTES_V1 - totalBytes };
 }
+
+export interface RetroPbrUnpackedMapsV1 {
+	readonly width: number;
+	readonly height: number;
+	readonly albedoRgba: Uint8Array;
+	readonly normalRgba: Uint8Array;
+	readonly roughnessRgba: Uint8Array;
+	readonly aoRgba: Uint8Array;
+}
+
+/** CPU reference unpacker matching createRetroPbrTslMaterialV1 bit layout and color spaces:
+ * - albedoRgba: sRGB RGBA8 from colorPalette
+ * - normalRgba: linear tangent-space UNORM RGBA8 from normalPalette
+ * - roughnessRgba / aoRgba: linear grayscale RGBA8 (uint4 * 255 / 15)
+ */
+export function unpackRetroPbrToMapsV1(asset: RetroPbrMaterialAssetV1): RetroPbrUnpackedMapsV1 {
+	validateRetroPbrMaterialV1(asset);
+	const count = asset.width * asset.height;
+	const albedoRgba = new Uint8Array(count * 4);
+	const normalRgba = new Uint8Array(count * 4);
+	const roughnessRgba = new Uint8Array(count * 4);
+	const aoRgba = new Uint8Array(count * 4);
+	for (let i = 0; i < count; i++) {
+		const word = asset.texelsLE[i * 2]! | (asset.texelsLE[i * 2 + 1]! << 8);
+		const { color, normal, roughness, ao } = unpackMaterialTexelV1(word);
+		const dst = i * 4;
+		const cSrc = color * 4;
+		albedoRgba[dst] = asset.colorPalette[cSrc]!;
+		albedoRgba[dst + 1] = asset.colorPalette[cSrc + 1]!;
+		albedoRgba[dst + 2] = asset.colorPalette[cSrc + 2]!;
+		albedoRgba[dst + 3] = 255;
+		const nSrc = normal * 4;
+		normalRgba[dst] = asset.normalPalette[nSrc]!;
+		normalRgba[dst + 1] = asset.normalPalette[nSrc + 1]!;
+		normalRgba[dst + 2] = asset.normalPalette[nSrc + 2]!;
+		normalRgba[dst + 3] = 255;
+		const rByte = Math.round((roughness / 15) * 255);
+		roughnessRgba[dst] = rByte;
+		roughnessRgba[dst + 1] = rByte;
+		roughnessRgba[dst + 2] = rByte;
+		roughnessRgba[dst + 3] = 255;
+		const aByte = Math.round((ao / 15) * 255);
+		aoRgba[dst] = aByte;
+		aoRgba[dst + 1] = aByte;
+		aoRgba[dst + 2] = aByte;
+		aoRgba[dst + 3] = 255;
+	}
+	return { width: asset.width, height: asset.height, albedoRgba, normalRgba, roughnessRgba, aoRgba };
+}
+
+/** Deterministic canonical byte layout for content hashing (revision + dims + palettes + LE texels). */
+export function serializeRetroPbrCanonicalBytesV1(asset: RetroPbrMaterialAssetV1): Uint8Array {
+	validateRetroPbrMaterialV1(asset);
+	const revBytes = new TextEncoder().encode(asset.revision);
+	const total = revBytes.byteLength + 1 + 8 + 64 + 64 + asset.texelsLE.byteLength;
+	const out = new Uint8Array(total);
+	const view = new DataView(out.buffer);
+	let offset = 0;
+	out.set(revBytes, offset);
+	offset += revBytes.byteLength;
+	out[offset++] = 0;
+	view.setUint32(offset, asset.width, true);
+	offset += 4;
+	view.setUint32(offset, asset.height, true);
+	offset += 4;
+	out.set(asset.colorPalette, offset);
+	offset += 64;
+	out.set(asset.normalPalette, offset);
+	offset += 64;
+	out.set(asset.texelsLE, offset);
+	return out;
+}
