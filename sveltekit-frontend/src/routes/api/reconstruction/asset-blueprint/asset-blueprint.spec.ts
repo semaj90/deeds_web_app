@@ -8,6 +8,7 @@ vi.mock('$lib/server/db/client.js', () => ({
 }));
 
 import { GET, POST } from './+server.js';
+import { STARTER_ASSET_BLUEPRINTS_V1 } from '$lib/reconstruction/procedural-asset-factory-v1.js';
 
 describe('/api/reconstruction/asset-blueprint', () => {
 	it('GET returns the 6 parametric primitives and 3 starter blueprints', async () => {
@@ -79,6 +80,36 @@ describe('/api/reconstruction/asset-blueprint', () => {
 		expect(body.prompt).toContain('assert total_tris <= 140');
 		expect(body.blenderBpy).not.toContain('mat.use_nodes = True');
 		expect(body.threeJsSnippet).toContain('ASSET_TRI_BUDGET = 140');
+	});
+
+	it('POST carries validated authoring metadata into Blender GLB extras', async () => {
+		const blueprint = STARTER_ASSET_BLUEPRINTS_V1.sedan_140t;
+		const req = new Request('http://localhost/api/reconstruction/asset-blueprint', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				starterName: 'sedan_140t',
+				authoring: {
+					schema: 'atlas.scene-asset-authoring.v1',
+					paletteId: 'street-day',
+					parts: blueprint.parts.map((part) => ({
+						partId: part.partId,
+						taxonomyId: 'pa:object.vehicle.car',
+						primitiveId: part.primitiveSlug,
+						parameters: part.boundsSize,
+						colorHex: (part.colorHex ?? '#d8d3c6').toLowerCase(),
+						materialId: null,
+						shaderId: null
+					}))
+				}
+			})
+		});
+		const res = await POST({ request: req } as Parameters<typeof POST>[0]);
+		expect(res.status).toBe(200);
+		const body = await res.json() as { ok: boolean; blenderBpy: string };
+		expect(body.ok).toBe(true);
+		expect(body.blenderBpy).toContain('atlas_scene_asset_authoring_v1');
+		expect(body.blenderBpy).toContain('atlas_scene_asset_part_v1');
 	});
 
 	it('POST fails closed with 400 on over-budget blueprints', async () => {

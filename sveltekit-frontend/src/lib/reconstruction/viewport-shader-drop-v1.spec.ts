@@ -61,7 +61,8 @@ describe('viewport-shader-drop-v1', () => {
 			shader_id: 'comic-ink',
 			title_id: 'Comic ink',
 			tile_id: null,
-			kind: 'shader'
+			kind: 'shader',
+			status: 'applied'
 		});
 		expect(mesh.material).toBeInstanceOf(THREE.MeshToonMaterial);
 		expect(mesh.userData.appliedShaderId).toBe('comic-ink');
@@ -75,6 +76,7 @@ describe('viewport-shader-drop-v1', () => {
 			kind: 'texture'
 		});
 		expect(r2.tile_id).toBe('texture:ocean_swell');
+		expect(r2.status).toBe('applied');
 		expect(mesh.material).toBeInstanceOf(THREE.MeshStandardMaterial);
 		expect((mesh.material as THREE.MeshStandardMaterial).map).toBeInstanceOf(THREE.DataTexture);
 		expect(mesh.userData.appliedShaderId).toBe('ocean_swell');
@@ -117,5 +119,37 @@ describe('viewport-shader-drop-v1', () => {
 
 		(pbrMat.userData.__atlasShaderDropDispose as () => void)();
 		mesh.geometry.dispose();
+	});
+
+	it('reports unsupported shader ids and preserves the mesh material', () => {
+		const original = new THREE.MeshStandardMaterial({ color: '#b83c2c' });
+		const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), original);
+		const result = applyShaderDropToThreeMeshV1(mesh, {
+			schema: 'atlas.viewport-shader-drop.v1',
+			shader_id: 'unknown-future-shader',
+			title_id: 'Unknown future shader',
+			kind: 'shader'
+		});
+
+		expect(result).toMatchObject({ status: 'unsupported', reason: 'UNKNOWN_SHADER_ID' });
+		expect(mesh.material).toBe(original);
+		expect(mesh.userData.appliedShaderId).toBeUndefined();
+		mesh.geometry.dispose();
+		original.dispose();
+	});
+
+	it('does not treat an unknown Retro-PBR variant as the default brick material', () => {
+		const original = new THREE.MeshBasicMaterial({ color: '#123456' });
+		const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), original);
+		const result = applyShaderDropToThreeMeshV1(mesh, {
+			schema: 'atlas.viewport-shader-drop.v1',
+			shader_id: 'retro-pbr-no-such-bank-entry',
+			title_id: 'Unknown Retro-PBR variant',
+			kind: 'shader'
+		});
+		expect(result.status).toBe('unsupported');
+		expect(mesh.material).toBe(original);
+		mesh.geometry.dispose();
+		original.dispose();
 	});
 });

@@ -37,6 +37,32 @@ def test_depth_jump_cuts_triangles_and_excludes_unmasked_pixels():
     assert len(idx_cut) < len(idx_raw)
 
 
+@pytest.mark.parametrize("step", [1, 2, 4, 8])
+@pytest.mark.parametrize("camera", [None, (40.0, 40.0, 20.0, 20.0)])
+def test_coarse_triangles_never_cover_a_single_pixel_mask_hole(step, camera):
+    mask = np.ones((40, 40), dtype=bool)
+    hole = (17, 17)
+    mask[hole] = False
+    depth = np.full((40, 40), 2.0, dtype=np.float32)
+
+    positions, uvs, indices = build_masked_relief_geometry(
+        mask, depth, step=step, jump_threshold=0.25, camera=camera
+    )
+
+    source_xy = np.column_stack((uvs[:, 0] * 39, uvs[:, 1] * 39))
+    point = np.asarray([hole[1], hole[0]], dtype=np.float64)
+
+    def contains(triangle: np.ndarray) -> bool:
+        a, b, c = triangle.astype(np.float64)
+        cross = lambda p, q: (q[0] - p[0]) * (point[1] - p[1]) - (q[1] - p[1]) * (point[0] - p[0])
+        signs = (cross(a, b), cross(b, c), cross(c, a))
+        return all(value >= -1e-6 for value in signs) or all(value <= 1e-6 for value in signs)
+
+    triangles = indices.reshape(-1, 3)
+    assert len(triangles) > 0
+    assert not any(contains(source_xy[triangle]) for triangle in triangles)
+
+
 def test_quantize_and_pack_glb_v2_and_lod_bundle(tmp_path: Path):
     rgb = np.zeros((32, 32, 3), dtype=np.uint8)
     rgb[:, :16] = [255, 0, 0]

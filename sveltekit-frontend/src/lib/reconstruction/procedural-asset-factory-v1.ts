@@ -24,6 +24,7 @@ import {
 	type BspCacheBudgetReportV1
 } from '$lib/spatial/bsp-tree-v1.js';
 import { SCENE_MATERIAL_KEYS_V1 } from '$lib/splat/scene-primitive-registry-v1.js';
+import { sceneAssetAuthoringV1Schema, type SceneAssetAuthoringV1 } from './scene-asset-authoring-v1.js';
 import { sha256HexSync } from './sha256-sync-v1.js';
 import { WORLD_SCENE_ENVIRONMENT_IDS_V1 } from './world-scene-taxonomy-v1.js';
 
@@ -913,8 +914,21 @@ function hexToRgba(hex?: string): [number, number, number, number] {
  */
 export function emitBlenderBpyScriptV1(
 	compiled: CompiledAssetBlueprintV1,
-	outDirRel = '.tmp/asset-factory-smoke'
+	outDirRel = '.tmp/asset-factory-smoke',
+	authoringInput?: SceneAssetAuthoringV1
 ): string {
+	const authoring = authoringInput === undefined ? null : sceneAssetAuthoringV1Schema.parse(authoringInput);
+	if (authoring) {
+		const blueprintParts = new Map(compiled.blueprint.parts.map((part) => [part.partId, part]));
+		if (authoring.parts.length !== blueprintParts.size) throw new Error('ASSET_AUTHORING_PART_COUNT_MISMATCH');
+		for (const part of authoring.parts) {
+			const blueprintPart = blueprintParts.get(part.partId);
+			if (!blueprintPart) throw new Error(`ASSET_AUTHORING_PART_UNKNOWN:${part.partId}`);
+			if (part.primitiveId !== blueprintPart.primitiveSlug) throw new Error(`ASSET_AUTHORING_PRIMITIVE_MISMATCH:${part.partId}`);
+			const generatedColor = (blueprintPart.colorHex ?? '#d8d3c6').toLowerCase();
+			if (part.colorHex !== generatedColor) throw new Error(`ASSET_AUTHORING_COLOR_MISMATCH:${part.partId}`);
+		}
+	}
 	const payload = JSON.stringify(
 		{
 			name: compiled.blueprint.name,
@@ -923,6 +937,7 @@ export function emitBlenderBpyScriptV1(
 			estimated_tris: compiled.estimatedTris,
 			blueprint_hash: compiled.blueprintHash,
 			authority: compiled.blueprint.authority,
+			scene_asset_authoring: authoring,
 			parts: compiled.blueprint.parts.map((part) => ({
 				part_id: part.partId,
 				label: part.label,
@@ -947,6 +962,7 @@ Authority: ${compiled.blueprint.authority}
 Blueprint SHA-256: ${compiled.blueprintHash}
 """
 import json
+import hashlib
 import math
 from pathlib import Path
 import bmesh
@@ -960,6 +976,16 @@ GLB_PATH = OUT_DIR / f"{SPEC['name']}.glb"
 RECEIPT_PATH = OUT_DIR / f"{SPEC['name']}.receipt.json"
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+
+asset_root = None
+authoring_by_part = {}
+if SPEC["scene_asset_authoring"] is not None:
+    authoring_json = json.dumps(SPEC["scene_asset_authoring"], sort_keys=True, separators=(",", ":"))
+    asset_root = bpy.data.objects.new("asset-root-" + SPEC["name"], None)
+    bpy.context.collection.objects.link(asset_root)
+    asset_root["atlas_scene_asset_authoring_v1"] = authoring_json
+    asset_root["atlas_blueprint_hash_v1"] = SPEC["blueprint_hash"]
+    authoring_by_part = {part["partId"]: part for part in SPEC["scene_asset_authoring"]["parts"]}
 
 def build_quad(bm, uv_layer, width, height, double_sided, rotate_y=0.0):
     c, s = math.cos(rotate_y), math.sin(rotate_y)
@@ -1178,6 +1204,13 @@ for part in SPEC["parts"]:
     bm.free()
     obj = bpy.data.objects.new(part["part_id"], mesh)
     bpy.context.collection.objects.link(obj)
+    if asset_root is not None:
+        authored_part = authoring_by_part.get(part["part_id"])
+        if authored_part is None or authored_part["primitiveId"] != part["slug"]:
+            raise ValueError("Authoring descriptor does not bind generated part " + part["part_id"])
+        obj.parent = asset_root
+        obj["atlas_scene_asset_part_v1"] = json.dumps(authored_part, sort_keys=True, separators=(",", ":"))
+        obj["atlas_primitive_params_v1"] = json.dumps(part["params"], sort_keys=True, separators=(",", ":"))
     # Convert Y-up (Three.js/recipe) -> Z-up (Blender)
     px, py, pz = part["position"]
     obj.location = (px, pz, py)
@@ -1218,6 +1251,18 @@ reimported_tris = sum(
 reimported_images = len(bpy.data.images)
 reimported_uv_layers = sum(len(obj.data.uv_layers) for obj in bpy.context.scene.objects if obj.type == "MESH")
 assert reimported_tris == total_tris, f"reimported {reimported_tris} != exported {total_tris}"
+reimported_authoring_roots = [obj for obj in bpy.context.scene.objects if obj.get("atlas_scene_asset_authoring_v1") is not None]
+reimported_authoring_parts = [obj for obj in bpy.context.scene.objects if obj.get("atlas_scene_asset_part_v1") is not None]
+authoring_sha256 = None
+if SPEC["scene_asset_authoring"] is not None:
+    expected_authoring = json.dumps(SPEC["scene_asset_authoring"], sort_keys=True, separators=(",", ":"))
+    assert len(reimported_authoring_roots) == 1, "authoring root extras did not round-trip"
+    assert reimported_authoring_roots[0]["atlas_scene_asset_authoring_v1"] == expected_authoring, "authoring descriptor changed"
+    assert len(reimported_authoring_parts) == len(SPEC["scene_asset_authoring"]["parts"]), "part extras count changed"
+    reimported_parts = {obj["atlas_scene_asset_part_v1"] for obj in reimported_authoring_parts}
+    expected_parts = {json.dumps(part, sort_keys=True, separators=(",", ":")) for part in SPEC["scene_asset_authoring"]["parts"]}
+    assert reimported_parts == expected_parts, "per-part authoring extras changed"
+    authoring_sha256 = hashlib.sha256(expected_authoring.encode("utf-8")).hexdigest()
 
 receipt = {
     "schema": "atlas.asset-factory-blender-receipt.v1",
@@ -1230,6 +1275,8 @@ receipt = {
     "reimported_tris": reimported_tris,
     "reimported_images": reimported_images,
     "reimported_uv_layers": reimported_uv_layers,
+    "scene_authoring_sha256": authoring_sha256,
+    "reimported_authoring_parts": len(reimported_authoring_parts),
     "glb_bytes": GLB_PATH.stat().st_size,
     "part_tris": part_counts,
     "pass": True,

@@ -107,6 +107,28 @@ describe('procedural-asset-factory-v1', () => {
 		expect(bpy).toContain('build_alpha_cutout_image');
 		expect(bpy).toContain('UVMap');
 		expect(bpy).not.toContain('mat.use_nodes = True');
+		const authored = {
+			schema: 'atlas.scene-asset-authoring.v1' as const,
+			paletteId: 'street-day',
+			parts: compiled.blueprint.parts.map((part, index) => ({
+				partId: part.partId,
+				taxonomyId: 'pa:object.vehicle.car',
+				primitiveId: part.primitiveSlug,
+				parameters: part.boundsSize,
+				colorHex: (part.colorHex ?? '#d8d3c6').toLowerCase(),
+				materialId: null,
+				shaderId: null,
+				...(index === 0 ? { transform: { position: [0, 0, 0] as [number, number, number], quaternion: [0, 0, 0, 1] as [number, number, number, number], scale: [1, 1, 1] as [number, number, number] } } : {})
+			}))
+		};
+		const authoredBpy = emitBlenderBpyScriptV1(compiled, '.tmp/asset-authoring-test', authored);
+		expect(authoredBpy).toContain('atlas_scene_asset_authoring_v1');
+		expect(authoredBpy).toContain('atlas_scene_asset_part_v1');
+		expect(authoredBpy).toContain('scene_authoring_sha256');
+		expect(() => emitBlenderBpyScriptV1(compiled, '.tmp/asset-authoring-test', {
+			...authored,
+			parts: authored.parts.map((part, index) => index === 0 ? { ...part, primitiveId: 'wrong-primitive' } : part)
+		})).toThrow(/ASSET_AUTHORING_PRIMITIVE_MISMATCH/);
 
 		const three = emitThreeJsGeneratorSnippetV1(compiled);
 		expect(three).toContain('ASSET_TRI_BUDGET = 140');

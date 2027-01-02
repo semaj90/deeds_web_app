@@ -18,6 +18,13 @@ export interface SpatialBvhInventoryV1 {
 	poseRevision: number;
 }
 
+export interface SpatialClosestPointV1 {
+	object: THREE.Mesh;
+	localPoint: THREE.Vector3;
+	worldPoint: THREE.Vector3;
+	distance: number;
+	faceIndex: number;
+}
 
 type PickableGeometryObject = THREE.Mesh | THREE.Points;
 type OriginalRaycast = PickableGeometryObject['raycast'];
@@ -133,6 +140,57 @@ export class SpatialBvhManagerV1 {
 		if (!this.tlas) return [];
 		for (const root of this.roots) root.updateWorldMatrix(true, true);
 		return this.tlas.raycast(raycaster, []).sort((a, b) => a.distance - b.distance);
+	}
+
+	/** Return the exact nearest static-mesh surface point in world units. */
+	closestPointToPoint(worldPoint: THREE.Vector3, maxDistance = Infinity): SpatialClosestPointV1 | null {
+		if (![worldPoint.x, worldPoint.y, worldPoint.z].every(Number.isFinite)) {
+			throw new RangeError('SPATIAL_BVH_QUERY_POINT_INVALID');
+		}
+		if (!(maxDistance >= 0) || Number.isNaN(maxDistance)) throw new RangeError('SPATIAL_BVH_MAX_DISTANCE_INVALID');
+		for (const root of this.roots) root.updateWorldMatrix(true, true);
+		let closest: SpatialClosestPointV1 | null = null;
+		const worldBounds = new THREE.Box3();
+		const worldCorners: THREE.Vector3[] = Array.from({ length: 8 }, () => new THREE.Vector3());
+		const worldTriangle = new THREE.Triangle();
+		const candidateWorld = new THREE.Vector3();
+		const inverseWorld = new THREE.Matrix4();
+		const transformBounds = (bounds: THREE.Box3, matrix: THREE.Matrix4): THREE.Box3 => {
+			const { min, max } = bounds;
+			const values = [
+				[min.x, min.y, min.z], [min.x, min.y, max.z], [min.x, max.y, min.z], [min.x, max.y, max.z],
+				[max.x, min.y, min.z], [max.x, min.y, max.z], [max.x, max.y, min.z], [max.x, max.y, max.z]
+			];
+			for (let i = 0; i < values.length; i++) worldCorners[i]!.fromArray(values[i]!).applyMatrix4(matrix);
+			return worldBounds.setFromPoints(worldCorners);
+		};
+		for (const mesh of this.staticMeshes) {
+			const tree = mesh.geometry.boundsTree as MeshBVH | undefined;
+			if (!tree) continue;
+			inverseWorld.copy(mesh.matrixWorld).invert();
+			tree.shapecast({
+				boundsTraverseOrder: (bounds) => transformBounds(bounds, mesh.matrixWorld).distanceToPoint(worldPoint),
+				intersectsBounds: (bounds) => transformBounds(bounds, mesh.matrixWorld).distanceToPoint(worldPoint) <= Math.min(maxDistance, closest?.distance ?? Infinity),
+				intersectsTriangle: (triangle, faceIndex) => {
+					worldTriangle.a.copy(triangle.a).applyMatrix4(mesh.matrixWorld);
+					worldTriangle.b.copy(triangle.b).applyMatrix4(mesh.matrixWorld);
+					worldTriangle.c.copy(triangle.c).applyMatrix4(mesh.matrixWorld);
+					worldTriangle.closestPointToPoint(worldPoint, candidateWorld);
+					const distance = candidateWorld.distanceTo(worldPoint);
+					if (distance <= maxDistance && (!closest || distance < closest.distance)) {
+						closest = {
+							object: mesh,
+							localPoint: candidateWorld.clone().applyMatrix4(inverseWorld),
+							worldPoint: candidateWorld.clone(),
+							distance,
+							faceIndex
+						};
+					}
+					return false;
+				}
+			});
+		}
+		return closest;
 	}
 
 	/** World-space broad phase. The caller owns collision filters and the narrow phase. */

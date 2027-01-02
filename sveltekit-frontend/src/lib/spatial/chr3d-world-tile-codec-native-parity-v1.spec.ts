@@ -45,6 +45,7 @@ const repoRoot = path.resolve(process.cwd(), '..');
 const cppDir = path.join(repoRoot, 'simd-bridge', 'cpp');
 const harness = path.join(cppDir, 'chr3d_world_tile_codec_v1_parity.cpp');
 const wasmHarness = path.join(cppDir, 'chr3d_world_tile_codec_v1_wasm.cpp');
+const cApiSource = path.join(cppDir, 'chr3d_codec_c_api_v1.cpp');
 const VCVARS =
 	'C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat';
 const CLANG = 'C:\\Program Files\\LLVM\\bin\\clang++.exe';
@@ -130,8 +131,8 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang, WSL g++, wasm32)
 	});
 
 	const compilers = [
-		{ name: 'MSVC', available: hasMsvc, command: (exe: string, obj: string) => `cl /nologo /EHsc /W4 /WX /std:c++20 /I "${cppDir}" "${harness}" /Fo"${obj}" /Fe"${exe}"` },
-		{ name: 'clang', available: hasClang, command: (exe: string) => `"${CLANG}" -std=c++20 -Wall -Wextra -Werror -I "${cppDir}" "${harness}" -o "${exe}"` },
+		{ name: 'MSVC', available: hasMsvc, command: (exe: string) => `cl /nologo /EHsc /W4 /WX /std:c++20 /I "${cppDir}" "${harness}" "${cApiSource}" /Fe"${exe}"` },
+		{ name: 'clang', available: hasClang, command: (exe: string) => `"${CLANG}" -std=c++20 -Wall -Wextra -Werror -I "${cppDir}" "${harness}" "${cApiSource}" -o "${exe}"` },
 	];
 
 	for (const compiler of compilers) {
@@ -151,6 +152,9 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang, WSL g++, wasm32)
 			}, 120_000);
 
 			it('writes the frozen bytes and reads every field back', async () => {
+				expect(await run(['abi'])).toBe('1000');
+				expect(await run(['ci4odd'])).toBe('2103 1 2 3');
+				expect(await run(['ci4badpad'])).toBe('REJECT');
 				for (const b of BUILDINGS) {
 					expect(await run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
 				}
@@ -184,12 +188,15 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang, WSL g++, wasm32)
 			wslExe = `/tmp/chr3d-parity-${process.pid}`;
 			await runAsync('wsl', [
 				'g++', '-std=c++20', '-Wall', '-Wextra', '-Werror',
-				'-I', toWslPath(cppDir), toWslPath(harness), '-o', wslExe,
+					'-I', toWslPath(cppDir), toWslPath(harness), toWslPath(cApiSource), '-o', wslExe,
 			]);
 		}, 120_000);
 
 		it('writes the frozen bytes and reads every field back', async () => {
 			if (!wslAvailable) return;
+			expect(await run(['abi'])).toBe('1000');
+			expect(await run(['ci4odd'])).toBe('2103 1 2 3');
+			expect(await run(['ci4badpad'])).toBe('REJECT');
 			for (const b of BUILDINGS) {
 				expect(await run(['building', ...b.values])).toBe(`${b.hex} ${b.values.join(' ')}`);
 			}
@@ -210,6 +217,9 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang, WSL g++, wasm32)
 	describe.skipIf(!hasClang)('clang++ wasm32 freestanding build (--no-wasm-opt)', () => {
 		interface WasmExports {
 			memory: WebAssembly.Memory;
+			chr3d_c_api_version: () => number;
+			chr3d_pack_ci4_odd: () => number;
+			chr3d_ci4_odd_byte: (i: number) => number;
 			chr3d_io_buf: () => number;
 			chr3d_pack_xyz10: (x: number, y: number, z: number, flags: number) => number;
 			chr3d_xyz10_word: () => number;
@@ -231,13 +241,16 @@ describe('CHR3D native parity (TypeScript, Python, MSVC, clang, WSL g++, wasm32)
 				'--target=wasm32', '-O2', '-fno-builtin', '-nostdlib', '--no-wasm-opt',
 				'-std=c++20', '-Wall', '-Wextra', '-Werror',
 				'-Wl,--no-entry', '-Wl,--export-all',
-				'-I', cppDir, wasmHarness, '-o', wasmPath,
+				'-I', cppDir, wasmHarness, cApiSource, '-o', wasmPath,
 			]);
 			const mod = await WebAssembly.instantiate(readFileSync(wasmPath), {});
 			exports = mod.instance.exports as unknown as WasmExports;
 		}, 120_000);
 
 		it('matches the frozen building, XYZ10, and tiles4 bytes inside Node WebAssembly', () => {
+			expect(exports.chr3d_c_api_version()).toBe(1000);
+			expect(exports.chr3d_pack_ci4_odd()).toBe(1);
+			expect([0, 1].map((i) => exports.chr3d_ci4_odd_byte(i))).toEqual([0x21, 0x03]);
 			for (const b of BUILDINGS) {
 				expect(exports.chr3d_write_building(...b.values)).toBe(1);
 				const bufPtr = exports.chr3d_io_buf() >>> 0;

@@ -1,0 +1,352 @@
+{
+  "schema": "atlas.eg2-adaptive-probe-baseline.v1",
+  "rows": 223539,
+  "device": "cpu",
+  "queries": "stored corpus vectors",
+  "split": {
+    "train": 2000,
+    "test": 1000
+  },
+  "canonicalAuthority": false,
+  "databaseWrites": false,
+  "indexes": [
+    {
+      "nlist": 256,
+      "fixed": {
+        "4": {
+          "recallAt10": 0.7735,
+          "candidateFraction": 0.01689,
+          "candidatesP50": 3722,
+          "candidatesP95": 5135,
+          "underProbeRateRecallBelow0.9": 0.502,
+          "meanProbes": 4.0
+        },
+        "8": {
+          "recallAt10": 0.862,
+          "candidateFraction": 0.03308,
+          "candidatesP50": 7389,
+          "candidatesP95": 9057,
+          "underProbeRateRecallBelow0.9": 0.337,
+          "meanProbes": 8.0
+        },
+        "16": {
+          "recallAt10": 0.93,
+          "candidateFraction": 0.06499,
+          "candidatesP50": 14498,
+          "candidatesP95": 16613,
+          "underProbeRateRecallBelow0.9": 0.179,
+          "meanProbes": 16.0
+        },
+        "32": {
+          "recallAt10": 0.9695,
+          "candidateFraction": 0.12913,
+          "candidatesP50": 28824,
+          "candidatesP95": 31552,
+          "underProbeRateRecallBelow0.9": 0.073,
+          "meanProbes": 32.0
+        },
+        "64": {
+          "recallAt10": 0.991,
+          "candidateFraction": 0.25556,
+          "candidatesP50": 57237,
+          "candidatesP95": 60539,
+          "underProbeRateRecallBelow0.9": 0.021,
+          "meanProbes": 64.0
+        },
+        "96": {
+          "recallAt10": 0.9962,
+          "candidateFraction": 0.37974,
+          "candidatesP50": 85126,
+          "candidatesP95": 88232,
+          "underProbeRateRecallBelow0.9": 0.007,
+          "meanProbes": 96.0
+        }
+      },
+      "forest": {
+        "0.5": {
+          "recallAt10": 0.8597,
+          "candidateFraction": 0.02859,
+          "candidatesP50": 5713,
+          "candidatesP95": 14705,
+          "underProbeRateRecallBelow0.9": 0.373,
+          "meanProbes": 6.9
+        },
+        "1": {
+          "recallAt10": 0.9274,
+          "candidateFraction": 0.05431,
+          "candidatesP50": 10904,
+          "candidatesP95": 29235,
+          "underProbeRateRecallBelow0.9": 0.185,
+          "meanProbes": 13.3
+        },
+        "2": {
+          "recallAt10": 0.9683,
+          "candidateFraction": 0.10539,
+          "candidatesP50": 20847,
+          "candidatesP95": 57394,
+          "underProbeRateRecallBelow0.9": 0.072,
+          "meanProbes": 26.1
+        },
+        "4": {
+          "recallAt10": 0.9902,
+          "candidateFraction": 0.20584,
+          "candidatesP50": 41145,
+          "candidatesP95": 111323,
+          "underProbeRateRecallBelow0.9": 0.016,
+          "meanProbes": 51.7
+        }
+      },
+      "margin": {
+        "0.02": {
+          "recallAt10": 0.7712,
+          "candidateFraction": 0.01591,
+          "candidatesP50": 2576,
+          "candidatesP95": 9413,
+          "underProbeRateRecallBelow0.9": 0.53,
+          "meanProbes": 3.8
+        },
+        "0.03": {
+          "recallAt10": 0.8583,
+          "candidateFraction": 0.02953,
+          "candidatesP50": 4765,
+          "candidatesP95": 17935,
+          "underProbeRateRecallBelow0.9": 0.361,
+          "meanProbes": 7.1
+        },
+        "0.04": {
+          "recallAt10": 0.9186,
+          "candidateFraction": 0.05345,
+          "candidatesP50": 8621,
+          "candidatesP95": 33494,
+          "underProbeRateRecallBelow0.9": 0.212,
+          "meanProbes": 13.0
+        },
+        "0.05": {
+          "recallAt10": 0.9568,
+          "candidateFraction": 0.09006,
+          "candidatesP50": 14975,
+          "candidatesP95": 56199,
+          "underProbeRateRecallBelow0.9": 0.094,
+          "meanProbes": 22.2
+        },
+        "0.06": {
+          "recallAt10": 0.9805,
+          "candidateFraction": 0.141,
+          "candidatesP50": 24565,
+          "candidatesP95": 84213,
+          "underProbeRateRecallBelow0.9": 0.04,
+          "meanProbes": 35.1
+        },
+        "0.08": {
+          "recallAt10": 0.9964,
+          "candidateFraction": 0.28327,
+          "candidatesP50": 56935,
+          "candidatesP95": 145724,
+          "underProbeRateRecallBelow0.9": 0.006,
+          "meanProbes": 71.6
+        },
+        "0.1": {
+          "recallAt10": 0.9997,
+          "candidateFraction": 0.46485,
+          "candidatesP50": 107659,
+          "candidatesP95": 191751,
+          "underProbeRateRecallBelow0.9": 0.0,
+          "meanProbes": 118.5
+        },
+        "0.13": {
+          "recallAt10": 1.0,
+          "candidateFraction": 0.72643,
+          "candidatesP50": 183377,
+          "candidatesP95": 217866,
+          "underProbeRateRecallBelow0.9": 0.0,
+          "meanProbes": 186.1
+        },
+        "0.16": {
+          "recallAt10": 1.0,
+          "candidateFraction": 0.8912,
+          "candidatesP50": 213353,
+          "candidatesP95": 223539,
+          "underProbeRateRecallBelow0.9": 0.0,
+          "meanProbes": 228.7
+        }
+      },
+      "forestPredictMs": {
+        "p50": 4.5,
+        "p95": 6.11
+      },
+      "fullScanMs": {
+        "p50": 31.42,
+        "p95": 37.77
+      }
+    },
+    {
+      "nlist": 1024,
+      "fixed": {
+        "4": {
+          "recallAt10": 0.7313,
+          "candidateFraction": 0.0047,
+          "candidatesP50": 1008,
+          "candidatesP95": 1550,
+          "underProbeRateRecallBelow0.9": 0.58,
+          "meanProbes": 4.0
+        },
+        "8": {
+          "recallAt10": 0.8186,
+          "candidateFraction": 0.0092,
+          "candidatesP50": 2007,
+          "candidatesP95": 2744,
+          "underProbeRateRecallBelow0.9": 0.434,
+          "meanProbes": 8.0
+        },
+        "16": {
+          "recallAt10": 0.8897,
+          "candidateFraction": 0.01797,
+          "candidatesP50": 3959,
+          "candidatesP95": 5039,
+          "underProbeRateRecallBelow0.9": 0.275,
+          "meanProbes": 16.0
+        },
+        "32": {
+          "recallAt10": 0.9376,
+          "candidateFraction": 0.03535,
+          "candidatesP50": 7813,
+          "candidatesP95": 9491,
+          "underProbeRateRecallBelow0.9": 0.147,
+          "meanProbes": 32.0
+        },
+        "64": {
+          "recallAt10": 0.9698,
+          "candidateFraction": 0.06951,
+          "candidatesP50": 15523,
+          "candidatesP95": 18049,
+          "underProbeRateRecallBelow0.9": 0.071,
+          "meanProbes": 64.0
+        },
+        "96": {
+          "recallAt10": 0.9825,
+          "candidateFraction": 0.10337,
+          "candidatesP50": 23104,
+          "candidatesP95": 26333,
+          "underProbeRateRecallBelow0.9": 0.035,
+          "meanProbes": 96.0
+        }
+      },
+      "forest": {
+        "0.5": {
+          "recallAt10": 0.8694,
+          "candidateFraction": 0.01411,
+          "candidatesP50": 2274,
+          "candidatesP95": 8444,
+          "underProbeRateRecallBelow0.9": 0.351,
+          "meanProbes": 12.4
+        },
+        "1": {
+          "recallAt10": 0.9291,
+          "candidateFraction": 0.02719,
+          "candidatesP50": 4420,
+          "candidatesP95": 16507,
+          "underProbeRateRecallBelow0.9": 0.184,
+          "meanProbes": 24.3
+        },
+        "2": {
+          "recallAt10": 0.9663,
+          "candidateFraction": 0.05266,
+          "candidatesP50": 8578,
+          "candidatesP95": 32934,
+          "underProbeRateRecallBelow0.9": 0.075,
+          "meanProbes": 48.0
+        },
+        "4": {
+          "recallAt10": 0.9875,
+          "candidateFraction": 0.1026,
+          "candidatesP50": 16434,
+          "candidatesP95": 64286,
+          "underProbeRateRecallBelow0.9": 0.017,
+          "meanProbes": 95.5
+        }
+      },
+      "margin": {
+        "0.02": {
+          "recallAt10": 0.721,
+          "candidateFraction": 0.00455,
+          "candidatesP50": 676,
+          "candidatesP95": 3066,
+          "underProbeRateRecallBelow0.9": 0.617,
+          "meanProbes": 3.8
+        },
+        "0.03": {
+          "recallAt10": 0.8209,
+          "candidateFraction": 0.00949,
+          "candidatesP50": 1366,
+          "candidatesP95": 6494,
+          "underProbeRateRecallBelow0.9": 0.442,
+          "meanProbes": 8.1
+        },
+        "0.04": {
+          "recallAt10": 0.8911,
+          "candidateFraction": 0.01862,
+          "candidatesP50": 2434,
+          "candidatesP95": 13790,
+          "underProbeRateRecallBelow0.9": 0.296,
+          "meanProbes": 16.2
+        },
+        "0.05": {
+          "recallAt10": 0.94,
+          "candidateFraction": 0.03422,
+          "candidatesP50": 4773,
+          "candidatesP95": 24927,
+          "underProbeRateRecallBelow0.9": 0.159,
+          "meanProbes": 30.5
+        },
+        "0.06": {
+          "recallAt10": 0.9678,
+          "candidateFraction": 0.05844,
+          "candidatesP50": 8291,
+          "candidatesP95": 41787,
+          "underProbeRateRecallBelow0.9": 0.069,
+          "meanProbes": 53.2
+        },
+        "0.08": {
+          "recallAt10": 0.9937,
+          "candidateFraction": 0.14029,
+          "candidatesP50": 22044,
+          "candidatesP95": 90778,
+          "underProbeRateRecallBelow0.9": 0.007,
+          "meanProbes": 131.8
+        },
+        "0.1": {
+          "recallAt10": 0.9985,
+          "candidateFraction": 0.27042,
+          "candidatesP50": 51129,
+          "candidatesP95": 146305,
+          "underProbeRateRecallBelow0.9": 0.0,
+          "meanProbes": 260.9
+        },
+        "0.13": {
+          "recallAt10": 1.0,
+          "candidateFraction": 0.52661,
+          "candidatesP50": 128437,
+          "candidatesP95": 200740,
+          "underProbeRateRecallBelow0.9": 0.0,
+          "meanProbes": 522.6
+        },
+        "0.16": {
+          "recallAt10": 1.0,
+          "candidateFraction": 0.75906,
+          "candidatesP50": 190610,
+          "candidatesP95": 219902,
+          "underProbeRateRecallBelow0.9": 0.0,
+          "meanProbes": 765.9
+        }
+      },
+      "forestPredictMs": {
+        "p50": 4.51,
+        "p95": 7.8
+      },
+      "fullScanMs": {
+        "p50": 34.24,
+        "p95": 47.06
+      }
+    }
+  ]
+}

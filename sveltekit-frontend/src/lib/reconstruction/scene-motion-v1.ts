@@ -128,6 +128,14 @@ export function createMotionSamplerV1(binding: SceneMotionBindingV1) {
 			const [t1, d1] = anchors[next]!;
 			return Math.round(d1 > d0 ? t0 + ((t1 - t0) * (d - d0)) / (d1 - d0) : t1);
 		}),
+		/** Invert the same authored time/distance anchors used by at(), including pointMs timing. */
+		timeAtDistance(distance: number): number {
+			const d = Math.min(length, Math.max(0, Number.isFinite(distance) ? distance : 0));
+			const next = Math.max(1, anchors.findIndex(([, anchorDistance]) => anchorDistance >= d - 1e-6));
+			const [t0, d0] = anchors[next - 1]!;
+			const [t1, d1] = anchors[next]!;
+			return Math.round(d1 > d0 ? t0 + ((t1 - t0) * (d - d0)) / (d1 - d0) : t1);
+		},
 		at(timeMs: number): SceneMotionPoseV1 {
 			const t = Math.min(endMs, Math.max(startMs, timeMs));
 			const next = Math.max(1, anchors.findIndex(([time]) => time >= t));

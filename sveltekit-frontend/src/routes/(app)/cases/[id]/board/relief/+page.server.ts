@@ -57,7 +57,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 					title: r.title || 'Untitled evidence',
 					imageUrl: `/api/evidence/${id}/download?inline=1&caseId=${encodeURIComponent(caseId)}`,
 					depthUrl: bound ? `/api/evidence/${id}/depth-map` : null,
-					primitiveUrl: primitiveEvidence.has(r.id) ? `/api/cases/${encodeURIComponent(caseId)}/spatial-primitives/${id}` : null
+					primitiveUrl: primitiveEvidence.has(r.id) ? `/api/cases/${encodeURIComponent(caseId)}/spatial-primitives/${id}` : null,
+					sourceRevision: rev
 				};
 			});
 		return { caseId, items, loadError: null as string | null };
@@ -72,4 +73,5 @@ export interface ReliefItem {
 	imageUrl: string;
 	depthUrl: string | null;
 	primitiveUrl: string | null;
+	sourceRevision: string | null;
 }

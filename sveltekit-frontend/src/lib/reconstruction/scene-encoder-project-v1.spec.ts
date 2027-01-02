@@ -5,6 +5,7 @@ import {
 	moveKeyV1, objectTransformAtV1, removeKeyV1, stepKeyframeFrameV1
 } from './scene-encoder-keyframes-v1.js';
 import { initialEncoderSettingsV1, lockSceneV1, readSceneV1 } from './scene-encoder-project-v1.js';
+import { SCENE_ENCODER_PIXEL_FIXTURE_V1 } from './scene-pixel-impostor-v1.js';
 import type { CameraSplinePointV1 } from './scene-camera-spline-v1.js';
 
 const defaults = ENCODER_TRACK_V1.keyframes;
@@ -51,6 +52,14 @@ describe('project round-trip', () => {
 		const lock = await lockSceneV1(initialEncoderSettingsV1());
 		expect(lock.manifest.settings).not.toHaveProperty('objectTracks');
 		expect(await readSceneV1(JSON.stringify(lock))).toEqual(lock.manifest.settings);
+	});
+
+	it('round-trips optional pixel representation settings without changing the default hash', async () => {
+		const base = await lockSceneV1(initialEncoderSettingsV1());
+		const withSprite = await lockSceneV1({ ...initialEncoderSettingsV1(), pixelFixture: { objectId: 'car-red', sourceSha256: SCENE_ENCODER_PIXEL_FIXTURE_V1.glbSha256, atlasSha256: SCENE_ENCODER_PIXEL_FIXTURE_V1.atlasSha256, profile: 'night', representation: 'sprite' } });
+		expect(withSprite.manifest.settings.pixelFixture).toEqual({ objectId: 'car-red', sourceSha256: SCENE_ENCODER_PIXEL_FIXTURE_V1.glbSha256, atlasSha256: SCENE_ENCODER_PIXEL_FIXTURE_V1.atlasSha256, profile: 'night', representation: 'sprite' });
+		expect(await readSceneV1(JSON.stringify(withSprite))).toEqual(withSprite.manifest.settings);
+		expect(await lockSceneV1(initialEncoderSettingsV1())).toEqual(base);
 	});
 
 	it('round-trips edited keys and tracks and rejects tampering', async () => {

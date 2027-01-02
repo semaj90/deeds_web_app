@@ -45,6 +45,8 @@ export interface ViewportShaderDropResultV1 {
 	readonly title_id: string;
 	readonly tile_id: string | null;
 	readonly kind: 'shader' | 'texture';
+	readonly status: 'applied' | 'unsupported';
+	readonly reason?: 'UNKNOWN_SHADER_ID';
 }
 
 export function serializeViewportShaderDropV1(payload: Omit<ViewportShaderDropPayloadV1, 'schema'>): string {
@@ -79,14 +81,12 @@ export function resolveDropPayloadFromCatalogHitV1(hit: {
 	};
 }
 
-function buildMaterialForDrop(payload: ViewportShaderDropPayloadV1): THREE.Material {
+function buildMaterialForDrop(payload: ViewportShaderDropPayloadV1): THREE.Material | null {
 	const sid = payload.shader_id.toLowerCase();
 
 	if (sid.includes('retro-pbr') || sid.includes('retro_pbr')) {
-		const spec =
-			PROCEDURAL_MATERIAL_BANK_V1.find((m) => sid.includes(m.id)) ??
-			PROCEDURAL_MATERIAL_BANK_V1.find((m) => m.id === 'brick') ??
-			PROCEDURAL_MATERIAL_BANK_V1[0]!;
+		const spec = PROCEDURAL_MATERIAL_BANK_V1.find((m) => sid.includes(m.id));
+		if (!spec) return null;
 		const size = 32 as const;
 		const count = size * size;
 		const normals: NormalV1[] = new Array(count);
@@ -152,6 +152,7 @@ function buildMaterialForDrop(payload: ViewportShaderDropPayloadV1): THREE.Mater
 			mat.userData.__atlasShaderDropTex = tex;
 			return mat;
 		}
+		return null;
 	}
 
 	if (sid.includes('wireframe') || sid.includes('debug')) {
@@ -175,9 +176,7 @@ function buildMaterialForDrop(payload: ViewportShaderDropPayloadV1): THREE.Mater
 		mat.userData.__atlasShaderDropOwned = true;
 		return mat;
 	}
-	const mat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.45, metalness: 0.15 });
-	mat.userData.__atlasShaderDropOwned = true;
-	return mat;
+	return null;
 }
 
 export function applyShaderDropToThreeMeshV1(
@@ -185,6 +184,18 @@ export function applyShaderDropToThreeMeshV1(
 	payload: ViewportShaderDropPayloadV1
 ): ViewportShaderDropResultV1 {
 	const validated = viewportShaderDropPayloadSchemaV1.parse(payload);
+	const nextMat = buildMaterialForDrop(validated);
+	if (!nextMat) {
+		return {
+			meshName: mesh.name || mesh.uuid,
+			shader_id: validated.shader_id,
+			title_id: validated.title_id,
+			tile_id: validated.tile_id ?? null,
+			kind: validated.kind,
+			status: 'unsupported',
+			reason: 'UNKNOWN_SHADER_ID'
+		};
+	}
 	const prev = mesh.material;
 	const disposeOne = (m: THREE.Material) => {
 		if (!m.userData?.__atlasShaderDropOwned) return;
@@ -203,7 +214,6 @@ export function applyShaderDropToThreeMeshV1(
 		disposeOne(prev);
 	}
 
-	const nextMat = buildMaterialForDrop(validated);
 	mesh.material = nextMat;
 	mesh.userData.appliedShaderId = validated.shader_id;
 	mesh.userData.appliedTitleId = validated.title_id;
@@ -214,6 +224,7 @@ export function applyShaderDropToThreeMeshV1(
 		shader_id: validated.shader_id,
 		title_id: validated.title_id,
 		tile_id: validated.tile_id ?? null,
-		kind: validated.kind
+		kind: validated.kind,
+		status: 'applied'
 	};
 }

@@ -1,6 +1,13 @@
 {
   "tasks": [
     {
+      "id": "scene-manifest-inspect-2027-01-01",
+      "title": "Inspect scene manifest API (SceneDocumentV1) and off-target retrieval results for 'scene_assets taxonomy primitive shader palette'",
+      "status": "done",
+      "next": "Completed. SceneDocumentV1 schema is at sveltekit-frontend/src/lib/splat/scene-document-v1.ts (line 375): case-scoped, SHA-256-verified legal-evidence scene doc (status FIXTURE/HYPOTHESIS/MEASURED; objects; evidenceSources SPZ/RUB; assets w/ sha256+derivation; calibration/calibrationV2; quality budgets). The pasted retrieval results were off-target (admissionStatus UNADMITTED_RETRIEVAL_CANDIDATES; DOMAIN_FILTER_NOT_APPLIED; MISSING_SOURCE_REVISION; 5 cards all NON_CANONICAL/MISSING_WORKSPACE_REVISION). User chose option (b) — just understand the retrieval failure. Verdict: query-quality problem, not a code bug. No action taken pending user's next request.",
+      "updated": "2027-01-01"
+    },
+    {
       "id": "symbol-align-queue-2026-12-22",
       "title": "Align AST, symbols, and EmbeddingGemma 2 (EG2) with new chunks for the intelligence cohort",
       "status": "in_progress",

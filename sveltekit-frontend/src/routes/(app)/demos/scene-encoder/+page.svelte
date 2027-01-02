@@ -20,7 +20,7 @@
 	} from '$lib/reconstruction/scene-render-contract-v1.js';
 	import { sceneHeaderJsonV1, type SceneRenderReportV1 } from '$lib/reconstruction/scene-render-report-v1.js';
 	import { lockSceneV1, initialEncoderSettingsV1, type EncoderSettingsV1 } from '$lib/reconstruction/scene-encoder-project-v1.js';
-	import type { TaauViewResultV1 } from '$lib/webgpu/taau-three-capture-v1.js';
+	import { createTaauRenderPipelineV1, type TaauRenderPipelineV1 } from '$lib/webgpu/taau-render-pipeline-v1.js';
 	import AssetFactoryPacketPanel from '$lib/components/reconstruction/AssetFactoryPacketPanel.svelte';
 	import PoseOverlay from '$lib/components/reconstruction/PoseOverlay.svelte';
 	import { bindPoseRigV1, evaluatePoseV1, type BoundPoseRigV1, type PosePointV1 } from '$lib/characters/human-pose-anchors-v1.js';
@@ -32,6 +32,9 @@
 	import SceneMotionPanel from '$lib/components/reconstruction/SceneMotionPanel.svelte';
 	import SceneSplineHandles from '$lib/components/reconstruction/SceneSplineHandles.svelte';
 	import { createMotionActorsV1 } from '$lib/reconstruction/scene-motion-actors-three-v1.js';
+	import { closestMotionTimeAtScreenV1 } from '$lib/reconstruction/scene-motion-drag-v1.js';
+	import { focusSceneObjectV1 } from '$lib/reconstruction/scene-object-focus-lod-v1.js';
+	import { createRendererV1, type SceneRendererHandleV1 } from '$lib/reconstruction/scene-browser-runtime-v1.js';
 	import { motionDemoV1, retimeMotionsV1, type SceneMotionBindingV1 } from '$lib/reconstruction/scene-motion-v1.js';
 	import SceneLodPanel from '$lib/components/reconstruction/SceneLodPanel.svelte';
 	import { buildSceneExportFormV1, type SceneAudioSelectionV1 } from '$lib/reconstruction/scene-audio-track-v1.js';
@@ -39,12 +42,19 @@
 	import type { SceneKeyframeAnnotationV1 } from '$lib/reconstruction/scene-keyframe-annotation-v1.js';
 	import type { LoadedSceneAssetV1 } from '$lib/components/reconstruction/scene-asset-loader-three-v1.js';
 	import type { SceneReliefMetaV1 } from '$lib/components/reconstruction/SceneReliefPanel.svelte';
-	import { createEncoderPickerV1, type EncoderPickV1, type MotionContactV1 } from '$lib/reconstruction/scene-encoder-picking-v1.js';
+	import { createEncoderPickerV1, encoderObjectIdV1, type EncoderPickV1, type MotionContactV1 } from '$lib/reconstruction/scene-encoder-picking-v1.js';
 	import { buildEncoderSceneV1, ENCODER_LAYERS_V1, type EncoderLayerIdV1, type EncoderMaterialLookV1 } from '$lib/reconstruction/scene-encoder-scene-three-v1.js';
+	import {
+		SCENE_ENCODER_PIXEL_FIXTURE_V1, applyPixelBakeCellToTextureV1, createPixelSpriteTslMaterialV1, pixelBakeManifestV1Schema,
+		selectPixelBakeCellV1, setPixelRepresentationV1, sha256HexV1,
+		type PixelLightingProfileV1, type PixelRepresentationModeV1
+	} from '$lib/reconstruction/scene-pixel-impostor-v1.js';
 	import { buildGasStationPresetV1, PromptBlockoutPlanV1Schema, type PromptBlockoutPlanV1 } from '$lib/reconstruction/prompt-blockout-v1.js';
 	import {
 		buildBspFromCenteredBoxesV1,
 		inspectBspCacheBudgetV1,
+		retrieveBspVisibleCandidatesV1,
+		type BspVisibleCandidateV1,
 		walkBspIdsV1
 	} from '$lib/spatial/bsp-tree-v1.js';
 	import {
@@ -74,6 +84,7 @@
 	let gradeOn = $state(false);
 	let grade = $state({ saturation: 1, brightness: 0, contrast: 1 });
 	let renderError = $state('');
+	let rendererBackend = $state<'initializing' | 'webgpu' | 'webgl2' | 'error'>('initializing');
 	let blockoutPrompt = $state('');
 	let isGeneratingBlockout = $state(false);
 	let blockoutError = $state('');
@@ -87,6 +98,11 @@
 	let keyframeAnnotations = $state<SceneKeyframeAnnotationV1[]>([]);
 	let pathKeyframes = $state<ScenePathKeyframeV1[]>([]);
 	let importedAssetStatus = $state('');
+	let pixelFixtureLoaded = $state(false);
+	let pixelFixtureStatus = $state('Pixel LOD fixture not loaded. Synthetic Blender asset only.');
+	let pixelLighting = $state<PixelLightingProfileV1>('day');
+	let pixelRepresentation = $state<PixelRepresentationModeV1>('mesh');
+	let loadPixelFixture: (mode?: PixelRepresentationModeV1, profile?: PixelLightingProfileV1) => Promise<void> = async () => {};
 	let selectedPick = $state<EncoderPickV1 | null>(null);
 	let sceneForLod = $state.raw<THREE.Scene | null>(null);
 	let lodRevision = $state(0);
@@ -103,9 +119,15 @@
 	let objectTracks = $state.raw<Record<string, ObjectTransformKeyV1[]>>({});
 	let motions = $state.raw<SceneMotionBindingV1[]>([]);
 	let showMotionPaths = $state(true);
+	let motionPathDragEnabled = $state(false);
+	let motionPathDragActor = $state('');
+	let motionPathDragStatus = $state('');
+	let setMotionPathDragMode: (enabled: boolean) => void = () => {};
 	let handleCamera = $state.raw<THREE.Camera | null>(null);
 	let contacts = $state.raw<MotionContactV1[]>([]);
 	let pins = $state.raw<{ id: string; name: string; x: number; y: number; world: string }[]>([]);
+	let motionTargets = $state.raw<{ id: string; x: number; y: number }[]>([]);
+	let spatialRetrievalCandidates = $state.raw<BspVisibleCandidateV1[]>([]);
 	let scanNote = $state('');
 	let scanContacts = () => {};
 	let framePaths = () => {};
@@ -119,7 +141,6 @@
 	let importedCount = $state(0);
 	let previewShown = $state(false);
 	let receiptText = $state('');
-	let overlay: HTMLCanvasElement;
 
 	const frameCount = $derived(encoderFrameCountV1(durationMs, fps));
 	const lastFrame = $derived(frameCount - 1);
@@ -192,6 +213,7 @@
 	let upscalePreview: () => Promise<void> = async () => {};
 	let currentView: () => CameraSplinePointV1 | null = () => null;
 	let setFreeCamera: (enabled: boolean) => void = () => {};
+	let focusSelectedObject = $state<() => void>(() => {});
 	let setProjection: (next: CameraProjectionV1) => void = () => {};
 	let suggestView: (view: SuggestedViewV1) => void = () => {};
 	let findTarget: (id: string) => THREE.Object3D | null = () => null;
@@ -199,11 +221,20 @@
 	const rest = new Map<THREE.Object3D, { p: THREE.Vector3; y: number; s: THREE.Vector3 }>();
 
 	onMount(() => {
-		let renderer: THREE.WebGLRenderer;
+		let setupCancelled = false;
+		let unmountCleanup = () => {};
+		void (async () => {
+		let renderer: SceneRendererHandleV1['renderer'];
 		try {
-			renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+			const rendererHandle = await createRendererV1(canvas, { antialias: true, preferWebGPU: true });
+			if (setupCancelled) { rendererHandle.renderer.dispose(); return; }
+			renderer = rendererHandle.renderer;
+			rendererBackend = rendererHandle.backend;
+			canvas.dataset.rendererBackend = rendererHandle.backend;
+			if (rendererHandle.fallbackReason) canvas.dataset.rendererFallbackReason = rendererHandle.fallbackReason;
 		} catch (error) {
-			renderError = `WebGL2 is unavailable: ${error instanceof Error ? error.message : String(error)}`;
+			rendererBackend = 'error';
+			renderError = `WebGPU/WebGL2 initialization failed: ${error instanceof Error ? error.message : String(error)}`;
 			return;
 		}
 		const built = buildEncoderSceneV1();
@@ -215,6 +246,133 @@
 		const actors = createMotionActorsV1(built.scene);
 		const importedAssets = new Set<() => void>();
 		const poseRigs: BoundPoseRigV1[] = [];
+		let pixelMesh: THREE.Object3D | null = null;
+		let pixelSprite: THREE.Sprite | null = null;
+		let pixelTexture: THREE.Texture | null = null;
+		const updatePixelCell = () => {
+			if (!pixelSprite || !pixelTexture) return;
+			const world = new THREE.Vector3();
+			built.vehicle.getWorldPosition(world);
+			const cell = selectPixelBakeCellV1({
+				profile: pixelLighting,
+				cameraPosition: viewCamera.position.toArray() as [number, number, number],
+				objectPosition: world.toArray() as [number, number, number],
+				objectRotationY: built.vehicle.rotation.y
+			});
+			applyPixelBakeCellToTextureV1(pixelTexture, cell);
+			pixelSprite.userData.pixelBakeCell = cell;
+		};
+		loadPixelFixture = async (mode = pixelRepresentation, profile = pixelLighting) => {
+			if (pixelFixtureLoaded) {
+				pixelRepresentation = mode;
+				pixelLighting = profile;
+				built.setTimeOfDay(profile);
+				if (pixelMesh && pixelSprite) setPixelRepresentationV1({ anchor: built.vehicle, mesh: pixelMesh, sprite: pixelSprite, mode });
+				updatePixelCell();
+				draw();
+				pixelFixtureStatus = `car-red · ${mode} · ${profile} · 24 directional cells · synthetic`;
+				return;
+			}
+			pixelFixtureStatus = 'Loading synthetic Blender car and verified sprite atlas…';
+			let disposePending: (() => void) | null = null;
+			try {
+				const [manifestResponse, glbResponse, atlasResponse] = await Promise.all([
+					fetch(SCENE_ENCODER_PIXEL_FIXTURE_V1.manifestPath),
+					fetch(SCENE_ENCODER_PIXEL_FIXTURE_V1.glbPath),
+					fetch(SCENE_ENCODER_PIXEL_FIXTURE_V1.atlasPath)
+				]);
+				if (!manifestResponse.ok || !glbResponse.ok || !atlasResponse.ok) throw new Error('Pixel fixture asset fetch failed');
+				const manifest = pixelBakeManifestV1Schema.parse(await manifestResponse.json());
+				if (manifest.sourceObjectId !== SCENE_ENCODER_PIXEL_FIXTURE_V1.objectId || manifest.conceptId !== SCENE_ENCODER_PIXEL_FIXTURE_V1.conceptId) {
+					throw new Error('Pixel fixture identity mismatch');
+				}
+				const [glbBytes, atlasBytes] = await Promise.all([glbResponse.arrayBuffer(), atlasResponse.arrayBuffer()]);
+				const glbSha256 = await sha256HexV1(glbBytes);
+				const atlasSha256 = await sha256HexV1(atlasBytes);
+				if (glbSha256 !== SCENE_ENCODER_PIXEL_FIXTURE_V1.glbSha256 || atlasSha256 !== SCENE_ENCODER_PIXEL_FIXTURE_V1.atlasSha256) {
+					throw new Error('Pixel fixture SHA-256 mismatch');
+				}
+				const { loadSceneAssetObjectV1 } = await import('$lib/components/reconstruction/scene-asset-loader-three-v1.js');
+				const loaded = await loadSceneAssetObjectV1({ format: 'glb', bytes: new Uint8Array(glbBytes) });
+				disposePending = loaded.dispose;
+				const car = loaded.object.getObjectByName(SCENE_ENCODER_PIXEL_FIXTURE_V1.objectId);
+				if (!car) { loaded.dispose(); disposePending = null; throw new Error('Fixture car-red node missing from GLB'); }
+				const visibleNodes = new Set<THREE.Object3D>();
+				for (let node: THREE.Object3D | null = car; node; node = node.parent) visibleNodes.add(node);
+				car.traverse((node) => visibleNodes.add(node));
+				loaded.object.traverse((node) => { node.visible = visibleNodes.has(node); });
+				loaded.object.updateMatrixWorld(true);
+				const bounds = new THREE.Box3().setFromObject(car);
+				const dimensions = bounds.getSize(new THREE.Vector3());
+				const fitScale = 3.2 / Math.max(dimensions.x, dimensions.y, dimensions.z, 0.001);
+				const center = bounds.getCenter(new THREE.Vector3());
+				loaded.object.scale.setScalar(fitScale);
+				loaded.object.position.set(-center.x * fitScale, -bounds.min.y * fitScale, -center.z * fitScale);
+				loaded.object.userData.sceneObjectId = SCENE_ENCODER_PIXEL_FIXTURE_V1.objectId;
+				loaded.object.userData.taxonomyId = SCENE_ENCODER_PIXEL_FIXTURE_V1.conceptId;
+				loaded.object.userData.provenance = 'ILLUSTRATIVE_SYNTHETIC_FIXTURE';
+				for (const child of [...built.vehicle.children]) child.removeFromParent();
+				built.vehicle.userData.sceneObjectId = SCENE_ENCODER_PIXEL_FIXTURE_V1.objectId;
+				built.vehicle.userData.taxonomyId = SCENE_ENCODER_PIXEL_FIXTURE_V1.conceptId;
+				built.vehicle.add(loaded.object);
+				pixelMesh = loaded.object;
+				const bitmap = await createImageBitmap(new Blob([atlasBytes], { type: 'image/png' }));
+				const atlasCanvas = document.createElement('canvas');
+				atlasCanvas.width = bitmap.width;
+				atlasCanvas.height = bitmap.height;
+				const atlasContext = atlasCanvas.getContext('2d');
+				if (!atlasContext || bitmap.width !== 512 || bitmap.height !== 192) { bitmap.close(); throw new Error('Expected a 512×192 sprite atlas'); }
+				atlasContext.drawImage(bitmap, 0, 0);
+				bitmap.close();
+				pixelTexture = new THREE.CanvasTexture(atlasCanvas);
+				pixelTexture.colorSpace = THREE.SRGBColorSpace;
+				pixelTexture.magFilter = THREE.NearestFilter;
+				pixelTexture.minFilter = THREE.NearestFilter;
+				pixelTexture.generateMipmaps = false;
+				const threeWebGpu = await import('three/webgpu');
+				const pixelMaterial = createPixelSpriteTslMaterialV1(threeWebGpu, pixelTexture);
+				pixelSprite = new THREE.Sprite(pixelMaterial as THREE.SpriteMaterial);
+				pixelSprite.name = 'car-red-directional-impostor';
+				pixelSprite.userData.sceneObjectId = SCENE_ENCODER_PIXEL_FIXTURE_V1.objectId;
+				pixelSprite.userData.taxonomyId = SCENE_ENCODER_PIXEL_FIXTURE_V1.conceptId;
+				pixelSprite.userData.provenance = 'ILLUSTRATIVE_SYNTHETIC_FIXTURE';
+				pixelSprite.position.y = Math.max(0.8, dimensions.y * fitScale * 0.5);
+				pixelSprite.scale.set(3.2, 3.2, 1);
+				built.vehicle.add(pixelSprite);
+				setPixelRepresentationV1({ anchor: built.vehicle, mesh: pixelMesh, sprite: pixelSprite, mode });
+				pixelRepresentation = mode;
+				pixelLighting = profile;
+				built.setTimeOfDay(profile);
+				pixelFixtureLoaded = true;
+				editAssets = [...editAssets.filter((asset) => asset.assetId !== glbSha256.slice(0, 32)), {
+					assetId: glbSha256.slice(0, 32), source: 'local-file', format: 'glb', name: 'street_fixture.glb',
+					byteLength: glbBytes.byteLength, sha256: `sha256:${glbSha256}`, placement: 'fit-5-units-center-base-v1'
+				}];
+				importedAssets.add(() => {
+					loaded.dispose();
+					pixelTexture?.dispose();
+					pixelSprite?.material.dispose();
+				});
+				disposePending = null;
+				rebuildPicker();
+				lodRevision += 1;
+				updatePixelCell();
+				draw();
+				pixelFixtureStatus = `car-red · ${mode} · ${profile} · 24 directional cells · synthetic`;
+			} catch (error) {
+				if (disposePending) {
+					pixelMesh?.removeFromParent();
+					pixelSprite?.removeFromParent();
+					pixelSprite?.material.dispose();
+					pixelTexture?.dispose();
+					pixelMesh = null;
+					pixelSprite = null;
+					pixelTexture = null;
+					disposePending();
+				}
+				pixelFixtureStatus = `Pixel fixture load failed: ${error instanceof Error ? error.message : String(error)}`;
+			}
+		};
 		const updatePose = () => {
 			if (!showPose) return;
 			const { clientWidth: width, clientHeight: height } = canvas;
@@ -280,6 +438,17 @@
 		const perspective = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 500);
 		const orthographic = new THREE.OrthographicCamera(-16, 16, 9, -9, 0.1, 500);
 		let viewCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera = perspective;
+		let taauPipeline: TaauRenderPipelineV1 | null = null;
+		if (rendererBackend === 'webgpu') {
+			try {
+				taauPipeline = createTaauRenderPipelineV1(renderer, built.scene, perspective, 0.5);
+				taauUnavailable = null;
+			} catch (error) {
+				taauUnavailable = `Three.js TAAUNode could not initialize: ${error instanceof Error ? error.message.slice(0, 180) : String(error).slice(0, 180)}`;
+			}
+		} else {
+			taauUnavailable = 'Three.js TAAUNode requires the WebGPU renderer; this session selected WebGL2.';
+		}
 		let controls: OrbitControls | null = null;
 		const size = new THREE.Vector2();
 		const keyed = (at: number) => {
@@ -293,6 +462,16 @@
 		const render = (at: number, free = false) => {
 			animate(at);
 			if (!free) viewCamera = keyed(at);
+			updatePixelCell();
+			if (renderSettings.taauUpscale && taauPipeline && viewCamera === perspective) {
+				try {
+					taauPipeline.render();
+					return;
+				} catch (error) {
+					renderSettings.taauUpscale = false;
+					taauUnavailable = `Three.js TAAUNode render failed: ${error instanceof Error ? error.message.slice(0, 180) : String(error).slice(0, 180)}`;
+				}
+			}
 			renderer.render(built.scene, viewCamera);
 		};
 		draw = () => {
@@ -309,6 +488,33 @@
 				const p = world.clone().project(viewCamera);
 				if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1) return [];
 				return [{ id: objectId, name, x: 50 + p.x * 50, y: 50 - p.y * 50, world: world.toArray().join(',') }];
+			});
+			if (bspTree && activeBlockout?.items.length) {
+				viewCamera.updateMatrixWorld(true);
+				const projectionView = new THREE.Matrix4().multiplyMatrices(viewCamera.projectionMatrix, viewCamera.matrixWorldInverse);
+				const frustum = new THREE.Frustum().setFromProjectionMatrix(projectionView);
+				spatialRetrievalCandidates = retrieveBspVisibleCandidatesV1(
+					bspTree,
+					viewCamera.position.toArray() as [number, number, number],
+					activeBlockout.items.flatMap((item) =>
+						item.position && item.size ? [{ id: item.id, position: item.position, size: item.size }] : []
+					),
+					(item) => {
+						const box = new THREE.Box3().setFromCenterAndSize(
+							new THREE.Vector3(...item.position),
+							new THREE.Vector3(...item.size.map(Math.abs) as [number, number, number])
+						);
+						return frustum.intersectsBox(box);
+					},
+					8
+				);
+			} else {
+				spatialRetrievalCandidates = [];
+			}
+			motionTargets = actors.roots().flatMap((root) => {
+				const p = root.getWorldPosition(new THREE.Vector3()).project(viewCamera);
+				if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1) return [];
+				return [{ id: String(root.userData.sceneMotionId ?? root.name), x: 50 + p.x * 50, y: 50 - p.y * 50 }];
 			});
 			updatePose();
 		};
@@ -335,6 +541,7 @@
 			controls?.dispose();
 			controls = new OrbitControls(viewCamera, canvas);
 			controls.target.copy(lookAt);
+			controls.enabled = !motionPathDragEnabled;
 			controls.update();
 			controls.addEventListener('change', () => { if (freeCamera) draw(); });
 		};
@@ -364,6 +571,95 @@
 			openControls(new THREE.Vector3(...point.lookAt));
 			draw();
 		};
+		let activeMotionDrag: { pointerId: number; objectId: string; originalFrame: number } | null = null;
+		const interactionLayer = canvas.parentElement;
+		if (!interactionLayer) throw new Error('Scene canvas interaction layer is missing');
+		const finishMotionDrag = (cancel: boolean, pointerId?: number) => {
+			const activeDrag = activeMotionDrag;
+			if (!activeDrag || (pointerId !== undefined && pointerId !== activeDrag.pointerId)) return;
+			activeMotionDrag = null;
+			motionPathDragActor = '';
+			if (interactionLayer.hasPointerCapture(activeDrag.pointerId)) interactionLayer.releasePointerCapture(activeDrag.pointerId);
+			if (cancel) {
+				seek(activeDrag.originalFrame);
+				motionPathDragStatus = 'Path drag cancelled; playhead restored.';
+			} else {
+				motionPathDragStatus = `Placed ${activeDrag.objectId.slice(7)} at frame ${frame}.`;
+			}
+		};
+		const beginMotionDrag = (event: PointerEvent, explicitObjectId?: string) => {
+			if (!motionPathDragEnabled || exporting || event.button !== 0) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			const rect = canvas.getBoundingClientRect();
+			const raycaster = new THREE.Raycaster();
+			raycaster.setFromCamera(new THREE.Vector2(
+				((event.clientX - rect.left) / rect.width) * 2 - 1,
+				-((event.clientY - rect.top) / rect.height) * 2 + 1
+			), viewCamera);
+			picker.refit();
+			const hit = picker.pick(raycaster);
+			const explicitTarget = explicitObjectId ?? (event.target instanceof Element ? event.target.closest<HTMLElement>('[data-motion-id]')?.dataset.motionId : undefined);
+			const binding = explicitTarget
+				? motions.find((motion) => motion.objectId === explicitTarget)
+				: hit && motions.find((motion) => motion.objectId === hit.id);
+			if ((!hit && !explicitTarget) || !binding) {
+				motionPathDragStatus = hit ? `Hit ${hit.id}; grab a moving actor to seek along its path.` : 'Grab a moving actor to seek along its path.';
+				return;
+			}
+			pause();
+			if (hit) selectedPick = hit;
+			activeMotionDrag = { pointerId: event.pointerId, objectId: binding.objectId, originalFrame: frame };
+			motionPathDragActor = binding.objectId;
+			interactionLayer.setPointerCapture(event.pointerId);
+			motionPathDragStatus = `Dragging ${binding.objectId.slice(7)} along its existing path.`;
+		};
+		const beginLayerMotionDrag = (event: PointerEvent) => {
+			if (!(event.target instanceof Node) || !interactionLayer.contains(event.target)) return;
+			const target = event.target instanceof Element
+				? event.target.closest<HTMLElement>('[data-motion-id]')?.dataset.motionId
+				: undefined;
+			beginMotionDrag(event, target);
+		};
+		const moveMotionDrag = (event: PointerEvent) => {
+			const activeDrag = activeMotionDrag;
+			if (!motionPathDragEnabled || !activeDrag || activeDrag.pointerId !== event.pointerId) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			const binding = motions.find((motion) => motion.objectId === activeDrag.objectId);
+			if (!binding) return;
+			const rect = canvas.getBoundingClientRect();
+			const nearest = closestMotionTimeAtScreenV1({ binding, camera: viewCamera, viewport: rect, clientX: event.clientX, clientY: event.clientY });
+			if (!nearest) return;
+			seek(Math.round((nearest.timeMs * fps) / 1000));
+			motionPathDragStatus = `Dragging ${binding.objectId.slice(7)} · ${formatTimecodeV1(nearest.timeMs)} · ${nearest.distancePixels.toFixed(0)} px from path.`;
+		};
+		const endMotionDrag = (event: PointerEvent) => {
+			if (!activeMotionDrag || activeMotionDrag.pointerId !== event.pointerId) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			finishMotionDrag(false, event.pointerId);
+		};
+		const cancelMotionDrag = (event: PointerEvent) => finishMotionDrag(true, event.pointerId);
+		const escapeMotionDrag = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape' || !activeMotionDrag) return;
+			event.preventDefault();
+			finishMotionDrag(true);
+		};
+		window.addEventListener('pointerdown', beginLayerMotionDrag, true);
+		interactionLayer.addEventListener('pointermove', moveMotionDrag, true);
+		interactionLayer.addEventListener('pointerup', endMotionDrag, true);
+		interactionLayer.addEventListener('pointercancel', cancelMotionDrag, true);
+		interactionLayer.addEventListener('lostpointercapture', cancelMotionDrag, true);
+		window.addEventListener('keydown', escapeMotionDrag, true);
+		setMotionPathDragMode = (enabled) => {
+			if (enabled === motionPathDragEnabled) return;
+			if (activeMotionDrag) finishMotionDrag(true);
+			pause();
+			motionPathDragEnabled = enabled;
+			motionPathDragStatus = enabled ? 'Drag a moving actor to scrub its authored path.' : '';
+			if (controls) controls.enabled = !enabled;
+		};
 		framePaths = () => {
 			pause();
 			const bounds = new THREE.Box3();
@@ -390,6 +686,26 @@
 		suggestView = (view) => {
 			const box = new THREE.Box3().setFromObject(built.vehicle).expandByScalar(6);
 			placeFree(frameBoundingBoxV1(box, view, { projection, fov: 45, aspect: 16 / 9 }));
+		};
+		focusSelectedObject = () => {
+			const pickedId = selectedPick?.id;
+			if (!pickedId) return;
+			let pickedObject: THREE.Object3D | null = null;
+			built.scene.traverse((object) => {
+				if (encoderObjectIdV1(object) !== pickedId) return;
+				if (object.parent && encoderObjectIdV1(object.parent) === pickedId) return;
+				pickedObject ??= object;
+			});
+			if (!pickedObject) return;
+			pause();
+			const focus = focusSceneObjectV1(pickedObject, {
+				mode: 'evidence-inspection',
+				view: 'isometric',
+				projection: viewCamera instanceof THREE.OrthographicCamera ? 'orthographic' : 'perspective',
+				fov: viewCamera instanceof THREE.PerspectiveCamera ? viewCamera.fov : 45,
+				aspect: Math.max(canvas.clientWidth, 1) / Math.max(canvas.clientHeight, 1)
+			});
+			placeFree(focus.shot);
 		};
 
 		drawThumbnails = () => {
@@ -442,16 +758,7 @@
 		};
 		const observer = new ResizeObserver(() => { if (!exporting) resize(); });
 
-		let taau: Extract<TaauViewResultV1, { ok: true }> | null = null;
 		let unmounted = false;
-		void import('$lib/webgpu/taau-three-capture-v1.js')
-			.then((m) => m.createTaauViewV1(renderer, overlay, { width: 1280, height: 720, scale: 2 }))
-			.then((made) => {
-				if (made.ok === false) taauUnavailable = made.reason;
-				else if (unmounted) made.dispose();
-				else taau = made;
-			})
-			.catch((error) => { taauUnavailable = `TAAU failed to start: ${error instanceof Error ? error.message : error}`; });
 
 		const output = () => {
 			observer.disconnect();
@@ -463,19 +770,19 @@
 			resize();
 		};
 		const upscaled = async (at: number) => {
-			if (!taau) throw new Error('TAAU is not ready');
+			if (!taauPipeline) throw new Error(taauUnavailable ?? 'Three.js TAAUNode is not ready');
 			animate(at);
 			const camera = keyed(at);
 			if (!(camera instanceof THREE.PerspectiveCamera)) throw new Error('TAAU supports the perspective camera only');
-			// A fresh history per frame: the moving vehicle has no motion vectors.
-			taau.reset();
-			await taau.render(built.scene, camera, 8);
+			// A preview/export frame is a discontinuity, so begin with fresh temporal history.
+			taauPipeline.reset();
+			for (let sample = 0; sample < 8; sample++) taauPipeline.render();
 		};
 		upscalePreview = async () => {
 			output();
 			try {
 				await upscaled(frameToMsV1(frame, durationMs, fps));
-				previewShown = true;
+				previewShown = false;
 			} finally {
 				observer.observe(canvas);
 			}
@@ -513,7 +820,7 @@
 					if (applied.taauUpscale) {
 						try {
 							await upscaled(frameToMsV1(f, clipMs, rate));
-							context.drawImage(overlay, 0, 0);
+							context.drawImage(renderer.domElement, 0, 0);
 						} catch (error) {
 							// Restart at frame 0 so one clip never mixes two renderers.
 							applied.taauUpscale = false;
@@ -587,12 +894,21 @@
 			drawThumbnails();
 		});
 
-		return () => {
+		unmountCleanup = () => {
 			unmounted = true;
+			window.removeEventListener('pointerdown', beginLayerMotionDrag, true);
+			interactionLayer.removeEventListener('pointermove', moveMotionDrag, true);
+			interactionLayer.removeEventListener('pointerup', endMotionDrag, true);
+			interactionLayer.removeEventListener('pointercancel', cancelMotionDrag, true);
+			interactionLayer.removeEventListener('lostpointercapture', cancelMotionDrag, true);
+			window.removeEventListener('keydown', escapeMotionDrag, true);
+			activeMotionDrag = null;
+			motionPathDragEnabled = false;
+			setMotionPathDragMode = () => {};
 			cancelAnimationFrame(raf);
 			observer.disconnect();
 			controls?.dispose();
-			taau?.dispose();
+			taauPipeline?.dispose();
 			draw = drawThumbnails = () => {};
 			renderExportFrames = null;
 			if (videoUrl) URL.revokeObjectURL(videoUrl);
@@ -602,6 +918,7 @@
 			setBlockoutItemVisible = () => {};
 			setSceneryVisible = () => {};
 			attachImportedAsset = () => {};
+			focusSelectedObject = () => {};
 			pickScene = () => {};
 			picker.dispose();
 			actors.dispose();
@@ -613,7 +930,11 @@
 			rest.clear();
 			built.dispose();
 			renderer.dispose();
-			renderer.forceContextLoss();
+		};
+		})();
+		return () => {
+			setupCancelled = true;
+			unmountCleanup();
 		};
 	});
 
@@ -732,6 +1053,13 @@
 			blockoutPlan: $state.snapshot(activeBlockout), materialLook, criticalFrames,
 			camera: { beatId: ENCODER_TRACK_V1.beatId, keyframes: keyTrack },
 			...(splinePoints.length >= 2 ? { cameraSpline: splinePoints } : {}),
+			...(pixelFixtureLoaded ? { pixelFixture: {
+				objectId: SCENE_ENCODER_PIXEL_FIXTURE_V1.objectId,
+				sourceSha256: SCENE_ENCODER_PIXEL_FIXTURE_V1.glbSha256,
+				atlasSha256: SCENE_ENCODER_PIXEL_FIXTURE_V1.atlasSha256,
+				profile: pixelLighting,
+				representation: pixelRepresentation
+			} } : {}),
 			easing: 'cubic-in-out',
 			objectTracks: Object.entries(objectTracks).map(([id, keys]) => ({ id, keys })),
 			...(motions.length ? { motions } : {}),
@@ -1064,6 +1392,7 @@
 			setHidden(s.hidden);
 			hiddenBlockoutIds = s.hiddenBlockoutIds;
 			for (const item of s.blockoutPlan?.items ?? []) setBlockoutItemVisible(item.id, !s.hiddenBlockoutIds.includes(item.id));
+			if (s.pixelFixture) await loadPixelFixture(s.pixelFixture.representation, s.pixelFixture.profile);
 			drawThumbnails();
 			encodeStatus = `Opened ${file.name}. Files are not in the bundle: re-add ${manifest.assets.length} mesh and ${manifest.audioTracks.length} audio file(s).`;
 		} catch (error) {
@@ -1077,7 +1406,7 @@
 <div class="se-encoder">
 	<header class="se-hero">
 		<div>
-			<p class="se-chips"><span>Synthetic scene</span><span>Three.js · WebGL2</span></p>
+			<p class="se-chips"><span>Synthetic scene</span><span>Three.js · {rendererBackend === 'webgpu' ? 'WebGPU + TSL' : rendererBackend === 'webgl2' ? 'WebGL2 + TSL' : rendererBackend === 'error' ? 'Renderer unavailable' : 'Renderer initializing'}</span></p>
 			<h1>3D Scene Keyframe Animation Encoder</h1>
 			<p class="se-notice">
 				<strong>Demonstrative reconstruction — not original footage.</strong>
@@ -1108,6 +1437,32 @@
 			<label>Contrast <input type="range" min="0" max="2" step="0.05" bind:value={grade.contrast} /> {grade.contrast}</label>
 		{/if}
 	</fieldset>
+
+	<section class="se-card" data-testid="pixel-lod-fixture">
+		<h2>Pixel LOD fixture <em>synthetic Blender bake</em></h2>
+		<div class="se-transport">
+			<button type="button" class="se-play" onclick={() => loadPixelFixture()} disabled={exporting || !!renderError} data-testid="load-pixel-fixture">
+				{pixelFixtureLoaded ? 'Fixture loaded' : 'Load mesh + sprite fixture'}
+			</button>
+			<label>Representation
+				<select aria-label="Pixel fixture representation" value={pixelRepresentation} disabled={!pixelFixtureLoaded || exporting}
+					onchange={(event) => loadPixelFixture((event.currentTarget as HTMLSelectElement).value as PixelRepresentationModeV1)}>
+					<option value="mesh">Full 3D mesh</option>
+					<option value="sprite">Directional sprite</option>
+				</select>
+			</label>
+			<label>Lighting profile
+				<select aria-label="Pixel fixture lighting profile" value={pixelLighting} disabled={!pixelFixtureLoaded || exporting}
+					onchange={(event) => loadPixelFixture(pixelRepresentation, (event.currentTarget as HTMLSelectElement).value as PixelLightingProfileV1)}>
+					<option value="dawn">Dawn</option>
+					<option value="day">Day</option>
+					<option value="night">Night</option>
+				</select>
+			</label>
+		</div>
+		<p class="se-small" role="status" aria-live="polite" data-testid="pixel-fixture-status">{pixelFixtureStatus}</p>
+		<p class="se-small">Mesh and sprite share the stable <code>car-red</code> scene anchor. The atlas selects one of 24 baked views (3 lighting profiles × 8 directions). Synthetic visual fixture; it creates no case evidence or durable scene revision.</p>
+	</section>
 
 	<SceneMediaScaffoldPanel />
 
@@ -1170,12 +1525,16 @@
 				</div>
 				<div class="se-screen">
 					<canvas bind:this={canvas} aria-label="Synthetic 3D street scene" onclick={pickScene}></canvas>
-					<canvas bind:this={overlay} class="se-overlay" hidden={!previewShown} aria-label="TAAU upscale preview"></canvas>
 					{#if showPose && !previewShown}
 						<PoseOverlay width={poseView.width} height={poseView.height} figures={poseView.figures} />
 					{/if}
 					{#if !previewShown && !exporting}
-						{#if handleCamera && !playing}
+						{#if motionPathDragEnabled}
+							{#each motionTargets as target (target.id)}
+								<button type="button" class="se-motion-target" style:left={target.x + '%'} style:top={target.y + '%'} data-testid="motion-actor-target" data-motion-id={target.id} aria-label="Grab {target.id.slice(7)} and drag along its path">{target.id.slice(7)}</button>
+							{/each}
+						{/if}
+						{#if handleCamera && !playing && !motionPathDragEnabled}
 							<SceneSplineHandles onseek={(t) => seek(Math.round((t * fps) / 1000))} camera={handleCamera} {motions} cameras={editCameraPath ? splinePoints : []}
 								onedit={(next, keys) => { motions = next; if (editCameraPath) splinePoints = keys; draw(); }}
 								onfinish={() => drawThumbnails()} />
@@ -1196,7 +1555,12 @@
 							{editCameraPath ? 'Return to camera' : 'Edit paths overhead'}
 						</button>
 						{#if motions.length}
+							<button type="button" data-testid="motion-path-drag-toggle" disabled={exporting}
+								aria-pressed={motionPathDragEnabled} onclick={() => setMotionPathDragMode(!motionPathDragEnabled)}>
+								{motionPathDragEnabled ? 'Finish path drag' : 'Drag actor along path'}
+							</button>
 							<button type="button" disabled={exporting} onclick={() => scanContacts()}>Next collision</button>
+							<output data-testid="motion-path-drag-status" aria-live="polite">{motionPathDragStatus || 'Path unchanged by actor dragging'}</output>
 							<output data-testid="motion-contacts" class:contact={contacts.length > 0}>
 								{scanNote || 'Frame ' + frame} · {contacts.length ? contacts.map(c => c.actor.slice(7) + ' ↔ ' + c.obstacle).join(' · ') : 'No overlap'}
 							</output>
@@ -1212,6 +1576,9 @@
 				<p class="se-small" aria-live="polite" data-testid="scene-pick-status">
 					{selectedPick ? `BVH pick ${selectedPick.id} · ${selectedPick.distance.toFixed(2)} m` : 'BVH picking · click a visible scene object'}
 				</p>
+				{#if selectedPick}
+					<button type="button" data-testid="focus-picked-object" onclick={focusSelectedObject}>Focus picked object</button>
+				{/if}
 				{#if renderError}<p class="se-error" role="alert">{renderError}</p>{/if}
 			</section>
 
@@ -1369,6 +1736,14 @@
 							<dt>Front-to-back from camera XZ ({pose.position[0].toFixed(1)}, {pose.position[2].toFixed(1)})</dt>
 							<dd class="se-bsp-order" data-testid="bsp-order">{bspFrontToBack.slice(0, 8).join(' → ')}{bspFrontToBack.length > 8 ? ` (+${bspFrontToBack.length - 8})` : ''}</dd>
 						</div>
+						<div class="se-wide">
+							<dt>Frustum candidates · nearest first · not occlusion proof</dt>
+							<dd class="se-bsp-order" data-testid="scene-retrieval-candidates">
+								{spatialRetrievalCandidates.length
+									? spatialRetrievalCandidates.map((candidate) => `${candidate.id} (${candidate.distance.toFixed(1)} scene units)`).join(' → ')
+									: 'No authored blockout candidates in this view'}
+							</dd>
+						</div>
 					</dl>
 					<p class="se-small">64-byte stride per node (JS ArrayBuffer; physical base alignment belongs to native C++ AlignedSlabArena).</p>
 				</section>
@@ -1391,7 +1766,7 @@
 			{/if}
 			<section class="se-card" data-testid="scene-splat-boundary">
 				<h2>SPZ / Gaussian splats</h2>
-				<p class="se-small">SPZ assets use the existing WebGPU splat viewer and placement controls. This scene encoder uses WebGL2, so it keeps SPZ loading out of this canvas.</p>
+				<p class="se-small">SPZ assets use the existing WebGPU splat viewer and placement controls. This scene encoder prefers WebGPU with a WebGL2 fallback, so it keeps SPZ loading out of this canvas.</p>
 				<a href="/demos/spz-renderer">Open SPZ renderer →</a>
 			</section>
 			<AssetFactoryPacketPanel />
@@ -1441,9 +1816,10 @@
 	}
 	.se-encoder .se-pin { position: absolute; transform: translate(-50%,calc(-100% - 12px)); pointer-events: none;
 		padding: 4px 6px; font: 11px ui-monospace,monospace; background: #18191cef; color: #ffe3a0; border-radius: 3px; }
+	.se-encoder .se-motion-target { position:absolute; transform:translate(-50%,-50%); pointer-events:auto; z-index:2; appearance:none; cursor:grab;
+		padding:2px 5px; border:2px solid #fff; border-radius:999px; color:#fff; background:#111d; box-shadow:0 0 0 2px #a32521; font:10px ui-monospace,monospace; white-space:nowrap; }
 	.se-pin::after { content: ''; position: absolute; left: 50%; bottom: -12px; transform: translate(-50%,50%); width: 8px; height: 8px; border: 2px solid #161616; border-radius: 50%; background: #ffcf62; }
 	.se-hud { pointer-events: none; }
-	.se-overlay { position: absolute; inset: 0; height: 100%; pointer-events: none; }
 	.se-num { width: 4.5rem; }
 	canvas { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 44vh; }
 	.se-hud { position: absolute; padding: 2px 7px; border: 1px solid rgba(201, 168, 106, 0.45); border-radius: 2px; background: rgba(20, 19, 18, 0.86); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-variant-numeric: tabular-nums; }

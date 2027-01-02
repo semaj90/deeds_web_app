@@ -7,6 +7,7 @@ import { sceneCameraTrackV1Schema } from './scene-camera-cue-v1.js';
 import { cameraPathSamplerV1, cameraSplinePointV1Schema, type CameraSplinePointV1 } from './scene-camera-spline-v1.js';
 import { ENCODER_LAYERS_V1 } from './scene-encoder-scene-three-v1.js';
 import { SCENE_MOTION_MAX_V1, sceneMotionBindingV1Schema } from './scene-motion-v1.js';
+import { SCENE_ENCODER_PIXEL_FIXTURE_V1 } from './scene-pixel-impostor-v1.js';
 import {
 	buildKeyframeDocumentV1, ENCODER_DURATION_MS_V1, ENCODER_MAX_DURATION_MS_V1, ENCODER_MAX_KEYS_V1, ENCODER_MIN_KEYS_V1,
 	ENCODER_TRACK_V1, ENCODER_FPS_V1, encoderLastFrameV1, encoderPoseAtV1, isEncoderDurationV1, isEncoderFpsV1, isKeyTimeV1
@@ -47,7 +48,15 @@ const settings = z.object({
 	// used for poses. Absent keeps the v1 schema, bytes and hash.
 	cameraSpline: z.array(cameraSplinePointV1Schema).min(ENCODER_MIN_KEYS_V1).max(ENCODER_MAX_KEYS_V1).optional(),
 	// Absent means 30. `frame` and `criticalFrames` are output frames at this rate.
-	fps: z.number().refine(isEncoderFpsV1, 'Frame rate must be 15, 24 or 30').optional()
+	fps: z.number().refine(isEncoderFpsV1, 'Frame rate must be 15, 24 or 30').optional(),
+	// Optional synthetic display variant. Absent preserves existing project bytes and hashes.
+	pixelFixture: z.object({
+		objectId: z.literal(SCENE_ENCODER_PIXEL_FIXTURE_V1.objectId),
+		sourceSha256: z.literal(SCENE_ENCODER_PIXEL_FIXTURE_V1.glbSha256),
+		atlasSha256: z.literal(SCENE_ENCODER_PIXEL_FIXTURE_V1.atlasSha256),
+		profile: z.enum(['dawn', 'day', 'night']),
+		representation: z.enum(['mesh', 'sprite'])
+	}).strict().optional()
 }).strict().superRefine((s, ctx) => {
 	const durationMs = s.durationMs ?? ENCODER_DURATION_MS_V1;
 	const lastFrame = encoderLastFrameV1(durationMs, s.fps);

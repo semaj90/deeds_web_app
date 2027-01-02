@@ -41,6 +41,14 @@ describe('taxonomy-primitive-builders-v1', () => {
 		expect(head!.pos[1]).toBeCloseTo(Math.cos(rotZ) * (shaft!.size[2] / 2), 2);
 	});
 
+	it('builds an anonymous four-sphere generated head with a separate mouth primitive', () => {
+		const head = buildTaxonomyPrimitiveRecipeV1('pa:actor.representation.generated-head');
+		expect(head.parts.filter((part) => part.shape === 'sphere')).toHaveLength(4);
+		expect(head.parts).toHaveLength(5);
+		expect(head.parts.at(-1)?.shape).toBe('cylinder');
+		expect(head.gapNote).toMatch(/not an identity likeness/i);
+	});
+
 	it('builds valid closed-form parts for all 6 world environments', () => {
 		for (const envId of [
 			'street_intersection',

@@ -1,3 +1,22 @@
+<script module lang="ts">
+	export type EvidenceVideoEventSnapshotV1 = {
+		caseId: string;
+		evidenceId: string;
+		sourceRevision: string;
+		analysisRevision: string;
+		events: readonly {
+			eventId: string;
+			startMs: number;
+			endMs: number;
+			label: string;
+			summary: string;
+			frameIndex?: number;
+			reviewStatus: 'UNREVIEWED_PROPOSAL' | 'APPROVED' | 'REJECTED';
+			sceneAdmission: 'NOT_ADMITTED' | 'APPROVED_FOR_SCENE_PROPOSAL';
+		}[];
+	};
+</script>
+
 <script lang="ts">
 	import { createSceneDocumentV1, createSceneQualityReceiptV1, stableStringifySceneDocumentV1 } from '$lib/splat/scene-document-v1.js';
 	import { storybookSavedChapterHrefV1, storybookVideoChapterV1Schema, type StorybookVideoChapterV1 } from '$lib/shared/storybook-video-chapter-v1.js';
@@ -19,7 +38,15 @@
 	};
 	type Timeline = { caseId: string; evidenceId: string; sourceRevision: string; analysisRevision: string; status: 'PROPOSED' | 'PARTIAL' | 'EMPTY'; events: VideoEvent[] };
 
-	let { evidenceId, onSeek }: { evidenceId: string; onSeek: (timestampMs: number) => void } = $props();
+	let {
+		evidenceId,
+		onSeek,
+		onTimelineSnapshot
+	}: {
+		evidenceId: string;
+		onSeek: (timestampMs: number) => void;
+		onTimelineSnapshot?: (snapshot: EvidenceVideoEventSnapshotV1 | null) => void;
+	} = $props();
 	let timeline = $state<Timeline | null>(null);
 	let reviewEnabled = $state(false);
 	let loading = $state(false);
@@ -38,6 +65,7 @@
 		localPreview = !UUID_PATTERN.test(id);
 		if (localPreview) {
 			timeline = null;
+			onTimelineSnapshot?.(null);
 			error = null;
 			loading = false;
 			return;
@@ -48,12 +76,15 @@
 	async function load(id: string) {
 		loading = true;
 		error = null;
+		timeline = null;
+		onTimelineSnapshot?.(null);
 		try {
 			const response = await fetch(`/api/evidence/${encodeURIComponent(id)}/video-events`, { cache: 'no-store' });
 			const payload = await response.json();
 			if (!response.ok || payload?.success !== true) throw new Error(payload?.error ?? 'Could not load events.');
 			if (id !== evidenceId) return;
 			timeline = payload.eventTimeline ?? null;
+			onTimelineSnapshot?.(timeline);
 			reviewEnabled = payload.reviewEnabled === true;
 			reviewedGroundTracks = [];
 			if (timeline) {
@@ -77,7 +108,10 @@
 				}));
 			}
 		} catch (cause) {
-			if (id === evidenceId) error = cause instanceof Error ? cause.message : 'Could not load events.';
+			if (id === evidenceId) {
+				error = cause instanceof Error ? cause.message : 'Could not load events.';
+				onTimelineSnapshot?.(null);
+			}
 		} finally {
 			if (id === evidenceId) loading = false;
 		}

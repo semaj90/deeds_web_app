@@ -66,7 +66,7 @@
 				Mode: {clockMode === 'deterministic_review' ? 'Deterministic Review (setTime)' : 'Interactive Preview (update)'}
 			</button>
 		</div>
-		<div class="font-mono text-[11px] text-neutral-400">
+		<div data-testid="timeline-readout" class="font-mono text-[11px] text-neutral-400">
 			t = {currentTimeSeconds.toFixed(2)}s / {durationSeconds.toFixed(2)}s · Active: {activeItems.length}
 		</div>
 	</header>

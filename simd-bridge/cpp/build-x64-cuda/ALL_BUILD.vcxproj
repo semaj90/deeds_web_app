@@ -179,6 +179,10 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <Project>{6756B084-5F25-37E2-9F3A-92183ACBAB01}</Project>
       <Name>atlas_byte_synth</Name>
     </ProjectReference>
+    <ProjectReference Include="C:\Users\james\Videos\deeds-web-app\simd-bridge\cpp\build-x64-cuda\atlas_chr3d_codec_v1.vcxproj">
+      <Project>{DB0C01B0-715C-356A-9862-EB63E7A88245}</Project>
+      <Name>atlas_chr3d_codec_v1</Name>
+    </ProjectReference>
     <ProjectReference Include="C:\Users\james\Videos\deeds-web-app\simd-bridge\cpp\build-x64-cuda\atlas_core\atlas_core.vcxproj">
       <Project>{D6E53FDF-D966-336A-AFE1-9C2A914229A8}</Project>
       <Name>atlas_core</Name>

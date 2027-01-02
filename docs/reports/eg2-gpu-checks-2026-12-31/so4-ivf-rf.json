@@ -1,0 +1,189 @@
+{
+  "schema": "atlas.eg2-so4-ivf-rf-check.v1",
+  "rows": 223539,
+  "canonicalAuthority": false,
+  "databaseWrites": false,
+  "so4_int4": {
+    "recallAt10": 0.8445,
+    "recallAt10AfterExactRerankOf100": 1.0
+  },
+  "rangeIndex": [
+    {
+      "space": "raw768",
+      "nlist": 256,
+      "fixed": {
+        "4": {
+          "recallAt10": 0.7733,
+          "candidateFraction": 0.01689
+        },
+        "8": {
+          "recallAt10": 0.8616,
+          "candidateFraction": 0.03308
+        },
+        "16": {
+          "recallAt10": 0.9299,
+          "candidateFraction": 0.06499
+        },
+        "32": {
+          "recallAt10": 0.9695,
+          "candidateFraction": 0.12914
+        },
+        "64": {
+          "recallAt10": 0.9911,
+          "candidateFraction": 0.25555
+        }
+      },
+      "forest": {
+        "0.5": {
+          "recallAt10": 0.8628,
+          "candidateFraction": 0.02882
+        },
+        "1": {
+          "recallAt10": 0.9292,
+          "candidateFraction": 0.0549
+        },
+        "2": {
+          "recallAt10": 0.9699,
+          "candidateFraction": 0.1064
+        },
+        "4": {
+          "recallAt10": 0.9907,
+          "candidateFraction": 0.20779
+        }
+      }
+    },
+    {
+      "space": "raw768",
+      "nlist": 1024,
+      "fixed": {
+        "4": {
+          "recallAt10": 0.7313,
+          "candidateFraction": 0.0047
+        },
+        "8": {
+          "recallAt10": 0.8193,
+          "candidateFraction": 0.00919
+        },
+        "16": {
+          "recallAt10": 0.8895,
+          "candidateFraction": 0.01797
+        },
+        "32": {
+          "recallAt10": 0.938,
+          "candidateFraction": 0.03535
+        },
+        "64": {
+          "recallAt10": 0.9686,
+          "candidateFraction": 0.06949
+        }
+      },
+      "forest": {
+        "0.5": {
+          "recallAt10": 0.8679,
+          "candidateFraction": 0.01416
+        },
+        "1": {
+          "recallAt10": 0.9305,
+          "candidateFraction": 0.02731
+        },
+        "2": {
+          "recallAt10": 0.966,
+          "candidateFraction": 0.05286
+        },
+        "4": {
+          "recallAt10": 0.9868,
+          "candidateFraction": 0.10305
+        }
+      }
+    },
+    {
+      "space": "spectral64",
+      "nlist": 256,
+      "fixed": {
+        "4": {
+          "recallAt10": 0.7361,
+          "candidateFraction": 0.0162
+        },
+        "8": {
+          "recallAt10": 0.8385,
+          "candidateFraction": 0.03178
+        },
+        "16": {
+          "recallAt10": 0.917,
+          "candidateFraction": 0.06282
+        },
+        "32": {
+          "recallAt10": 0.963,
+          "candidateFraction": 0.12462
+        },
+        "64": {
+          "recallAt10": 0.9896,
+          "candidateFraction": 0.24845
+        }
+      },
+      "forest": {
+        "0.5": {
+          "recallAt10": 0.8368,
+          "candidateFraction": 0.03028
+        },
+        "1": {
+          "recallAt10": 0.918,
+          "candidateFraction": 0.05814
+        },
+        "2": {
+          "recallAt10": 0.9651,
+          "candidateFraction": 0.11314
+        },
+        "4": {
+          "recallAt10": 0.9893,
+          "candidateFraction": 0.22262
+        }
+      }
+    },
+    {
+      "space": "spectral64",
+      "nlist": 1024,
+      "fixed": {
+        "4": {
+          "recallAt10": 0.65,
+          "candidateFraction": 0.00421
+        },
+        "8": {
+          "recallAt10": 0.7581,
+          "candidateFraction": 0.00827
+        },
+        "16": {
+          "recallAt10": 0.8472,
+          "candidateFraction": 0.01618
+        },
+        "32": {
+          "recallAt10": 0.9084,
+          "candidateFraction": 0.03186
+        },
+        "64": {
+          "recallAt10": 0.9521,
+          "candidateFraction": 0.06304
+        }
+      },
+      "forest": {
+        "0.5": {
+          "recallAt10": 0.8487,
+          "candidateFraction": 0.0158
+        },
+        "1": {
+          "recallAt10": 0.9127,
+          "candidateFraction": 0.03076
+        },
+        "2": {
+          "recallAt10": 0.9591,
+          "candidateFraction": 0.06024
+        },
+        "4": {
+          "recallAt10": 0.9849,
+          "candidateFraction": 0.11874
+        }
+      }
+    }
+  ],
+  "peakTorchVramMiB": 1116
+}

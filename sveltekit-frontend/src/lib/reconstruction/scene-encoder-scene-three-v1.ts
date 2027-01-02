@@ -567,6 +567,21 @@ export function buildEncoderSceneV1() {
 			materialLook = look;
 			return applyMaterialLook();
 		},
+		setTimeOfDay(profile: 'dawn' | 'day' | 'night') {
+			const lighting = profile === 'dawn'
+				? { sky: '#d19483', hemi: '#ffd0a0', ground: '#6f594a', ambient: 1.05, sun: 1.15, fill: 0.2 }
+				: profile === 'night'
+					? { sky: '#10182a', hemi: '#5b719b', ground: '#38332c', ambient: 0.72, sun: 0.35, fill: 0.9 }
+					: { sky: SKY, hemi: '#eaf6ff', ground: '#6f8a5c', ambient: 1.7, sun: 1.7, fill: 0 };
+			scene.background = new THREE.Color(lighting.sky);
+			fog.color.set(lighting.sky);
+			groundFlat.color.set(profile === 'night' ? '#3b4048' : defaultGroundColor);
+			hemi.color.set(lighting.hemi);
+			hemi.groundColor.set(lighting.ground);
+			hemi.intensity = lighting.ambient;
+			sun.intensity = lighting.sun;
+			nightFill.intensity = lighting.fill;
+		},
 		setBlockoutItemVisible,
 		setLayer(id: EncoderLayerIdV1, visible: boolean) {
 			const next = visible ? latestHidden.filter((h) => h !== id) : [...new Set([...latestHidden, id])];

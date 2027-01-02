@@ -4,14 +4,10 @@ import type { WebGPURenderer as ThreeWebGPURenderer } from 'three/webgpu';
 
 export type SceneRendererBackendV1 = 'webgpu' | 'webgl2';
 
-type BrowserRendererV1 = Pick<
-	ThreeWebGPURenderer,
-	'domElement' | 'info' | 'setPixelRatio' | 'setSize' | 'render' | 'dispose'
->;
-
 export interface SceneRendererHandleV1 {
-	renderer: BrowserRendererV1;
+	renderer: ThreeWebGPURenderer;
 	backend: SceneRendererBackendV1;
+	fallbackReason?: string;
 }
 
 /** Browser-only factory. Call from onMount; it never touches DOM or navigator during SSR. */
@@ -27,7 +23,11 @@ export async function createRendererV1(
 		try {
 			await webgpu.init();
 			const backendObj = webgpu.backend as { isWebGPUBackend?: boolean } | null | undefined;
-			return { renderer: webgpu, backend: backendObj?.isWebGPUBackend ? 'webgpu' : 'webgl2' };
+			return {
+				renderer: webgpu,
+				backend: backendObj?.isWebGPUBackend ? 'webgpu' : 'webgl2',
+				fallbackReason: backendObj?.isWebGPUBackend ? undefined : 'Three.js selected its WebGL2 backend'
+			};
 		} catch (error) {
 			webgpu.dispose();
 			// WebGPURenderer also owns Three.js' WebGL2 backend. This fallback keeps the same
@@ -35,7 +35,11 @@ export async function createRendererV1(
 			const fallback = new WebGPURenderer({ canvas, antialias, forceWebGL: true });
 			try {
 				await fallback.init();
-				return { renderer: fallback, backend: 'webgl2' };
+				return {
+					renderer: fallback,
+					backend: 'webgl2',
+					fallbackReason: error instanceof Error ? error.message.slice(0, 240) : String(error).slice(0, 240)
+				};
 			} catch (fallbackError) {
 				fallback.dispose();
 				throw new AggregateError([error, fallbackError], 'SCENE_RENDERER_WEBGPU_AND_WEBGL2_INIT_FAILED');
@@ -45,7 +49,7 @@ export async function createRendererV1(
 	const renderer = new WebGPURenderer({ canvas, antialias, forceWebGL: true });
 	try {
 		await renderer.init();
-		return { renderer, backend: 'webgl2' };
+		return { renderer, backend: 'webgl2', fallbackReason: 'navigator.gpu is unavailable' };
 	} catch (error) {
 		renderer.dispose();
 		throw new Error('SCENE_RENDERER_WEBGL2_INIT_FAILED', { cause: error });

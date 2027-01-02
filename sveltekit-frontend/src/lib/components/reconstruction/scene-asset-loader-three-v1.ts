@@ -6,12 +6,16 @@
  */
 import * as THREE from 'three';
 import type { SceneAssetFormatV1 } from './scene-asset-drop-v1.js';
+import { hydrateSceneAssetAuthoringFromGltfV1 } from '$lib/reconstruction/scene-asset-authoring-gltf-v1.js';
+import type { SceneAssetAuthoringV1 } from '$lib/reconstruction/scene-asset-authoring-v1.js';
 
 export interface LoadedSceneAssetV1 {
 	object: THREE.Object3D;
 	animations: THREE.AnimationClip[];
 	/** External URLs the file referenced and that were refused. */
 	blockedUrls: string[];
+	/** Optional validated taxonomy/part metadata carried in GLB extras. */
+	sceneAuthoring?: SceneAssetAuthoringV1 | null;
 	/** Removes the object from its parent and frees geometries, materials, textures and skeletons. */
 	dispose: () => void;
 }
@@ -60,11 +64,13 @@ export async function loadSceneAssetObjectV1(asset: {
 
 	let object: THREE.Object3D;
 	let animations: THREE.AnimationClip[];
+	let sceneAuthoring: SceneAssetAuthoringV1 | null = null;
 	if (asset.format === 'glb') {
 		const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
 		const gltf = await new GLTFLoader(manager).parseAsync(buffer, '');
 		object = gltf.scene;
 		animations = gltf.animations;
+		sceneAuthoring = hydrateSceneAssetAuthoringFromGltfV1(object);
 	} else if (asset.format === 'obj') {
 		const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js');
 		object = new OBJLoader(manager).parse(new TextDecoder().decode(buffer));
@@ -74,5 +80,5 @@ export async function loadSceneAssetObjectV1(asset: {
 		object = new FBXLoader(manager).parse(buffer, '');
 		animations = object.animations;
 	}
-	return { object, animations, blockedUrls, dispose: () => disposeSceneObjectV1(object) };
+	return { object, animations, blockedUrls, sceneAuthoring, dispose: () => disposeSceneObjectV1(object) };
 }

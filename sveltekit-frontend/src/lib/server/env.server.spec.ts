@@ -54,6 +54,27 @@ describe('TURBOVEC_HEALTH_URL', () => {
   });
 });
 
+describe('Redis and Valkey protocol configuration', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('uses VALKEY_URL and VALKEY_PASSWORD for Redis-protocol clients when REDIS aliases are absent', async () => {
+    vi.stubEnv('REDIS_URL', ' ');
+    vi.stubEnv('REDIS_PASSWORD', '');
+    vi.stubEnv('VALKEY_URL', 'redis://valkey.test:6379/0');
+    vi.stubEnv('VALKEY_PASSWORD', 'valkey-test-secret');
+
+    const { ENV } = await import('./env.server.js');
+
+    expect(ENV.REDIS_URL).toBe('redis://valkey.test:6379/0');
+    expect(ENV.VALKEY_URL).toBe('redis://valkey.test:6379/0');
+    expect(ENV.REDIS_PASSWORD).toBe('valkey-test-secret');
+    expect(ENV.VALKEY_PASSWORD).toBe('valkey-test-secret');
+  });
+});
+
 describe('Atlas runtime database profile isolation', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

@@ -1,0 +1,77 @@
+{
+  "schema": "atlas.eg2-cpu-invariants-check.v1",
+  "device": "cpu",
+  "canonicalAuthority": false,
+  "databaseWrites": false,
+  "so4MaxOrthogonalityError": 1.1920928955078125e-07,
+  "so4Determinants": [
+    0.9999999140838416,
+    1.000000070629007
+  ],
+  "so4_blocks": {
+    "maxNormError": 1.1920928955078125e-07,
+    "maxDotProductError": 1.341104507446289e-07
+  },
+  "hadamard64": {
+    "maxNormError": 1.1920928955078125e-07,
+    "maxDotProductError": 1.4901161193847656e-07
+  },
+  "haar768": {
+    "maxNormError": 1.1920928955078125e-07,
+    "maxDotProductError": 1.2665987014770508e-07
+  },
+  "nibble": {
+    "lowNibbleIsEvenIndex": true,
+    "maxDecodeErrorInSteps": 0.5000000596046448,
+    "bytesPerRow": 388
+  },
+  "graphColumns": {
+    "nodes": [
+      "gpu_node_id",
+      "graph_node_key",
+      "node_kind",
+      "source_ref",
+      "source_revision",
+      "packet_key",
+      "symbol_id",
+      "symbol_version_id"
+    ],
+    "edges": [
+      "src_gpu_node_id",
+      "dst_gpu_node_id",
+      "edge_type",
+      "weight"
+    ]
+  },
+  "augustGraph": {
+    "nodes": 162234,
+    "edges": 108156,
+    "weakComponents": 54078,
+    "largestComponent": 3,
+    "isolatedNodes": 0,
+    "componentSizeCounts": {
+      "3": 54078
+    },
+    "inDegreeCounts": {
+      "0": 108156,
+      "2": 54078
+    },
+    "outDegreeMax": 1,
+    "inDegreeMax": 2,
+    "referencePagerank": {
+      "rows": 162234,
+      "distinctScoresRounded1e12": 2,
+      "rowsAtMaxScore": 54078
+    },
+    "edgeTypes": {
+      "DERIVED_FROM": 54078,
+      "CONTAINS": 54078
+    },
+    "nodeKinds": {
+      "packet": 54078,
+      "chunk": 54078,
+      "repository": 54078
+    },
+    "nodesWithoutSourceRevision": 162234
+  }
+}

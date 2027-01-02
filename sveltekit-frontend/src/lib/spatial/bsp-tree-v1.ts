@@ -281,6 +281,53 @@ export function walkBspIdsV1(
 	return walkBspItemIndicesV1(tree, viewerXZ, order).map((i) => tree.items[i]!.id);
 }
 
+export interface BspViewCandidateV1 {
+	readonly id: string;
+	readonly position: readonly [number, number, number];
+	readonly size: readonly [number, number, number];
+}
+
+export interface BspVisibleCandidateV1 {
+	readonly id: string;
+	readonly distance: number;
+	/** Position in the existing front-to-back BSP traversal; it is a tie-breaker, not a distance. */
+	readonly bspRank: number;
+}
+
+/** Rank already-authored scene items for view-context retrieval; frustum tests are supplied by the renderer owner. */
+export function retrieveBspVisibleCandidatesV1(
+	tree: BspTreeV1,
+	viewerPosition: readonly [number, number, number],
+	candidates: readonly BspViewCandidateV1[],
+	intersectsViewFrustum: (candidate: BspViewCandidateV1) => boolean,
+	maxResults = 32
+): BspVisibleCandidateV1[] {
+	if (!viewerPosition.every(Number.isFinite)) throw new RangeError('BSP_VIEWER_NOT_FINITE');
+	if (!Number.isInteger(maxResults) || maxResults < 0 || maxResults > 4096) throw new RangeError('BSP_RESULT_LIMIT_INVALID');
+	const candidateById = new Map<string, BspViewCandidateV1>();
+	for (const candidate of candidates) {
+		if (!candidate.id || candidateById.has(candidate.id) ||
+			![...candidate.position, ...candidate.size].every(Number.isFinite) || candidate.size.some((value) => value < 0)) {
+			throw new RangeError(`BSP_VIEW_CANDIDATE_INVALID:${candidate.id}`);
+		}
+		candidateById.set(candidate.id, candidate);
+	}
+	const traversalRank = new Map(walkBspIdsV1(tree, [viewerPosition[0], viewerPosition[2]], 'frontToBack').map((id, rank) => [id, rank]));
+	return [...candidateById.values()]
+		.filter((candidate) => traversalRank.has(candidate.id) && intersectsViewFrustum(candidate))
+		.map((candidate) => ({
+			id: candidate.id,
+			distance: Math.hypot(
+				candidate.position[0] - viewerPosition[0],
+				candidate.position[1] - viewerPosition[1],
+				candidate.position[2] - viewerPosition[2]
+			),
+			bspRank: traversalRank.get(candidate.id)!
+		}))
+		.sort((a, b) => a.distance - b.distance || a.bspRank - b.bspRank || a.id.localeCompare(b.id))
+		.slice(0, maxResults);
+}
+
 /** Convenience adapter from center+size scene primitives (`PromptBlockoutItemV1` / Three.js boxes). */
 export function buildBspFromCenteredBoxesV1(
 	entries: readonly {

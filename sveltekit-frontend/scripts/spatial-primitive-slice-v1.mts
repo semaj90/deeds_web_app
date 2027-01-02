@@ -1,40 +1,33 @@
-/**
- * One evidence image -> Depth Anything (CPU) -> relief mesh -> BVH/BSP checks -> XYZ10 artifact -> PostgreSQL
+/* One evidence image -> Depth Anything (CPU) -> relief mesh -> BVH/BSP checks -> XYZ10 artifact -> PostgreSQL
  * readback. Default is a rehearsal: the row is inserted, read back and ROLLED BACK. `--apply` commits it.
  * The evidence file is only read. Model outputs go to a temporary directory.
  *
  *   npx tsx scripts/spatial-primitive-slice-v1.mts [--evidence <uuid>] [--apply]
  */
 import { createHash } from 'node:crypto';
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import sharp from 'sharp';
 import { loadRuntimeEnv } from '../src/lib/server/config/load-runtime-env.js';
-import {
-	DEPTH_MODEL_ID_V1,
-	DEPTH_MODEL_REVISION_V1,
-	spawnDepthWorker
-} from '../src/lib/server/evidence/depth-producer-v1.js';
-import {
-	buildSpatialPrimitiveV1,
-	decodeSpatialArtifactV1,
-	type SpatialBoundsV1
-} from '../src/lib/spatial/spatial-primitive-v1.js';
+import { produceSpatialPrimitiveV1 } from '../src/lib/server/spatial/spatial-primitive-producer-v1.js';
+import { decodeSpatialArtifactV1, type SpatialBoundsV1 } from '../src/lib/spatial/spatial-primitive-v1.js';
 
 loadRuntimeEnv();
 // Imported after the environment loads: the storage client reads its settings at import time.
 const { getFileFromSeaweed } = await import('../src/lib/server/storage/seaweed.js');
 const apply = process.argv.includes('--apply');
-const wanted = process.argv.includes('--evidence') ? process.argv[process.argv.indexOf('--evidence') + 1] : null;
+const flag = process.argv.indexOf('--evidence');
+const wanted = flag === -1 ? null : (process.argv[flag + 1] ?? '');
+const isUuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+if (wanted !== null && !isUuid.test(wanted)) throw new Error('EVIDENCE_ID_INVALID');
+// A write must name its evidence: without it the query would pick the largest image of any case.
+if (apply && !wanted) throw new Error('APPLY_REQUIRES_EVIDENCE_ID');
 const sha = (b: Uint8Array) => `sha256:${createHash('sha256').update(b).digest('hex')}`;
 
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
 try {
 	const { rows } = await client.query(
-		`SELECT id, hash, coalesce(file_path, file_url) AS location FROM evidence
+		`SELECT id, case_id, hash, coalesce(file_path, file_url) AS location FROM evidence
 		  WHERE deleted_at IS NULL AND mime_type LIKE 'image/%' AND hash IS NOT NULL
 		    AND coalesce(file_path, file_url) ~ '^seaweed(fs)?://'
 		    AND ($1::uuid IS NULL OR id = $1::uuid)
@@ -52,45 +45,16 @@ try {
 	const sourceRevision = sha(bytes);
 	if (sourceRevision !== `sha256:${String(evidence.hash).toLowerCase().replace(/^sha256:/, '')}`) throw new Error('SOURCE_REVISION_MISMATCH');
 
-	const work = await mkdtemp(join(tmpdir(), 'spatial-slice-'));
-	const imagePath = join(work, 'source.bin');
-	await writeFile(imagePath, bytes);
-	process.env.CUDA_VISIBLE_DEVICES = ''; // CPU only: the GPU belongs to the running llama-server.
 	const t0 = Date.now();
-	const run = await spawnDepthWorker({
-		python: process.env.DEPTH_PYTHON ?? 'python',
-		script: resolve('../python/atlas_depth_anything_v1.py'),
-		args: ['--image', imagePath, '--out-dir', work],
-		timeoutMs: 600_000
+	const built = await produceSpatialPrimitiveV1({
+		evidenceId: evidence.id,
+		caseId: evidence.case_id,
+		bucket: location[1]!,
+		sourceBytes: bytes,
+		sourceRevision,
+		script: fileURLToPath(new URL('../../python/atlas_depth_anything_v1.py', import.meta.url))
 	});
-	if (run.exitCode !== 0) throw new Error(`DEPTH_WORKER_FAILED_EXIT_${run.exitCode}: ${run.stderr.slice(-600)}`);
-	const depthMs = Date.now() - t0;
-
-	const parameters = { cols: 64, rows: 64, reliefScale: 0.6, frameSize: 4 };
-	const png = await sharp(join(work, 'depth_u8.png')).toBuffer();
-	const raw = await sharp(png)
-		.resize(parameters.cols + 1, parameters.rows + 1, { fit: 'fill' })
-		.extractChannel(0)
-		.raw()
-		.toBuffer();
-	const depth = Float32Array.from(raw, (v) => v / 255);
-	const size = await sharp(bytes).rotate().toBuffer({ resolveWithObject: true });
-
-	const t1 = Date.now();
-	const built = buildSpatialPrimitiveV1(
-		{
-			evidenceId: evidence.id,
-			sourceRevision,
-			modelId: DEPTH_MODEL_ID_V1,
-			modelRevision: DEPTH_MODEL_REVISION_V1,
-			depthSha256: sha(png),
-			imageWidth: size.info.width,
-			imageHeight: size.info.height,
-			parameters
-		},
-		depth
-	);
-	const buildMs = Date.now() - t1;
+	const produceSeconds = (Date.now() - t0) / 1000;
 	const d = built.descriptor;
 
 	await client.query('BEGIN');
@@ -127,9 +91,8 @@ try {
 				triangles: d.triangleCount,
 				readbackVertices: decoded.positions.length / 3,
 				checks: built.checks,
-				depthSecondsCpuIncludingModelLoad: depthMs / 1000,
-				meshIndexSerializeSeconds: buildMs / 1000,
-				outputDir: work
+				depthSha256: d.depthSha256,
+				produceSecondsCpuIncludingModelLoad: produceSeconds
 			},
 			null,
 			2

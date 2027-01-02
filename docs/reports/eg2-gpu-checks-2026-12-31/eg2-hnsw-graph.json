@@ -1,0 +1,45 @@
+{
+  "schema": "atlas.eg2-hnsw-knn-graph.v1",
+  "rows": 223539,
+  "k": 16,
+  "M": 16,
+  "efConstruction": 80,
+  "workspaceRevision": "sha256:b2f3f976a261ce0a949c7cc00ebd92ac476b0a0952ca5c420138a9111cdc6f3f",
+  "edgeClass": "SEMANTIC_NEIGHBOR",
+  "canonicalAuthority": false,
+  "databaseWrites": false,
+  "buildSeconds": 45.6,
+  "recallAt16": {
+    "32": {
+      "recall": 0.975,
+      "meanMsBatched": 0.104
+    },
+    "64": {
+      "recall": 0.9852,
+      "meanMsBatched": 0.143
+    },
+    "160": {
+      "recall": 0.9916,
+      "meanMsBatched": 0.349
+    }
+  },
+  "graph": {
+    "undirectedEdges": 2534269,
+    "components": 8,
+    "largestComponent": 223277,
+    "isolatedNodes": 0,
+    "degreeP50": 20,
+    "degreeP95": 39,
+    "degreeMax": 257
+  },
+  "pagerank": {
+    "alpha": 0.85,
+    "distinctInTop100": 100,
+    "maxOverMin": 17.0
+  },
+  "ramFreeGbBeforeNetworkx": 3.9,
+  "networkxParity": {
+    "maxRelativeError": 1.130246251805567e-05,
+    "top100Overlap": 100
+  }
+}

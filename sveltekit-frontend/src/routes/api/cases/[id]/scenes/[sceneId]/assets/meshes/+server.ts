@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
+import { sceneAssetAuthoringV1Schema } from '$lib/reconstruction/scene-asset-authoring-v1.js';
 import { getAuthorizedCase } from '$lib/server/case-access.js';
 import { ENV } from '$lib/server/env.server.js';
 import { findSceneMeshAssetsV1, updateSceneMeshMetadataV1 } from '$lib/server/scene/mesh-asset-metadata-v1.js';
@@ -7,9 +8,17 @@ import type { RequestHandler } from './$types';
 
 const uuid = z.uuid();
 const code = z.coerce.number().int().min(0).max(255);
+const catalogId = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,119}$/);
+const taxonomyId = z.string().regex(/^pa:[a-z0-9][a-z0-9._-]{0,159}$/);
+const colorHex = z.string().regex(/^#[0-9a-fA-F]{6}$/).transform((value) => value.toLowerCase());
 const Query = z.object({
 	label: z.string().trim().min(1).max(120).optional(),
 	taxonomyCode: code.optional(),
+	taxonomyId: taxonomyId.optional(),
+	primitiveId: catalogId.optional(),
+	shaderId: catalogId.optional(),
+	paletteId: catalogId.optional(),
+	colorHex: colorHex.optional(),
 	maxTriangles: z.coerce.number().int().positive().optional(),
 	featureCodes: z.array(code).max(32)
 });
@@ -17,6 +26,8 @@ const Body = z.object({
 	assetId: uuid,
 	label: z.string().trim().min(1).max(120),
 	taxonomyCode: z.number().int().min(0).max(255),
+	taxonomyIds: z.array(taxonomyId).max(64).optional(),
+	authoring: sceneAssetAuthoringV1Schema.optional(),
 	lod: z.number().int().min(0).max(2),
 	triangleCount: z.number().int().positive().max(2_000_000_000),
 	featureCodes: z.array(z.number().int().min(0).max(255)).max(32).optional()
@@ -41,6 +52,11 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const query = Query.safeParse({
 		label: url.searchParams.get('label') ?? undefined,
 		taxonomyCode: url.searchParams.get('taxonomyCode') ?? undefined,
+		taxonomyId: url.searchParams.get('taxonomyId') ?? undefined,
+		primitiveId: url.searchParams.get('primitiveId') ?? undefined,
+		shaderId: url.searchParams.get('shaderId') ?? undefined,
+		paletteId: url.searchParams.get('paletteId') ?? undefined,
+		colorHex: url.searchParams.get('colorHex') ?? undefined,
 		maxTriangles: url.searchParams.get('maxTriangles') ?? undefined,
 		featureCodes: url.searchParams.getAll('feature')
 	});

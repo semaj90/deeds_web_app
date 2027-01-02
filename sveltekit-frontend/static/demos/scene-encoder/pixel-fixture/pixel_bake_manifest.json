@@ -1,0 +1,303 @@
+{
+  "schema": "atlas.synthetic-pixel-bake.draft.v1",
+  "canonicalAuthority": false,
+  "sourceClass": "SYNTHETIC_FIXTURE",
+  "sourceBlendSHA256": "4eb6f680da29af7dad878844a7ce0d7711492f43b7c00cdfd1ed502d16928db8",
+  "sourceObjectId": "car-red",
+  "conceptId": "pa:object.transport.car",
+  "blenderVersion": "4.3.2",
+  "addonUsed": null,
+  "units": "illustrative meters",
+  "profileParameters": [
+    {
+      "id": "dawn",
+      "world_rgb_linear": [
+        0.23,
+        0.12,
+        0.07
+      ],
+      "world_strength": 0.5,
+      "sun_rgb_linear": [
+        1.0,
+        0.65,
+        0.38
+      ],
+      "sun_energy": 1.6,
+      "streetlight_energy_scale": 0.4
+    },
+    {
+      "id": "day",
+      "world_rgb_linear": [
+        0.33,
+        0.48,
+        0.68
+      ],
+      "world_strength": 0.7,
+      "sun_rgb_linear": [
+        1.0,
+        0.93,
+        0.8
+      ],
+      "sun_energy": 2.8,
+      "streetlight_energy_scale": 0.0
+    },
+    {
+      "id": "night",
+      "world_rgb_linear": [
+        0.025,
+        0.045,
+        0.12
+      ],
+      "world_strength": 0.4,
+      "sun_rgb_linear": [
+        0.4,
+        0.58,
+        1.0
+      ],
+      "sun_energy": 0.55,
+      "streetlight_energy_scale": 1.0
+    }
+  ],
+  "cellPixels": [
+    64,
+    64
+  ],
+  "cameraProjection": "orthographic",
+  "elevationDeg": 28,
+  "azimuthConvention": "degrees from +X toward +Y in Blender Z-up coordinates",
+  "frames": [
+    {
+      "file": "sprites/dawn_000.png",
+      "profileId": "dawn",
+      "azimuthDeg": 0,
+      "row": 0,
+      "column": 0,
+      "sourceObjectId": "car-red",
+      "sha256": "87905d52bd993ae3e50ba495b6f9cef3ebcd8d892035b4f5ef298ffdd181c3c5"
+    },
+    {
+      "file": "sprites/dawn_045.png",
+      "profileId": "dawn",
+      "azimuthDeg": 45,
+      "row": 0,
+      "column": 1,
+      "sourceObjectId": "car-red",
+      "sha256": "07e4673996848ecb0e6df318cf5760a2f43c473d22f71c240f8f644c6f9a9f71"
+    },
+    {
+      "file": "sprites/dawn_090.png",
+      "profileId": "dawn",
+      "azimuthDeg": 90,
+      "row": 0,
+      "column": 2,
+      "sourceObjectId": "car-red",
+      "sha256": "fab208335a6903adf8e49b4bb7a20a15ab58a0aa267afb218704c6c51ddb3b2b"
+    },
+    {
+      "file": "sprites/dawn_135.png",
+      "profileId": "dawn",
+      "azimuthDeg": 135,
+      "row": 0,
+      "column": 3,
+      "sourceObjectId": "car-red",
+      "sha256": "b0533cf8120598a6222f9c4125aec43100c8330cdbb7a5497bae4dc71ac21e45"
+    },
+    {
+      "file": "sprites/dawn_180.png",
+      "profileId": "dawn",
+      "azimuthDeg": 180,
+      "row": 0,
+      "column": 4,
+      "sourceObjectId": "car-red",
+      "sha256": "d3a49f3641eac2705d89735c0a50152420ded06238ba07659b80a3c3173c8c33"
+    },
+    {
+      "file": "sprites/dawn_225.png",
+      "profileId": "dawn",
+      "azimuthDeg": 225,
+      "row": 0,
+      "column": 5,
+      "sourceObjectId": "car-red",
+      "sha256": "889be72a7ecb49148c98d9abc481bd2c327481d6cbc38351cb84d1f9d38db0e9"
+    },
+    {
+      "file": "sprites/dawn_270.png",
+      "profileId": "dawn",
+      "azimuthDeg": 270,
+      "row": 0,
+      "column": 6,
+      "sourceObjectId": "car-red",
+      "sha256": "8f8de7e3020474b2e9513d9054341dc9963bd35b35ac53293b75b715b96fd3e8"
+    },
+    {
+      "file": "sprites/dawn_315.png",
+      "profileId": "dawn",
+      "azimuthDeg": 315,
+      "row": 0,
+      "column": 7,
+      "sourceObjectId": "car-red",
+      "sha256": "032d4a2dd6fe9fd1812b482b01d89ec02780c5c1312ef7930be9477edbe5f63c"
+    },
+    {
+      "file": "sprites/day_000.png",
+      "profileId": "day",
+      "azimuthDeg": 0,
+      "row": 1,
+      "column": 0,
+      "sourceObjectId": "car-red",
+      "sha256": "bba83db02a398be6931e6439babe77e66532781498936eb9a3e3f55fe7b5e51f"
+    },
+    {
+      "file": "sprites/day_045.png",
+      "profileId": "day",
+      "azimuthDeg": 45,
+      "row": 1,
+      "column": 1,
+      "sourceObjectId": "car-red",
+      "sha256": "ea99655763d364e08ff86d22120be68ef3ac9b4542cfa59760f570ac2d05faa5"
+    },
+    {
+      "file": "sprites/day_090.png",
+      "profileId": "day",
+      "azimuthDeg": 90,
+      "row": 1,
+      "column": 2,
+      "sourceObjectId": "car-red",
+      "sha256": "b0ae3b950bc31f976cc1033c18f20e59cfa297462a4d36982ab975d3f689b311"
+    },
+    {
+      "file": "sprites/day_135.png",
+      "profileId": "day",
+      "azimuthDeg": 135,
+      "row": 1,
+      "column": 3,
+      "sourceObjectId": "car-red",
+      "sha256": "53f0fb8c55e8a271d4c0f402011876a8e814ed5561385b48a6588daebe2167c7"
+    },
+    {
+      "file": "sprites/day_180.png",
+      "profileId": "day",
+      "azimuthDeg": 180,
+      "row": 1,
+      "column": 4,
+      "sourceObjectId": "car-red",
+      "sha256": "85a51513f08ec0f4fcb304ea632ad75bc32a2afdc7fe5087cc7f9fca79a06be5"
+    },
+    {
+      "file": "sprites/day_225.png",
+      "profileId": "day",
+      "azimuthDeg": 225,
+      "row": 1,
+      "column": 5,
+      "sourceObjectId": "car-red",
+      "sha256": "d691324736bac12bd7328631964de7f06f080520b8cdee360b9e70bf226a1bf0"
+    },
+    {
+      "file": "sprites/day_270.png",
+      "profileId": "day",
+      "azimuthDeg": 270,
+      "row": 1,
+      "column": 6,
+      "sourceObjectId": "car-red",
+      "sha256": "0233c3d8d77a93437ab81d8d429c5bd019644f8fa7a17d028f440c8f46245323"
+    },
+    {
+      "file": "sprites/day_315.png",
+      "profileId": "day",
+      "azimuthDeg": 315,
+      "row": 1,
+      "column": 7,
+      "sourceObjectId": "car-red",
+      "sha256": "975d8acb2dad0fa6722c320a9eaa332e05177dbf369a7f7f7736320b5b560d0c"
+    },
+    {
+      "file": "sprites/night_000.png",
+      "profileId": "night",
+      "azimuthDeg": 0,
+      "row": 2,
+      "column": 0,
+      "sourceObjectId": "car-red",
+      "sha256": "a8506a6c9e347d519d3c3018c4de319f6704c43d40c095788a0260dd37b9b9cf"
+    },
+    {
+      "file": "sprites/night_045.png",
+      "profileId": "night",
+      "azimuthDeg": 45,
+      "row": 2,
+      "column": 1,
+      "sourceObjectId": "car-red",
+      "sha256": "792578364cd5910e62552db55ed57948a13886a508827352559c75179f0e1f52"
+    },
+    {
+      "file": "sprites/night_090.png",
+      "profileId": "night",
+      "azimuthDeg": 90,
+      "row": 2,
+      "column": 2,
+      "sourceObjectId": "car-red",
+      "sha256": "6bbb873fee23aca7a16288b928f61bef9db806af6746c3bbdc3785976e4614de"
+    },
+    {
+      "file": "sprites/night_135.png",
+      "profileId": "night",
+      "azimuthDeg": 135,
+      "row": 2,
+      "column": 3,
+      "sourceObjectId": "car-red",
+      "sha256": "0fccb1f58178135ced60b4905f2f1b332784f261cf0cc74c2f5cd9cbf64f4417"
+    },
+    {
+      "file": "sprites/night_180.png",
+      "profileId": "night",
+      "azimuthDeg": 180,
+      "row": 2,
+      "column": 4,
+      "sourceObjectId": "car-red",
+      "sha256": "927154f696c9bf2bc6fa3c4aa5d181402bfebd1b1872396a46041e4799cae541"
+    },
+    {
+      "file": "sprites/night_225.png",
+      "profileId": "night",
+      "azimuthDeg": 225,
+      "row": 2,
+      "column": 5,
+      "sourceObjectId": "car-red",
+      "sha256": "6a2ed014f4b6fad611d11f6bf9020f7880b4ab78e1d4d0b60b2e771d27b2383d"
+    },
+    {
+      "file": "sprites/night_270.png",
+      "profileId": "night",
+      "azimuthDeg": 270,
+      "row": 2,
+      "column": 6,
+      "sourceObjectId": "car-red",
+      "sha256": "5f329488196898ed2ea2ff7f90ff20b9e3488e3d5cd4500f1a870dd6206a57ef"
+    },
+    {
+      "file": "sprites/night_315.png",
+      "profileId": "night",
+      "azimuthDeg": 315,
+      "row": 2,
+      "column": 7,
+      "sourceObjectId": "car-red",
+      "sha256": "16abbff060353d21d7d83d1a829a57c09372c07acd4a6f0193cb90bbad5158d3"
+    }
+  ],
+  "sceneViews": [
+    {
+      "file": "street_dawn.png",
+      "profileId": "dawn",
+      "sha256": "f94fee3ae59170fd4a9611190945eb497ece95879f876757031311240034331f"
+    },
+    {
+      "file": "street_day.png",
+      "profileId": "day",
+      "sha256": "8d091d61cfc70d8929e8e4ed949bc4978d6407e2dcbe3a8cb2ee39a0608e865d"
+    },
+    {
+      "file": "street_night.png",
+      "profileId": "night",
+      "sha256": "c455fa40d1e7f7a729032b8d83b4847d0235b60dc3481b20ed09664c8358627e"
+    }
+  ]
+}

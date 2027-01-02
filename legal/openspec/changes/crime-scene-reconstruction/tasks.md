@@ -1340,7 +1340,7 @@ Audit level: file-name and text search only. Nothing was run, so "exists" means 
 - [ ] COMP-04 Instance the shared geometry; update BVH bounds on move.
 - [x] COMP-05 Save and reload test for the slice (a real save writes a permanent revision row; needs approval). Evidence: `sveltekit-frontend/src/lib/server/scene-document-revisions-v1.spec.ts`. Proof 2026-12-31: headless Chrome, test case e24ea092, scene 3114f453: placed box/sphere/cylinder/cone, "Save scene draft" returned 201 revision 3 (sha256 4ad15c3b...4a74, 4 objects + 4 recipes, read back by API and SQL), reload listed and drew all four, 0 page errors. Temporary :5199 server with SCENE_PERSISTENCE_ENABLED=true, stopped afterwards. Receipt: see this dated browser/SQL readback.
 - [ ] COMP-06 After 01-05: docked inspector (non-modal) over the existing transform state; hierarchy list.
-- [ ] COMP-07 Later: LOD levels and texture palette profiles through existing owners, with measured triangle and byte counts.
+- [ ] COMP-07 Later: LOD levels and texture palette profiles through existing owners, with measured triangle and byte counts. Tracked under PHOTO-09.
 - [ ] COMP-08 Later: GLB/JSON/CHR3D export with digest checks.
 
 ### COMP-01 design (2026-12-30, read-only; corrects the "Blocker" paragraph above)
@@ -1415,7 +1415,7 @@ Owner: `/demos/scene-encoder`. FreeCut (`.tmp/reference/freecut`) is a design re
 - [ ] MEDIA-03 Asset drag and drop: GLB, OBJ, FBX, SPZ and shader/material entries from catalog search into the scene.
 - [ ] MEDIA-04 BVH controls: pick identity, selection shown in the timeline, rebuild/refit after asset changes.
 - [ ] MEDIA-05 SPZ tracks: multiple files, per-asset hash and transform, Gaussian alignment controls, disposal on remove.
-- [ ] MEDIA-06 LOD controls: near/mid/far mesh and texture targets with measured triangle, texture and memory budgets.
+- [ ] MEDIA-06 LOD controls: near/mid/far mesh and texture targets with measured triangle, texture and memory budgets. Tracked under PHOTO-09.
 - [ ] MEDIA-07 Editable keyframes in the page, including edited keys and easing in playback and export.
 - [ ] MEDIA-08 Export receipt shown to the user: keyframe times, audio mux details, FFmpeg identity, output SHA-256.
 - [ ] MEDIA-09 Path tracer: decide from the read-only report before any build.
@@ -1770,3 +1770,66 @@ Roaming trainer slice (2027-01-01, second writer; no boxes ticked, no receipts w
 - Checks: game spec 5/5; `tests/e2e/fictional-roam-v1.spec.ts` passed (play, export, save, reload, load, same reports); svelte-check-native 0 errors.
 - Partial toward POI-GIS-05/06/07/10. Not done: 04, 08 (PUCT), 09 (trainer), real GIS source, POI-MAP-01..07. No cross-user API test.
 - Route weights come from `fictionalGisTransitionMatrixV1`; the game only adds a stay probability.
+
+## Photogrammetry and PS1-inspired rendering proposal (2027-01-01; proposal only)
+
+This proposal adapts the five photogrammetry principles in the Thinking In Tensors note to existing evidence, scene, asset, spatial and renderer owners. It does not establish that those packages, model backends, datasets, or pipelines are installed or connected. Reuse `evidence`, `evidence_frames`, `evidence_media_assets`, `atlas_spatial_keyframes_v1`, existing scene revisions/assets, Depth Anything, Blender, OpenCV/COLMAP where available, and the current Three.js renderer. Do not add `ps1_*` database tables or a second scene manifest for this proposal.
+
+Do not treat monocular relative depth as metric camera depth or as a complete reconstruction. Do not use the example 2 mm / 37 mm figures without measured calibration inputs. Metric coordinates require a reviewed scale anchor and uncertainty receipt. Keep measured, inferred, illustrative, and unknown geometry distinct. Precomputed visibility is limited to fixed camera paths; detect cyclic occlusion-order constraints and retain a depth-buffer/runtime-culling fallback. Fixed 64 KiB pages and native Dawn/N-API work are optional experiments gated on measurements.
+
+- [ ] PHOTO-01 Evidence-set contract: bind immutable image/video refs, source SHA-256, ordered frame PTS, camera metadata availability, and source revision. Preserve absent camera fields as unknown.
+- [ ] PHOTO-02 Calibration admission: validate camera intrinsics, distortion, coordinate frame and calibration revision; reject or explicitly mark uncalibrated inputs instead of inventing values.
+- [ ] PHOTO-03 Stereo baseline checks: for a declared rectified pair, validate baseline, focal length and disparity range; calculate ray angle and uncertainty with the actual inputs; label outputs measured only when the calibration contract passes.
+- [ ] PHOTO-04 Feature matching: reuse an available OpenCV/COLMAP owner; retain match/inlier/outlier counts, epipolar residuals and frame/source refs; reject insufficient or degenerate pairs.
+- [ ] PHOTO-05 SfM pose proposal: solve a bounded multi-frame fixture, report reprojection error and pose quality, and bind the proposed camera poses to source frame PTS and revisions. Keep the output proposed until reviewed.
+- [ ] PHOTO-06 External scale anchor: accept a reviewed scale bar, surveyed point or known baseline with provenance and units; verify transform and uncertainty round trips. Without it, keep the reconstruction scale-relative.
+- [ ] PHOTO-07 Depth Anything alignment: align relative depth to eligible sparse measured anchors with a bounded fit; record residuals and rejected anchors; label filled regions as inferred/hypothesis, never measured.
+- [ ] PHOTO-08 Surface provenance: preserve per-region measured/inferred/illustrative/unknown labels and their frame, mask, calibration and review references through mesh generation and LOD derivation.
+- [ ] PHOTO-09 Measured LOD: generate actual near/mid/far meshes and texture outputs from existing assets; report triangle counts, texture/mipmap bytes, memory and screen-space error using a declared camera. Do not derive LOD solely from BVH bins or monocular depth. Select a level from projected screen-space error and the measured mesh and texture budgets. This also tracks MEDIA-06 and COMP-07.
+- [ ] PHOTO-10 Fixed-rail visibility bake: only for an explicitly fixed export camera path, generate deterministic ID-buffer visibility samples, compare against a depth-buffer reference, detect cyclic draw-order constraints and fall back safely where no painter order exists. Bake with a Blender ID-buffer pass; visible sets must be deterministic and the pixel error against the reference reported. Orbit and pan views keep runtime culling.
+- [ ] PHOTO-11 Retro material mode: add an isolated affine-UV/texture-filter comparison in the existing renderer; validate output against the perspective-correct path and keep the default renderer behavior unchanged. Expose it as a material toggle, with custom mip levels and declared texture budgets.
+- [ ] PHOTO-12 Optional page packing: only after profiling shows a bounded streaming need, test 64 KiB page packing, checksums, decode parity, residency, misses and eviction. Store durable asset references and receipts through existing owners, not new page tables. Measure compression ratio, visual error, decode time and cleanup before adopting it.
+- [ ] PHOTO-13 Authorized acceptance: use a synthetic calibrated fixture first, then an explicitly authorized disposable evidence case; independently verify source hashes, pose/scale provenance, saved scene revision, fresh reopen and browser output. Do not write real-case data or mark preceding tasks complete from fixture tests alone.
+- [ ] PHOTO-14 Taxonomy primitive assembly: first audit the existing owners, then reuse the asset catalog and primitive contracts; prove snapped assembly, stable IDs, topology validation, BVH refresh and save/reopen.
+
+Proposal status: **0/14 verified**. Existing relative-depth relief, spatial mesh, GIS, scene-motion and renderer work are prerequisites only. No photogrammetry dataset was admitted by this proposal; no SfM/stereo run, calibrated scale, measured LOD, rail bake, or 64 KiB stream is proven. Native C++/LibTorch/Dawn and an alternate renderer are not prerequisites for the first CPU/OpenCV/Blender fixture.
+
+Native N-API/LibTorch/Dawn path: not started and not a task. It is an optional backend qualification after the browser baseline, and needs CPU parity, an explicit GPU lease and a measured benefit. N-API does not run in the browser, and a C++ Dawn plugin is not the browser's WebGPU backend.
+
+Recommended order: (1) finish the authorized case workflow and save/reopen proof (CASE-SCENE-E2E-02c-5); (2) measured LOD on one existing asset (PHOTO-09); (3) retro material mode (PHOTO-11); (4) visibility bake (PHOTO-10) only for a fixed export camera path; (5) paging (PHOTO-12) and native work only if profiling justifies them.
+
+## Pixel LOD, taxonomy authoring, and indexed 3D asset retrieval (2027-01-02)
+
+This is an additive acceptance ledger for the 12 PIX items and four cross-cutting authoring/retrieval gates. Keep every checkbox open until its full acceptance evidence exists. A local synthetic browser round trip does not prove case persistence or retrieval. Use the existing `scene_asset_mesh_metadata`, case-authorized mesh routes, `scene_assets`, `scene_document_revisions`, catalog search, and scene manifest owners. Do not create a second mesh registry, scene manifest, or generic tuple table for render settings.
+
+### Pixel representation acceptance
+
+- [ ] PIX-01 Identify the installed Blender 5.0 pixel add-on module, exact version, and export operator from the workstation installation; record a reproducible read-only inventory. The supplied bake manifest says Blender 4.3.2 and does not prove the requested Blender 5.0 add-on.
+- [ ] PIX-02 Run the existing Blender 5.0.1 GLB smoke test on the workstation and capture the command, Blender version, output digest, and receipt.
+- [ ] PIX-03 Connect the identified add-on to the existing headless asset-generation path; verify a deterministic GLB export, cancellation/cleanup, and stable source/object/part IDs. Do not add another Blender launcher or asset owner.
+- [ ] PIX-04 Extend the verified 8-direction bake beyond the one synthetic car to reviewed person, animal, and prop fixtures; retain taxonomy identity, source digest, lighting row, direction, and explicit illustrative status. Current evidence covers one `car-red` fixture, 24 cells across dawn/day/night, not broad asset coverage.
+- [ ] PIX-05 Add skeletal animation sprite sheets with explicit rig/clip identity, frame timing, direction, and pose-to-sprite mapping; compare playback against the source rigged GLB. Static impostors do not satisfy this task.
+- [ ] PIX-06 Connect the CI4 palette/sprite packet to the existing C++ and WASM owners with byte-for-byte fixtures and browser decode tests. The package-level C++/JavaScript palette validation reported zero mismatches; the editor does not yet use that runtime packet path.
+- [ ] PIX-07 Add persisted morning, day, evening, and night scene-clock profiles. Current local editor proof covers dawn/day/night; it does not yet establish four requested profiles or a versioned time-of-day clock contract.
+- [ ] PIX-08 Bind weather, particles, sky, fog, and lighting to the same scene clock and revisioned render settings. Current profile selection changes synthetic scene lighting only.
+- [ ] PIX-09 Keep one stable logical object ID while switching GLB and directional sprite. Current Playwright proof covers manual mesh/sprite switching for `car-red`; add measured screen-space/distance thresholds, hysteresis, and asset-memory measurements before claiming automatic LOD.
+- [ ] PIX-10 Preserve and display measured, inferred, illustrative, and unknown provenance independently of representation mode. Current fixture marks the car illustrative/synthetic; it does not prove generalized provenance display or per-region evidence bindings.
+- [ ] PIX-11 Verify the existing PostgreSQL mesh-metadata columns and indexes against live readback, then populate one authorized disposable fixture row with asset variant, exact `pa:` concept IDs, part descriptor, palette/shader, source revision, and digest. The prior migration receipt reports the metadata table empty; schema/index presence is not indexed asset coverage.
+- [ ] PIX-12 Prove editor playback, local project export, fresh-page reopen, and asset retrieval. Current Playwright proof establishes local bundle save/reopen for `car-red` mesh/sprite mode and asset hashes; durable PostgreSQL retrieval, authorized case save/readback, and animation playback remain open.
+
+### Taxonomy, authoring, and search acceptance
+
+- [ ] ASSET-01 Reconcile the 508-concept taxonomy preview classifier with the narrower renderable bridge. Preserve the reported distinction (127 dedicated recipes, 82 shared-family recipes, 16 swatches, 283 non-geometric; 225 previewable) and review the 15 explicit renderable-bridge entries. Relations/events/provenance/cues remain searchable concepts and must not be forced into meshes.
+- [ ] ASSET-02 Round-trip a typed per-part authoring descriptor through procedural recipe → Blender GLB extras → Three.js loader. Preserve canonical `pa:` concept ID, stable object/part/primitive IDs, parameters, transforms, per-part hex color, material/shader/palette IDs, provenance, source revision, and artifact digest. Use the existing `scene-asset-authoring-v1` descriptor and asset owners.
+- [ ] ASSET-03 Verify indexed retrieval against an actual authorized disposable asset row using exact concept, primitive composition, palette, shader, color, LOD/triangle budget, and revision filters. Check query plans and case/stale-revision denial; return the same typed descriptor and asset digest. The reported route/filter wiring and valid GIN indexes with zero metadata rows are WIRED evidence, not populated retrieval proof.
+- [ ] ASSET-04 Prove one prompt-generated synthetic GLB from authoring through authorized asset save, metadata PATCH, immutable scene revision, fresh browser reopen, and indexed retrieval by concept/part/material. Compare the returned bytes/digest and manifest revision independently. Do not use real-case evidence for this fixture.
+
+### Reconciliation and scope boundaries
+
+- Current implementation evidence: `scene-pixel-impostor-v1.ts`, its unit spec, static `street_fixture.glb`/atlas/manifest, the scene-encoder controls, optional project setting, and `scene-pixel-impostor-reopen-v1.spec.ts`. The local Playwright receipt is `.tmp/review`/`test-results` evidence for a synthetic local bundle only; it does not close PIX-11/12 or ASSET-03/04.
+- Prior authoring handoff: `scene-asset-authoring-v1.ts`, the case-scoped mesh metadata route, and `20270101_scene_asset_authoring_index_v1.sql` were reported WIRED/APPLIED with two valid indexes and zero metadata rows. Reconfirm live PG18 catalog and row state before relying on that snapshot; do not apply a duplicate migration.
+- Palette scope: existing CI4 is a 16-entry palette contract. A 64-color RGB222 LUT is a separate proposal and requires its own revision, C++/TypeScript/WASM parity, and renderer proof; it must not alter CI4 transparency or index semantics.
+- Tuple/search scope: keep authoring fields in the existing typed metadata and bounded JSONB descriptor. `atlas_ontology_linked_tuples` is not a scene-asset table; only add a derived tuple adapter if an existing owner and query contract are identified. Keep canonical IDs/revisions in PostgreSQL, use existing catalog/SearchRuntime routes for retrieval, and treat any Valkey copy as a revision-keyed rebuildable cache after authorization.
+- Rendering scope: Three.js/WebGL2 remains the editor renderer; Blender is the authoring/export tool. UnoCSS styles controls, Three.js materials/TSL own mesh appearance, and the existing rigged GLB path owns skinning. C++/N-API, Dawn, and WebGPU are optional measured backend work, not prerequisites for this checklist.
+
+Scope status: **0/16 closed; PIX-04, PIX-06–PIX-12 have partial or supporting evidence only.** No checkbox was completed by this reconciliation. The source handoffs and receipts must be independently rerun or read back before promotion.

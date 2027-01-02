@@ -13,6 +13,7 @@ import {
 	emitThreeJsGeneratorSnippetV1
 } from '$lib/reconstruction/procedural-asset-factory-v1.js';
 import { WORLD_SCENE_ENVIRONMENT_IDS_V1 } from '$lib/reconstruction/world-scene-taxonomy-v1.js';
+import { sceneAssetAuthoringV1Schema } from '$lib/reconstruction/scene-asset-authoring-v1.js';
 import { pool, withCanonicalReadOnlyQueryBudget } from '$lib/server/db/client.js';
 
 const starterKeys = ['oak_tree_ultra_low', 'sedan_140t', 'fox_low_poly'] as const;
@@ -28,6 +29,7 @@ const AssetBlueprintPostSchema = z
 	.object({
 		starterName: z.enum(starterKeys).optional(),
 		blueprint: assetBlueprintV1Schema.optional(),
+		authoring: sceneAssetAuthoringV1Schema.optional(),
 		targetRuntime: z.enum(['blender_bpy', 'threejs']).default('blender_bpy')
 	})
 	.strict()
@@ -214,7 +216,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			exampleBlueprint: compiled.blueprint,
 			targetRuntime: parsed.data.targetRuntime
 		});
-		const blenderBpy = emitBlenderBpyScriptV1(compiled);
+		const blenderBpy = emitBlenderBpyScriptV1(compiled, '.tmp/asset-factory-smoke', parsed.data.authoring);
 		const threeJsSnippet = emitThreeJsGeneratorSnippetV1(compiled);
 
 		return json({

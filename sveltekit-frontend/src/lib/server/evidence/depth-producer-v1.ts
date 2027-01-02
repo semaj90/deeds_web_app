@@ -26,6 +26,8 @@ export type DepthWorkerRequest = {
 	script: string;
 	args: string[];
 	timeoutMs: number;
+	/** Child environment; defaults to this process's. */
+	env?: NodeJS.ProcessEnv;
 };
 
 export type DepthWorkerRunner = (req: DepthWorkerRequest) => Promise<{ exitCode: number; stderr: string }>;
@@ -33,7 +35,7 @@ export type DepthWorkerRunner = (req: DepthWorkerRequest) => Promise<{ exitCode:
 /** Default runner: no shell, argument array only, bounded time, bounded stderr. */
 export const spawnDepthWorker: DepthWorkerRunner = (req) =>
 	new Promise((resolve, reject) => {
-		const child = spawn(req.python, [req.script, ...req.args], { shell: false, windowsHide: true });
+		const child = spawn(req.python, [req.script, ...req.args], { shell: false, windowsHide: true, env: req.env ?? process.env });
 		let stderr = '';
 		child.stderr.on('data', (chunk: Buffer) => {
 			if (stderr.length < MAX_STDERR_CHARS) stderr += chunk.toString('utf8');

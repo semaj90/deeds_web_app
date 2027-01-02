@@ -39,9 +39,9 @@ describe('case scene mesh asset route', () => {
 
 	it('passes the authorized scope and parsed filters to the search', async () => {
 		mocks.find.mockResolvedValue([]);
-		const response = await GET(event({ userId: '7', query: '?label=camera&taxonomyCode=3&maxTriangles=5000&feature=1&feature=2' }));
+		const response = await GET(event({ userId: '7', query: '?label=camera&taxonomyCode=3&taxonomyId=pa:object.vehicle.car&primitiveId=wheel_disc&shaderId=toon&paletteId=city-night&colorHex=%23AABBCC&maxTriangles=5000&feature=1&feature=2' }));
 		expect(response.status).toBe(200);
-		expect(mocks.find).toHaveBeenCalledWith({ caseId, sceneId, label: 'camera', taxonomyCode: 3, maxTriangles: 5000, featureCodes: [1, 2] });
+		expect(mocks.find).toHaveBeenCalledWith({ caseId, sceneId, label: 'camera', taxonomyCode: 3, taxonomyId: 'pa:object.vehicle.car', primitiveId: 'wheel_disc', shaderId: 'toon', paletteId: 'city-night', colorHex: '#aabbcc', maxTriangles: 5000, featureCodes: [1, 2] });
 	});
 
 	it('rejects an out-of-range filter and keeps the response shape when search fails', async () => {
@@ -62,5 +62,18 @@ describe('case scene mesh asset route', () => {
 		mocks.update.mockResolvedValue(null);
 		expect((await PATCH(event({ userId: '7', body: metadata }))).status).toBe(404);
 		expect(mocks.update).toHaveBeenCalledWith({ caseId, sceneId, actorId: 7, ...metadata });
+	});
+
+	it('validates and normalizes canonical per-part authoring metadata', async () => {
+		const authoring = {
+			schema: 'atlas.scene-asset-authoring.v1', paletteId: 'city-night',
+			parts: [{ partId: 'front-left-wheel', taxonomyId: 'pa:object.vehicle.car', primitiveId: 'wheel_disc', parameters: [0.2, 0.2, 0.14], colorHex: '#AABBCC', materialId: 'rubber', shaderId: 'toon', transform: { position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1] } }]
+		};
+		mocks.update.mockResolvedValue({ assetId });
+		const response = await PATCH(event({ userId: '7', body: { ...metadata, taxonomyIds: ['pa:object.vehicle.car'], authoring } }));
+		expect(response.status).toBe(200);
+		expect(mocks.update).toHaveBeenCalledWith({ caseId, sceneId, actorId: 7, ...metadata, taxonomyIds: ['pa:object.vehicle.car'], authoring: { ...authoring, parts: [{ ...authoring.parts[0], colorHex: '#aabbcc' }] } });
+		expect((await PATCH(event({ userId: '7', body: { ...metadata, taxonomyIds: ['other:car'] } }))).status).toBe(400);
+		expect((await PATCH(event({ userId: '7', body: { ...metadata, authoring: { ...authoring, parts: [authoring.parts[0], authoring.parts[0]] } } }))).status).toBe(400);
 	});
 });

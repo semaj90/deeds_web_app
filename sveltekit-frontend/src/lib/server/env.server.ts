@@ -102,13 +102,15 @@ export const ENV = Object.freeze({
   EG2_TRT_RTX_WORKER_ORIGIN: privateEnv.EG2_TRT_RTX_WORKER_ORIGIN ?? 'http://127.0.0.1:18094',
   DATABASE_URL: atlasDatabaseProfile.databaseUrl,
 
-  VALKEY_URL: privateEnv.VALKEY_URL ?? privateEnv.REDIS_URL ?? 'redis://127.0.0.1:6379/0',
-  VALKEY_PASSWORD: privateEnv.VALKEY_PASSWORD ?? privateEnv.REDIS_PASSWORD,
+  VALKEY_URL: privateEnv.VALKEY_URL?.trim() || privateEnv.REDIS_URL?.trim() || 'redis://127.0.0.1:6379/0',
+  VALKEY_PASSWORD: privateEnv.VALKEY_PASSWORD || privateEnv.REDIS_PASSWORD,
 
-  REDIS_URL: privateEnv.REDIS_URL ?? 'redis://127.0.0.1:6379/0',
+  // ioredis speaks the Redis protocol to either Redis or Valkey. Keep both
+  // names aligned so a VALKEY-only deployment does not silently probe localhost.
+  REDIS_URL: privateEnv.REDIS_URL?.trim() || privateEnv.VALKEY_URL?.trim() || 'redis://127.0.0.1:6379/0',
   REDIS_HOST: privateEnv.REDIS_HOST ?? '127.0.0.1',
   REDIS_PORT: privateEnv.REDIS_PORT ?? '6379',
-  REDIS_PASSWORD: privateEnv.REDIS_PASSWORD,
+  REDIS_PASSWORD: privateEnv.REDIS_PASSWORD || privateEnv.VALKEY_PASSWORD,
   REDIS_DB: privateEnv.REDIS_DB ?? '0',
 
   QDRANT_URL: privateEnv.QDRANT_URL ?? 'http://127.0.0.1:6333',

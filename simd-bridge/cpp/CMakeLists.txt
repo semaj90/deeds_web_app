@@ -444,6 +444,16 @@ set_target_properties(atlas_byte_synth PROPERTIES
 )
 target_include_directories(atlas_byte_synth PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
+# Versioned, zero-dependency C ABI for CHR3D scalar wire codecs. SIMD and runtime
+# adapters can link this contract without sharing host structs or GPU pointers.
+add_library(atlas_chr3d_codec_v1 SHARED chr3d_codec_c_api_v1.cpp)
+set_target_properties(atlas_chr3d_codec_v1 PROPERTIES
+  CXX_STANDARD 20
+  CXX_STANDARD_REQUIRED ON
+  OUTPUT_NAME "atlas_chr3d_codec_v1"
+)
+target_include_directories(atlas_chr3d_codec_v1 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+
 # ── Compile definitions ───────────────────────────────────────────────
 target_compile_definitions(tensorrt_bridge PRIVATE
   NAPI_DISABLE_CPP_EXCEPTIONS

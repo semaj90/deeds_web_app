@@ -141,4 +141,52 @@ describe('SpatialBvhManagerV1', () => {
 		geometry.dispose();
 		(mesh.material as THREE.Material).dispose();
 	});
+
+	it('finds nearest surface point in world space after a rigid object move', () => {
+		const root = new THREE.Group();
+		const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+		mesh.name = 'rigid-prop';
+		root.add(mesh);
+		const manager = new SpatialBvhManagerV1();
+		manager.build(root);
+		mesh.position.set(3, 0, 0);
+		manager.refitRigid();
+
+		const hit = manager.closestPointToPoint(new THREE.Vector3(3, 0, 1));
+		expect(hit?.object).toBe(mesh);
+		expect(hit?.worldPoint.toArray()).toEqual([3, 0, 0.5]);
+		expect(hit?.localPoint.toArray()).toEqual([0, 0, 0.5]);
+		expect(hit?.distance).toBeCloseTo(0.5);
+		expect(Number.isInteger(hit?.faceIndex)).toBe(true);
+		expect(manager.closestPointToPoint(new THREE.Vector3(3, 0, 1), 0.25)).toBeNull();
+
+		manager.dispose();
+		mesh.geometry.dispose();
+		(mesh.material as THREE.Material).dispose();
+	});
+
+	it('returns exact world-space nearest point for non-uniformly scaled triangles', () => {
+		const geometry = new THREE.BufferGeometry();
+		geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+		geometry.setIndex([0, 1, 2]);
+		const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+		mesh.name = 'stretched-triangle';
+		mesh.scale.set(10, 1, 1);
+		const manager = new SpatialBvhManagerV1();
+		manager.build(mesh);
+		const query = new THREE.Vector3(5, 0.8, 1);
+		const hit = manager.closestPointToPoint(query);
+		const worldTriangle = new THREE.Triangle(
+			new THREE.Vector3(0, 0, 0), new THREE.Vector3(10, 0, 0), new THREE.Vector3(0, 1, 0)
+		);
+		const expected = worldTriangle.closestPointToPoint(query, new THREE.Vector3());
+		expect(hit?.worldPoint.distanceTo(expected)).toBeLessThan(1e-6);
+		expect(hit?.localPoint.x).toBeCloseTo(expected.x / 10, 6);
+		expect(hit?.localPoint.y).toBeCloseTo(expected.y, 6);
+		expect(hit?.localPoint.z).toBeCloseTo(0, 6);
+		expect(hit?.faceIndex).toBe(0);
+		manager.dispose();
+		mesh.geometry.dispose();
+		(mesh.material as THREE.Material).dispose();
+	});
 });

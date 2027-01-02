@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadRuntimeEnv } from '../src/lib/server/config/load-runtime-env.js';
+import { waitForExistingTraceMcpV1 } from './trace-mcp-readiness-v1.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDir, '..');
@@ -64,7 +65,7 @@ async function describeUnhealthyListener() {
     const body = await res.json();
     const lines = ['mcp', 'postgres', 'redis']
       .filter((name) => body?.dependencies?.[name] !== true)
-      .map((name) => `${name} is down: ${body?.details?.[name]?.error ?? 'no detail reported'}`);
+      .map((name) => `${name === 'redis' ? 'Redis/Valkey' : name} is down: ${body?.details?.[name]?.error ?? 'no detail reported'}`);
     if (lines.length) return [...lines, 'if these are Docker services, check that Docker Desktop is running'];
     return [`/health reports ok=${body?.ok} degraded=${body?.degraded}`];
   } catch (err) {
@@ -126,14 +127,17 @@ function hasTraceMcpListener() {
 }
 
 export async function ensureTraceMcp() {
-  if (await isTraceMcpHealthy()) {
+  const probeReadiness = async () => {
+    if (!(await isTraceMcpHealthy())) return 'not-ready';
     const tools = await getTraceMcpTools();
-    if (tools && REQUIRED_TOOLS.every((tool) => tools.includes(tool))) return true;
+    return tools && REQUIRED_TOOLS.every((tool) => tools.includes(tool)) ? 'ready' : 'not-ready';
+  };
 
-    console.error('[ensure-mcp-server] TRACE MCP is healthy but its required tool registry is incomplete; refusing to terminate or replace the existing listener.');
-    return false;
-  } else if (hasTraceMcpListener()) {
-    console.error('[ensure-mcp-server] TRACE MCP port is occupied by an unhealthy listener; refusing to terminate or replace the existing process.');
+  if (hasTraceMcpListener()) {
+    const readiness = await waitForExistingTraceMcpV1(probeReadiness);
+    if (readiness.status === 'ready') return true;
+
+    console.error(`[ensure-mcp-server] TRACE MCP listener stayed unhealthy or tool-incomplete for ${readiness.waitedMs}ms; refusing to terminate or replace it.`);
     for (const line of await describeUnhealthyListener()) console.error(`  - ${line}`);
     return false;
   }

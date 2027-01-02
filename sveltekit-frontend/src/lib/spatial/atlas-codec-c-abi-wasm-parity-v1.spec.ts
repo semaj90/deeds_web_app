@@ -89,5 +89,13 @@ describe('atlas_codec_c_abi_v1.wasm runtime parity (Step 1)', () => {
 		dv.setFloat64(base + 2304, Number.NaN, true);
 		expect(ex.atlas_wasm_morph_encode_uint8(2304, 1, 2368, 1)).toBe(-3);
 		expect(ex.atlas_wasm_morph_encode_uint4(2304, 1, 2368, 1)).toBe(-3);
+
+		// Typed WASM arena views require 8-byte input alignment and full-span bounds checks.
+		expect(ex.atlas_wasm_morph_encode_uint8(2049, 1, 2368, 1)).toBe(-5);
+		expect(ex.atlas_wasm_morph_encode_uint4(4088, 2, 2368, 1)).toBe(-2);
+		expect(ex.atlas_wasm_morph_encode_uint8(2304, 1, 4095, 2)).toBe(-2);
+		expect(ex.atlas_wasm_pack_xyz10(4080, 2, 128, 2)).toBe(-2);
+		expect(ex.atlas_wasm_unpack_xyz10(128, 2, 4088, 8)).toBe(-2);
+		expect(ex.atlas_wasm_pack_xyz10(1801, 1, 1864, 1)).toBe(-5);
 	});
 });

@@ -1,0 +1,38 @@
+{
+  "schema": "atlas.eg2-cohort-manifest.v1",
+  "representationId": "semantic_768_eg2_trt_rtx_v1",
+  "rowsFile": "cohort-rows.jsonl.gz",
+  "rowsSha256": "sha256:c6e7e8f2206c138c762c4062888094aa69b518f913b01225604b20a0851cc0f6",
+  "sourceRows": 249570,
+  "excludedRows": {
+    "INPUT_TRUNCATED_OR_UNKNOWN": 45,
+    "NULL_FP32": 188,
+    "SOURCE_REF_MISSING": 146,
+    "SOURCE_REVISION_UNQUALIFIED": 19235,
+    "WORKSPACE_REVISION_UNQUALIFIED": 1403
+  },
+  "eligibleRows": 228553,
+  "eligibleGroups": [
+    {
+      "workspaceRevision": "sha256:b2f3f976a261ce0a949c7cc00ebd92ac476b0a0952ca5c420138a9111cdc6f3f",
+      "modelRevision": "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd",
+      "rows": 223539
+    },
+    {
+      "workspaceRevision": "sha256:e24bb97187ea6394eeba457dd849915f570045b7a1867780fdc7aa9ea62b9acc",
+      "modelRevision": "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd",
+      "rows": 5012
+    },
+    {
+      "workspaceRevision": "sha256:09f3bf51009bc961d4c8e31cec7fdc45fc06707bdbd8257137b1feca15bea096",
+      "modelRevision": "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd",
+      "rows": 2
+    }
+  ],
+  "workspaceRevision": "sha256:b2f3f976a261ce0a949c7cc00ebd92ac476b0a0952ca5c420138a9111cdc6f3f",
+  "modelRevision": "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd",
+  "cohortRows": 223539,
+  "distinctSourceRefs": 25756,
+  "canonicalAuthority": false,
+  "trainingAuthority": false
+}

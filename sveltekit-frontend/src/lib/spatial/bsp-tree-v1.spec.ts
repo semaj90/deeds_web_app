@@ -8,6 +8,7 @@ import {
 	classifyBspCacheTierV1,
 	inspectBspCacheBudgetV1,
 	packBspNodes64BV1,
+	retrieveBspVisibleCandidatesV1,
 	unpackBspNodes64BV1,
 	walkBspIdsV1
 } from './bsp-tree-v1.js';
@@ -97,5 +98,25 @@ describe('bsp-tree-v1', () => {
 		]);
 		expect(walkBspIdsV1(tree, [-10, 2], 'frontToBack')[0]).toBe('sedan');
 		expect(walkBspIdsV1(tree, [15, 0], 'frontToBack')[0]).toBe('hedge_e');
+	});
+
+	it('filters by the renderer frustum and ranks near candidates with BSP rank only as a tie-breaker', () => {
+		const candidates = [
+			{ id: 'near', position: [1, 0, 0] as const, size: [1, 1, 1] as const },
+			{ id: 'far', position: [8, 0, 0] as const, size: [1, 1, 1] as const },
+			{ id: 'outside', position: [0, 0, 0] as const, size: [1, 1, 1] as const }
+		];
+		const tree = buildBspFromCenteredBoxesV1(candidates);
+		const visible = retrieveBspVisibleCandidatesV1(tree, [0, 0, 0], candidates, (item) => item.id !== 'outside', 2);
+		expect(visible.map(({ id }) => id)).toEqual(['near', 'far']);
+		expect(visible.map(({ distance }) => distance)).toEqual([1, 8]);
+		expect(visible[0]!.bspRank).toBeGreaterThanOrEqual(0);
+	});
+
+	it('rejects malformed candidates and unbounded result requests', () => {
+		const tree = buildBspTreeV1([{ id: 'a', minX: 0, maxX: 1, minZ: 0, maxZ: 1 }]);
+		const candidate = { id: 'a', position: [0, 0, 0] as const, size: [1, 1, 1] as const };
+		expect(() => retrieveBspVisibleCandidatesV1(tree, [0, 0, 0], [candidate, candidate], () => true)).toThrow('BSP_VIEW_CANDIDATE_INVALID:a');
+		expect(() => retrieveBspVisibleCandidatesV1(tree, [0, 0, 0], [candidate], () => true, 4097)).toThrow('BSP_RESULT_LIMIT_INVALID');
 	});
 });

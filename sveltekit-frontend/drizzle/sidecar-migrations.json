@@ -1,6 +1,7 @@
 {
   "_comment": "Manual sidecar SQL migrations applied outside drizzle-kit _journal.json. Listed here so audit-contract-map.mjs treats them as documented_sidecar (WARN) rather than unknown_unjournaled_sql (FAIL).",
   "sidecars": [
+    {"file":"manual/20270101_scene_asset_authoring_index_v1.sql","status":"applied","reason":"Rehearsed in a rolled-back transaction, then applied to PG18 legal_ai_db on 2027-01-01 under operator DDL authorization. Readback confirmed taxonomy_ids text[], authoring jsonb, both GIN indexes valid, and 0 metadata rows; no case or scene records were written."},
     {"file":"manual/20261231_scene_asset_mesh_metadata_v1.sql","status":"applied","reason":"Editable search fields (label, taxonomy code, LOD, triangles, feature mask) for scene_assets, which rejects UPDATE. Rehearsed in a rolled-back transaction, then applied to legal_ai_db on 2026-12-31 under operator DDL authority; table read back with 0 rows."},
     {
       "file": "manual/20261226_semantic_rpc_outbox_v1.sql",

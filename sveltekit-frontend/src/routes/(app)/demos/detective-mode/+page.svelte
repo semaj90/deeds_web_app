@@ -10,7 +10,8 @@
 		{ id: 'ex-03', title: 'Crime Scene Telemetry & Splat Cloud', type: 'holographic-3d' },
 		{ id: 'ex-04', title: 'Cell Tower 48-B Handover Log', type: 'telemetry' },
 		{ id: 'ex-05', title: 'Audio Comm Intercept #04', type: 'audio' },
-		{ id: 'ex-06', title: 'CCTV Badge Bypass Still CAM-N-04', type: 'cctv' }
+		{ id: 'ex-06', title: 'CCTV Badge Bypass Still CAM-N-04', type: 'cctv' },
+		{ id: 'f8c67f60-52a1-4d37-a8ad-76b984ad15f3', title: 'Synthetic CCTV Video (demo)', type: 'video', mimeType: 'video/mp4' }
 	];
 </script>
 

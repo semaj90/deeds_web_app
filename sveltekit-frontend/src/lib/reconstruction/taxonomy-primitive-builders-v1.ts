@@ -161,6 +161,17 @@ function makePersonParts(pose: 'standing' | 'sitting' | 'kneeling' | 'lying' | '
 	return parts;
 }
 
+/** Anonymous, illustrative facial blockout; never an identity or forensic likeness claim. */
+function makeGeneratedHeadParts(): TaxonomyPartV1[] {
+	return [
+		S(0, 0.08, 0, 0.48, '#d9ad8b'),
+		S(-0.145, 0.19, -0.425, 0.055, '#3b2b20'),
+		S(0.145, 0.19, -0.425, 0.055, '#3b2b20'),
+		S(0, 0.035, -0.475, 0.052, '#c89b79'),
+		C(0, -0.105, -0.432, 0.014, 0.014, 0.14, '#7a3430', [0, 0, Math.PI / 2])
+	];
+}
+
 function makeRoomShell(floorColor: string, wallColor: string, w = 2.0, d = 1.8): TaxonomyPartV1[] {
 	return [
 		B(0, -0.6, 0, w, 0.08, d, floorColor),
@@ -573,7 +584,7 @@ export function buildTaxonomyPrimitiveRecipeV1(id: string): TaxonomyPreviewRecip
 
 	// actor.representation.*, actor.pose.*, actor.component.*
 	if (sub === 'actor.representation') {
-		if (leaf === 'generated-head') return recipe(id, 'dedicated', sub, 'Generated Head Proxy', [S(0, 0.08, 0, 0.48, '#d9ad8b'), C(0, -0.45, 0, 0.22, 0.26, 0.32, '#c89b79')]);
+		if (leaf === 'generated-head') return recipe(id, 'dedicated', sub, 'Generated Head Proxy', makeGeneratedHeadParts(), 'Anonymous illustrative blockout only; not an identity likeness or forensic conclusion.');
 		if (leaf === 'portrait-card' || leaf === 'sprite') return recipe(id, 'dedicated', sub, leaf === 'sprite' ? 'Sprite Card' : 'Portrait Card', [P('plane', [0, 0, 0], [1.1, 1.35, 0], '#c9c1b2', { doubleSide: true }), S(0, 0.18, 0.02, 0.2, '#8d7b68')]);
 		return recipe(id, 'shared_family', sub, leaf, makePersonParts('standing'), 'Generic humanoid proxy — load GLB actor/rig for skeletal animation.');
 	}

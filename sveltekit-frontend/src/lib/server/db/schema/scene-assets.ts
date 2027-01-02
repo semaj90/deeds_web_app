@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, customType, index, integer, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, customType, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { cases } from '../schema-postgres.js';
 
 /** Case scene object bytes in SeaweedFS; separate from both legal evidence and Atlas code artifacts. */
@@ -32,6 +32,25 @@ export const sceneAssetMeshMetadata = pgTable('scene_asset_mesh_metadata', {
 	assetId: uuid('asset_id').primaryKey().references(() => sceneAssets.assetId, { onDelete: 'restrict' }),
 	label: text('label').notNull(),
 	taxonomyCode: smallint('taxonomy_code').notNull(),
+	taxonomyIds: text('taxonomy_ids').array().notNull().default(sql`'{}'::text[]`),
+	authoring: jsonb('authoring').$type<{
+		schema: 'atlas.scene-asset-authoring.v1';
+		paletteId: string | null;
+		parts: Array<{
+			partId: string;
+			taxonomyId: string;
+			primitiveId: string;
+			parameters: [number, number, number];
+			colorHex: string;
+			materialId: string | null;
+			shaderId: string | null;
+			transform?: {
+				position: [number, number, number];
+				quaternion: [number, number, number, number];
+				scale: [number, number, number];
+			};
+		}>;
+	}>().notNull().default(sql`'{"schema":"atlas.scene-asset-authoring.v1","paletteId":null,"parts":[]}'::jsonb`),
 	lod: smallint('lod').notNull(),
 	triangleCount: integer('triangle_count').notNull(),
 	featureMask: bytea('feature_mask').notNull().default(sql`decode(repeat('00', 32), 'hex')`),
@@ -39,8 +58,12 @@ export const sceneAssetMeshMetadata = pgTable('scene_asset_mesh_metadata', {
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 }, (table) => [
 	index('scene_asset_mesh_metadata_label_idx').on(table.label),
+	index('scene_asset_mesh_metadata_taxonomy_ids_gin_idx').using('gin', table.taxonomyIds),
+	index('scene_asset_mesh_metadata_authoring_gin_idx').using('gin', table.authoring),
 	check('scene_asset_mesh_metadata_label_ck', sql`${table.label} = btrim(${table.label}) and char_length(${table.label}) between 1 and 120`),
 	check('scene_asset_mesh_metadata_taxonomy_ck', sql`${table.taxonomyCode} between 0 and 255`),
+	check('scene_asset_mesh_metadata_taxonomy_ids_ck', sql`cardinality(${table.taxonomyIds}) <= 64 and array_position(${table.taxonomyIds}, null) is null`),
+	check('scene_asset_mesh_metadata_authoring_ck', sql`${table.authoring}->>'schema' = 'atlas.scene-asset-authoring.v1' and jsonb_typeof(${table.authoring}->'parts') = 'array' and jsonb_array_length(${table.authoring}->'parts') <= 128`),
 	check('scene_asset_mesh_metadata_lod_ck', sql`${table.lod} between 0 and 2`),
 	check('scene_asset_mesh_metadata_triangles_ck', sql`${table.triangleCount} > 0`),
 	check('scene_asset_mesh_metadata_mask_ck', sql`octet_length(${table.featureMask}) = 32`)

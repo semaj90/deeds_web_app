@@ -4,6 +4,10 @@
 	import CaseInvestigationPanel from './CaseInvestigationPanel.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import EvidenceCarouselGallery from './EvidenceCarouselGallery.svelte';
+	import EvidenceVideoEventTimeline, { type EvidenceVideoEventSnapshotV1 } from './EvidenceVideoEventTimeline.svelte';
+	import TimelineEngine from '$lib/components/reconstruction/TimelineEngine.svelte';
+	import type { TimelineClockModeV1, TimelineTrackItemV1 } from '$lib/reconstruction/dual-clock-timeline-v1.js';
+	import { buildRigTracksFromVideoEventsV1, resolveActiveRigClipAtTimeV1 } from '$lib/reconstruction/evidence-event-rig-bridge-v1.js';
 	import ExpandedEvidenceViewer from './ExpandedEvidenceViewer.svelte';
 	import ExhibitInspectorPanel from './ExhibitInspectorPanel.svelte';
 	import type { EvidenceItem } from './evidence-types.js';
@@ -77,6 +81,63 @@
 	let scrubGuideClip = $state(false);
 	let guideScrubTime = $state<number | null>(null);
 	let guideClipDurations = $state<Partial<Record<DetectiveGuideAction, number>>>({});
+	let sceneTimelineTimeSeconds = $state(0);
+	let sceneTimelineClockMode = $state<TimelineClockModeV1>('deterministic_review');
+	let videoEventSnapshot = $state<EvidenceVideoEventSnapshotV1 | null>(null);
+	const rigTrackBundle = $derived.by(() => {
+		if (!videoEventSnapshot || videoEventSnapshot.caseId !== caseId) return null;
+		try {
+			return buildRigTracksFromVideoEventsV1({
+				evidenceId: videoEventSnapshot.evidenceId,
+				sourceRevision: videoEventSnapshot.sourceRevision,
+				analysisRevision: videoEventSnapshot.analysisRevision,
+				events: videoEventSnapshot.events
+			});
+		} catch {
+			return null;
+		}
+	});
+	const sceneTimelineItems = $derived.by((): TimelineTrackItemV1[] => {
+		if (rigTrackBundle) return [...rigTrackBundle.items];
+		const endSeconds = Math.max(0.01, guideClipDurations[guideAction] ?? 0.01);
+		return [{
+			id: 'guide-clip-preview',
+			track: 'SkeletalTrack',
+			label: guideAction,
+			startSeconds: 0,
+			endSeconds,
+			skeletalState: guideAction === 'Idle' ? 'Stand By' : guideAction === 'Interact' ? 'Reach' : guideAction
+		}];
+	});
+	const sceneTimelineDuration = $derived(Math.max(
+		0.01,
+		guideClipDurations[guideAction] ?? 0,
+		...sceneTimelineItems.map((item) => item.endSeconds)
+	));
+
+	function applySceneTimelineSeek(seconds: number) {
+		if (!Number.isFinite(seconds)) return;
+		sceneTimelineTimeSeconds = Math.max(0, Math.min(sceneTimelineDuration, seconds));
+		scrubGuideClip = true;
+		if (rigTrackBundle) {
+			const active = resolveActiveRigClipAtTimeV1(rigTrackBundle.items, sceneTimelineTimeSeconds);
+			guideAction = active.state === 'Stand By' ? 'Idle' : active.state === 'Reach' ? 'Interact' : active.state;
+			const activeItem = rigTrackBundle.items.find((item) => item.id === active.triggerItemId);
+			guideScrubTime = activeItem ? Math.max(0, sceneTimelineTimeSeconds - activeItem.startSeconds) : 0;
+		} else {
+			guideScrubTime = sceneTimelineTimeSeconds;
+		}
+	}
+
+	function changeSceneTimelineMode(mode: TimelineClockModeV1) {
+		sceneTimelineClockMode = mode;
+		scrubGuideClip = mode === 'deterministic_review';
+		guideScrubTime = mode === 'deterministic_review' ? sceneTimelineTimeSeconds : null;
+	}
+
+	function seekVideoEvent(timestampMs: number) {
+		applySceneTimelineSeek(timestampMs / 1000);
+	}
 	let exhibitSearch = $state('');
 
 	// Active Inspector Mode: 'splat' (3D Splat Node Telemetry) | 'evidence-e002' (Bloodstain E-002 from Crime Scene)
@@ -90,7 +151,7 @@
 
 	// Bits UI v2 Evidence Carousel Gallery & Expanded Document Viewer State
 	const caseExhibits = $derived(
-		demoMode ? DEFAULT_EVIDENCE_ITEMS : evidenceItems.map(toGalleryEvidenceItem)
+		demoMode ? [...DEFAULT_EVIDENCE_ITEMS, ...evidenceItems.map(toGalleryEvidenceItem)] : evidenceItems.map(toGalleryEvidenceItem)
 	);
 	let localUploadDrafts = $state<EvidenceItem[]>([]);
 	let galleryExhibits = $derived([...localUploadDrafts, ...caseExhibits]);
@@ -1872,6 +1933,24 @@
 								if (m > 0) inspectorMode = 'scene-primitive';
 							}}
 						/>
+
+						<div class="scene-review-timeline" data-testid="crime-scene-timeline">
+							<TimelineEngine
+								durationSeconds={sceneTimelineDuration}
+								bind:currentTimeSeconds={sceneTimelineTimeSeconds}
+								bind:clockMode={sceneTimelineClockMode}
+								items={sceneTimelineItems}
+								onSeek={applySceneTimelineSeek}
+								onModeChange={changeSceneTimelineMode}
+							/>
+							{#if selectedGalleryExhibit && (selectedGalleryExhibit.type === 'video' || selectedGalleryExhibit.type === 'cctv')}
+								<EvidenceVideoEventTimeline
+									evidenceId={selectedGalleryExhibit.id}
+									onSeek={seekVideoEvent}
+									onTimelineSnapshot={(snapshot) => videoEventSnapshot = snapshot}
+								/>
+							{/if}
+						</div>
 
 						<SceneObjectList
 							objects={listedSceneObjects}

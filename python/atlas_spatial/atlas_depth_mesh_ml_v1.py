@@ -203,34 +203,69 @@ def load_router(path: Path) -> dict[str, Any]:
 def build_depth_mesh(rgb_path: Path, mask_path: Path, depth_path: Path, out_dir: Path, *,
                      router_path: Path | None = None, stride: int = 2,
                      jump_threshold: float = 0.08, depth_scale: float = 0.25,
-                     invert_depth: bool = False) -> dict[str, Any]:
+                     invert_depth: bool = False,
+                     camera: tuple[float, float, float, float] | None = None,
+                     depth_unit: float = 1.0) -> dict[str, Any]:
     if stride < 1 or stride > 16:
         raise ValueError("STRIDE_OUT_OF_RANGE")
     rgb = np.asarray(Image.open(rgb_path).convert("RGB"))
     mask = np.asarray(Image.open(mask_path).convert("L")) > 127
     if rgb.shape[:2] != mask.shape:
         raise ValueError("RGB_MASK_SHAPE_MISMATCH")
-    depth = load_depth(depth_path, size=(mask.shape[1], mask.shape[0]), invert=invert_depth)
-    features = extract_features(mask, depth, jump_threshold)
+    if camera is None:
+        depth = load_depth(depth_path, size=(mask.shape[1], mask.shape[0]), invert=invert_depth)
+        feature_depth = depth
+    else:
+        if len(camera) != 4 or not np.isfinite(camera).all():
+            raise ValueError("CAMERA_INTRINSICS_INVALID")
+        fx, fy, cx, cy = camera
+        height, width = mask.shape
+        if fx <= 0 or fy <= 0 or not (0 <= cx <= width and 0 <= cy <= height):
+            raise ValueError("CAMERA_INTRINSICS_INVALID")
+        if not np.isfinite(depth_unit) or depth_unit <= 0:
+            raise ValueError("DEPTH_UNIT_INVALID")
+        if invert_depth:
+            raise ValueError("INVERT_DEPTH_NOT_VALID_FOR_CAMERA_Z")
+        depth = load_depth(depth_path)
+        if depth.shape != mask.shape:
+            raise ValueError("CAMERA_DEPTH_MASK_SHAPE_MISMATCH")
+        depth = depth * depth_unit
+        # The router was trained on normalized synthetic geometry features. Keep its input
+        # comparable while preserving the original camera-Z values for geometry compilation.
+        lo, hi = np.percentile(depth[mask], [1, 99])
+        feature_depth = np.clip((depth - lo) / max(float(hi - lo), 1e-6), 0.0, 1.0)
+    features = extract_features(mask, feature_depth, jump_threshold)
     router_result = predict_router(load_router(router_path), features) if router_path else None
-    positions, uvs, indices = build_masked_relief_geometry(mask, depth, step=stride, depth_scale=depth_scale, jump_threshold=jump_threshold)
+    positions, uvs, indices = build_masked_relief_geometry(
+        mask, depth, step=stride, depth_scale=depth_scale,
+        jump_threshold=jump_threshold, camera=camera
+    )
     if not len(indices):
         raise ValueError("RELIEF_HAS_NO_VALID_TRIANGLES")
-    ys, xs = np.nonzero(mask[::stride, ::stride])
-    source_ij = np.stack((ys * stride, xs * stride), axis=1).astype(np.int32)
+    # UVs are emitted by the canonical relief compiler from source pixel coordinates. Recover
+    # the exact source pixels after the compiler compacts vertices unused by valid triangles.
+    source_ij = np.rint(uvs[:, [1, 0]] * np.asarray([mask.shape[0] - 1, mask.shape[1] - 1])).astype(np.int32)
     if len(source_ij) != len(positions):
         raise ValueError("SOURCE_PIXEL_MAPPING_MISMATCH")
+    if not np.all(mask[source_ij[:, 0], source_ij[:, 1]]):
+        raise ValueError("SOURCE_PIXEL_MAPPING_OUTSIDE_MASK")
     out_dir.mkdir(parents=True, exist_ok=True)
     geometry_path = out_dir / "geometry.npz"
     np.savez_compressed(geometry_path, positions=positions, uvs=uvs, indices=indices, source_ij=source_ij)
     variants = build_relief_variants(rgb_path, mask_path, depth_path, out_dir,
                                      depth_scale=depth_scale, jump_threshold=jump_threshold,
-                                     invert_depth=invert_depth)
+                                     invert_depth=invert_depth, camera=camera, depth_unit=depth_unit)
     manifest = {
         "schema": "atlas.depth-mesh-ml-reference.v1",
         "authority": "ILLUSTRATIVE_DERIVED_GEOMETRY",
-        "depthType": "relative_proxy",
+        "depthType": "relative_proxy" if camera is None else "camera_z_input_unverified",
         "calibrated": False,
+        "cameraProjection": None if camera is None else {
+            "intrinsicsFxFyCxCy": [float(value) for value in camera],
+            "depthUnit": float(depth_unit),
+            "coordinateFrame": "camera_rub",
+            "calibrationStatus": "unverified_input",
+        },
         "featureSchema": FEATURE_SCHEMA,
         "features": {name: float(features[i]) for i, name in enumerate(FEATURE_NAMES)},
         "router": router_result,
@@ -309,7 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     train = sub.add_parser("train", help="train the synthetic geometry router")
     train.add_argument("--out", type=Path, required=True)
-    build = sub.add_parser("build", help="build a masked relative-depth 2.5D GLB bundle")
+    build = sub.add_parser("build", help="build a masked relative-depth or camera-Z 2.5D GLB bundle")
     build.add_argument("--rgb", type=Path, required=True)
     build.add_argument("--mask", type=Path, required=True)
     build.add_argument("--depth", type=Path, required=True)
@@ -319,6 +354,10 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--jump-threshold", type=float, default=0.08)
     build.add_argument("--depth-scale", type=float, default=0.25)
     build.add_argument("--invert-depth", action="store_true")
+    build.add_argument("--camera", type=float, nargs=4, metavar=("FX", "FY", "CX", "CY"),
+                       help="optional pinhole intrinsics in mask pixels; requires aligned camera-Z depth")
+    build.add_argument("--depth-unit", type=float, default=1.0,
+                       help="metres per depth value when --camera is supplied")
     sub.add_parser("selftest", help="run deterministic synthetic geometry and ML checks")
     args = parser.parse_args(argv)
     try:
@@ -329,7 +368,9 @@ def main(argv: list[str] | None = None) -> int:
             receipt = build_depth_mesh(args.rgb, args.mask, args.depth, args.out,
                                        router_path=args.model, stride=args.stride,
                                        jump_threshold=args.jump_threshold,
-                                       depth_scale=args.depth_scale, invert_depth=args.invert_depth)
+                                       depth_scale=args.depth_scale, invert_depth=args.invert_depth,
+                                       camera=None if args.camera is None else tuple(args.camera),
+                                       depth_unit=args.depth_unit)
         else:
             receipt = synthetic_selftest()
         print(json.dumps(receipt, indent=2))

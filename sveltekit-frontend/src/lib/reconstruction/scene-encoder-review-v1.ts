@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SceneRendererHandleV1 } from './scene-browser-runtime-v1.js';
 import { generateHalton23JitterSequenceV1 } from '../spatial/taau-presets-v1.js';
 import { sha256Hex } from '../splat/spz-loader.js';
 import { applySceneCameraPoseV1 } from './scene-camera-cue-v1.js';
@@ -21,7 +22,7 @@ const srgb = (x: number) => 255 * (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 
 const phases = generateHalton23JitterSequenceV1(8);
 
 /** Reuse the preview context. Each sample is read synchronously, before WebGL discards its drawing buffer. */
-export function captureSceneFrameV1(renderer: THREE.WebGLRenderer, built: ReturnType<typeof buildEncoderSceneV1>,
+export function captureSceneFrameV1(renderer: SceneRendererHandleV1['renderer'], built: ReturnType<typeof buildEncoderSceneV1>,
 	s: EncoderSettingsV1, frame: number, stripped: boolean, still: boolean) {
 	const ms = frame * 1000 / (s.fps ?? ENCODER_FPS_V1);
 	const pose = projectPoseV1(s, ms);
@@ -38,7 +39,8 @@ export function captureSceneFrameV1(renderer: THREE.WebGLRenderer, built: Return
 	for (const [x, y] of still ? phases : [[0, 0] as const]) {
 		camera.setViewOffset(width, height, x, y, width, height);
 		renderer.render(built.scene, camera);
-		if (renderer.getContext().isContextLost()) throw Error('Context lost during export');
+		const context = (renderer as unknown as { getContext?: () => WebGLRenderingContext | WebGL2RenderingContext }).getContext?.();
+		if (context?.isContextLost()) throw Error('Context lost during export');
 		ctx.drawImage(renderer.domElement, 0, 0);
 		if (!mean) break;
 		const sample = ctx.getImageData(0, 0, width, height);
@@ -85,7 +87,7 @@ export function referenceFramesV1(s: EncoderSettingsV1) {
 	return [...new Set([...s.camera.keyframes.map(k => Math.round(k.t * (s.fps ?? ENCODER_FPS_V1) / 1000)), ...s.criticalFrames])].sort((a,b) => a-b);
 }
 
-export async function reviewBundleV1(renderer: THREE.WebGLRenderer, lock: SceneLockV1, progress: (message: string) => void) {
+export async function reviewBundleV1(renderer: SceneRendererHandleV1['renderer'], lock: SceneLockV1, progress: (message: string) => void) {
 	const { zipSync } = await import('three/addons/libs/fflate.module.js');
 	const s = lock.manifest.settings;
 	const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v, null, 2));

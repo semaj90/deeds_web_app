@@ -123,8 +123,10 @@
 		if (!targetMesh) return;
 
 		appliedShaderDrop = applyShaderDropToThreeMeshV1(targetMesh, payload);
-		status = `Applied ${payload.shader_id} (${payload.title_id}) to ${appliedShaderDrop.meshName}`;
-		if (renderer && scene && activeCam) renderer.render(scene, activeCam);
+		status = appliedShaderDrop.status === 'applied'
+			? `Applied ${payload.shader_id} (${payload.title_id}) to ${appliedShaderDrop.meshName}`
+			: `Unsupported shader ${payload.shader_id}; existing material was kept.`;
+		if (appliedShaderDrop.status === 'applied' && renderer && scene && activeCam) renderer.render(scene, activeCam);
 	}
 
 	let {
@@ -1506,12 +1508,16 @@
 	></canvas>
 	{#if appliedShaderDrop}
 		<div class="shader-drop-status" role="status" data-testid="viewport-shader-drop-status">
-			Applied <code>shader_id={appliedShaderDrop.shader_id}</code> ·
-			<code>title_id={appliedShaderDrop.title_id}</code>
-			{#if appliedShaderDrop.tile_id}
-				· <code>tile_id={appliedShaderDrop.tile_id}</code>
+			{#if appliedShaderDrop.status === 'applied'}
+				Applied <code>shader_id={appliedShaderDrop.shader_id}</code> ·
+				<code>title_id={appliedShaderDrop.title_id}</code>
+				{#if appliedShaderDrop.tile_id}
+					· <code>tile_id={appliedShaderDrop.tile_id}</code>
+				{/if}
+				→ <span>{appliedShaderDrop.meshName}</span>
+			{:else}
+				Unsupported <code>shader_id={appliedShaderDrop.shader_id}</code> · existing material kept
 			{/if}
-			→ <span>{appliedShaderDrop.meshName}</span>
 		</div>
 	{/if}
 	{#if namedSceneObjects.length > 0}

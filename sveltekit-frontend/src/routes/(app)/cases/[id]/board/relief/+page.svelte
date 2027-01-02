@@ -56,7 +56,7 @@
 				{/if}
 				{#if selected?.primitiveUrl && (view === 'mesh' || !selected.depthUrl)}
 					{#key selected.id}
-						<SavedSpatialPrimitiveViewer caseId={data.caseId} evidenceId={selected.id} />
+						<SavedSpatialPrimitiveViewer caseId={data.caseId} evidenceId={selected.id} sourceRevision={selected.sourceRevision} />
 					{/key}
 				{:else if selected?.depthUrl}
 					{#key selected.id}
