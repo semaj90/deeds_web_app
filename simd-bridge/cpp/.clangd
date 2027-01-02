@@ -7,16 +7,17 @@ CompileFlags:
     - "-IC:/Users/james/Videos/deeds-web-app/sveltekit-frontend/node_modules/node-addon-api"
     - "-std=c++20"
     - "-DNAPI_DISABLE_CPP_EXCEPTIONS"
-    - "-D__CUDACC__"
-    - "-D_GLIBCXX_USE_CXX11_ABI=0"
   Remove:
     - "--expt-relaxed-constexpr"
     - "-forward-unknown-to-host-compiler"
-    - "-W*"
 Diagnostics:
   Suppress:
     - "drv_unknown_argument"
-    - "unknown_typename"
-    - "ovl_no_viable_member_function_in_call"
-    - "pp_file_not_found"
-    - "unknown_type"
+
+---
+If:
+  PathMatch: .*\.cu$
+CompileFlags:
+  Add:
+    - "-D__CUDACC__"
+    - "-DCUDA_VERSION=13000"
