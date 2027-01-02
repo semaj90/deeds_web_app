@@ -74,6 +74,21 @@ describe('/api/reconstruction/catalog-search', () => {
 		]);
 	});
 
+	it('finds the ocean LOD recipe under textures', async () => {
+		const url = new URL('http://localhost/api/reconstruction/catalog-search?q=ocean+lod&kind=texture');
+		const response = await GET({ url } as Parameters<typeof GET>[0]);
+		expect(await response.json()).toMatchObject({
+			ok: true,
+			total: 1,
+			hits: [{
+				id: 'texture:ocean_swell',
+				kind: 'texture',
+				source: 'procedural-material-bank-v1',
+				meta: { format: 'CI4', lodSizes: [128, 64, 32, 16], paletteBytes: 64 }
+			}]
+		});
+	});
+
 	it('supports ?source=pg against mocked PG18 rows', async () => {
 		queryMock
 			.mockResolvedValueOnce({
