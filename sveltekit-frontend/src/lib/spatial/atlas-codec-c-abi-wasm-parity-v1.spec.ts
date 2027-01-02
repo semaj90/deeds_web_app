@@ -53,6 +53,30 @@ describe('atlas_codec_c_abi_v1.wasm runtime parity (Step 1)', () => {
 		expect(ex.atlas_wasm_pack_ci4_high(1536, 5, 1600, 3)).toBe(0);
 		expect(Array.from(u8.slice(base + 1600, base + 1603))).toEqual([0x1a, 0x3f, 0x70]);
 
+		// Golden binary fixture matrix (CI4 [1,2], [1,2,3], [15,15], invalid [16,0]; XYZ10 min/max/capacity/zero-length)
+		u8.set([1, 2, 3], base + 1700);
+		expect(ex.atlas_wasm_pack_ci4_low(1700, 2, 1720, 1)).toBe(0);
+		expect(u8[base + 1720]).toBe(0x21);
+		expect(ex.atlas_wasm_pack_ci4_high(1700, 2, 1720, 1)).toBe(0);
+		expect(u8[base + 1720]).toBe(0x12);
+		expect(ex.atlas_wasm_pack_ci4_low(1700, 3, 1720, 2)).toBe(0);
+		expect(Array.from(u8.slice(base + 1720, base + 1722))).toEqual([0x21, 0x03]);
+		expect(ex.atlas_wasm_pack_ci4_high(1700, 3, 1720, 2)).toBe(0);
+		expect(Array.from(u8.slice(base + 1720, base + 1722))).toEqual([0x12, 0x30]);
+		u8.set([15, 15], base + 1740);
+		expect(ex.atlas_wasm_pack_ci4_low(1740, 2, 1750, 1)).toBe(0);
+		expect(u8[base + 1750]).toBe(0xff);
+		u8.set([16, 0], base + 1740);
+		expect(ex.atlas_wasm_pack_ci4_low(1740, 2, 1750, 1)).toBe(-3);
+		expect(ex.atlas_wasm_pack_ci4_high(1740, 2, 1750, 1)).toBe(-3);
+		// XYZ10 min (0x00000000), max (0xFFFFFFFF), insufficient capacity, zero-length no-op
+		[0, 0, 0, 0, 1023, 1023, 1023, 3].forEach((v, i) => dv.setUint32(base + 1800 + i * 4, v, true));
+		expect(ex.atlas_wasm_pack_xyz10(1800, 2, 1864, 2)).toBe(0);
+		expect(dv.getUint32(base + 1864, true)).toBe(0x00000000);
+		expect(dv.getUint32(base + 1868, true)).toBe(0xffffffff);
+		expect(ex.atlas_wasm_pack_xyz10(1800, 2, 1864, 1)).toBe(-2);
+		expect(ex.atlas_wasm_pack_xyz10(1800, 0, 1864, 0)).toBe(0);
+
 		// 3. Morph UINT8 & UINT4 byte-exact parity vs TS morph-weight-codec-v1
 		const weights = [0.0, 0.25, 0.4, 0.5, 1.0];
 		weights.forEach((w, i) => dv.setFloat64(base + 2048 + i * 8, w, true));

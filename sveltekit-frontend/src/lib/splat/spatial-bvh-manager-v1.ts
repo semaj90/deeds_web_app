@@ -10,11 +10,14 @@ import {
 export interface SpatialBvhInventoryV1 {
 	tlasBuilt: boolean;
 	staticMeshCount: number;
+	morphedMeshCount: number;
 	pointCloudCount: number;
 	indexedPointCount: number;
 	skinnedMeshCount: number;
 	indexedTriangleCount: number;
+	poseRevision: number;
 }
+
 
 type PickableGeometryObject = THREE.Mesh | THREE.Points;
 type OriginalRaycast = PickableGeometryObject['raycast'];
@@ -24,6 +27,7 @@ export class SpatialBvhManagerV1 {
 	private roots: THREE.Object3D[] = [];
 	private tlas: ObjectBVH | null = null;
 	private readonly staticMeshes: THREE.Mesh[] = [];
+	private readonly morphedMeshes: THREE.Mesh[] = [];
 	private readonly pointClouds: THREE.Points[] = [];
 	private readonly pointTrees = new Map<THREE.Points, PointsBVH>();
 	private readonly skinnedMeshes: THREE.SkinnedMesh[] = [];
@@ -31,6 +35,11 @@ export class SpatialBvhManagerV1 {
 	private readonly originalRaycasts = new Map<PickableGeometryObject, OriginalRaycast>();
 	private readonly ownedGeometryTrees = new Map<THREE.BufferGeometry, MeshBVH>();
 	private readonly meshTrees = new Set<MeshBVH>();
+	private _poseRevision = 0;
+
+	get poseRevision(): number {
+		return this._poseRevision;
+	}
 
 	build(root: THREE.Object3D | readonly THREE.Object3D[]): SpatialBvhInventoryV1 {
 		this.dispose();
@@ -68,6 +77,14 @@ export class SpatialBvhManagerV1 {
 				if (!(object as THREE.Mesh).isMesh) return;
 				const mesh = object as THREE.Mesh;
 				if (!mesh.geometry?.getAttribute('position')) return;
+				// Morph-target meshes deform vertices outside static rest-pose BufferGeometry;
+				// keep Three.js's pose-aware raycast (getVertexPosition) and refresh bounds in refit().
+				if (mesh.morphTargetInfluences && mesh.morphTargetInfluences.length > 0) {
+					mesh.geometry.computeBoundingBox();
+					mesh.geometry.computeBoundingSphere();
+					this.morphedMeshes.push(mesh);
+					return;
+				}
 				if (!mesh.geometry.boundsTree) {
 					const tree = new MeshBVH(mesh.geometry, { indirect: true, verbose: false });
 					mesh.geometry.boundsTree = tree;
@@ -81,6 +98,7 @@ export class SpatialBvhManagerV1 {
 			});
 
 			this.tlas = new ObjectBVH(this.roots);
+			this._poseRevision += 1;
 			return this.inventory;
 		} catch (error) {
 			// A partially indexed GLB must not leave accelerated raycasts or bounds
@@ -92,7 +110,7 @@ export class SpatialBvhManagerV1 {
 
 	get inventory(): SpatialBvhInventoryV1 {
 		let indexedTriangleCount = 0;
-		for (const mesh of [...this.staticMeshes, ...this.skinnedMeshes]) {
+		for (const mesh of [...this.staticMeshes, ...this.morphedMeshes, ...this.skinnedMeshes]) {
 			const indexCount = mesh.geometry.index?.count;
 			const vertexCount = mesh.geometry.getAttribute('position')?.count ?? 0;
 			indexedTriangleCount += Math.floor((indexCount ?? vertexCount) / 3);
@@ -102,10 +120,12 @@ export class SpatialBvhManagerV1 {
 		return {
 			tlasBuilt: this.tlas !== null,
 			staticMeshCount: this.staticMeshes.length,
+			morphedMeshCount: this.morphedMeshes.length,
 			pointCloudCount: this.pointClouds.length,
 			indexedPointCount,
 			skinnedMeshCount: this.skinnedMeshes.length,
-			indexedTriangleCount
+			indexedTriangleCount,
+			poseRevision: this._poseRevision
 		};
 	}
 
@@ -130,14 +150,19 @@ export class SpatialBvhManagerV1 {
 		if (!this.tlas) return;
 		for (const root of this.roots) root.updateWorldMatrix(true, true);
 		this.tlas.refit();
+		this._poseRevision += 1;
 	}
 
-	/** Refit deformed skinned geometry and object bounds after animation advances. */
+	/** Refit deformed skinned/morphed geometry and object bounds after animation advances. */
 	refit(): void {
 		if (!this.tlas) return;
 		for (const root of this.roots) root.updateWorldMatrix(true, true);
 		for (const tree of this.meshTrees) tree.refit();
 		for (const tree of this.pointTrees.values()) tree.refit();
+		for (const mesh of this.morphedMeshes) {
+			mesh.geometry.computeBoundingBox();
+			mesh.geometry.computeBoundingSphere();
+		}
 		for (const [mesh, tree] of this.skinnedTrees) {
 			mesh.skeleton.update();
 			// ObjectBVH uses the SkinnedMesh's cached object-level box for its
@@ -146,6 +171,7 @@ export class SpatialBvhManagerV1 {
 			tree.refit();
 		}
 		this.tlas.refit();
+		this._poseRevision += 1;
 	}
 
 	dispose(): void {
@@ -156,6 +182,7 @@ export class SpatialBvhManagerV1 {
 		this.tlas = null;
 		this.roots = [];
 		this.staticMeshes.length = 0;
+		this.morphedMeshes.length = 0;
 		this.pointClouds.length = 0;
 		this.pointTrees.clear();
 		this.skinnedMeshes.length = 0;
@@ -163,5 +190,6 @@ export class SpatialBvhManagerV1 {
 		this.meshTrees.clear();
 		this.originalRaycasts.clear();
 		this.ownedGeometryTrees.clear();
+		this._poseRevision = 0;
 	}
 }
